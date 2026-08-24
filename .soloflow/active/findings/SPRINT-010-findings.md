@@ -1,7 +1,7 @@
 ---
 sprint: SPRINT-010
-pending_count: 35
-last_updated: "2026-08-24T22:05:00.000Z"
+pending_count: 41
+last_updated: "2026-08-24T21:06:01.084Z"
 ---
 # Findings Queue
 
@@ -372,4 +372,91 @@ SPRINT-010 started with missing infra: playwright; tests deferred.
 - **location:** index.html:3737-3759 (the prodSrc build), relative to the `try {` at index.html:3764
 - **description:** The whole prodSrc build -- `hDecl`/`hStart`/`hEndRel`/`hEnd`, `boundsOk`, the two slices, the comment-strip `replace`, and `countIn` -- sits between the fetch stage's `catch`-and-`return` and the row-building `try`. It is therefore inside the async IIFE but outside both error boundaries, so a throw there becomes an unhandled rejection and the section renders heading-only, which the comment at index.html:3761-3763 explicitly identifies as the failure mode that try/catch exists to prevent ("reading as 'nothing to check' instead of FAIL"). Nothing in the block can actually throw today -- `sources['index.html']` is guaranteed to be a string on this path because the fetch `catch` returns -- so this is latent, not live. It is worth recording because TASK-042's plan reasoned the opposite way in its Test Strategy ("the section additionally has its own row-building try/catch ... so a throw in step 2's split code surfaces as a visible FAIL rather than a heading-only section"), which is false for the placement the plan itself prescribed. A future edit that adds parsing, a second regex, or a stricter bounds computation to this block would land outside the guard on the strength of that stale reasoning.
 - **suggested_action:** Move the prodSrc build inside the existing `try` (nothing below it depends on those bindings before the `try` opens), or add a one-line comment stating that the block is deliberately outside it because `src` is guaranteed non-null here and no statement can throw. Prefer moving it -- it costs one indent level and removes the caveat entirely.
+- **resolved_by:** 
+
+## FIND-SPRINT-010-38
+- **source:** SPRINT-010 (sprint-code-reviewer)
+- **type:** bug
+- **severity:** medium
+- **status:** open
+- **location:** index.html:2144 (TEMPLATE_ERROR_SOURCES 'CTA destination' entry), index.html:1525 (buildLinkHref), README.md:103
+- **description:** The 'CTA destination' attribution entry cannot fire in the mode the field is actually used in, because the app supplies the braces the needle needs. buildLinkHref returns the value verbatim when it has an http(s) prefix and otherwise wraps it as a token, so with the URL-variable segment active the field holds a bare name (eligibilityLink) while the compiled document holds {{eligibilityLink}}; the entry's text() returns els.ctaDestination.value, which never contains a double open brace. attributeTemplateError's needle always starts with one, so text.includes(needle) is false for every value the field normally carries. Verified in node against the shipped regex: 'foo{{bar' typed into the field compiles to '{{foo{{bar}}' and yields needle '{{foo', which the field value 'foo{{bar' does not contain (0 hits, so the neutral 'Template' prefix); '{{foo}}' typed into the field compiles to the raw block '{{{{foo}}}}' and yields a bare '{{' needle, declined by the word-character guard. The one shape that does attribute is a full 'https://x.com/?id={{Client.Id' URL typed into the URL-variable field, which buildLinkHref passes through verbatim -- an undocumented escape hatch, not the field's labelled use. In its normal mode the entry's only live effect is the opposite of its purpose: a valid token sitting in that field counts as a second hit and pushes a needle broken elsewhere into a decline. README.md:103, the TASK-040 CHANGELOG entry, and the new harness config row ('TEMPLATE_ERROR_SOURCES covers exactly 5 fields') all present it as a first-class attributable field.
+- **suggested_action:** Decide whether CTA destination is attributable at all, then make code and docs agree. If yes: have the entry's text() return what the field contributes to the compiled document rather than its raw value -- '() => buildCtaHref()' (grep `function buildCtaHref`) yields the brace-wrapped token and matches a brace-carrying needle. If no: drop the entry, lower the config row's 'length === 5' to 4, and remove 'CTA destination' from README.md:103's enumeration. Either way add a harness fixture driven by the real value shape (a bare variable name run through buildCtaHref, not a hand-written token string), so the entry is pinned against what the field actually holds. Coordinate with FIND-SPRINT-010-28, which is the inverse problem (token-bearing fields missing from this table) and edits the same config row and the same README line.
+- **resolved_by:** 
+
+
+
+
+
+
+Suspected tasks: TASK-040
+
+## FIND-SPRINT-010-39
+- **source:** SPRINT-010 (sprint-code-reviewer)
+- **type:** improvement
+- **severity:** medium
+- **status:** open
+- **location:** CODE-PATTERNS.md:68, README.md:103, CHANGELOG.md (2026-08-24 TASK-040 entry)
+- **description:** The same unfixed defect (FIND-SPRINT-010-24, the unreachable CLOSE_BLOCK branch) is now described in the present tense in three checked-in docs, in three different phrasings, with one tracking ID between them. CODE-PATTERNS.md:68: 'a real unclosed block in the browser is EOF-shaped with no token and currently surfaces as the generic ... message ... pending FIND-SPRINT-010-24'. README.md:103: 'an unclosed {{#...}} block currently surfaces as the same generic message below rather than a block-specific one' -- no ID. CHANGELOG.md's TASK-040 entry: 'Also discovered live (logged as a separate finding, not fixed here -- out of this task's scope)' -- no ID. None of the three is anchored, and CODE-PATTERNS.md's own Documentation Conventions bullet states the drift guard checks anchor resolution only, so whoever closes FIND-24 gets no signal that three prose sites went stale; the CHANGELOG one sits inside an append-only historical entry nobody revisits, where a present-tense 'this is still broken' claim does not belong at all. Related and only visible in aggregate: this sprint introduced SoloFlow finding IDs into CODE-PATTERNS.md for the first time -- 0 occurrences at base_sha, 3 at HEAD (line 68 by TASK-040, lines 98 and 117 by TASK-042), extending a habit that previously lived only in index.html harness comments -- with no convention saying whether a repo doc may cite a .soloflow identifier whose path changes when the sprint archives.
+- **suggested_action:** Pick one home for a known-defect caveat and make the others defer to it. Concretely: keep the caveat in CODE-PATTERNS.md (maintainer-facing), delete the present-tense clause from the CHANGELOG entry (a historical record should say what shipped, not what is still broken), and either reduce README.md:103's clause to the observable behavior without the 'currently' framing or add the same FIND ID so every live site is reachable by one grep. Then append to FIND-SPRINT-010-24's suggested_action a list of every doc site that must be updated when the branch is fixed. Separately, decide as a convention whether repo docs may cite .soloflow finding IDs at all; if yes, state where they resolve after archive (.soloflow/archive/findings/), since the path in the citation is not the path they end up at.
+- **resolved_by:** 
+
+
+
+
+
+Suspected tasks: TASK-040, TASK-042
+
+## FIND-SPRINT-010-40
+- **source:** SPRINT-010 (sprint-code-reviewer)
+- **type:** improvement
+- **severity:** medium
+- **status:** open
+- **location:** index.html:2510-2528 vs CODE-PATTERNS.md:100; index.html:2153-2172 vs CODE-PATTERNS.md:70 and :72; index.html:1575-1607 vs CODE-PATTERNS.md:24-26
+- **description:** Stating a helper's contract twice -- once in a long inline comment block, once near-verbatim in a CODE-PATTERNS.md entry -- became this sprint's default across three tasks that could not see each other's choice. TASK-035: renderHarnessRows' 19-line comment and the new 'Harness section renderers' entry both state the run(fixture) result shape, the try/catch containment guarantee (the clause 'instead of aborting the whole harness render and blanking every section after it' appears in both word for word), and the opts.json rationale. TASK-040: attributeTemplateError's comment block and the entry's Attribution and Gotcha bullets both state 'deliberately biased toward giving up', the same four decline cases, and the same caret-line needle gotcha. TASK-039: already logged as FIND-SPRINT-010-23 for stripQuillEmptyParagraphs, which is the third instance of one pattern rather than a one-off. Scale check: 285 of the 737 lines this sprint added to index.html (39%) are pure // comment lines. Nothing says which copy is canonical, both must be edited together, and the anchor-drift guard checks neither for agreement -- it only checks that the anchor resolves.
+- **suggested_action:** Add one Documentation Conventions bullet deciding the split: the inline comment owns *why* (the live-reproduction evidence, the rejected alternative, the browser quirk being worked around) and the CODE-PATTERNS.md entry owns *how to call it* (shape, signature, gotchas), with neither restating the other's half. Then apply it to the three helpers above in a single pass -- FIND-SPRINT-010-23 already asks for the stripQuillEmptyParagraphs half and FIND-SPRINT-010-9 already rewrites the harness-renderer bullet, so fold all three into one edit rather than three.
+- **resolved_by:** 
+
+
+
+
+Suspected tasks: TASK-035, TASK-039, TASK-040
+
+## FIND-SPRINT-010-41
+- **source:** SPRINT-010 (sprint-code-reviewer)
+- **type:** improvement
+- **severity:** medium
+- **status:** open
+- **location:** index.html:2599-2602 (Section 1 run callback), index.html:2280 and :2291 (HUMANIZE_FIXTURES field keys), CODE-PATTERNS.md:99
+- **description:** TASK-040 gave HUMANIZE_FIXTURES a second input dimension -- a 'field' key threaded into the call as humanizeTemplateError(fixture.input, fixture.field) -- but the Section 1 run callback returns only { actual, pass }, so the value that decides the expected prefix is never rendered. Two rows are affected: 'field threading -- CTA microcopy attribution' displays Input as a Handlebars parse error and Expected pattern as 'CTA microcopy: unclosed {{#if}} block' with nothing on screen explaining where 'CTA microcopy' came from, and the older 'fallback / render-time error' row silently gained field: 'Body copy' so its long-standing 'Body copy: TypeError' expectation keeps passing after the prefix stopped being hard-coded. TASK-035 added the fields escape hatch earlier in this same sprint for exactly this case, and the canonical use sits one section away at index.html:3501 -- fields: [['opts', fixture.opts]] -- where opts is likewise an input that never appears in actual. CODE-PATTERNS.md:99's documented fixture shape for renderHarnessRows does not list 'field' either, so the documented shape and the live fixtures have already diverged within one sprint of the shape being written.
+- **suggested_action:** Return fields: [['field', fixture.field || '(none)']] from the Section 1 callback so both rows show the second input they were graded against, and add an optional 'field' to the fixture shape in CODE-PATTERNS.md's 'Harness section renderers' entry. Display-only; no assertion changes. Fold into the same commit as FIND-SPRINT-010-9 (which rewrites that same shape bullet) and FIND-SPRINT-010-10 (same class of omission in the Section 2 and Section 4 callbacks) so all three land together.
+- **resolved_by:** 
+
+
+
+Suspected tasks: TASK-035, TASK-040
+
+## FIND-SPRINT-010-42
+- **source:** SPRINT-010 (sprint-code-reviewer)
+- **type:** cleanup
+- **severity:** low
+- **status:** open
+- **location:** index.html — LINK_SANITIZE_FIXTURES (13 new labels), HUMANIZE_FIXTURES (2 new labels), Section 16's 3 new labels, vs RICHTEXT_PARITY_FIXTURES / HAS_RICH_HTML_FIXTURES / MICROCOPY_BLOCK_FIXTURES (9 new labels)
+- **description:** The sprint added 28 fixture labels and tagged their provenance two different ways, split cleanly along task lines. TASK-037/038/039 suffix every new label with the originating task -- 'Byte-parity: Quill-stamped manual phone link loses target/rel (TASK-037)', 'hasRichHtml armed cursor artifact, <em> wrapper === false (TASK-039)' -- and one row also carries a finding ID, '... (TASK-039, FIND-SPRINT-010-19)'. TASK-036's thirteen LINK_SANITIZE_FIXTURES labels, TASK-040's two HUMANIZE_FIXTURES labels plus its config row, and TASK-042's three Section 16 labels carry no provenance at all; those two tasks instead put the task ID in the section's '// --- Section N ---' comment. The base already mixed both styles (e.g. '... (FIND-SPRINT-008-15)'), so this widens existing drift rather than creating it, but the label is the only string a reader sees in the rendered harness, and CODE-PATTERNS.md's 'Harness section renderers' entry -- written this sprint and otherwise prescriptive about fixture shape, opts and gotchas -- says nothing about labels.
+- **suggested_action:** Pick one rule and record it in CODE-PATTERNS.md's 'Harness section renderers' entry. Recommended: the label describes only what the row checks; provenance (TASK / FIND IDs) lives in the section comment or in the fixture's description field, which is where a reader looking for rationale already goes. Do not retrofit existing labels wholesale -- the byte-parity sections pin expected literals, not labels, so label edits are safe but churny; apply the rule to new fixtures and clean up opportunistically.
+- **resolved_by:** 
+
+
+Suspected tasks: TASK-036, TASK-037, TASK-038, TASK-039, TASK-040, TASK-042
+
+## FIND-SPRINT-010-43
+- **source:** SPRINT-010 (sprint-code-reviewer)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** ARCHITECTURE.md:32 (the un-sandboxed preview iframe threat-model paragraph)
+- **description:** TASK-036 updated ARCHITECTURE.md's Quill-editors bullet (line 25) to describe the new scheme allowlist but left the threat-model paragraph seven lines below it untouched -- and that paragraph is the one describing the exact exposure the task closed: 'The preview <iframe> ... is deliberately not sandboxed: it is same-origin with the host page and executes the link-click <script> that withPreviewLinkHandler injects. Any code writing into its HTML must assume that threat model -- see injectPreviewStyle in CODE-PATTERNS.md.' The sprint's only security change added a boundary directly upstream of that handler (PassthroughLink.sanitize now rejects non-allowlisted schemes to '#' precisely so PREVIEW_LINK_HANDLER cannot window.open a javascript: href, as the CHANGELOG entry states), yet the paragraph a reader consults for the app's threat model still points only at injectPreviewStyle. FIND-SPRINT-010-12 documents the residual hole in that same path (a value with a leading double-brace bypasses the allowlist and reaches window.open), which makes this paragraph the natural single home for both the mitigation and its known gap.
+
+Suspected tasks: TASK-036
+- **suggested_action:** Add one sentence to ARCHITECTURE.md:32 naming the link-scheme allowlist (grep `LINK_SCHEME_ALLOWLIST`) as the boundary that keeps a non-allowlisted href out of PREVIEW_LINK_HANDLER's window.open, and stating that it is the editor-side boundary only -- anything else written into the iframe still has to assume the un-sandboxed model. Fold into whichever change closes FIND-SPRINT-010-12, which is the residual in the same path and will want the same sentence updated.
 - **resolved_by:** 
