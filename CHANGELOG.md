@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-08-24 — CTA microcopy no longer reports content from an armed-but-unused format click
+
+### Fixed
+- **Clicking Bold or Italic in the CTA microcopy field, typing nothing, then clicking away made the app treat the field as having content (TASK-039).** Quill "arms" the clicked format for the next keystroke and leaves `<span class="ql-cursor">` (wrapping a zero-width U+FEFF, optionally nested inside `<em>`/`<strong>` if more than one format was armed) in the editor's `root.innerHTML` even though nothing was typed. `hasRichHtml` only recognized `<p><br></p>` and `<p></p>` as empty, so it saw the artifact as real content: the CTA button's padding flipped from `14px 0 18px 0` to the with-caption `14px 0 6px 0`, and Copy HTML emitted a spurious muted `<mj-text>` block under the button — all while `#ctaMicrocopyCount` still read 0. The shared `stripQuillEmptyParagraphs` helper (already the single cleaning path for both `hasRichHtml` and `richTextToMjText`) now also strips the cursor span, any stray U+FEFF, and collapses inline wrappers left empty by that removal to a fixpoint, so formats armed together collapse regardless of nesting depth. It still deliberately keeps a bare `<p></p>` — only the whole-input emptiness check treats that as empty. Confirmed live in both a body editor and the CTA microcopy field, and against `lastHtml` (the string Copy HTML sends to the clipboard), not just the preview. New fixtures across `HAS_RICH_HTML_FIXTURES` (4 rows), `MICROCOPY_BLOCK_FIXTURES`, `CTA_BUTTON_PADDING_FIXTURES`, and `RICHTEXT_PARITY_FIXTURES`; all twelve pre-existing parity/emptiness rows pass unedited.
+
 ## 2026-08-24 — Manually-inserted phone links no longer carry target/rel
 
 ### Fixed

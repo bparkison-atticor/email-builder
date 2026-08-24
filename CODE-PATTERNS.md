@@ -18,6 +18,13 @@ to a canonical example — read those for the actual implementation.
 - **Use it for:** Registering a group of `.seg-control button` elements as a mutually exclusive toggle that fires a callback on change. Used for CTA type, link type, viewport, and the dark-mode client picker.
 - **Canonical example:** grep `wireSegControl(` for all call sites — CTA type (`ctaTypeButtons`) and viewport (`viewportButtons`) are the simplest two.
 
+### `stripQuillEmptyParagraphs`
+
+- **Location:** `index.html` — grep `function stripQuillEmptyParagraphs`.
+- **Use it for:** Cleaning Quill's "armed but unused" artifacts out of a Quill editor's `root.innerHTML` before either testing it for emptiness or parsing it. The name only covers the original case (`<p><br></p>`, left by a double-Enter with nothing typed); it also strips `<span class="ql-cursor">` cursor-guide spans (with their zero-width U+FEFF content) left behind when a toolbar format button — Bold, Italic, etc. — is clicked on an empty selection and the editor is then blurred without typing, and collapses any inline wrapper (`<em>`, `<strong>`, `<s>`, `<u>`, `<a>`, `<span>`) left empty by that removal, iterating to a fixpoint so formats armed together (e.g. Bold+Italic) collapse regardless of nesting depth. It deliberately does **not** remove a bare `<p></p>` — `richTextToMjText` treats an interior empty paragraph in `<p>a</p><p></p><p>b</p>` as a real blank line; only `hasRichHtml` additionally compares this function's output against the literal string `'<p></p>'` to call the *whole* input empty.
+- **Both call sites:** `hasRichHtml` (the emptiness predicate) and `richTextToMjText` (its own parse-input step, grep `div.innerHTML = cleaned`) route through this one function — there is no duplicate inline copy of the cleaning regex anywhere else. If you need "is this Quill HTML empty" or "clean this Quill HTML before parsing" logic, call this, don't reimplement it.
+- **Gotcha:** the fixpoint loop only matches a wrapper with nothing between its own open and close tags (`<strong></strong>`, not `<strong>b</strong>`), so it never touches a genuinely non-empty anchor or format span — confirmed against the "bold + link" and phone-autolink byte-parity fixtures.
+
 ### `richTextToMjText`
 
 - **Location:** `index.html` — grep `function richTextToMjText`.
