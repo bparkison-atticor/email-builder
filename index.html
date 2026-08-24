@@ -2214,6 +2214,112 @@ const SAFE_ATTR_FIXTURES = [
   },
 ];
 
+// Fixtures for PassthroughLink.sanitize — the link-scheme allowlist that
+// replaced the previous blanket passthrough (TASK-036). Deny fixtures cover
+// javascript:/data:/vbscript: including the whitespace-obfuscated forms that
+// a naive startsWith('javascript:') check would miss (real tab/newline
+// characters in the input, not escaped text — rendered visibly via
+// opts: { json: true } below). Allow fixtures pin every href shape the app
+// itself constructs — derived from buildLinkHref (grep `function
+// buildLinkHref`) and DEFAULT_UNSUBSCRIBE (grep `const DEFAULT_UNSUBSCRIBE`),
+// not invented — plus a bare host with no scheme, which must still pass
+// through unchanged (rejecting a scheme-less value buys no security).
+const LINK_SANITIZE_FIXTURES = [
+  {
+    label: 'deny: javascript: scheme',
+    input: 'javascript:alert(1)',
+    expected: '#',
+    description: 'A bare javascript: URL must be rejected to #',
+  },
+  {
+    label: 'deny: JaVaScRiPt: mixed-case scheme',
+    input: 'JaVaScRiPt:alert(1)',
+    expected: '#',
+    description: 'Scheme matching must be case-insensitive so mixed-case javascript: is still rejected',
+  },
+  {
+    label: 'deny: java\tscript: tab-obfuscated scheme',
+    input: 'java\tscript:alert(1)',
+    expected: '#',
+    description: 'A tab inside the scheme must be stripped by the probe so this resolves as javascript: and is rejected',
+  },
+  {
+    label: 'deny: java\nscript: newline-obfuscated scheme',
+    input: 'java\nscript:alert(1)',
+    expected: '#',
+    description: 'A newline inside the scheme must be stripped by the probe so this resolves as javascript: and is rejected',
+  },
+  {
+    label: 'deny: leading-space javascript: scheme',
+    input: ' javascript:alert(1)',
+    expected: '#',
+    description: 'Leading whitespace must not defeat the scheme resolution — this must still be rejected',
+  },
+  {
+    label: 'deny: data: URL',
+    // <\/script> escaped (matches the convention at PREVIEW_LINK_HANDLER and
+    // serializePromoCard) — an unescaped literal closes this inline <script>
+    // element early at HTML-parse time, regardless of JS string context.
+    input: 'data:text/html,<script>alert(1)<\/script>',
+    expected: '#',
+    description: 'data: is not on LINK_SCHEME_ALLOWLIST and must be rejected',
+  },
+  {
+    label: 'deny: vbscript: scheme',
+    input: 'vbscript:msgbox(1)',
+    expected: '#',
+    description: 'vbscript: is not on LINK_SCHEME_ALLOWLIST and must be rejected',
+  },
+  {
+    label: 'allow: https:// URL',
+    input: 'https://example.com/x',
+    expected: 'https://example.com/x',
+    description: 'https: is on LINK_SCHEME_ALLOWLIST — value must pass through verbatim',
+  },
+  {
+    label: 'allow: http:// URL',
+    input: 'http://example.com/x',
+    expected: 'http://example.com/x',
+    description: 'http: is on LINK_SCHEME_ALLOWLIST — value must pass through verbatim',
+  },
+  {
+    label: 'allow: tel: link (buildLinkHref phone shape)',
+    input: 'tel:5551234567',
+    expected: 'tel:5551234567',
+    description: 'tel: is on LINK_SCHEME_ALLOWLIST — matches the shape buildLinkHref emits for type "phone"',
+  },
+  {
+    label: 'allow: mailto: link',
+    input: 'mailto:a@b.test',
+    expected: 'mailto:a@b.test',
+    description: 'mailto: is on LINK_SCHEME_ALLOWLIST — value must pass through verbatim',
+  },
+  {
+    label: 'allow: {{eligibilityLink}} URL variable (buildLinkHref url shape)',
+    input: '{{eligibilityLink}}',
+    expected: '{{eligibilityLink}}',
+    description: 'Handlebars merge token — matches the shape buildLinkHref emits for a non-http(s) URL value',
+  },
+  {
+    label: 'allow: {{{unsubscribe}}} triple-brace token (DEFAULT_UNSUBSCRIBE shape)',
+    input: '{{{unsubscribe}}}',
+    expected: '{{{unsubscribe}}}',
+    description: 'Triple-brace Handlebars token — matches DEFAULT_UNSUBSCRIBE\'s unsubscribe href',
+  },
+  {
+    label: 'allow: #unsubscribe-preview in-page anchor',
+    input: '#unsubscribe-preview',
+    expected: '#unsubscribe-preview',
+    description: 'In-page "#" anchors must pass through verbatim, including the seeded unsubscribe preview anchor',
+  },
+  {
+    label: 'allow: bare host with no scheme',
+    input: 'www.example.com',
+    expected: 'www.example.com',
+    description: 'A value with no resolvable scheme cannot be javascript: — must pass through unchanged rather than be rejected',
+  },
+];
+
 function renderTestHarness() {
   const body = document.getElementById('testHarnessBody');
   body.innerHTML = '';
@@ -2333,6 +2439,14 @@ function renderTestHarness() {
     const actual = safeAttrHtml(fixture.html, fixture.data);
     return { actual, pass: fixture.check(actual) };
   });
+
+  // --- Section 2b: PassthroughLink.sanitize — link scheme allowlist (TASK-036) ---
+  harnessSection(body, 'PassthroughLink.sanitize — link scheme allowlist');
+
+  renderHarnessRows(body, LINK_SANITIZE_FIXTURES, (fixture) => ({
+    actual: PassthroughLink.sanitize(fixture.input),
+    pass: PassthroughLink.sanitize(fixture.input) === fixture.expected,
+  }), { json: true });
 
   // --- Section 3: clearPromoFields fixtures (TASK-016) ---
   // Bespoke, hand-rolled row: this block has no fixture array. It seeds DOM
