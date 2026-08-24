@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-08-24 — Manually-inserted phone links no longer carry target/rel
+
+### Fixed
+- **Manually-inserted phone links shipped `target="_blank" rel="noopener noreferrer"` in compiled output (TASK-037).** Quill's Link blot stamps both attributes onto every anchor it creates, including `tel:` links from the link dialog's Phone segment. `richTextToMjText`'s `a[data-link-type="phone"]` pass only removed the `data-link-type` marker, so a `tel:` href reached SendGrid with `target="_blank"` — which can open a blank tab instead of raising the dial intent in some webmail clients. The pass now also strips `target` and `rel`. This changes compiled output for existing emails that contain a manually-inserted phone link — a fresh Copy HTML after upgrading will drop those two attributes from any such anchor. Auto-linked phone numbers, non-phone links, and every other anchor class are unaffected. New byte-parity fixture in `RICHTEXT_PARITY_FIXTURES` feeds the exact Quill-stamped markup and asserts the full emitted string carries neither attribute.
+
 ## 2026-08-24 — Link sanitizer enforces an explicit scheme allowlist
 
 ### Fixed
