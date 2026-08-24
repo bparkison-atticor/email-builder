@@ -1,7 +1,7 @@
 ---
 sprint: SPRINT-010
-pending_count: 10
-last_updated: "2026-08-24T16:27:53.000Z"
+pending_count: 13
+last_updated: "2026-08-24T17:40:00.000Z"
 ---
 # Findings Queue
 
@@ -113,4 +113,34 @@ SPRINT-010 started with missing infra: playwright; tests deferred.
 - **location:** index.html:2233-2237 (`renderHarnessRows` catch) and index.html:2277 (`renderPredicateFixtures` catch)
 - **description:** Both renderers now swallow exceptions completely. `renderHarnessRows` catches with `actual = String((e && e.message) || e)`, keeping the message but discarding the error object; `renderPredicateFixtures` catches with `catch { return false; }`, keeping nothing. Before this task an unexpected throw in a migrated section propagated to the console with a full stack — loud and un-diagnosable, which is why the task replaced it — but the replacement keeps only a one-line message, so an unexpected `TypeError` in a fixture now shows as a red row reading e.g. "Cannot read properties of undefined (reading 'length')" with no file, line, or frame to locate it. For the harness's intended failure mode (an assertion legitimately going red) that is correct and better than before; for a genuine bug in a fixture or in the function under test it trades away the only debugging affordance the harness had.
 - **suggested_action:** Add `console.error('[harness]', fixture.label, e);` inside both catch blocks. The row stays the user-facing signal, the stack stays available in devtools, and nothing about PASS/FAIL state changes. Requires binding the error in `renderPredicateFixtures`'s bare `catch { … }`.
+- **resolved_by:** 
+
+## FIND-SPRINT-010-12
+- **source:** TASK-036 (verifier)
+- **type:** bug
+- **severity:** medium
+- **status:** open
+- **location:** index.html:1256 (`PassthroughLink.sanitize`, the `if (probe.startsWith('{{')) return raw;` branch)
+- **description:** The Handlebars escape hatch tests only the *prefix*, so any value that merely starts with `{{` bypasses the scheme allowlist entirely — including `{{x}}javascript:alert(1)`. The residual is reachable and was confirmed end to end in headless Chromium against the shipped build: pasting `<a href="{{x}}javascript:alert(1)">clickme</a>` into a body editor keeps the href verbatim (`sanitize` returns early on the `{{` prefix); with test data enabled and `x` defined as an empty string, `safeAttrHtml` keeps the token (a resolving token is deliberately left intact) and Handlebars substitutes `""`, so the preview iframe's anchor renders as `href="javascript:alert(1)"`; clicking it reaches `PREVIEW_LINK_HANDLER`'s `window.open(href, '_blank', 'noopener')`. Chromium blocks the `javascript:` navigation (a blank tab opens, `alert` never fires), so this is not a demonstrated code-execution path in the browser the app targets — it is the same "hardening against a real gap" posture that motivated TASK-036 itself, now surviving in the one branch the plan prescribed as an unconditional passthrough. `#`-prefixed values have the same shape of hole but are inert (a leading `#` makes the whole value a fragment, and the click handler swallows it). Reachable only via paste or a hand-crafted dialog value plus a marketer-authored empty test-data variable, which is why this is a residual rather than a TASK-036 criterion miss.
+- **suggested_action:** Narrow the `{{` branch: strip every `{{{...}}}` / `{{...}}` token from the probe first, then run the existing scheme resolution on what is left (an all-token value leaves an empty probe -> no scheme -> allowed; `{{x}}javascript:` leaves `javascript:` -> rejected). Add a deny fixture for `{{x}}javascript:alert(1)` and an allow fixture for `{{a}}/{{b}}` to `LINK_SANITIZE_FIXTURES` so both halves stay pinned. The plan's rejected alternative "sanitize at the `window.open` boundary in `PREVIEW_LINK_HANDLER`" is the complementary defence-in-depth half and would close the preview end for every shape at once.
+- **resolved_by:** 
+
+## FIND-SPRINT-010-13
+- **source:** TASK-036 (verifier)
+- **type:** cleanup
+- **severity:** low
+- **status:** open
+- **location:** index.html:2446-2449 (Section 2b `renderHarnessRows` callback)
+- **description:** The new section's `run` callback calls the function under test twice per fixture — once for `actual`, once inside the `pass` comparison: `{ actual: PassthroughLink.sanitize(fixture.input), pass: PassthroughLink.sanitize(fixture.input) === fixture.expected }`. Harmless today because `sanitize` is pure, but it is the one shape in which a harness row can report an `actual` that was not the value it graded, so a future non-pure or memoised implementation would produce a row that is internally inconsistent and reads as green. Inherited from the snippet in the task plan (step 4), not invented by the executor. Every other migrated `run` callback in the harness binds the result to a local first (see Sections 1, 2, 4).
+- **suggested_action:** Bind once: `const actual = PassthroughLink.sanitize(fixture.input); return { actual, pass: actual === fixture.expected };`. If CODE-PATTERNS.md's "Harness section renderers" entry gains a Gotchas line, note that `run` must call the function under test exactly once and grade the bound value.
+- **resolved_by:** 
+
+## FIND-SPRINT-010-14
+- **source:** TASK-036 (code-reviewer)
+- **type:** claude-md
+- **severity:** low
+- **status:** open
+- **location:** CLAUDE.md (Conventions — "Behavior changes ship with their docs, in the same commit")
+- **description:** The convention added in SPRINT-009 (commit 76d7e8e) misses on both halves when measured against TASK-036, the first behavior change to land under it. (1) Its trigger list is "alters a shared helper's signature, adds or removes a UI control, or changes what reads/writes `localStorage`" — TASK-036 did none of those. It changed a shared helper's *behavior* while keeping its signature (`PassthroughLink.sanitize(url)` in, string out), which is exactly the shape of change that leaves prose stale: three of the four doc corrections this task shipped (ARCHITECTURE's Quill-editors bullet, README's Link-button bullet, CODE-PATTERNS' sanitization-contract bullet) had drifted precisely because a signature-preserving behavior change is not on the list. The executor updated them anyway, so the convention got the outcome it wants without the rule requiring it. (2) "in the same commit" does not match how any task in this repo commits: TASK-036 split the change across `fix(TASK-036)` / `test(TASK-036)` / two `docs(TASK-036)` commits, and TASK-035 before it split `refactor`/`fix`/`docs`/`test` the same way. Read literally, every SoloFlow task violates the convention while satisfying its intent, which trains readers to skip the rule.
+- **suggested_action:** Widen the trigger to cover signature-preserving behavior changes — e.g. "changes what a shared helper accepts, rejects, or returns for the same inputs" alongside the existing three — and relax "in the same commit" to "in the same task (before the task's final commit)", which is enforceable against the repo's actual `fix`/`test`/`docs` commit split. Consider for `/sf:compound` rather than an in-sprint fix.
 - **resolved_by:** 
