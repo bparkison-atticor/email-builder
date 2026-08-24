@@ -2125,19 +2125,19 @@ function buildTestDataContext(data) {
 }
 
 // Sources humanizeTemplateError's caller can attribute a raw error message
-// to (TASK-040). Ordered most-specific first: attributeTemplateError below
-// walks this table top to bottom and returns the label of the first source
-// whose rendered text contains the offending {{token}}. The body editors go
-// last on purpose — they are by far the largest fields in the document and
-// the most likely to contain an incidental substring match (e.g. a marketer
-// pasting example markup into body copy that happens to echo a token typed
-// elsewhere).
+// to (TASK-040). attributeTemplateError below tests every entry in this
+// table and returns a label only when exactly one entry's rendered text
+// contains the offending {{token}}; zero matches or two-or-more matches both
+// fall back to 'Template'. Array order is cosmetic only and does not affect
+// the result — e.g. an incidental substring match in body copy (a marketer
+// pasting example markup that happens to echo a token typed elsewhere)
+// produces a second hit and therefore a decline to 'Template', not a wrong
+// field attribution.
 //
 // Quill entries' text() concatenates root.innerHTML (the token as it sits in
 // the editor's HTML, e.g. quote characters may be entity-escaped) with
 // getText() (the plain-text form) so either representation of the needle can
-// match — see attributeTemplateError's "Lowest confidence" note below if a
-// live check ever shows a plain-text microcopy token failing to attribute.
+// match.
 const TEMPLATE_ERROR_SOURCES = [
   { label: 'Preheader', text: () => els.preheader.value },
   { label: 'CTA microcopy', text: () => ctaMicrocopyQuill.root.innerHTML + '\n' + ctaMicrocopyQuill.getText() },
@@ -2166,10 +2166,11 @@ const TEMPLATE_ERROR_SOURCES = [
 // guessing, since a wrong field name sends the marketer hunting somewhere
 // with no error in it.
 //
-// Lowest confidence: whether the needle extracted from a Handlebars message
-// ever matches editor innerHTML in practice. If a live check shows the plain
-// microcopy case missing attribution, add getText()-only matching with
-// whitespace normalization before widening the regex.
+// Confirmed live (TASK-040 browser probes): microcopy and preheader tokens
+// both attribute correctly through the innerHTML+getText() matching above.
+// A possible future widening, if a new case ever needs it: getText()-only
+// matching with whitespace normalization, alongside the current
+// innerHTML+getText() concatenation.
 function attributeTemplateError(message) {
   if (!message) return 'Template';
   // [ \t] deliberately excludes \n: a real Handlebars message's source
