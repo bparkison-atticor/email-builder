@@ -1,7 +1,7 @@
 ---
 sprint: SPRINT-010
-pending_count: 21
-last_updated: "2026-08-24T18:55:26.273Z"
+pending_count: 27
+last_updated: "2026-08-24T20:40:00.000Z"
 ---
 # Findings Queue
 
@@ -233,4 +233,63 @@ SPRINT-010 started with missing infra: playwright; tests deferred.
 - **location:** index.html:1575-1607 (the helper's comment block), index.html:1615 (the unnamed wrapper regex), CODE-PATTERNS.md:24-26 (the `stripQuillEmptyParagraphs` entry)
 - **description:** The helper's contract is now stated twice, near-verbatim, in two files that must be edited together. Three claims are duplicated almost word for word: the "name only covers the original case" note, the "only matches a wrapper with nothing between its own open and close tags" note, and the entire "deliberately does NOT remove a bare `<p></p>` — `richTextToMjText` treats an interior empty paragraph as a real blank line; only `hasRichHtml` compares this function's output against the literal `'<p></p>'`" paragraph. Both copies also enumerate the inline-wrapper tag list (`em`, `strong`, `s`, `u`, `a`, `span`) in prose while the deciding construct is an anonymous inline regex literal at index.html:1615, so neither copy can be checked against anything but itself — the same shape as FIND-SPRINT-010-17/-18, in prose written during the sprint that swept that class out of this same file. Nothing is wrong today (the lists match the regex exactly). The exposure is that adding `<b>`/`<i>` to the alternation, or dropping a member, leaves two prose enumerations silently stale, and CODE-PATTERNS.md's own Documentation Conventions bullet states the anchor-drift guard cannot catch stale prose around a still-resolving anchor.
 - **suggested_action:** Hoist the alternation into a named constant beside the helper (e.g. `const EMPTY_INLINE_WRAPPER = /<(em|strong|s|u|a|span)(\s[^>]*)?><\/\1>/g`) so both docs can cite grep `const EMPTY_INLINE_WRAPPER` instead of restating the list, and collapse the duplicated contract paragraphs to one home — keep the mechanism notes inline and have the CODE-PATTERNS entry point at them, or the reverse.
+- **resolved_by:** 
+
+## FIND-SPRINT-010-24
+- **source:** TASK-040 (executor)
+- **type:** bug
+- **severity:** high
+- **status:** open
+- **location:** index.html:2138 (humanizeTemplateError, the /Expecting 'CLOSE_BLOCK'/ branch)
+- **description:** The first and most specific branch of humanizeTemplateError -- checked before mismatched-tags, CLOSE_RAW_BLOCK, generic CLOSE, and generic Parse error -- is unreachable for any real unclosed block in this app's Handlebars build. Confirmed live in headless Chromium: typing {{#if foo}}, {{#equals foo "bar"}}, or {{#each foo}} (each left unclosed, nothing after) into a field and enabling Test data produces the raw message Parse error on line N: ...</body></html>  / Expecting 'OPEN_INVERSE_CHAIN', 'INVERSE', 'OPEN_ENDBLOCK', got 'EOF' for all three -- never Expecting 'CLOSE_BLOCK'. Handlebars' grammar allows an else-chain after any block before requiring the closing tag, so this appears to be the actual token name for every unclosed-block case, not a rare variant. The existing HUMANIZE_FIXTURES row ("unclosed block (named)", label unclosed block (named)) pins the branch against a hand-written synthetic message containing the literal string Expecting 'CLOSE_BLOCK', so the harness stays green while the branch never fires against real output -- the marketer sees the generic "Parse error ... check your {{…}} tags for typos or missing braces" message instead of the specific "unclosed {{#if}} block -- add a matching {{/if}}." wording for every real unclosed block. Also means the EOF-style message carries no {{token}} substring at all, so TASK-040's attributeTemplateError correctly (per its own conservative design) falls back to the neutral 'Template' prefix for this case rather than the field-specific one -- not an attribution bug, but it means the field name is never shown for the single most common template-authoring mistake (forgetting a closing tag).
+- **suggested_action:** Update the CLOSE_BLOCK branch's condition to also match /Expecting .*OPEN_ENDBLOCK/ (or replace it outright, since CLOSE_BLOCK may be genuinely dead), and re-capture the HUMANIZE_FIXTURES synthetic message from a real captured error rather than a hand-written guess. Re-verify live for if/each/equals/with and any custom block helpers in use.
+- **resolved_by:**
+
+## FIND-SPRINT-010-25
+- **source:** TASK-040 (verifier)
+- **type:** bug
+- **severity:** medium
+- **status:** open
+- **location:** index.html:2237 (humanizeTemplateError's render-time fallback return)
+- **description:** The render-time fallback branch (`return \`${field}: \` + message.split('\n')[0];`) forwards the library's first line verbatim, so a Handlebars *lexical* error reaches the banner raw, complete with a line number that points at compiled HTML the marketer never sees. Reproduced live in headless Chromium at HEAD: typing `{{{{raw}}}}x` into the CTA microcopy field yields the banner `Template: Lexical error on line 201. Unrecognized text.` — "Lexical error", "Unrecognized text" and "line 201" are all raw library output, which is exactly what CLAUDE.md's humanization convention forbids ("Line numbers that refer to compiled HTML the marketer never sees must be stripped"). Pre-existing, not introduced by TASK-040: the same input on the pre-task build (2164178) produces `Body copy: Lexical error on line 201. Unrecognized text.`, i.e. only the prefix changed. The branch above it (`/^Parse error/i`) already strips the line number for parse errors; lexical errors take a different message prefix and fall past every pattern-match to the passthrough. The neighbouring `humanizePromoError` (index.html:4454) carries the comment "Do not interpolate e.message — per CLAUDE.md, nothing raw reaches", so the repo has the correct posture one function away.
+- **suggested_action:** Add a `/^Lexical error/i` branch mapping to a plain-English message (e.g. `${field}: template syntax error — check your {{…}} and {{{{…}}}} tags for stray or unmatched braces.`), or make the final fallback strip any `on line N`/`line N` fragment before emitting. Add a HUMANIZE_FIXTURES row whose `input` is the real captured message `Lexical error on line 201. Unrecognized text.\n...rgin:0;">{{{{raw}}}}x</p></div>       \n-----------------------^` so the branch is pinned against real output rather than a synthetic string.
+- **resolved_by:**
+
+## FIND-SPRINT-010-26
+- **source:** TASK-040 (verifier)
+- **type:** claude-md
+- **severity:** medium
+- **status:** open
+- **description:** Nothing in this repo's conventions requires that a fixture (or an acceptance criterion) which quotes an exact library error string be *captured from a live run* rather than hand-written, and the cost of that gap is now visible three ways in one function. (1) The pre-existing "unclosed block (named)" HUMANIZE_FIXTURES row pins a hand-written `Expecting 'CLOSE_BLOCK', got 'EOF'` message; independently swept 20 malformed-template shapes through `Handlebars.compile` in the shipped 4.7.8 build and *none* produces `CLOSE_BLOCK`, so the row has been green over the branch's entire life while the branch never fired (this is FIND-SPRINT-010-24). (2) TASK-040's plan then wrote AC#7 around that same impossible string ("The #warn banner ... reads 'CTA microcopy: unclosed {{#if}} block — add a matching {{/if}}.'"), producing an acceptance criterion no correct implementation could ever satisfy and costing the executor a live-debugging cycle to discover it. (3) TASK-040's new AC#6 fixture repeats the pattern — a second hand-written CLOSE_BLOCK message, green, grading an unreachable path (it does still pin field threading, which is why it is not worthless). The same task's *other* live discovery — that `\s` in the needle regex walks across the caret line — was only caught because the executor ran the real thing.
+- **suggested_action:** Add a bullet to CODE-PATTERNS.md's Documentation Conventions (or CLAUDE.md Conventions): any fixture `input` or acceptance-criterion string that reproduces third-party library output must be captured from a live run and the capture method named in a comment beside it; hand-written approximations of library messages are not evidence that the branch they exercise is reachable. Planners should not quote an expected user-facing string in an AC unless it was observed, or should phrase the AC as "the banner names the field" rather than pinning exact wording.
+- **resolved_by:**
+
+## FIND-SPRINT-010-27
+- **source:** TASK-040 (verifier)
+- **type:** claude-md
+- **severity:** medium
+- **status:** open
+- **location:** .soloflow/active/plans/TASK-040-plan.md (Implementation step 3 vs. Hardest Decision)
+- **description:** The TASK-040 plan states its central design contract twice, in two places, with opposite meanings, and the acceptance criteria pin neither. Implementation step 3 says "Walk `TEMPLATE_ERROR_SOURCES` in order; return the first `label` whose `text()` contains the needle." The Hardest Decision section says "every uncertain case — escaped entities, a token split by formatting, **a token present in two fields** — returns `'Template'` rather than guessing." Those two sentences prescribe different behaviour for the multi-field case, and the executor (reasonably) implemented the step-3 version, which produces the wrong-field attribution the task's own Objective calls "worse than one that names none". Compounding it, step 7 / AC#7 prescribed only *single-field* live checks (microcopy, preheader, split-token), so the one scenario where the two halves of the plan disagree was never exercised, and the Rejected Alternatives section's stated mind-changing trigger ("Would change my mind if step 7 shows attribution landing on the wrong field in any realistic case") could not fire.
+- **suggested_action:** Add a planning convention: when a plan states a design contract in prose (Hardest Decision / Rejected Alternatives), each clause of that contract must have either a matching implementation step or an acceptance criterion, and the live-verification step must include at least one scenario per clause. A plan-authoring self-check ("does any implementation step contradict the design contract?") would have caught this one on read.
+- **resolved_by:**
+
+## FIND-SPRINT-010-28
+- **source:** TASK-040 (code-reviewer)
+- **type:** improvement
+- **severity:** medium
+- **status:** open
+- **location:** index.html:2141 (TEMPLATE_ERROR_SOURCES), index.html:1881 (ctaText into mj-button), index.html:1981 (promo headline into buildPromoJsonLd), README.md:103
+- **description:** `TEMPLATE_ERROR_SOURCES` covers five fields, but they are not the only fields whose text reaches `Handlebars.compile` in `applyTestData`. `applyTestData` compiles the *entire* rendered document, so every user-editable string that survives into the compiled HTML is token-bearing in practice. `escapeHtml` escapes `& < > " '` and leaves `{` and `}` untouched, so a `{{#if foo}}` typed into **Button text** (`els.ctaText`, escaped into `mj-button` at index.html:1881) or into **Promo headline / body / URL** (`buildPromoJsonLd`, index.html:1981, emitted into an `mj-raw` JSON-LD `<script>`) throws the same parse error. Behaviour is safe — no source's `text()` contains the needle, `hits.length === 0`, and attribution correctly declines to the neutral `Template:` prefix — so this is a coverage gap, not a misattribution bug. Two artifacts of TASK-040 nevertheless assert a completeness that does not hold: the new harness config row is described as guarding "a new token-bearing input (e.g. a *future* field) shipping without an attribution entry" when several such fields already exist today, and README.md:103's enumeration ("any field with `{{tokens}}` — preheader, CTA microcopy, CTA destination, or body copy") reads as the exhaustive set, so a marketer with a broken token in Button text is told the banner does not apply to them.
+- **suggested_action:** Decide the scope explicitly, then make code and docs agree. Either (a) add `Button text` (`() => els.ctaText.value`) and the three promo inputs to `TEMPLATE_ERROR_SOURCES`, bump the config row's `length === 5` to the new count, and extend README.md:103's enumeration; or (b) keep the five deliberately and reword the config row's `description` and the README enumeration to say these are the five fields attribution *covers* rather than the only fields that can carry tokens. Option (b) is the cheaper honest fix if the promo/JSON-LD fields are not considered marketer-authored token surfaces.
+- **resolved_by:**
+
+## FIND-SPRINT-010-29
+- **source:** TASK-040 (code-reviewer)
+- **type:** cleanup
+- **severity:** low
+- **status:** open
+- **location:** index.html:2143, 2145, 2146 (TEMPLATE_ERROR_SOURCES Quill entries)
+- **description:** The three Quill entries each hand-roll the identical haystack expression `quill.root.innerHTML + '\n' + quill.getText()`. The concatenation is not self-explanatory — it exists so a needle can match either the entity-escaped HTML form or the plain-text form of a token — and its meaning currently lives only in the comment block above the table, four lines away from the first use. A fourth Quill-backed field would copy the expression a fourth time, and a maintainer who "simplified" one of the three to just `getText()` would silently narrow attribution for that field only, with no harness row to catch it (the config row checks labels and length, not `text()` behaviour). No existing helper covers this: `hasRichHtml` (index.html:4781) takes `root.innerHTML` and `plainTextLength` (index.html:4580) takes `getText()`, but neither returns a combined search haystack.
+- **suggested_action:** Extract a one-line `quillSearchText(quill)` beside `TEMPLATE_ERROR_SOURCES` returning `quill.root.innerHTML + '\n' + quill.getText()`, carrying the "either representation of the needle can match" rationale as its own comment, and call it from the three entries. Low priority — three inline copies in a declarative table is not yet painful.
 - **resolved_by:** 
