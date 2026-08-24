@@ -3688,13 +3688,21 @@ function renderTestHarness() {
   // --- Section 16: documentation anchor drift guard (TASK-032) ---
   // The dev docs point at code with greppable anchors instead of line
   // numbers. This section fetches the docs, extracts every needle at
-  // runtime, and asserts each one still resolves in index.html.
+  // runtime, and asserts each one still resolves in index.html's
+  // PRODUCTION source (FIND-SPRINT-009-24) — see the prodSrc build below.
   //
-  // DO NOT write any anchor needle as a literal anywhere in this file.
-  // The guard asserts "needle occurs in index.html's source" — a needle
-  // quoted here would match itself and pass forever regardless of the
-  // real code. That is the FIND-SPRINT-007-7 vacuous-pass trap, and it
-  // is why every needle below is captured from the fetched markdown.
+  // Needles are matched against production source only, so a needle
+  // literal written inside this function (renderTestHarness) is inert —
+  // it is sliced out of prodSrc before any check runs, by construction.
+  // That is exactly what FIND-SPRINT-007-7's old blanket rule ("never
+  // write an anchor needle as a literal ANYWHERE in this file") was
+  // protecting against; it is now enforced structurally instead of by
+  // convention, which is why PROD_NEEDLE_FLOORS below is allowed to write
+  // needle literals. The rule that survives: never write a needle literal
+  // in a PRODUCTION comment or string OUTSIDE this function — that would
+  // match itself in prodSrc and pass forever regardless of the real code.
+  // Needles themselves are always captured from the fetched markdown
+  // below, never hard-coded here.
   const ANCHOR_FLOORS = { 'README.md': 2, 'CODE-PATTERNS.md': 18, 'ARCHITECTURE.md': 4, 'CLAUDE.md': 1 };
   const ANCHOR_DOCS = Object.keys(ANCHOR_FLOORS);
 
@@ -3727,12 +3735,53 @@ function renderTestHarness() {
     }
 
     const src = sources['index.html'];
+    // Needles are matched against PRODUCTION source only (FIND-SPRINT-009-24).
+    // The harness's own body and every HTML comment are sliced out first, so a
+    // needle that survives only as a fixture string or in a stale comment can
+    // no longer keep a deleted call site green.
+    //
+    // The exclusion starts at the END of the declaration line, so
+    // `function renderTestHarness(` itself stays anchorable from the docs.
+    // renderTestHarness is a top-level declaration and nothing inside it starts
+    // a line at column 0 (verified: the only column-0 line inside its body is
+    // its own closing brace), so the first line-initial '}' after it is that
+    // closing brace. Do NOT use /^\}$/m — index.html is CRLF, so '$' never
+    // matches before the '\r'.
+    const hDecl = src.indexOf('function renderTestHarness(');
+    const hStart = hDecl === -1 ? -1 : src.indexOf('\n', hDecl);
+    const hEndRel = hDecl === -1 ? -1 : src.indexOf('\n}', hDecl);
+    const hEnd = hEndRel === -1 ? -1 : hEndRel + 2;
+    const boundsOk = hDecl > 0 && hStart > hDecl && hEnd > hStart && (hEnd - hStart) > 20000
+      && src.slice(hStart, hEnd).endsWith('}');
+    const harnessSrc = boundsOk ? src.slice(hStart, hEnd) : '';
+    const outsideHarness = boundsOk ? src.slice(0, hStart) + src.slice(hEnd) : src;
+    const prodSrc = outsideHarness.replace(/<!--[\s\S]*?-->/g, '');
+    const countIn = (hay, ndl) => hay.split(ndl).length - 1;
+
     // The fetch stage above has its own catch; this one covers row-building.
     // Without it, a throw here dies as an unhandled rejection and the section
     // renders heading-only — reading as "nothing to check" instead of FAIL.
     try {
       const fixtures = [];
       const seen = new Map(); // needle -> [docs that carry it]
+
+      fixtures.push({
+        label: 'renderTestHarness bounds resolved for production-only matching (' + (hEnd - hStart) + ' chars)',
+        check: () => boundsOk,
+        description: 'Every row below matches against prodSrc, which is built by slicing exactly this range (renderTestHarness\'s own body) out of the fetched source and then stripping HTML comments. A FAIL here means the slice bounds broke — the start anchor moved, the harness collapsed under 20000 chars, or its body no longer ends where expected — and prodSrc has silently fallen back to (near) the whole file, so every row below cannot be trusted until this is fixed. Fix the bounds; do not lower the 20000-char floor.',
+      });
+
+      fixtures.push({
+        label: 'Split proven: a harness-only literal is excluded from production source',
+        check: () => src.includes('__harnessProbeA') && !prodSrc.includes('__harnessProbeA'),
+        description: '__harnessProbeA exists only inside this function\'s own MODULE_TOGGLE_FIXTURES scratch config — never as a real createModuleToggle() call site. If this FAILs, the harness-body exclusion has broken and every production-only check below is vacuous.',
+      });
+
+      fixtures.push({
+        label: 'Split proven: an HTML-comment-only phrase is excluded from production source',
+        check: () => src.includes('RUNTIME-EXTENDED CONTAINER') && !prodSrc.includes('RUNTIME-EXTENDED CONTAINER'),
+        description: 'RUNTIME-EXTENDED CONTAINER occurs exactly once, inside the preview-header HTML comment, and nowhere else. If this FAILs, the HTML-comment exclusion has broken and every production-only check below is vacuous.',
+      });
 
       for (const doc of ANCHOR_DOCS) {
         // Fresh regex per iteration — a /g regex hoisted out of the loop is
@@ -3750,10 +3799,34 @@ function renderTestHarness() {
       }
 
       for (const [needle, docs] of seen) {
+        const prodHit = prodSrc.includes(needle);
+        let failHint = '';
+        if (!prodHit) {
+          const harnessCount = countIn(harnessSrc, needle);
+          const commentCount = countIn(outsideHarness, needle) - countIn(prodSrc, needle);
+          const bits = [];
+          if (harnessCount > 0) bits.push(harnessCount + ' inside the harness body');
+          if (commentCount > 0) bits.push(commentCount + ' inside an HTML comment');
+          failHint = bits.length ? ' [found only: ' + bits.join(', ') + ']' : '';
+        }
         fixtures.push({
-          label: docs.join(' + ') + ' -> ' + needle,
-          check: () => src.includes(needle),
-          description: 'The doc anchor must occur at least once in index.html. A FAIL means the identifier was renamed or deleted and the doc now points at nothing — fix the doc (or restore the identifier) in the same commit.',
+          label: docs.join(' + ') + ' -> ' + needle + failHint,
+          check: () => prodHit,
+          description: 'The doc anchor must occur at least once in index.html\'s PRODUCTION source — occurrences inside renderTestHarness\'s own body or inside an HTML comment deliberately don\'t count (FIND-SPRINT-009-24), so a needle surviving only as a fixture string or a stale comment no longer keeps a deleted call site green. A FAIL means the identifier was renamed or deleted from production code — fix the doc (or restore the identifier) in the same commit. To document harness internals specifically, anchor `function renderTestHarness` and name the helper functions in prose instead of as a grep anchor.',
+        });
+      }
+
+      // Production call-site floors (FIND-SPRINT-009-24). Writing these
+      // needle literals here is safe: this function's own body is excluded
+      // from prodSrc by construction (see the prodSrc build above), so a
+      // literal here can never satisfy the check it grades.
+      const PROD_NEEDLE_FLOORS = { "createModuleToggle('": 4 };
+      for (const [needle, floor] of Object.entries(PROD_NEEDLE_FLOORS)) {
+        const actualCount = countIn(prodSrc, needle);
+        fixtures.push({
+          label: needle + ': at least ' + floor + ' production call sites (found ' + actualCount + ')',
+          check: () => seen.has(needle) && actualCount >= floor,
+          description: 'Four production callers are expected for this needle: CTA, Promo, Test data, and Dark mode. A FAIL below the floor means a caller was deleted — lower the value in PROD_NEEDLE_FLOORS in the same commit if the removal was deliberate. A FAIL because the needle is no longer a doc anchor at all means it was pruned from the docs — remove this table entry in that case instead.',
         });
       }
 
