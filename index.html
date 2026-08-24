@@ -3403,12 +3403,41 @@ function renderTestHarness() {
       check() {
         const handler = ctaMicrocopyQuill.getModule('toolbar').handlers.link;
         if (typeof handler !== 'function') return false;
-        handler();
-        const wired = ownerEditor === ctaMicrocopyQuill && linkModal.classList.contains('visible');
-        closeLinkModal();
-        return wired;
+        // This invokes the real production handler, which focuses the editor
+        // and mutates the shared link-dialog module state (activeElement,
+        // linkDestination.value, the active link-type button). Snapshot before
+        // calling it and restore in `finally` — same save/restore discipline
+        // Section 3 uses around `const priorValue = localStorage.getItem(LS_KEY);`.
+        const priorFocus = document.activeElement;
+        const priorDestination = linkDestination.value;
+        const priorLinkType = (Array.from(linkTypeButtons).find(b => b.classList.contains('active')) || {}).dataset?.linkType || null;
+        try {
+          handler();
+          const wired = ownerEditor === ctaMicrocopyQuill && linkModal.classList.contains('visible');
+          closeLinkModal();
+          return wired;
+        } finally {
+          linkDestination.value = priorDestination;
+          linkTypeButtons.forEach(b => {
+            const isActive = b.dataset.linkType === priorLinkType;
+            b.classList.toggle('active', isActive);
+            b.setAttribute('aria-pressed', String(isActive));
+          });
+          updateLinkFields();
+          // closeLinkModal() above just focused priorFocus's editor (the real
+          // production side effect on a real click); hand focus off to the
+          // harness overlay instead of restoring priorFocus exactly, since the
+          // overlay is modal and leaving focus underneath it would be wrong.
+          // The panel renders before it gains .visible (see the Ctrl+Shift+T
+          // handler below), so #testHarnessClose is inside a display:none
+          // subtree here and this focus() call is a no-op in that flow —
+          // harmless, and it keeps this guard self-contained if ever invoked
+          // standalone with the panel already visible. The real hand-off for
+          // the Ctrl+Shift+T flow happens after panel.classList.add('visible').
+          document.getElementById('testHarnessClose').focus();
+        }
       },
-      description: 'Invokes the toolbar module\'s own "link" handler — the same function Quill calls on a real click — to prove the "Toolbar override" forEach loop includes ctaMicrocopyQuill and routes it through openLinkModal(ctaMicrocopyQuill), not just bodyAboveQuill/bodyBelowQuill or Quill\'s unwired default link behaviour.',
+      description: 'Invokes the toolbar module\'s own "link" handler — the same function Quill calls on a real click — to prove the "Toolbar override" forEach loop includes ctaMicrocopyQuill and routes it through openLinkModal(ctaMicrocopyQuill), not just bodyAboveQuill/bodyBelowQuill or Quill\'s unwired default link behaviour. Because this exercises the real production path, it snapshots document.activeElement, linkDestination.value, and the active link-type button beforehand and restores linkDestination.value and the active link-type button in a finally block — same save/restore discipline as Section 3\'s priorValue — while sending activeElement into the harness overlay rather than back to its exact prior value, since the overlay is modal.',
     },
   ];
 
@@ -4695,6 +4724,13 @@ document.addEventListener('keydown', (e) => {
     } else {
       renderTestHarness();
       panel.classList.add('visible');
+      // renderTestHarness() runs before .visible is added, so #testHarnessClose
+      // is inside a display:none subtree until this point — focus() only takes
+      // effect once the panel is actually visible. Without this, focus is left
+      // wherever it was (often the hidden CTA microcopy Quill editor, via the
+      // MICROCOPY_DOM_GUARDS link-handler guard) and a stray keystroke types
+      // into the compiled email behind the overlay.
+      document.getElementById('testHarnessClose').focus();
     }
     return;
   }
