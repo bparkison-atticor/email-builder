@@ -3434,6 +3434,53 @@ function renderTestHarness() {
       }], 'FAIL — guard crashed while building rows');
     }
   })();
+
+  // --- Section 17: harness renderer self-check — throw containment (TASK-035) ---
+  // renderHarnessRows' throw-containment guarantee (a fixture whose run()
+  // throws renders one FAIL row instead of aborting the harness) has no
+  // other regression coverage: every production fixture in Sections 1-15
+  // passes validly, so the try/catch inside renderHarnessRows is never
+  // exercised by a real run. Without a permanent check here, a future edit
+  // could silently drop that try/catch and nothing would ever go red.
+  //
+  // Both predicate checks below build their own detached scratch <div> and
+  // call renderHarnessRows/harnessSection against it directly — never
+  // against `body` — so they cannot disturb the visible render or the
+  // first-header-margin logic in harnessSection (which reads
+  // body.children.length at call time).
+  harnessSection(body, 'Harness renderer self-check — throw containment');
+
+  renderPredicateFixtures(body, [
+    {
+      label: 'renderHarnessRows: a throwing run() renders one FAIL row carrying the exception text',
+      check() {
+        const scratch = document.createElement('div');
+        renderHarnessRows(scratch, [{ label: 'probe' }], () => { throw new Error('probe boom'); });
+        const rows = scratch.querySelectorAll('.harness-row');
+        if (rows.length !== 1) return false;
+        return rows[0].classList.contains('fail')
+          && rows[0].textContent.includes('probe boom')
+          && rows[0].textContent.includes('Threw');
+      },
+      description: 'A fixture whose run() throws must not propagate the exception out of renderHarnessRows — it renders as pass:false with a Threw field and the exception message, per the try/catch documented on renderHarnessRows.',
+    },
+    {
+      label: 'renderHarnessRows: a throw in one fixture does not block its siblings from rendering',
+      check() {
+        const scratch = document.createElement('div');
+        renderHarnessRows(scratch, [
+          { label: 'before' },
+          { label: 'throws' },
+          { label: 'after' },
+        ], (fixture) => {
+          if (fixture.label === 'throws') throw new Error('boom');
+          return { actual: 'ok', pass: true };
+        });
+        return scratch.querySelectorAll('.harness-row').length === 3;
+      },
+      description: 'Three fixtures in one array, the middle one throwing, must still yield three rendered rows — this is the failure mode the try/catch fixes: before this task, a throw here would blank every section after it.',
+    },
+  ], 'FAIL — renderHarnessRows throw containment regressed');
 }
 
 // resolveTokenPath(path, data) — walk a dot-separated path through `data`.
