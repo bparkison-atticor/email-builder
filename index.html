@@ -1224,11 +1224,41 @@ els.preheader.addEventListener('input', () => {
 });
 
 // --- Quill rich text editors ---
-// Override the default link sanitizer so {{variable}}, tel:, and other non-URL
-// patterns are accepted without being stripped or mangled.
+// Override the default link sanitizer so {{variable}} and {{{variable}}}
+// Handlebars tokens, in-page "#" anchors, and the schemes in
+// LINK_SCHEME_ALLOWLIST are accepted without being stripped or mangled —
+// everything else (javascript:, data:, vbscript:, etc.) is rejected. See
+// PassthroughLink.sanitize below for the allowlist check itself.
 const QuillLink = Quill.import('formats/link');
+const LINK_SCHEME_ALLOWLIST = ['http:', 'https:', 'mailto:', 'tel:', 'sms:'];
 class PassthroughLink extends QuillLink {
-  static sanitize(url) { return url; }
+  // Resolves a scheme from `url` and allows it through only if it is in
+  // LINK_SCHEME_ALLOWLIST, or the value is a Handlebars token ({{...}} /
+  // {{{...}}}) or an in-page "#" anchor, or the value has no scheme at all
+  // (a bare host like "www.example.com" or a relative path — not a
+  // javascript: URL by construction, so there is nothing to gain by
+  // rejecting it). Everything else returns '#' rather than delegating to
+  // QuillLink's own rejection value (`about:blank`), which the preview's
+  // injected click handler (PREVIEW_LINK_HANDLER) would happily
+  // window.open — '#' is the value that handler already treats as a no-op
+  // in-page anchor, and it does not depend on a specific CDN build's
+  // internals (the quill@2 CDN tag floats).
+  //
+  // The scheme is resolved from a control-character-stripped, lowercased
+  // *probe* of the input — never from the raw value, which is what gets
+  // returned. Browsers strip ASCII whitespace/control characters from
+  // *inside* a URL scheme when parsing it, so 'java\tscript:alert(1)' and
+  // 'java\nscript:alert(1)' are live javascript: URLs that a naive
+  // startsWith('javascript:') check would miss.
+  static sanitize(url) {
+    const raw = String(url ?? '');
+    const probe = raw.replace(/[\u0000-\u0020]/g, '').toLowerCase();
+    if (probe.startsWith('{{')) return raw;
+    if (probe.startsWith('#')) return raw;
+    const scheme = (probe.match(/^[a-z][a-z0-9+.\-]*:/) || [''])[0];
+    if (!scheme) return raw;
+    return LINK_SCHEME_ALLOWLIST.includes(scheme) ? raw : '#';
+  }
 }
 Quill.register(PassthroughLink, true);
 
@@ -1255,8 +1285,9 @@ const bodyBelowQuill = new Quill('#bodyBelow', {
 bodyBelowQuill.root.setAttribute('aria-labelledby', 'bodyBelowLabel');
 
 // Microcopy toolbar deliberately omits lists: this is one or two sentences
-// under the button, and the compiled output suppresses the typed-bullet
-// converter so fine-print starting with '*' or '—' stays a sentence.
+// under the button, and the compiled output passes convertTypedBullets:
+// false, so the typed-bullet conversion never runs — fine print is never
+// checked against BULLET_PREFIX, regardless of what glyph it starts with.
 const microcopyToolbar = [['bold', 'italic', 'link']];
 const microcopyFormats = ['bold', 'italic', 'link'];
 
@@ -1271,6 +1302,7 @@ ctaMicrocopyQuill.root.setAttribute('aria-labelledby', 'ctaMicrocopyLabel');
 // --- Link insert modal state (TASK-001) ---
 let ownerEditor = null;
 let ownerRange = null;        // captured in openLinkModal; used in applyLink
+let linkFocusTimer = null;    // pending setTimeout id from openLinkModal's destination-focus hop
 const linkModal = document.getElementById('linkModal');
 const linkDestination = document.getElementById('linkDestination');
 const linkDestinationLabel = document.getElementById('linkDestinationLabel');
@@ -1356,10 +1388,14 @@ function openLinkModal(quill) {
   linkDestination.value = prefilledValue;
   updateLinkFields();
   linkModal.classList.add('visible');
-  setTimeout(() => { linkDestination.focus(); }, 50);
+  linkFocusTimer = setTimeout(() => { linkDestination.focus(); }, 50);
 }
 
 function closeLinkModal() {
+  // Closing within 50ms of opening otherwise lets the pending setTimeout above
+  // fire after this function returns, yanking focus into a display:none input.
+  clearTimeout(linkFocusTimer);
+  linkFocusTimer = null;
   linkModal.classList.remove('visible');
   if (ownerEditor) ownerEditor.focus();
   ownerEditor = null;
@@ -1536,10 +1572,49 @@ function autoLinkPhones(root) {
   });
 }
 
-// Shared Quill empty-paragraph cleaning rule — used by both the emptiness
-// predicate and richTextToMjText's own parse input. Keep these in one place.
+// Shared Quill artifact-cleaning rule used by both the emptiness predicate
+// (hasRichHtml) and richTextToMjText's own parse input (see its
+// `div.innerHTML = cleaned` line). The name only covers the original
+// double-Enter-paragraph case (TASK-039 kept it anyway: renaming a function
+// with two call sites for cosmetic precision isn't worth the diff — the
+// contract lives in this comment, not the identifier).
+//
+// Quill leaves a few "empty" states behind that a human would call blank but
+// the raw innerHTML does not:
+//   - <p><br></p> — Quill's own marker for a paragraph the user hit Enter
+//     twice on with nothing typed.
+//   - <span class="ql-cursor">\uFEFF</span>, optionally wrapped in one or
+//     more inline format tags (<em>, <strong>, ...) — left behind when the
+//     user clicks a toolbar format button (Bold, Italic, ...) with an empty
+//     selection and then clicks away without typing. Quill "arms" the format
+//     for the next keystroke and stamps a zero-width non-breaking space
+//     (U+FEFF) inside a cursor-guide span so the caret has somewhere to
+//     render; if no keystroke ever comes, the span and its wrapper(s) stay in
+//     root.innerHTML. Confirmed live in both a body editor and the CTA
+//     microcopy editor: Bold alone leaves <strong><span class="ql-cursor">
+//     ...</span></strong>, Italic alone leaves the <em> equivalent, and
+//     Bold+Italic together leave them nested two deep.
+// Removing the cursor span can leave an emptied inline wrapper behind
+// (<em></em>), and armed formats nest (<strong><em></em></strong>) — the
+// do/while loop below iterates to a fixpoint so nesting of any depth
+// collapses completely, not just one level. It only matches a wrapper with
+// nothing between its own open and close tags, so a genuinely non-empty
+// <a href="...">text</a> is never touched.
+// Deliberately does NOT remove a bare <p></p> — richTextToMjText treats an
+// interior empty paragraph as a real (if odd) blank line in
+// <p>a</p><p></p><p>b</p>; only hasRichHtml additionally compares this
+// function's output against the literal '<p></p>' string to call a *whole*
+// input empty.
 function stripQuillEmptyParagraphs(html) {
-  return (html || '').replace(/<p><br><\/p>/g, '').trim();
+  let out = String(html ?? '')
+    .replace(/<span class="ql-cursor">[\s\S]*?<\/span>/g, '')
+    .replace(/\uFEFF/g, '');
+  let prev;
+  do {
+    prev = out;
+    out = out.replace(/<(em|strong|s|u|a|span)(\s[^>]*)?><\/\1>/g, '');
+  } while (out !== prev);
+  return out.replace(/<p><br><\/p>/g, '').trim();
 }
 
 // Pure: does this Quill innerHTML carry any real content? Quill's "empty"
@@ -1561,7 +1636,9 @@ function richTextToMjText(html, tpl, opts = {}) {
     convertTypedBullets = true,
     align = null,           // mj-text align attribute; null = inherit MJML's left default
   } = opts;
-  // Strip empty paragraphs Quill inserts when the user hits Enter twice.
+  // Strip Quill's armed-but-unused artifacts (double-Enter empty paragraphs,
+  // and the cursor span + U+FEFF left behind by clicking a format button on
+  // an empty selection) before parsing — see stripQuillEmptyParagraphs.
   const cleaned = stripQuillEmptyParagraphs(html);
 
   // Parse into a DOM so we can normalize styling for email clients, which
@@ -1604,14 +1681,24 @@ function richTextToMjText(html, tpl, opts = {}) {
   // route through the existing ul/ol and li styling passes below.
   // Placed AFTER the Quill list conversion (toolbar lists are already <ul>/<ol>,
   // not <p>) and BEFORE autoLinkPhones so phone numbers inside bullets are linked.
-  // Gated by convertTypedBullets — microcopy passes false because fine-print
-  // starting with '*' or '—' is a sentence, not a list.
+  // Gated by convertTypedBullets — microcopy passes false because fine print
+  // under the CTA button is a sentence, not a list, no matter what glyph it
+  // starts with; false skips the BULLET_PREFIX check entirely.
   if (convertTypedBullets) {
     // Recognize the bullet glyphs real editors actually emit, not just U+2022.
     // Copy from Word/Outlook (and content routed through them) yields private-use
     // Symbol-font bullets (U+F0B7 etc.), square/circle bullets, or a middle dot —
-    // none of which are a literal U+2022. Trailing \s+ keeps prose that merely
-    // starts with a dash/em-dash ("— when, where...") from being mistaken for a list.
+    // none of which are a literal U+2022. The character class is what decides
+    // membership, not the trailing \s+: U+2013 (en dash) is in the class
+    // because Word's paste autoformat emits it as a list marker; U+2014
+    // (em dash) is deliberately NOT in the class — "em dash + space" is
+    // ordinary prose (an aside, a dialogue dash, an attribution), and
+    // including it would silently turn such sentences into one-item lists.
+    // \s+ itself excludes nothing; its job is only to require a separator
+    // after the glyph, so "*bold*" or "-5 degrees" is not mistaken for a
+    // bullet — it is required for a match, so on its own it cannot be the
+    // reason U+2014 fails to match ("— when, where..." would match this
+    // regex just fine if U+2014 were added to the class).
     const BULLET_PREFIX = /^[*\-\u2022\u25E6\u25AA\u25AB\u2023\u2043\u2219\u00B7\u25CF\u25CB\u25A0\u25A1\u2013\uF0B7\uF0A7\uF076]\s+/;
     const children = Array.from(div.children);
     const runs = [];
@@ -1654,6 +1741,12 @@ function richTextToMjText(html, tpl, opts = {}) {
   // Brand color + target="_blank" only for non-phone links. Both auto-linked
   // phones (data-autolinked="phone") and manually-inserted phone links from
   // the link dialog (data-link-type="phone") keep standard-blue and no target.
+  // The a:not([data-autolinked]):not([data-link-type="phone"]) pass below is
+  // what adds target="_blank"; the a[data-link-type="phone"] pass is what
+  // removes it again for manual phone links. That removal is undoing the
+  // editor, not choosing a policy — Quill's Link blot stamps
+  // target="_blank" rel="noopener noreferrer" onto every anchor it creates
+  // at insertion time, tel: included.
   const urlLinkColor = linkColor || tpl.ctaBackgroundColor;
   const phoneLinkColor = linkColor || '#0000ee';
   div.querySelectorAll('a:not([data-autolinked]):not([data-link-type="phone"])').forEach(a => {
@@ -1664,6 +1757,12 @@ function richTextToMjText(html, tpl, opts = {}) {
     a.setAttribute('style', `color:${phoneLinkColor};text-decoration:underline;`);
     // Strip the marker before emit; SendGrid doesn't care, but it keeps output clean.
     a.removeAttribute('data-link-type');
+    // Quill's Link blot stamps target="_blank" rel="noopener noreferrer" on
+    // every anchor it creates, including tel: links from the link dialog.
+    // Undo that here: a tel: href with target="_blank" can open a blank tab
+    // instead of raising the dial intent in some webmail clients.
+    a.removeAttribute('target');
+    a.removeAttribute('rel');
   });
   // Auto-linked phones are intentionally left unstyled in body copy (they
   // inherit the client's default link colour). A caller that specifies
@@ -2025,12 +2124,95 @@ function buildTestDataContext(data) {
   return wrapObject(root, '');
 }
 
+// Sources humanizeTemplateError's caller can attribute a raw error message
+// to (TASK-040). attributeTemplateError below tests every entry in this
+// table and returns a label only when exactly one entry's rendered text
+// contains the offending {{token}}; zero matches or two-or-more matches both
+// fall back to 'Template'. Array order is cosmetic only and does not affect
+// the result — e.g. an incidental substring match in body copy (a marketer
+// pasting example markup that happens to echo a token typed elsewhere)
+// produces a second hit and therefore a decline to 'Template', not a wrong
+// field attribution.
+//
+// Quill entries' text() concatenates root.innerHTML (the token as it sits in
+// the editor's HTML, e.g. quote characters may be entity-escaped) with
+// getText() (the plain-text form) so either representation of the needle can
+// match.
+const TEMPLATE_ERROR_SOURCES = [
+  { label: 'Preheader', text: () => els.preheader.value },
+  { label: 'CTA microcopy', text: () => ctaMicrocopyQuill.root.innerHTML + '\n' + ctaMicrocopyQuill.getText() },
+  { label: 'CTA destination', text: () => els.ctaDestination.value },
+  { label: 'Body copy (above CTA)', text: () => bodyAboveQuill.root.innerHTML + '\n' + bodyAboveQuill.getText() },
+  { label: 'Body copy (below CTA)', text: () => bodyBelowQuill.root.innerHTML + '\n' + bodyBelowQuill.getText() },
+];
+
+// Best-effort attribution of a raw Handlebars error message to the field the
+// offending {{token}} actually lives in, so humanizeTemplateError can point
+// the marketer at the right place instead of always guessing "Body copy".
+//
+// Design contract: this is deliberately biased toward giving up. A wrong
+// field name sends the marketer hunting in a field with no error in it,
+// which is worse than the neutral 'Template' prefix. The needle regex is
+// conservative (under-match over over-match) and every text() lookup is
+// wrapped in try/catch — a throwing getter must not escalate a syntax error
+// into a broken preview. Known cases that fall through to 'Template' on
+// purpose: the needle appearing HTML-escaped in a way text() doesn't
+// normalize, a token split before its first word character by a formatting
+// run (e.g. bold applied starting right after "{{", leaving a bare "{{" —
+// see the /\w/ guard below; a split that lands mid-word, e.g. "{{uniq" +
+// bold "ueToken", still attributes correctly since the needle only needs to
+// match one field's text), and a token found verbatim in more than one
+// field — attribution declines to 'Template' on ambiguity rather than
+// guessing, since a wrong field name sends the marketer hunting somewhere
+// with no error in it.
+//
+// Confirmed live (TASK-040 browser probes): microcopy and preheader tokens
+// both attribute correctly through the innerHTML+getText() matching above.
+// A possible future widening, if a new case ever needs it: getText()-only
+// matching with whitespace normalization, alongside the current
+// innerHTML+getText() concatenation.
+function attributeTemplateError(message) {
+  if (!message) return 'Template';
+  // [ \t] deliberately excludes \n: a real Handlebars message's source
+  // excerpt is followed by its own line (the "-----^" caret pointer, all
+  // hyphens — themselves in this class) and then the "Expecting …" line —
+  // \s would happily walk across both and produce a needle several lines
+  // long that never matches any field's actual text. Confirmed live: with
+  // \s, {{uniqueMicrocopyToken typed into CTA microcopy produced a needle
+  // trailing off into the caret line's dashes and failed to self-match.
+  const tokenMatch = message.match(/\{\{[#\/]?[\w. \t"'-]*/);
+  if (!tokenMatch) return 'Template';
+  const needle = tokenMatch[0].trim();
+  // A bare "{{" (nothing beyond the opening braces, e.g. when the parser
+  // fails one character after the mustache opens — a real Handlebars shape,
+  // confirmed live: a formatting run split right after the opening braces
+  // stops the match here) is not a specific enough needle to attribute
+  // against — it would match any field that happens to contain "{{" at
+  // all, which is exactly the over-matching this function exists to avoid.
+  if (!/\w/.test(needle.slice(2))) return 'Template';
+  const hits = TEMPLATE_ERROR_SOURCES.filter(source => {
+    try {
+      const text = source.text();
+      return !!text && text.includes(needle);
+    } catch {
+      return false;
+    }
+  });
+  return hits.length === 1 ? hits[0].label : 'Template';
+}
+
 // Translate raw Handlebars error messages (which expose tokenizer internals like
 // "Parse error on line N: Expecting 'CLOSE_BLOCK', got 'EOF'") into something a
 // marketer can act on. The line number refers to compiled HTML they never see,
 // so it's stripped; the "Expecting X" tail is mapped to a plain-English fix.
-function humanizeTemplateError(message) {
-  if (!message) return 'Body copy: template syntax error.';
+//
+// The caller owns attribution: `field` names the input the marketer should
+// go fix (e.g. 'Preheader', 'CTA microcopy' — see TEMPLATE_ERROR_SOURCES and
+// attributeTemplateError above, which callers should use to produce it).
+// 'Template' is the deliberate neutral default for callers that haven't
+// determined, or can't determine, which field the offending token lives in.
+function humanizeTemplateError(message, field = 'Template') {
+  if (!message) return `${field}: template syntax error.`;
 
   // Try to extract the offending helper/block name from a quoted source snippet.
   const blockMatch = message.match(/\{\{#(\w+)/);
@@ -2038,24 +2220,24 @@ function humanizeTemplateError(message) {
 
   if (/Expecting 'CLOSE_BLOCK'/.test(message)) {
     return blockName
-      ? `Body copy: unclosed {{#${blockName}}} block — add a matching {{/${blockName}}}.`
-      : 'Body copy: unclosed {{#…}} block — check for a missing closing tag like {{/if}} or {{/equals}}.';
+      ? `${field}: unclosed {{#${blockName}}} block — add a matching {{/${blockName}}}.`
+      : `${field}: unclosed {{#…}} block — check for a missing closing tag like {{/if}} or {{/equals}}.`;
   }
   const mismatch = message.match(/(\w+) doesn't match (\w+)/i);
   if (mismatch) {
-    return `Body copy: mismatched template tags — {{#${mismatch[2]}}} closed with {{/${mismatch[1]}}}.`;
+    return `${field}: mismatched template tags — {{#${mismatch[2]}}} closed with {{/${mismatch[1]}}}.`;
   }
   if (/Expecting 'CLOSE_RAW_BLOCK'/.test(message)) {
-    return 'Body copy: unclosed raw block — check your {{{{…}}}} tags.';
+    return `${field}: unclosed raw block — check your {{{{…}}}} tags.`;
   }
   if (/Expecting 'CLOSE/.test(message)) {
-    return 'Body copy: unclosed {{ tag — check for a missing }}.';
+    return `${field}: unclosed {{ tag — check for a missing }}.`;
   }
   if (/^Parse error/i.test(message)) {
-    return 'Body copy: template syntax error — check your {{…}} tags for typos or missing braces.';
+    return `${field}: template syntax error — check your {{…}} tags for typos or missing braces.`;
   }
   // Render-time error (helper threw, etc.) — show its first line; drop stack noise.
-  return 'Body copy: ' + message.split('\n')[0];
+  return `${field}: ` + message.split('\n')[0];
 }
 
 // Fixture table for the developer test harness (Ctrl+Shift+T).
@@ -2095,7 +2277,19 @@ const HUMANIZE_FIXTURES = [
   {
     label: 'fallback / render-time error',
     input: "TypeError: Cannot read properties of undefined",
+    field: 'Body copy',
     expected_pattern: "Body copy: TypeError",
+  },
+  {
+    label: 'no field supplied — neutral default prefix',
+    input: "Parse error on line 1: invalid token",
+    expected_pattern: "Template: ",
+  },
+  {
+    label: 'field threading — CTA microcopy attribution',
+    input: "Parse error on line 3: ...\n{{#if foo}}\n-----^\nExpecting 'CLOSE_BLOCK', got 'EOF'",
+    field: 'CTA microcopy',
+    expected_pattern: "CTA microcopy: unclosed {{#if}} block",
   },
 ];
 
@@ -2179,60 +2373,274 @@ const SAFE_ATTR_FIXTURES = [
   },
 ];
 
+// Fixtures for PassthroughLink.sanitize — the link-scheme allowlist that
+// replaced the previous blanket passthrough (TASK-036). Deny fixtures cover
+// javascript:/data:/vbscript: including the whitespace-obfuscated forms that
+// a naive startsWith('javascript:') check would miss (real tab/newline
+// characters in the input, not escaped text — rendered visibly via
+// opts: { json: true } below). Allow fixtures pin every href shape the app
+// itself constructs — derived from buildLinkHref (grep `function
+// buildLinkHref`) and DEFAULT_UNSUBSCRIBE (grep `const DEFAULT_UNSUBSCRIBE`),
+// not invented — plus a bare host with no scheme, which must still pass
+// through unchanged (rejecting a scheme-less value buys no security), plus
+// a null input pinning the `String(url ?? '')` coercion at the top of
+// sanitize() — the one line no string-input fixture above exercises, and
+// the guard that keeps a nullish value (e.g. a Quill format-clear op) from
+// reaching `.replace()` unstringified.
+const LINK_SANITIZE_FIXTURES = [
+  {
+    label: 'deny: javascript: scheme',
+    input: 'javascript:alert(1)',
+    expected: '#',
+    description: 'A bare javascript: URL must be rejected to #',
+  },
+  {
+    label: 'deny: JaVaScRiPt: mixed-case scheme',
+    input: 'JaVaScRiPt:alert(1)',
+    expected: '#',
+    description: 'Scheme matching must be case-insensitive so mixed-case javascript: is still rejected',
+  },
+  {
+    label: 'deny: java\tscript: tab-obfuscated scheme',
+    input: 'java\tscript:alert(1)',
+    expected: '#',
+    description: 'A tab inside the scheme must be stripped by the probe so this resolves as javascript: and is rejected',
+  },
+  {
+    label: 'deny: java\nscript: newline-obfuscated scheme',
+    input: 'java\nscript:alert(1)',
+    expected: '#',
+    description: 'A newline inside the scheme must be stripped by the probe so this resolves as javascript: and is rejected',
+  },
+  {
+    label: 'deny: leading-space javascript: scheme',
+    input: ' javascript:alert(1)',
+    expected: '#',
+    description: 'Leading whitespace must not defeat the scheme resolution — this must still be rejected',
+  },
+  {
+    label: 'deny: data: URL',
+    // <\/script> escaped (matches the convention at PREVIEW_LINK_HANDLER and
+    // serializePromoCard) — an unescaped literal closes this inline <script>
+    // element early at HTML-parse time, regardless of JS string context.
+    input: 'data:text/html,<script>alert(1)<\/script>',
+    expected: '#',
+    description: 'data: is not on LINK_SCHEME_ALLOWLIST and must be rejected',
+  },
+  {
+    label: 'deny: vbscript: scheme',
+    input: 'vbscript:msgbox(1)',
+    expected: '#',
+    description: 'vbscript: is not on LINK_SCHEME_ALLOWLIST and must be rejected',
+  },
+  {
+    label: 'allow: https:// URL',
+    input: 'https://example.com/x',
+    expected: 'https://example.com/x',
+    description: 'https: is on LINK_SCHEME_ALLOWLIST — value must pass through verbatim',
+  },
+  {
+    label: 'allow: http:// URL',
+    input: 'http://example.com/x',
+    expected: 'http://example.com/x',
+    description: 'http: is on LINK_SCHEME_ALLOWLIST — value must pass through verbatim',
+  },
+  {
+    label: 'allow: tel: link (buildLinkHref phone shape)',
+    input: 'tel:5551234567',
+    expected: 'tel:5551234567',
+    description: 'tel: is on LINK_SCHEME_ALLOWLIST — matches the shape buildLinkHref emits for type "phone"',
+  },
+  {
+    label: 'allow: mailto: link',
+    input: 'mailto:a@b.test',
+    expected: 'mailto:a@b.test',
+    description: 'mailto: is on LINK_SCHEME_ALLOWLIST — value must pass through verbatim',
+  },
+  {
+    label: 'allow: {{eligibilityLink}} URL variable (buildLinkHref url shape)',
+    input: '{{eligibilityLink}}',
+    expected: '{{eligibilityLink}}',
+    description: 'Handlebars merge token — matches the shape buildLinkHref emits for a non-http(s) URL value',
+  },
+  {
+    label: 'allow: {{{unsubscribe}}} triple-brace token (DEFAULT_UNSUBSCRIBE shape)',
+    input: '{{{unsubscribe}}}',
+    expected: '{{{unsubscribe}}}',
+    description: 'Triple-brace Handlebars token — matches DEFAULT_UNSUBSCRIBE\'s unsubscribe href',
+  },
+  {
+    label: 'allow: #unsubscribe-preview in-page anchor',
+    input: '#unsubscribe-preview',
+    expected: '#unsubscribe-preview',
+    description: 'In-page "#" anchors must pass through verbatim, including the seeded unsubscribe preview anchor',
+  },
+  {
+    label: 'allow: bare host with no scheme',
+    input: 'www.example.com',
+    expected: 'www.example.com',
+    description: 'A value with no resolvable scheme cannot be javascript: — must pass through unchanged rather than be rejected',
+  },
+  {
+    label: 'allow: null input coerced to empty string',
+    input: null,
+    expected: '',
+    description: 'String(url ?? \'\') must coerce a nullish url to \'\' rather than throwing on .replace() — resolves as no scheme and passes through',
+  },
+];
+
 function renderTestHarness() {
   const body = document.getElementById('testHarnessBody');
   body.innerHTML = '';
 
-  // --- Section 1: humanizeTemplateError fixtures ---
-  const h1 = document.createElement('h3');
-  h1.style.cssText = 'margin:0 0 4px;font-size:0.85rem;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted)';
-  h1.textContent = 'humanizeTemplateError';
-  body.appendChild(h1);
-
-  for (const fixture of HUMANIZE_FIXTURES) {
-    const actual = humanizeTemplateError(fixture.input);
-    const pass = actual.includes(fixture.expected_pattern);
-    const row = document.createElement('div');
-    row.className = 'harness-row ' + (pass ? 'pass' : 'fail');
-    row.innerHTML =
-      '<div class="harness-row-label">' +
-        '<span>' + escapeHtml(fixture.label) + '</span>' +
-        '<span class="harness-badge">' + (pass ? 'PASS' : 'FAIL') + '</span>' +
-      '</div>' +
-      '<div class="harness-field"><strong>Input:</strong><pre>' + escapeHtml(fixture.input) + '</pre></div>' +
-      '<div class="harness-field"><strong>Expected pattern:</strong> <code>' + escapeHtml(fixture.expected_pattern) + '</code></div>' +
-      '<div class="harness-field"><strong>Actual output:</strong> <code>' + escapeHtml(actual) + '</code></div>';
-    body.appendChild(row);
+  // harnessSection(body, title) — the harness's single header-rendering
+  // helper. Every one of the harness's section headers is built by this
+  // function; do not hand-roll an <h3> for a new section. The first header
+  // in a fresh render gets a smaller top margin than the rest — that is a
+  // property of body.children.length at call time, not a caller-supplied
+  // flag, so callers never need to know whether they are first.
+  function harnessSection(body, title) {
+    const h = document.createElement('h3');
+    const topMargin = body.children.length === 0 ? '0' : '12px';
+    h.style.cssText = 'margin:' + topMargin + ' 0 4px;font-size:0.85rem;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted)';
+    h.textContent = title;
+    body.appendChild(h);
   }
+
+  // renderHarnessRows(body, fixtures, run, opts = {}) — the harness's shared
+  // row renderer for input/expected/actual-shaped fixtures (as opposed to
+  // renderPredicateFixtures below, for no-arg check()-shaped fixtures).
+  // `run(fixture)` performs the function-under-test call and returns
+  // { actual, pass, fields } — `fields` is an optional array of
+  // [label, value] pairs rendered between Check/Expected and Actual (used
+  // by sections that want to surface extra state, e.g. validatePromoFields'
+  // missing/formatErrors).
+  //
+  // The call to run(fixture) itself — not just whatever check() it may call
+  // internally — is wrapped in try/catch. A throwing fixture therefore
+  // renders as a single FAIL row with the exception text and a
+  // Threw: yes field, instead of aborting the whole harness render and
+  // blanking every section after it.
+  //
+  // opts.json forces JSON.stringify on every value (used only by the
+  // byte-parity sections, where seeing exact whitespace and literal \n is
+  // the point); otherwise strings are escaped as-is and non-strings are
+  // JSON.stringified. opts.failText overrides the default 'FAIL' result text.
+  function renderHarnessRows(body, fixtures, run, opts = {}) {
+    const fmt = (v) => escapeHtml((opts.json || typeof v !== 'string') ? JSON.stringify(v) : v);
+    for (const fixture of fixtures) {
+      let actual, pass, fields;
+      try {
+        const result = run(fixture);
+        actual = result.actual;
+        pass = result.pass;
+        fields = result.fields || [];
+      } catch (e) {
+        actual = String((e && e.message) || e);
+        pass = false;
+        fields = [['Threw', 'yes']];
+      }
+      const inputKey = ('input' in fixture) ? 'input' : ('html' in fixture) ? 'html' : ('text' in fixture) ? 'text' : null;
+      const failText = opts.failText || 'FAIL';
+      let html = '<div class="harness-row-label">' +
+          '<span>' + escapeHtml(fixture.label) + '</span>' +
+          '<span class="harness-badge">' + (pass ? 'PASS' : 'FAIL') + '</span>' +
+        '</div>';
+      if (inputKey !== null) {
+        html += '<div class="harness-field"><strong>Input:</strong><pre>' + fmt(fixture[inputKey]) + '</pre></div>';
+      }
+      if ('expected' in fixture) {
+        html += '<div class="harness-field"><strong>Expected:</strong> <code>' + fmt(fixture.expected) + '</code></div>';
+      }
+      if ('expected_pattern' in fixture) {
+        html += '<div class="harness-field"><strong>Expected pattern:</strong> <code>' + fmt(fixture.expected_pattern) + '</code></div>';
+      }
+      if ('description' in fixture) {
+        html += '<div class="harness-field"><strong>Check:</strong> <code>' + escapeHtml(fixture.description) + '</code></div>';
+      }
+      for (const [label, value] of fields) {
+        html += '<div class="harness-field"><strong>' + escapeHtml(label) + ':</strong> <code>' + fmt(value) + '</code></div>';
+      }
+      html += '<div class="harness-field"><strong>Actual:</strong><pre>' + fmt(actual) + '</pre></div>';
+      html += '<div class="harness-field"><strong>Result:</strong> <code>' + (pass ? 'PASS' : escapeHtml(failText)) + '</code></div>';
+      const row = document.createElement('div');
+      row.className = 'harness-row ' + (pass ? 'pass' : 'fail');
+      row.innerHTML = html;
+      body.appendChild(row);
+    }
+  }
+
+  // renderPredicateFixtures(body, fixtures, failText = 'FAIL') — the
+  // harness's shared row renderer for no-arg `{ label, check(), description }`
+  // fixtures (as opposed to renderHarnessRows above, for input/expected/
+  // actual-shaped fixtures). check() is called inside a try/catch so a
+  // throwing predicate renders as FAIL rather than aborting the whole
+  // harness. New predicate sections should call this; new input/expected/
+  // actual sections should call renderHarnessRows.
+  function renderPredicateFixtures(body, fixtures, failText = 'FAIL') {
+    for (const fixture of fixtures) {
+      const pass = (() => { try { return fixture.check(); } catch { return false; } })();
+      const row = document.createElement('div');
+      row.className = 'harness-row ' + (pass ? 'pass' : 'fail');
+      row.innerHTML =
+        '<div class="harness-row-label">' +
+          '<span>' + escapeHtml(fixture.label) + '</span>' +
+          '<span class="harness-badge">' + (pass ? 'PASS' : 'FAIL') + '</span>' +
+        '</div>' +
+        '<div class="harness-field"><strong>Description:</strong> <code>' + escapeHtml(fixture.description) + '</code></div>' +
+        '<div class="harness-field"><strong>Result:</strong> <code>' + (pass ? 'PASS' : escapeHtml(failText)) + '</code></div>';
+      body.appendChild(row);
+    }
+  }
+
+  // --- Section 1: humanizeTemplateError fixtures ---
+  harnessSection(body, 'humanizeTemplateError');
+
+  renderHarnessRows(body, HUMANIZE_FIXTURES, (fixture) => {
+    const actual = humanizeTemplateError(fixture.input, fixture.field);
+    return { actual, pass: actual.includes(fixture.expected_pattern) };
+  });
+
+  // Config assertion, not an input/expected/actual fixture (TASK-040) — a
+  // sixth token-bearing field added to the app without a matching entry
+  // here would leave attributeTemplateError silently falling through to the
+  // neutral 'Template' prefix for it. Checked by label rather than by index
+  // so reordering TEMPLATE_ERROR_SOURCES doesn't spuriously fail this row.
+  renderPredicateFixtures(body, [
+    {
+      label: 'TEMPLATE_ERROR_SOURCES covers exactly 5 fields, including CTA microcopy and Preheader',
+      check: () => TEMPLATE_ERROR_SOURCES.length === 5
+        && TEMPLATE_ERROR_SOURCES.some(s => s.label === 'CTA microcopy')
+        && TEMPLATE_ERROR_SOURCES.some(s => s.label === 'Preheader'),
+      description: 'attributeTemplateError can only point at a field listed here. This guards against a new token-bearing input (e.g. a future field) shipping without an attribution entry.',
+    },
+  ]);
 
   // --- Section 2: safeAttrHtml fixtures (TASK-015 regression) ---
-  const h2 = document.createElement('h3');
-  h2.style.cssText = 'margin:12px 0 4px;font-size:0.85rem;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted)';
-  h2.textContent = 'safeAttrHtml — href/attr token pre-processing';
-  body.appendChild(h2);
+  harnessSection(body, 'safeAttrHtml — href/attr token pre-processing');
 
-  for (const fixture of SAFE_ATTR_FIXTURES) {
+  renderHarnessRows(body, SAFE_ATTR_FIXTURES, (fixture) => {
     const actual = safeAttrHtml(fixture.html, fixture.data);
-    const pass = fixture.check(actual);
-    const row = document.createElement('div');
-    row.className = 'harness-row ' + (pass ? 'pass' : 'fail');
-    row.innerHTML =
-      '<div class="harness-row-label">' +
-        '<span>' + escapeHtml(fixture.label) + '</span>' +
-        '<span class="harness-badge">' + (pass ? 'PASS' : 'FAIL') + '</span>' +
-      '</div>' +
-      '<div class="harness-field"><strong>Input HTML:</strong><pre>' + escapeHtml(fixture.html) + '</pre></div>' +
-      '<div class="harness-field"><strong>Check:</strong> <code>' + escapeHtml(fixture.description) + '</code></div>' +
-      '<div class="harness-field"><strong>Actual output:</strong> <code>' + escapeHtml(actual) + '</code></div>' +
-      '<div class="harness-field"><strong>Result:</strong> <code>' + (pass ? 'PASS' : 'FAIL — check returned false') + '</code></div>';
-    body.appendChild(row);
-  }
+    return { actual, pass: fixture.check(actual) };
+  });
+
+  // --- Section 2b: PassthroughLink.sanitize — link scheme allowlist (TASK-036) ---
+  harnessSection(body, 'PassthroughLink.sanitize — link scheme allowlist');
+
+  // opts.json: true — deny fixtures carry literal tab/newline inside the
+  // scheme; without JSON.stringify the obfuscation is invisible in the row.
+  renderHarnessRows(body, LINK_SANITIZE_FIXTURES, (fixture) => ({
+    actual: PassthroughLink.sanitize(fixture.input),
+    pass: PassthroughLink.sanitize(fixture.input) === fixture.expected,
+  }), { json: true });
 
   // --- Section 3: clearPromoFields fixtures (TASK-016) ---
-  const h3 = document.createElement('h3');
-  h3.style.cssText = 'margin:12px 0 4px;font-size:0.85rem;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted)';
-  h3.textContent = 'clearPromoFields — clear values, persist toggle state';
-  body.appendChild(h3);
+  // Bespoke, hand-rolled row: this block has no fixture array. It seeds DOM
+  // inputs, snapshots and restores a localStorage key, and asserts two named
+  // booleans — there is no fixture table to hand to renderHarnessRows, and
+  // inventing a one-element array to hold a procedure would be worse than
+  // just leaving it as the one hand-rolled row in the harness.
+  harnessSection(body, 'clearPromoFields — clear values, persist toggle state');
 
   {
     const LS_KEY = 'emailBuilder.module.promo';
@@ -2272,10 +2680,7 @@ function renderTestHarness() {
   }
 
   // --- Section 4: validatePromoFields fixtures (TASK-017) ---
-  const h4 = document.createElement('h3');
-  h4.style.cssText = 'margin:12px 0 4px;font-size:0.85rem;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted)';
-  h4.textContent = 'validatePromoFields — blocking promo validation';
-  body.appendChild(h4);
+  harnessSection(body, 'validatePromoFields — blocking promo validation');
 
   const PROMO_VALIDATION_FIXTURES = [
     {
@@ -2328,29 +2733,17 @@ function renderTestHarness() {
     },
   ];
 
-  for (const fixture of PROMO_VALIDATION_FIXTURES) {
+  renderHarnessRows(body, PROMO_VALIDATION_FIXTURES, (fixture) => {
     const result = validatePromoFields(fixture.input);
-    const pass = fixture.check(result);
-    const row = document.createElement('div');
-    row.className = 'harness-row ' + (pass ? 'pass' : 'fail');
-    row.innerHTML =
-      '<div class="harness-row-label">' +
-        '<span>' + escapeHtml(fixture.label) + '</span>' +
-        '<span class="harness-badge">' + (pass ? 'PASS' : 'FAIL') + '</span>' +
-      '</div>' +
-      '<div class="harness-field"><strong>Input:</strong> <code>' + escapeHtml(JSON.stringify(fixture.input)) + '</code></div>' +
-      '<div class="harness-field"><strong>Check:</strong> <code>' + escapeHtml(fixture.description) + '</code></div>' +
-      '<div class="harness-field"><strong>missing:</strong> <code>' + escapeHtml(JSON.stringify(result.missing)) + '</code></div>' +
-      '<div class="harness-field"><strong>formatErrors:</strong> <code>' + escapeHtml(JSON.stringify(result.formatErrors)) + '</code></div>' +
-      '<div class="harness-field"><strong>Result:</strong> <code>' + (pass ? 'PASS' : 'FAIL — check returned false') + '</code></div>';
-    body.appendChild(row);
-  }
+    return {
+      actual: result,
+      pass: fixture.check(result),
+      fields: [['missing', result.missing], ['formatErrors', result.formatErrors]],
+    };
+  }, { failText: 'FAIL — check returned false' });
 
   // --- Section 5: serializePromoCard fixtures (TASK-018) ---
-  const h5 = document.createElement('h3');
-  h5.style.cssText = 'margin:12px 0 4px;font-size:0.85rem;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted)';
-  h5.textContent = 'serializePromoCard — JSON-LD block generation';
-  body.appendChild(h5);
+  harnessSection(body, 'serializePromoCard — JSON-LD block generation');
 
   const PROMO_JSONLD_FIXTURES = [
     {
@@ -2439,34 +2832,13 @@ function renderTestHarness() {
     },
   ];
 
-  for (const fixture of PROMO_JSONLD_FIXTURES) {
-    let block, pass;
-    try {
-      block = serializePromoCard(fixture.input);
-      pass = fixture.check(block);
-    } catch (e) {
-      block = '(threw: ' + e.message + ')';
-      pass = false;
-    }
-    const row = document.createElement('div');
-    row.className = 'harness-row ' + (pass ? 'pass' : 'fail');
-    row.innerHTML =
-      '<div class="harness-row-label">' +
-        '<span>' + escapeHtml(fixture.label) + '</span>' +
-        '<span class="harness-badge">' + (pass ? 'PASS' : 'FAIL') + '</span>' +
-      '</div>' +
-      '<div class="harness-field"><strong>Input:</strong> <code>' + escapeHtml(JSON.stringify(fixture.input)) + '</code></div>' +
-      '<div class="harness-field"><strong>Check:</strong> <code>' + escapeHtml(fixture.description) + '</code></div>' +
-      '<div class="harness-field"><strong>Output block:</strong><pre>' + escapeHtml(block) + '</pre></div>' +
-      '<div class="harness-field"><strong>Result:</strong> <code>' + (pass ? 'PASS' : 'FAIL — check returned false') + '</code></div>';
-    body.appendChild(row);
-  }
+  renderHarnessRows(body, PROMO_JSONLD_FIXTURES, (fixture) => {
+    const block = serializePromoCard(fixture.input);
+    return { actual: block, pass: fixture.check(block) };
+  }, { failText: 'FAIL — check returned false' });
 
   // --- Section 6: humanizePromoError fixtures (TASK-018) ---
-  const h6 = document.createElement('h3');
-  h6.style.cssText = 'margin:12px 0 4px;font-size:0.85rem;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted)';
-  h6.textContent = 'humanizePromoError — JSON-LD serialisation error humanization';
-  body.appendChild(h6);
+  harnessSection(body, 'humanizePromoError — JSON-LD serialisation error humanization');
 
   const PROMO_HUMANIZE_FIXTURES = [
     {
@@ -2486,58 +2858,17 @@ function renderTestHarness() {
     },
   ];
 
-  for (const fixture of PROMO_HUMANIZE_FIXTURES) {
+  renderHarnessRows(body, PROMO_HUMANIZE_FIXTURES, (fixture) => {
     const actual = humanizePromoError(fixture.input);
-    const pass = actual.includes(fixture.expected_pattern);
-    const row = document.createElement('div');
-    row.className = 'harness-row ' + (pass ? 'pass' : 'fail');
-    row.innerHTML =
-      '<div class="harness-row-label">' +
-        '<span>' + escapeHtml(fixture.label) + '</span>' +
-        '<span class="harness-badge">' + (pass ? 'PASS' : 'FAIL') + '</span>' +
-      '</div>' +
-      '<div class="harness-field"><strong>Input:</strong><pre>' + escapeHtml(fixture.input) + '</pre></div>' +
-      '<div class="harness-field"><strong>Expected pattern:</strong> <code>' + escapeHtml(fixture.expected_pattern) + '</code></div>' +
-      '<div class="harness-field"><strong>Actual output:</strong> <code>' + escapeHtml(actual) + '</code></div>' +
-      '<div class="harness-field"><strong>Result:</strong> <code>' + (pass ? 'PASS' : 'FAIL — check returned false') + '</code></div>';
-    body.appendChild(row);
-  }
-
-  // Shared row renderer for harness sections whose fixtures are
-  // `{ label, check(), description }` (predicate-shaped rows).
-  // A fixture is { label, check(), description }; check() is called inside
-  // a try/catch so a throwing predicate renders as FAIL rather than
-  // aborting the whole harness. New predicate sections should call this.
-  // Section 15's MICROCOPY_DOM_GUARDS loop was migrated onto this helper by
-  // TASK-031 (FIND-SPRINT-009-2) — it was the same { label, check(),
-  // description } shape, differing only in its failText. The other loops
-  // in Sections 1-6 and 13-15 render an input/expected/actual field shape
-  // and deliberately do not fit here.
-  function renderPredicateFixtures(body, fixtures, failText = 'FAIL') {
-    for (const fixture of fixtures) {
-      const pass = (() => { try { return fixture.check(); } catch { return false; } })();
-      const row = document.createElement('div');
-      row.className = 'harness-row ' + (pass ? 'pass' : 'fail');
-      row.innerHTML =
-        '<div class="harness-row-label">' +
-          '<span>' + escapeHtml(fixture.label) + '</span>' +
-          '<span class="harness-badge">' + (pass ? 'PASS' : 'FAIL') + '</span>' +
-        '</div>' +
-        '<div class="harness-field"><strong>Description:</strong> <code>' + escapeHtml(fixture.description) + '</code></div>' +
-        '<div class="harness-field"><strong>Result:</strong> <code>' + (pass ? 'PASS' : escapeHtml(failText)) + '</code></div>';
-      body.appendChild(row);
-    }
-  }
+    return { actual, pass: actual.includes(fixture.expected_pattern) };
+  }, { failText: 'FAIL — check returned false' });
 
   // --- Section 7: script-not-truncated regression guard (TASK-020) ---
   // Asserts that the module script body was NOT truncated by the HTML parser.
   // Strategy: if the script was truncated, render() never ran and lastHtml is
   // empty; if promoToggle was never defined the typeof check fails; and the
   // promo toggle DOM element would be absent. All three must pass.
-  const h7 = document.createElement('h3');
-  h7.style.cssText = 'margin:12px 0 4px;font-size:0.85rem;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted)';
-  h7.textContent = 'Script-not-truncated guard — TASK-020 regression';
-  body.appendChild(h7);
+  harnessSection(body, 'Script-not-truncated guard — TASK-020 regression');
 
   const TRUNCATION_GUARDS = [
     {
@@ -2564,10 +2895,7 @@ function renderTestHarness() {
   // are literal HTML strings — no mocking needed. Fixture 8 is the
   // highest-value regression lock in the whole epic: it must stay in the
   // harness for the life of the feature.
-  const h8 = document.createElement('h3');
-  h8.style.cssText = 'margin:12px 0 4px;font-size:0.85rem;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted)';
-  h8.textContent = 'Dark-mode preview transforms — Gmail';
-  body.appendChild(h8);
+  harnessSection(body, 'Dark-mode preview transforms — Gmail');
 
   const DARK_MODE_FIXTURES = [
     {
@@ -2672,10 +3000,7 @@ function renderTestHarness() {
   // Same predicate-fixture shape and row renderer as Section 8. All
   // functions under test are pure, so fixtures are literal HTML strings
   // or literal color values — no mocking needed.
-  const h9 = document.createElement('h3');
-  h9.style.cssText = 'margin:12px 0 4px;font-size:0.85rem;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted)';
-  h9.textContent = 'Dark-mode preview transforms — Outlook (OWA contrast repair)';
-  body.appendChild(h9);
+  harnessSection(body, 'Dark-mode preview transforms — Outlook (OWA contrast repair)');
 
   const OUTLOOK_DARK_FIXTURES = [
     {
@@ -2786,10 +3111,7 @@ function renderTestHarness() {
   // section: it must stay in the harness for the life of the feature —
   // it is the mechanism that turns a silent premise violation (the
   // compiler starting to emit dark-mode CSS) into a loud, named failure.
-  const h10 = document.createElement('h3');
-  h10.style.cssText = 'margin:12px 0 4px;font-size:0.85rem;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted)';
-  h10.textContent = 'Dark-mode preview transforms — Apple Mail + author-CSS drift guard';
-  body.appendChild(h10);
+  harnessSection(body, 'Dark-mode preview transforms — Apple Mail + author-CSS drift guard');
 
   const APPLEMAIL_DARK_FIXTURES = [
     {
@@ -2867,10 +3189,7 @@ function renderTestHarness() {
   // 1-10, 11 (this section), 12 (TASK-031's dark-mode caption, immediately
   // below), 13-15 (rich-text italics / richtext parity / CTA microcopy,
   // shifted up two to make room).
-  const h11 = document.createElement('h3');
-  h11.style.cssText = 'margin:12px 0 4px;font-size:0.85rem;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted)';
-  h11.textContent = 'Module toggle factory — persistence opt-out';
-  body.appendChild(h11);
+  harnessSection(body, 'Module toggle factory — persistence opt-out');
 
   const MODULE_TOGGLE_FIXTURES = [
     {
@@ -2964,10 +3283,7 @@ function renderTestHarness() {
   renderPredicateFixtures(body, MODULE_TOGGLE_FIXTURES);
 
   // --- Section 12: dark-mode disclosure caption (TASK-031) ---
-  const h12 = document.createElement('h3');
-  h12.style.cssText = 'margin:12px 0 4px;font-size:0.85rem;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted)';
-  h12.textContent = 'Dark-mode disclosure caption';
-  body.appendChild(h12);
+  harnessSection(body, 'Dark-mode disclosure caption');
 
   const DARK_NOTE_FIXTURES = [
     {
@@ -3031,14 +3347,13 @@ function renderTestHarness() {
   renderPredicateFixtures(body, DARK_NOTE_FIXTURES);
 
   // --- Section 13: rich-text italics — em/i normalisation (TASK-025) ---
-  // Fixture 4 (byte-parity) is the load-bearing row here: its `expected`
-  // value was captured from the UNMODIFIED richTextToMjText (before the
-  // italic pass existed) so this section doubles as a regression lock that
-  // the new DOM pass never perturbs non-italic output.
-  const h13 = document.createElement('h3');
-  h13.style.cssText = 'margin:12px 0 4px;font-size:0.85rem;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted)';
-  h13.textContent = 'rich-text italics — em/i normalisation';
-  body.appendChild(h13);
+  // Fixture 4 (byte-parity) is the load-bearing row here: its literal
+  // expected output lives in the fixture's own `check: out => out === '…'`
+  // comparison (there is no separate `expected` field) — it was captured
+  // from the UNMODIFIED richTextToMjText (before the italic pass existed)
+  // so this section doubles as a regression lock that the new DOM pass
+  // never perturbs non-italic output.
+  harnessSection(body, 'rich-text italics — em/i normalisation');
 
   const ITALIC_TPL = { ctaBackgroundColor: '#ED1C24' };
   const ITALIC_FIXTURES = [
@@ -3066,36 +3381,28 @@ function renderTestHarness() {
       check: out => out === '        <mj-text padding="0 0 14px 0">\n          <p style="margin:0;">plain</p>\n        </mj-text>',
       description: 'Captured from the unmodified richTextToMjText before the italic pass was added (TASK-025 Implementation Step 1) — the parity gate for the new DOM pass.',
     },
-    {
-      label: 'Toolbar/whitelist config includes italic',
-      html: null,
-      check: () => allowedFormats.includes('italic') && JSON.stringify(richToolbar[0]).includes('italic'),
-      description: 'richToolbar and allowedFormats are shared by both body editors (bodyAboveQuill/bodyBelowQuill); both must expose italic.',
-    },
   ];
 
-  for (const fixture of ITALIC_FIXTURES) {
+  renderHarnessRows(body, ITALIC_FIXTURES, (fixture) => {
     const actual = richTextToMjText(fixture.html, ITALIC_TPL);
-    const pass = (() => { try { return fixture.check(actual); } catch { return false; } })();
-    const row = document.createElement('div');
-    row.className = 'harness-row ' + (pass ? 'pass' : 'fail');
-    row.innerHTML =
-      '<div class="harness-row-label">' +
-        '<span>' + escapeHtml(fixture.label) + '</span>' +
-        '<span class="harness-badge">' + (pass ? 'PASS' : 'FAIL') + '</span>' +
-      '</div>' +
-      '<div class="harness-field"><strong>Input HTML:</strong><pre>' + escapeHtml(fixture.html || '(none — config assertion)') + '</pre></div>' +
-      '<div class="harness-field"><strong>Check:</strong> <code>' + escapeHtml(fixture.description) + '</code></div>' +
-      '<div class="harness-field"><strong>Actual output:</strong> <code>' + escapeHtml(actual) + '</code></div>' +
-      '<div class="harness-field"><strong>Result:</strong> <code>' + (pass ? 'PASS' : 'FAIL — check returned false') + '</code></div>';
-    body.appendChild(row);
-  }
+    return { actual, pass: fixture.check(actual) };
+  }, { failText: 'FAIL — check returned false' });
+
+  // Moved out of ITALIC_FIXTURES (FIND-SPRINT-008-3): this is a no-arg
+  // config assertion, not an input/expected/actual fixture, so it renders
+  // through renderPredicateFixtures instead of carrying a fake html: null
+  // through renderHarnessRows. richToolbar is asserted whole (no [0] index)
+  // so the check covers the entire toolbar, not just its first group.
+  renderPredicateFixtures(body, [
+    {
+      label: 'Toolbar/whitelist config includes italic',
+      check: () => allowedFormats.includes('italic') && JSON.stringify(richToolbar).includes('italic'),
+      description: 'richToolbar and allowedFormats are shared by both body editors (bodyAboveQuill/bodyBelowQuill); both must expose italic.',
+    },
+  ]);
 
   // --- Section 14: richTextToMjText — default parity + style overrides (TASK-026) ---
-  const h14 = document.createElement('h3');
-  h14.style.cssText = 'margin:12px 0 4px;font-size:0.85rem;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted)';
-  h14.textContent = 'richTextToMjText — default parity + style overrides';
-  body.appendChild(h14);
+  harnessSection(body, 'richTextToMjText — default parity + style overrides');
 
   const RICHTEXT_TPL = { ctaBackgroundColor: '#ED1C24' };
   const RICHTEXT_PARITY_FIXTURES = [
@@ -3106,24 +3413,19 @@ function renderTestHarness() {
     { label: 'Byte-parity: Quill bullet <ol> conversion', html: '<ol><li data-list="bullet">one</li><li data-list="bullet">two</li></ol>', expected: '        <mj-text padding="0 0 14px 0">\n          <ul style="margin:0;padding-left:24px;"><li style="margin:0 0 6px 0;">one</li><li style="margin:0 0 6px 0;">two</li></ul>\n        </mj-text>' },
     { label: 'Byte-parity: plaintext phone auto-link', html: '<p>Call 555-123-4567 now.</p>', expected: '        <mj-text padding="0 0 14px 0">\n          <p style="margin:0;">Call <a href="tel:5551234567" style="color:#0000ee;text-decoration:underline;" data-autolinked="phone">555-123-4567</a> now.</p>\n        </mj-text>' },
     { label: 'Byte-parity: typed asterisk bullet (default converts to <ul>)', html: '<p>* Restrictions apply.</p>', expected: '        <mj-text padding="0 0 14px 0">\n          <ul style="margin:0;padding-left:24px;"><li style="margin:0 0 6px 0;">Restrictions apply.</li></ul>\n        </mj-text>' },
+    { label: 'Byte-parity: Quill-stamped manual phone link loses target/rel (TASK-037)', html: '<p><a href="tel:5551234567" target="_blank" rel="noopener noreferrer" data-link-type="phone">call</a></p>', expected: '        <mj-text padding="0 0 14px 0">\n          <p style="margin:0;"><a href="tel:5551234567" style="color:#0000ee;text-decoration:underline;">call</a></p>\n        </mj-text>' },
+    { label: 'Byte-parity: en dash (U+2013) typed bullet converts to <ul> (TASK-038, intentional asymmetry)', html: '<p>– Restrictions apply.</p>', expected: '        <mj-text padding="0 0 14px 0">\n          <ul style="margin:0;padding-left:24px;"><li style="margin:0 0 6px 0;">Restrictions apply.</li></ul>\n        </mj-text>' },
+    { label: 'Byte-parity: em dash (U+2014) prefix stays a <p> (TASK-038, intentional asymmetry)', html: '<p>— when, where, and how</p>', expected: '        <mj-text padding="0 0 14px 0">\n          <p style="margin:0;">— when, where, and how</p>\n        </mj-text>' },
+    { label: 'Byte-parity: armed-but-unused cursor artifact alongside real content (TASK-039)', html: '<p><em><span class="ql-cursor">\uFEFF</span></em>hello</p>', expected: '        <mj-text padding="0 0 14px 0">\n          <p style="margin:0;">hello</p>\n        </mj-text>' },
+    { label: 'Byte-parity: stray U+FEFF between letters, no cursor span (TASK-039, FIND-SPRINT-010-19)', html: '<p>hel\uFEFFlo</p>', expected: '        <mj-text padding="0 0 14px 0">\n          <p style="margin:0;">hello</p>\n        </mj-text>' },
   ];
 
-  for (const fixture of RICHTEXT_PARITY_FIXTURES) {
+  // opts.json: true — these are byte-parity fixtures where seeing exact
+  // whitespace and literal \n in the rendered value is the point.
+  renderHarnessRows(body, RICHTEXT_PARITY_FIXTURES, (fixture) => {
     const actual = richTextToMjText(fixture.html, RICHTEXT_TPL);
-    const pass = actual === fixture.expected;
-    const row = document.createElement('div');
-    row.className = 'harness-row ' + (pass ? 'pass' : 'fail');
-    row.innerHTML =
-      '<div class="harness-row-label">' +
-        '<span>' + escapeHtml(fixture.label) + '</span>' +
-        '<span class="harness-badge">' + (pass ? 'PASS' : 'FAIL') + '</span>' +
-      '</div>' +
-      '<div class="harness-field"><strong>Input HTML (JSON):</strong><pre>' + escapeHtml(JSON.stringify(fixture.html)) + '</pre></div>' +
-      '<div class="harness-field"><strong>Expected (JSON):</strong><pre>' + escapeHtml(JSON.stringify(fixture.expected)) + '</pre></div>' +
-      '<div class="harness-field"><strong>Actual (JSON):</strong><pre>' + escapeHtml(JSON.stringify(actual)) + '</pre></div>' +
-      '<div class="harness-field"><strong>Result:</strong> <code>' + (pass ? 'PASS' : 'FAIL — actual !== expected') + '</code></div>';
-    body.appendChild(row);
-  }
+    return { actual, pass: actual === fixture.expected };
+  }, { json: true, failText: 'FAIL — actual !== expected' });
 
   // Note: richTextToMjText never reads ctaMicrocopyFontSize/ctaMicrocopyColor
   // directly (they're passed in as opts.fontSize/opts.color by the caller), so
@@ -3162,7 +3464,7 @@ function renderTestHarness() {
       html: '<p>* Restrictions apply.</p>',
       opts: { convertTypedBullets: false },
       check: out => !out.includes('<ul') && out.includes('* Restrictions apply.'),
-      description: 'Fine print starting with * or — is a sentence, not a list — convertTypedBullets:false must skip the typed-bullet-to-<ul> conversion entirely.',
+      description: 'Fine print starting with * or - is a sentence, not a list — convertTypedBullets:false must skip the typed-bullet-to-<ul> conversion entirely.',
     },
     {
       label: 'convertTypedBullets omitted (default true) still converts the typed bullet',
@@ -3194,23 +3496,10 @@ function renderTestHarness() {
     },
   ];
 
-  for (const fixture of RICHTEXT_OVERRIDE_FIXTURES) {
+  renderHarnessRows(body, RICHTEXT_OVERRIDE_FIXTURES, (fixture) => {
     const actual = richTextToMjText(fixture.html, RICHTEXT_TPL, fixture.opts);
-    const pass = (() => { try { return fixture.check(actual); } catch { return false; } })();
-    const row = document.createElement('div');
-    row.className = 'harness-row ' + (pass ? 'pass' : 'fail');
-    row.innerHTML =
-      '<div class="harness-row-label">' +
-        '<span>' + escapeHtml(fixture.label) + '</span>' +
-        '<span class="harness-badge">' + (pass ? 'PASS' : 'FAIL') + '</span>' +
-      '</div>' +
-      '<div class="harness-field"><strong>Input HTML:</strong><pre>' + escapeHtml(fixture.html) + '</pre></div>' +
-      '<div class="harness-field"><strong>opts:</strong> <code>' + escapeHtml(JSON.stringify(fixture.opts)) + '</code></div>' +
-      '<div class="harness-field"><strong>Check:</strong> <code>' + escapeHtml(fixture.description) + '</code></div>' +
-      '<div class="harness-field"><strong>Actual output:</strong> <code>' + escapeHtml(actual) + '</code></div>' +
-      '<div class="harness-field"><strong>Result:</strong> <code>' + (pass ? 'PASS' : 'FAIL — check returned false') + '</code></div>';
-    body.appendChild(row);
-  }
+    return { actual, pass: fixture.check(actual), fields: [['opts', fixture.opts]] };
+  }, { failText: 'FAIL — check returned false' });
 
   const HAS_RICH_HTML_FIXTURES = [
     { label: 'hasRichHtml(\'\') === false', html: '', expected: false },
@@ -3218,30 +3507,20 @@ function renderTestHarness() {
     { label: 'hasRichHtml(\'<p></p>\') === false', html: '<p></p>', expected: false },
     { label: 'hasRichHtml(\'  \') === false', html: '  ', expected: false },
     { label: 'hasRichHtml(\'<p>x</p>\') === true', html: '<p>x</p>', expected: true },
+    { label: 'hasRichHtml armed cursor artifact, bare === false (TASK-039)', html: '<p><span class="ql-cursor">\uFEFF</span></p>', expected: false },
+    { label: 'hasRichHtml armed cursor artifact, <em> wrapper === false (TASK-039)', html: '<p><em><span class="ql-cursor">\uFEFF</span></em></p>', expected: false },
+    { label: 'hasRichHtml armed cursor artifact, <strong> wrapper === false (TASK-039)', html: '<p><strong><span class="ql-cursor">\uFEFF</span></strong></p>', expected: false },
+    { label: 'hasRichHtml armed cursor artifact, nested <strong><em> wrapper === false (TASK-039)', html: '<p><strong><em><span class="ql-cursor">\uFEFF</span></em></strong></p>', expected: false },
   ];
 
-  for (const fixture of HAS_RICH_HTML_FIXTURES) {
+  // opts.json: true — byte-parity section (see RICHTEXT_PARITY_FIXTURES above).
+  renderHarnessRows(body, HAS_RICH_HTML_FIXTURES, (fixture) => {
     const actual = hasRichHtml(fixture.html);
-    const pass = actual === fixture.expected;
-    const row = document.createElement('div');
-    row.className = 'harness-row ' + (pass ? 'pass' : 'fail');
-    row.innerHTML =
-      '<div class="harness-row-label">' +
-        '<span>' + escapeHtml(fixture.label) + '</span>' +
-        '<span class="harness-badge">' + (pass ? 'PASS' : 'FAIL') + '</span>' +
-      '</div>' +
-      '<div class="harness-field"><strong>Input HTML (JSON):</strong><pre>' + escapeHtml(JSON.stringify(fixture.html)) + '</pre></div>' +
-      '<div class="harness-field"><strong>Expected:</strong> <code>' + String(fixture.expected) + '</code></div>' +
-      '<div class="harness-field"><strong>Actual:</strong> <code>' + String(actual) + '</code></div>' +
-      '<div class="harness-field"><strong>Result:</strong> <code>' + (pass ? 'PASS' : 'FAIL — actual !== expected') + '</code></div>';
-    body.appendChild(row);
-  }
+    return { actual, pass: actual === fixture.expected };
+  }, { json: true, failText: 'FAIL — actual !== expected' });
 
   // --- Section 15: CTA microcopy — emission gating and muted styling (TASK-027) ---
-  const h15 = document.createElement('h3');
-  h15.style.cssText = 'margin:12px 0 4px;font-size:0.85rem;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted)';
-  h15.textContent = 'CTA microcopy — emission gating and muted styling';
-  body.appendChild(h15);
+  harnessSection(body, 'CTA microcopy — emission gating and muted styling');
 
   const MICROCOPY_TPL = { ctaBackgroundColor: '#ED1C24', ctaMicrocopyFontSize: '13px', ctaMicrocopyColor: '#6b6b6b' };
   const MICROCOPY_BLOCK_FIXTURES = [
@@ -3266,8 +3545,8 @@ function renderTestHarness() {
     {
       label: 'Styled emission: font-size, color, and padding read from brand config',
       html: '<p>No obligation.</p>',
-      check: out => out.includes('font-size="13px"') && out.includes('color="#6b6b6b"') && out.includes('padding="0 0 18px 0"'),
-      description: 'A populated field emits an mj-text styled from tpl.ctaMicrocopyFontSize/ctaMicrocopyColor, with the 18px bottom padding that replaces the button\'s own gap.',
+      check: out => out.startsWith('        <mj-text padding="0 0 18px 0" font-size="13px" color="#6b6b6b" align="center">'),
+      description: 'A populated field emits an mj-text styled from tpl.ctaMicrocopyFontSize/ctaMicrocopyColor, with the 18px bottom padding that replaces the button\'s own gap. Pins attribute order and indent, not just presence (FIND-SPRINT-008-15) — three separate includes() calls could not catch a wrong attribute order or a wrong indent.',
     },
     {
       label: 'Centered emission: align="center" matches the centered CTA button above it (TASK-033)',
@@ -3297,54 +3576,45 @@ function renderTestHarness() {
       label: 'Typed-bullet suppression: asterisk-prefixed sentence stays a sentence',
       html: '<p>* Restrictions apply.</p>',
       check: out => !out.includes('<ul') && out.includes('* Restrictions apply.'),
-      description: 'Microcopy passes convertTypedBullets:false — fine print starting with * or — is a sentence, not a list, even though its own toolbar forbids list buttons.',
+      description: 'Microcopy passes convertTypedBullets:false — fine print starting with * or - is a sentence, not a list, even though its own toolbar forbids list buttons.',
     },
     {
-      label: 'Toolbar/whitelist config has no list — microcopy stays sentence-only (FIND-SPRINT-008-15)',
-      html: null,
-      check: () => !microcopyFormats.includes('list') && !JSON.stringify(microcopyToolbar).includes('list'),
-      description: 'microcopyToolbar/microcopyFormats are ctaMicrocopyQuill\'s own consts, not aliases of the shared richToolbar/allowedFormats the body editors use. This must go red if a future change points ctaMicrocopyQuill at the shared config — the typed-bullet fixture above would keep passing (convertTypedBullets is a separate switch) while the marketer silently gained list buttons over a 13px muted caption.',
+      label: 'Armed-but-unused cursor artifact emits nothing (TASK-039)',
+      html: '<p><em><span class="ql-cursor">\uFEFF</span></em></p>',
+      check: out => out === '',
+      description: 'Clicking Bold/Italic on an empty microcopy field and clicking away without typing leaves this exact markup in root.innerHTML — #ctaMicrocopyCount reads 0, so the compiled MJML must emit nothing, not a muted mj-text block.',
     },
   ];
 
-  for (const fixture of MICROCOPY_BLOCK_FIXTURES) {
+  renderHarnessRows(body, MICROCOPY_BLOCK_FIXTURES, (fixture) => {
     const actual = buildMicrocopyBlock(fixture.html, MICROCOPY_TPL);
-    const pass = (() => { try { return fixture.check(actual); } catch { return false; } })();
-    const row = document.createElement('div');
-    row.className = 'harness-row ' + (pass ? 'pass' : 'fail');
-    row.innerHTML =
-      '<div class="harness-row-label">' +
-        '<span>' + escapeHtml(fixture.label) + '</span>' +
-        '<span class="harness-badge">' + (pass ? 'PASS' : 'FAIL') + '</span>' +
-      '</div>' +
-      '<div class="harness-field"><strong>Input HTML:</strong><pre>' + escapeHtml(fixture.html) + '</pre></div>' +
-      '<div class="harness-field"><strong>Check:</strong> <code>' + escapeHtml(fixture.description) + '</code></div>' +
-      '<div class="harness-field"><strong>Actual output:</strong> <code>' + escapeHtml(actual) + '</code></div>' +
-      '<div class="harness-field"><strong>Result:</strong> <code>' + (pass ? 'PASS' : 'FAIL — check returned false') + '</code></div>';
-    body.appendChild(row);
-  }
+    return { actual, pass: fixture.check(actual) };
+  }, { failText: 'FAIL — check returned false' });
+
+  // Moved out of MICROCOPY_BLOCK_FIXTURES (FIND-SPRINT-008-28): this is a
+  // no-arg config assertion, not an input/expected/actual fixture, so it
+  // renders through renderPredicateFixtures instead of carrying a fake
+  // html: null through renderHarnessRows (which previously rendered as an
+  // unexplained blank Input box).
+  renderPredicateFixtures(body, [
+    {
+      label: 'Toolbar/whitelist config has no list — microcopy stays sentence-only (FIND-SPRINT-008-15)',
+      check: () => !microcopyFormats.includes('list') && !JSON.stringify(microcopyToolbar).includes('list'),
+      description: 'microcopyToolbar/microcopyFormats are ctaMicrocopyQuill\'s own consts, not aliases of the shared richToolbar/allowedFormats the body editors use. This must go red if a future change points ctaMicrocopyQuill at the shared config — the typed-bullet fixture above would keep passing (convertTypedBullets is a separate switch) while the marketer silently gained list buttons over a 13px muted caption.',
+    },
+  ]);
 
   const CTA_BUTTON_PADDING_FIXTURES = [
     { label: 'ctaButtonPadding(\'\') === \'14px 0 18px 0\'', html: '', expected: '14px 0 18px 0' },
     { label: 'ctaButtonPadding(\'<p>x</p>\') === \'14px 0 6px 0\'', html: '<p>x</p>', expected: '14px 0 6px 0' },
+    { label: 'ctaButtonPadding armed cursor artifact stays at the no-microcopy value (TASK-039)', html: '<p><em><span class="ql-cursor">\uFEFF</span></em></p>', expected: '14px 0 18px 0' },
   ];
 
-  for (const fixture of CTA_BUTTON_PADDING_FIXTURES) {
+  // opts.json: true — byte-parity section (see RICHTEXT_PARITY_FIXTURES above).
+  renderHarnessRows(body, CTA_BUTTON_PADDING_FIXTURES, (fixture) => {
     const actual = ctaButtonPadding(fixture.html);
-    const pass = actual === fixture.expected;
-    const row = document.createElement('div');
-    row.className = 'harness-row ' + (pass ? 'pass' : 'fail');
-    row.innerHTML =
-      '<div class="harness-row-label">' +
-        '<span>' + escapeHtml(fixture.label) + '</span>' +
-        '<span class="harness-badge">' + (pass ? 'PASS' : 'FAIL') + '</span>' +
-      '</div>' +
-      '<div class="harness-field"><strong>Input HTML (JSON):</strong><pre>' + escapeHtml(JSON.stringify(fixture.html)) + '</pre></div>' +
-      '<div class="harness-field"><strong>Expected:</strong> <code>' + escapeHtml(fixture.expected) + '</code></div>' +
-      '<div class="harness-field"><strong>Actual:</strong> <code>' + escapeHtml(actual) + '</code></div>' +
-      '<div class="harness-field"><strong>Result:</strong> <code>' + (pass ? 'PASS' : 'FAIL — actual !== expected') + '</code></div>';
-    body.appendChild(row);
-  }
+    return { actual, pass: actual === fixture.expected };
+  }, { json: true, failText: 'FAIL — actual !== expected' });
 
   const PLAIN_TEXT_LENGTH_FIXTURES = [
     { label: 'plainTextLength(\'abc\\n\') === 3', text: 'abc\n', expected: 3 },
@@ -3353,22 +3623,11 @@ function renderTestHarness() {
     { label: 'plainTextLength(\'\') === 0', text: '', expected: 0 },
   ];
 
-  for (const fixture of PLAIN_TEXT_LENGTH_FIXTURES) {
+  // opts.json: true — byte-parity section (see RICHTEXT_PARITY_FIXTURES above).
+  renderHarnessRows(body, PLAIN_TEXT_LENGTH_FIXTURES, (fixture) => {
     const actual = plainTextLength(fixture.text);
-    const pass = actual === fixture.expected;
-    const row = document.createElement('div');
-    row.className = 'harness-row ' + (pass ? 'pass' : 'fail');
-    row.innerHTML =
-      '<div class="harness-row-label">' +
-        '<span>' + escapeHtml(fixture.label) + '</span>' +
-        '<span class="harness-badge">' + (pass ? 'PASS' : 'FAIL') + '</span>' +
-      '</div>' +
-      '<div class="harness-field"><strong>Input text (JSON):</strong><pre>' + escapeHtml(JSON.stringify(fixture.text)) + '</pre></div>' +
-      '<div class="harness-field"><strong>Expected:</strong> <code>' + String(fixture.expected) + '</code></div>' +
-      '<div class="harness-field"><strong>Actual:</strong> <code>' + String(actual) + '</code></div>' +
-      '<div class="harness-field"><strong>Result:</strong> <code>' + (pass ? 'PASS' : 'FAIL — actual !== expected') + '</code></div>';
-    body.appendChild(row);
-  }
+    return { actual, pass: actual === fixture.expected };
+  }, { json: true, failText: 'FAIL — actual !== expected' });
 
   const MICROCOPY_DOM_GUARDS = [
     {
@@ -3398,12 +3657,29 @@ function renderTestHarness() {
       check() {
         const handler = ctaMicrocopyQuill.getModule('toolbar').handlers.link;
         if (typeof handler !== 'function') return false;
-        handler();
-        const wired = ownerEditor === ctaMicrocopyQuill && linkModal.classList.contains('visible');
-        closeLinkModal();
-        return wired;
+        // This invokes the real production handler, which focuses the editor
+        // and mutates the shared link-dialog module state (ownerEditor,
+        // ownerRange, linkDestination.value, the active link-type button).
+        // Snapshot before calling it and restore in `finally` — same
+        // save/restore discipline Section 3 uses around
+        // `const priorValue = localStorage.getItem(LS_KEY);`.
+        const priorDestination = linkDestination.value;
+        const priorLinkType = getLinkType();
+        try {
+          handler();
+          return ownerEditor === ctaMicrocopyQuill && linkModal.classList.contains('visible');
+        } finally {
+          closeLinkModal();
+          linkDestination.value = priorDestination;
+          linkTypeButtons.forEach(b => {
+            const isActive = b.dataset.linkType === priorLinkType;
+            b.classList.toggle('active', isActive);
+            b.setAttribute('aria-pressed', String(isActive));
+          });
+          updateLinkFields();
+        }
       },
-      description: 'Invokes the toolbar module\'s own "link" handler — the same function Quill calls on a real click — to prove the "Toolbar override" forEach loop includes ctaMicrocopyQuill and routes it through openLinkModal(ctaMicrocopyQuill), not just bodyAboveQuill/bodyBelowQuill or Quill\'s unwired default link behaviour.',
+      description: 'Invokes the toolbar module\'s own "link" handler — the same function Quill calls on a real click — to prove the "Toolbar override" forEach loop includes ctaMicrocopyQuill and routes it through openLinkModal(ctaMicrocopyQuill), not just bodyAboveQuill/bodyBelowQuill or Quill\'s unwired default link behaviour. Because this exercises the real production path, it snapshots linkDestination.value and the active link-type button beforehand and, in a finally block, closes the modal (which resets ownerEditor/ownerRange and clears the pending focus timer) and restores linkDestination.value and the active link-type button — same save/restore discipline as Section 3\'s priorValue.',
     },
   ];
 
@@ -3412,20 +3688,25 @@ function renderTestHarness() {
   // --- Section 16: documentation anchor drift guard (TASK-032) ---
   // The dev docs point at code with greppable anchors instead of line
   // numbers. This section fetches the docs, extracts every needle at
-  // runtime, and asserts each one still resolves in index.html.
+  // runtime, and asserts each one still resolves in index.html's
+  // PRODUCTION source (FIND-SPRINT-009-24) — see the prodSrc build below.
   //
-  // DO NOT write any anchor needle as a literal anywhere in this file.
-  // The guard asserts "needle occurs in index.html's source" — a needle
-  // quoted here would match itself and pass forever regardless of the
-  // real code. That is the FIND-SPRINT-007-7 vacuous-pass trap, and it
-  // is why every needle below is captured from the fetched markdown.
+  // Needles are matched against production source only, so a needle
+  // literal written inside this function (renderTestHarness) is inert —
+  // it is sliced out of prodSrc before any check runs, by construction.
+  // That is exactly what FIND-SPRINT-007-7's old blanket rule ("never
+  // write an anchor needle as a literal ANYWHERE in this file") was
+  // protecting against; it is now enforced structurally instead of by
+  // convention, which is why PROD_NEEDLE_FLOORS below is allowed to write
+  // needle literals. The rule that survives: never write a needle literal
+  // in a PRODUCTION comment or string OUTSIDE this function — that would
+  // match itself in prodSrc and pass forever regardless of the real code.
+  // Needles themselves are always captured from the fetched markdown
+  // below, never hard-coded here.
   const ANCHOR_FLOORS = { 'README.md': 2, 'CODE-PATTERNS.md': 18, 'ARCHITECTURE.md': 4, 'CLAUDE.md': 1 };
   const ANCHOR_DOCS = Object.keys(ANCHOR_FLOORS);
 
-  const h16 = document.createElement('h3');
-  h16.style.cssText = 'margin:12px 0 4px;font-size:0.85rem;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted)';
-  h16.textContent = 'Documentation anchor drift guard';
-  body.appendChild(h16);
+  harnessSection(body, 'Documentation anchor drift guard');
   // Container captured synchronously. The awaited continuation appends
   // only into this element, never into `body` — so if the harness is
   // re-rendered while a fetch is in flight, the late rows land in a
@@ -3454,12 +3735,53 @@ function renderTestHarness() {
     }
 
     const src = sources['index.html'];
+    // Needles are matched against PRODUCTION source only (FIND-SPRINT-009-24).
+    // The harness's own body and every HTML comment are sliced out first, so a
+    // needle that survives only as a fixture string or in a stale comment can
+    // no longer keep a deleted call site green.
+    //
+    // The exclusion starts at the END of the declaration line, so
+    // `function renderTestHarness(` itself stays anchorable from the docs.
+    // renderTestHarness is a top-level declaration and nothing inside it starts
+    // a line at column 0 (verified: the only column-0 line inside its body is
+    // its own closing brace), so the first line-initial '}' after it is that
+    // closing brace. Do NOT use /^\}$/m — index.html is CRLF, so '$' never
+    // matches before the '\r'.
+    const hDecl = src.indexOf('function renderTestHarness(');
+    const hStart = hDecl === -1 ? -1 : src.indexOf('\n', hDecl);
+    const hEndRel = hDecl === -1 ? -1 : src.indexOf('\n}', hDecl);
+    const hEnd = hEndRel === -1 ? -1 : hEndRel + 2;
+    const boundsOk = hDecl > 0 && hStart > hDecl && hEnd > hStart && (hEnd - hStart) > 20000
+      && src.slice(hStart, hEnd).endsWith('}');
+    const harnessSrc = boundsOk ? src.slice(hStart, hEnd) : '';
+    const outsideHarness = boundsOk ? src.slice(0, hStart) + src.slice(hEnd) : src;
+    const prodSrc = outsideHarness.replace(/<!--[\s\S]*?-->/g, '');
+    const countIn = (hay, ndl) => hay.split(ndl).length - 1;
+
     // The fetch stage above has its own catch; this one covers row-building.
     // Without it, a throw here dies as an unhandled rejection and the section
     // renders heading-only — reading as "nothing to check" instead of FAIL.
     try {
       const fixtures = [];
       const seen = new Map(); // needle -> [docs that carry it]
+
+      fixtures.push({
+        label: 'renderTestHarness bounds resolved for production-only matching (' + (hEnd - hStart) + ' chars)',
+        check: () => boundsOk,
+        description: 'Every row below matches against prodSrc, which is built by slicing exactly this range (renderTestHarness\'s own body) out of the fetched source and then stripping HTML comments. A FAIL here means the slice bounds broke — the start anchor moved, the harness collapsed under 20000 chars, or its body no longer ends where expected — and prodSrc has silently fallen back to (near) the whole file, so every row below cannot be trusted until this is fixed. Fix the bounds; do not lower the 20000-char floor.',
+      });
+
+      fixtures.push({
+        label: 'Split proven: a harness-only literal is excluded from production source',
+        check: () => src.includes('__harnessProbeA') && !prodSrc.includes('__harnessProbeA'),
+        description: '__harnessProbeA exists only inside this function\'s own MODULE_TOGGLE_FIXTURES scratch config — never as a real createModuleToggle() call site. If this FAILs, the harness-body exclusion has broken and every production-only check below is vacuous.',
+      });
+
+      fixtures.push({
+        label: 'Split proven: an HTML-comment-only phrase is excluded from production source',
+        check: () => src.includes('RUNTIME-EXTENDED CONTAINER') && !prodSrc.includes('RUNTIME-EXTENDED CONTAINER'),
+        description: 'RUNTIME-EXTENDED CONTAINER occurs exactly once, inside the preview-header HTML comment, and nowhere else. If this FAILs, the HTML-comment exclusion has broken and every production-only check below is vacuous.',
+      });
 
       for (const doc of ANCHOR_DOCS) {
         // Fresh regex per iteration — a /g regex hoisted out of the loop is
@@ -3477,10 +3799,34 @@ function renderTestHarness() {
       }
 
       for (const [needle, docs] of seen) {
+        const prodHit = prodSrc.includes(needle);
+        let failHint = '';
+        if (!prodHit) {
+          const harnessCount = countIn(harnessSrc, needle);
+          const commentCount = countIn(outsideHarness, needle) - countIn(prodSrc, needle);
+          const bits = [];
+          if (harnessCount > 0) bits.push(harnessCount + ' inside the harness body');
+          if (commentCount > 0) bits.push(commentCount + ' inside an HTML comment');
+          failHint = bits.length ? ' [found only: ' + bits.join(', ') + ']' : '';
+        }
         fixtures.push({
-          label: docs.join(' + ') + ' -> ' + needle,
-          check: () => src.includes(needle),
-          description: 'The doc anchor must occur at least once in index.html. A FAIL means the identifier was renamed or deleted and the doc now points at nothing — fix the doc (or restore the identifier) in the same commit.',
+          label: docs.join(' + ') + ' -> ' + needle + failHint,
+          check: () => prodHit,
+          description: 'The doc anchor must occur at least once in index.html\'s PRODUCTION source — occurrences inside renderTestHarness\'s own body or inside an HTML comment deliberately don\'t count (FIND-SPRINT-009-24), so a needle surviving only as a fixture string or a stale comment no longer keeps a deleted call site green. A FAIL means the identifier was renamed or deleted from production code — fix the doc (or restore the identifier) in the same commit. To document harness internals specifically, anchor `function renderTestHarness` and name the helper functions in prose instead of as a grep anchor.',
+        });
+      }
+
+      // Production call-site floors (FIND-SPRINT-009-24). Writing these
+      // needle literals here is safe: this function's own body is excluded
+      // from prodSrc by construction (see the prodSrc build above), so a
+      // literal here can never satisfy the check it grades.
+      const PROD_NEEDLE_FLOORS = { "createModuleToggle('": 4 };
+      for (const [needle, floor] of Object.entries(PROD_NEEDLE_FLOORS)) {
+        const actualCount = countIn(prodSrc, needle);
+        fixtures.push({
+          label: needle + ': at least ' + floor + ' production call sites (found ' + actualCount + ')',
+          check: () => seen.has(needle) && actualCount >= floor,
+          description: 'Four production callers are expected for this needle: CTA, Promo, Test data, and Dark mode. A FAIL below the floor means a caller was deleted — lower the value in PROD_NEEDLE_FLOORS in the same commit if the removal was deliberate. A FAIL because the needle is no longer a doc anchor at all means it was pruned from the docs — remove this table entry in that case instead.',
         });
       }
 
@@ -3507,6 +3853,53 @@ function renderTestHarness() {
       }], 'FAIL — guard crashed while building rows');
     }
   })();
+
+  // --- Section 17: harness renderer self-check — throw containment (TASK-035) ---
+  // renderHarnessRows' throw-containment guarantee (a fixture whose run()
+  // throws renders one FAIL row instead of aborting the harness) has no
+  // other regression coverage: every production fixture in Sections 1-15
+  // passes validly, so the try/catch inside renderHarnessRows is never
+  // exercised by a real run. Without a permanent check here, a future edit
+  // could silently drop that try/catch and nothing would ever go red.
+  //
+  // Both predicate checks below build their own detached scratch <div> and
+  // call renderHarnessRows/harnessSection against it directly — never
+  // against `body` — so they cannot disturb the visible render or the
+  // first-header-margin logic in harnessSection (which reads
+  // body.children.length at call time).
+  harnessSection(body, 'Harness renderer self-check — throw containment');
+
+  renderPredicateFixtures(body, [
+    {
+      label: 'renderHarnessRows: a throwing run() renders one FAIL row carrying the exception text',
+      check() {
+        const scratch = document.createElement('div');
+        renderHarnessRows(scratch, [{ label: 'probe' }], () => { throw new Error('probe boom'); });
+        const rows = scratch.querySelectorAll('.harness-row');
+        if (rows.length !== 1) return false;
+        return rows[0].classList.contains('fail')
+          && rows[0].textContent.includes('probe boom')
+          && rows[0].textContent.includes('Threw');
+      },
+      description: 'A fixture whose run() throws must not propagate the exception out of renderHarnessRows — it renders as pass:false with a Threw field and the exception message, per the try/catch documented on renderHarnessRows.',
+    },
+    {
+      label: 'renderHarnessRows: a throw in one fixture does not block its siblings from rendering',
+      check() {
+        const scratch = document.createElement('div');
+        renderHarnessRows(scratch, [
+          { label: 'before' },
+          { label: 'throws' },
+          { label: 'after' },
+        ], (fixture) => {
+          if (fixture.label === 'throws') throw new Error('boom');
+          return { actual: 'ok', pass: true };
+        });
+        return scratch.querySelectorAll('.harness-row').length === 3;
+      },
+      description: 'Three fixtures in one array, the middle one throwing, must still yield three rendered rows — this is the failure mode the try/catch fixes: before this task, a throw here would blank every section after it.',
+    },
+  ], 'FAIL — renderHarnessRows throw containment regressed');
 }
 
 // resolveTokenPath(path, data) — walk a dot-separated path through `data`.
@@ -3599,7 +3992,7 @@ function applyTestData(html) {
   try {
     template = Handlebars.compile(previewHtml);
   } catch (e) {
-    templateError = humanizeTemplateError(e.message);
+    templateError = humanizeTemplateError(e.message, attributeTemplateError(e.message));
     return html;
   }
   const context = buildTestDataContext(testData);
@@ -3608,7 +4001,7 @@ function applyTestData(html) {
     templateError = '';
     return out;
   } catch (e) {
-    templateError = humanizeTemplateError(e.message);
+    templateError = humanizeTemplateError(e.message, attributeTemplateError(e.message));
     return html;
   }
 }
@@ -4690,6 +5083,13 @@ document.addEventListener('keydown', (e) => {
     } else {
       renderTestHarness();
       panel.classList.add('visible');
+      // renderTestHarness() runs before .visible is added, so #testHarnessClose
+      // is inside a display:none subtree until this point — focus() only takes
+      // effect once the panel is actually visible. Without this, focus is left
+      // wherever it was (often the hidden CTA microcopy Quill editor, via the
+      // MICROCOPY_DOM_GUARDS link-handler guard) and a stray keystroke types
+      // into the compiled email behind the overlay.
+      document.getElementById('testHarnessClose').focus();
     }
     return;
   }

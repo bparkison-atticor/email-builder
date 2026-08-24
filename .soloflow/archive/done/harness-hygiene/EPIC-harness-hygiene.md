@@ -1,7 +1,7 @@
 ---
 epic: harness-hygiene
 created: 2026-08-19T15:00:00Z
-status: active
+status: complete
 originating_ideas: [SPRINT-008-proposal]
 ---
 

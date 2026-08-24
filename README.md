@@ -40,8 +40,8 @@ The server binds to `127.0.0.1` (localhost only) so nothing on your Wi-Fi can re
 
 - Hit Enter once for a new paragraph, twice for an empty line between paragraphs
 - Bullet/numbered list buttons work like any editor — click to toggle the list format
-- Link button accepts **any** URL including `https://...`, `tel:+1...`, and SendGrid merge fields like `{{eligibilityLink}}` (the default Quill link sanitizer is overridden to allow these)
-- Links in output are automatically styled with the template's CTA brand color and set to `target="_blank"`
+- Link button produces `https://…`/`http://…` URLs as typed, `tel:` links from the Phone segment, and `{{variable}}` merge fields for anything else typed in the URL segment. Every href that reaches an editor — typed or carried in on a paste — is filtered against an explicit scheme allowlist (`http:`, `https:`, `mailto:`, `tel:`, `sms:`, plus `{{merge fields}}` and in-page `#` anchors); any other scheme (`javascript:`, `data:`, etc.) is rejected to `#`. The default Quill link sanitizer is overridden (`PassthroughLink`) to enforce it — grep `LINK_SCHEME_ALLOWLIST`
+- Links in output are automatically styled with the template's CTA brand color and set to `target="_blank"` — except phone links (both auto-linked and manually-inserted via the Phone segment), which get standard-blue and no `target`/`rel` at all. The grep `a[data-link-type="phone"]` pass in `richTextToMjText` strips the `target`/`rel` Quill's Link blot stamps onto manually-inserted phone links, since a `tel:` href with `target="_blank"` can open a blank tab instead of raising the dial intent in some webmail clients
 - Plaintext US phone numbers (`555-123-4567`, `(555) 123 4567`, `+1 555.123.4567`) are auto-linked as `tel:` in the rendered output. Separators between the 3-3-4 groups are required so we don't auto-link order IDs or other long digit runs
 - Merge fields in plain text (e.g. `Dear {{Client.FirstName}},`) just work — type them directly
 - Paste is sanitized: colors, headers, images, base64 data URLs, and any other formatting outside the toolbar's whitelist (`bold`, `italic`, `link`, `list`) get stripped to plain text on the way in
@@ -100,7 +100,7 @@ Missing paths inside a block-helper comparand are treated as falsy and route to 
 
 #### Template syntax errors
 
-If the body copy has a syntax issue (unclosed `{{#…}}` block, mismatched tags, unbalanced `{{`), the preview shows a yellow warning banner directly above the iframe with a plain-English message (e.g. `Body copy: unclosed {{#equals}} block — add a matching {{/equals}}.`). The preview still renders the underlying email structure so you can keep editing; the banner clears as soon as the syntax is valid again.
+If any field with `{{tokens}}` — preheader, CTA microcopy, CTA destination, or body copy — has a syntax issue (mismatched tags, unbalanced `{{`; an unclosed `{{#…}}` block currently surfaces as the same generic message below rather than a block-specific one), the preview shows a yellow warning banner directly above the iframe with a plain-English message naming the field to fix (e.g. `CTA microcopy: template syntax error — check your {{…}} tags for typos or missing braces.` from an incomplete mustache typed into the CTA microcopy field). When the app can't confidently tell which field the error is in — including when the same token appears validly in one field and broken in another — the message falls back to a neutral `Template: …` prefix instead of guessing wrong. The preview still renders the underlying email structure so you can keep editing; the banner clears as soon as the syntax is valid again.
 
 ### Dark mode preview
 
