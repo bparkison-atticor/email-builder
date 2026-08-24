@@ -1,7 +1,7 @@
 ---
-pending_count: 4
+pending_count: 5
 buckets:
-  decisions: 0
+  decisions: 1
   actions: 0
   testing: 4
   deferred_visual: 0
@@ -11,7 +11,19 @@ items: []
 
 ## Decisions
 
-_No items._
+- task: TASK-040
+  type: integration_finding
+  bucket: decisions
+  level: goal_backward
+  severity: medium
+  sprint: SPRINT-010
+  source: sprint-verifier (SPRINT-010 integration seam probe b)
+  action: "Scope call: decide whether TASK-040 counts as delivered. attributeTemplateError never attributes unclosed-block errors for realistic token lengths, so the shipped banner still reads the neutral 'Template: ...' for the most common real error shape. Choose one: (a) accept as-is (the fallback is correct, just unhelpful), (b) queue a follow-up task to make attribution fire on real messages, or (c) reopen TASK-040."
+  evidence: "Handlebars truncates its parse-error source excerpt to roughly 20-23 chars ending at the error position. Any source longer than that loses its leading '{{'. '{{#if Client.FirstName}}' is 24 chars, as is essentially every token in the shipped brand templates. attributeTemplateError's needle regex at index.html:2183 requires a literal '{{', so it returns null and falls through to the neutral 'Template' at index.html:2184. Short synthetic tokens ({{#if x}}) fit inside the excerpt and attribute correctly, which is why TASK-040's harness fixture and its live probes stayed green all sprint."
+  not_a_regression: "Confirmed non-regression. Pre-sprint, humanizeTemplateError took no field argument and every banner read 'Template: ...'. Post-TASK-040 an unclosed-block error on a realistic token reads 'Template: ...' too, byte-identical to base behavior. The change is a strict superset: some error shapes now attribute correctly, none got worse. The failure mode is a neutral decline, never a wrong-field pointer, which matches the function's documented deliberately-biased-toward-giving-up contract. The shipped docs, corrected during TASK-040's verify round, do not overpromise."
+  suggested_action: "Parse the truncated excerpt tail: match a partial token suffix and search the fields by suffix rather than requiring the leading '{{'. Alternatively, extract the block name from the 'Expecting' line, which names the unclosed block. Whichever is chosen, build the fixtures from messages a real Handlebars compile actually emits rather than hand-written strings."
+  related_findings: "FIND-SPRINT-010-24 (real unclosed blocks are EOF-shaped; the CLOSE_BLOCK branch is dead, high), FIND-SPRINT-010-26 (synthetic fixture strings mask real message shapes). All three share the root cause and should be weighed together."
+  verification_ref: .soloflow/active/sprint-verification.md
 
 ## Actions
 
