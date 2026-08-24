@@ -1,7 +1,7 @@
 ---
 sprint: SPRINT-010
-pending_count: 17
-last_updated: "2026-08-24T19:40:00.000Z"
+pending_count: 21
+last_updated: "2026-08-24T18:55:26.273Z"
 ---
 # Findings Queue
 
@@ -73,7 +73,7 @@ SPRINT-010 started with missing infra: playwright; tests deferred.
 - **location:** ARCHITECTURE.md:20 (Major Components / Layers)
 - **description:** ARCHITECTURE.md's "Major Components / Layers" list enumerates the logical sections of the module script (template configs, Quill editors, MJML pipeline, dark-mode simulation, test data, copy/output, UI controls) and never mentions the Ctrl+Shift+T test harness. `renderTestHarness()` is roughly 1,300 lines of a ~4,700-line script, owns its own overlay modal and keyboard shortcut, is the repo's entire automated-test surface, and as of this task owns three documented shared renderers in CODE-PATTERNS.md — grep -i "harness" ARCHITECTURE.md returns zero hits. Pre-existing (not caused by TASK-035) and outside the CLAUDE.md doc-trigger list, but this task is what made the harness's internals a documented shared API, so the asymmetry is now conspicuous: CODE-PATTERNS documents how to add a harness row while ARCHITECTURE never says the harness exists.
 - **suggested_action:** Add a "Test harness" bullet to Major Components / Layers anchored as grep `function renderTestHarness`, naming the three renderers, the 16 sections, the Ctrl+Shift+T entry point, and the http:// requirement for Section 16's fetches. Keep it one bullet — the per-renderer detail belongs in CODE-PATTERNS.md, where it already is.
-- **resolved_by:**
+- **resolved_by:** 
 
 ## FIND-SPRINT-010-8
 - **source:** TASK-035 (code-reviewer)
@@ -83,7 +83,7 @@ SPRINT-010 started with missing infra: playwright; tests deferred.
 - **location:** index.html:2225 (`fmt`) and index.html:2245/2248/2251/2257/2259 (the `fmt` call sites in `renderHarnessRows`)
 - **description:** `renderHarnessRows`'s throw containment covers the `run(fixture)` call but not the formatting of what `run` returns. `fmt` is `escapeHtml((opts.json || typeof v !== 'string') ? JSON.stringify(v) : v)` and every `fmt` call site — `Input`, `Expected`, `Expected pattern`, the `fields` pairs, and `Actual` — sits *after* the try/catch closes at line 2237. `JSON.stringify` throws on a circular structure or a BigInt, so a future section whose `run` returns e.g. `actual: someElement` (any DOM node is circular) aborts the whole harness render and blanks every section below it — the exact failure mode this task exists to eliminate, and one CODE-PATTERNS.md:89 now states is closed without qualification ("instead of aborting the whole harness render and blanking every section after it"). Not reachable with any current fixture: every migrated callback returns a string, a number, a boolean, or a plain `{ missing, formatErrors }` object. Verified by executing the `fmt` expression in isolation — `TypeError: Converting circular structure to JSON` escapes uncaught. Second, smaller gap in the same function: `JSON.stringify(undefined)` returns the value `undefined`, and `escapeHtml` maps `null`/`undefined` to `''`, so a fixture key that exists with an `undefined` value renders as a silently empty `<pre>` — a new instance of the unexplained-blank-box class of defect that steps 8 and 9 of this task removed, arriving through the value instead of through the key.
 - **suggested_action:** Give `fmt` its own try/catch returning a visible marker on failure (e.g. `catch { return escapeHtml('(unrenderable: ' + Object.prototype.toString.call(v) + ')'); }`), which also covers the `undefined` case if the marker is returned for non-stringifiable results. Either way the guarantee sentence in CODE-PATTERNS.md's Harness section renderers entry should say what it covers — the `run()` call and value formatting — rather than implying total containment.
-- **resolved_by:**
+- **resolved_by:** 
 
 ## FIND-SPRINT-010-9
 - **source:** TASK-035 (code-reviewer)
@@ -93,7 +93,7 @@ SPRINT-010 started with missing infra: playwright; tests deferred.
 - **location:** CODE-PATTERNS.md:88 (Harness section renderers — "Use it for" bullet)
 - **description:** The new entry describes `renderHarnessRows`'s fixture shape as `{ label, input|html|text, expected|expected_pattern|check(), description? }`, but `renderHarnessRows` never reads `fixture.check` — grep the function body: it reads `label`, `input`/`html`/`text`, `expected`, `expected_pattern`, `description`, and nothing else. `check` is a convention of the *caller's* `run` callback (`pass: fixture.check(actual)`), not part of the renderer's contract. Worse for the entry's stated purpose of "pick a row renderer by fixture shape": arity is the actual discriminator between the two renderers — `renderHarnessRows`-section fixtures use `check(actual)` while `renderPredicateFixtures` fixtures use a genuinely no-arg `check()` — and the entry writes both as `check()`. A future author following the doc could write a no-arg `check()` fixture, hand it to `renderHarnessRows`, and land back on exactly the fake-input row that this task's Gotcha bullet warns against two bullets later.
 - **suggested_action:** Drop `check()` from the `renderHarnessRows` fixture shape and say instead that the pass/fail decision lives in the caller's `run` callback (which conventionally calls `fixture.check(actual)`), so the shape reads `{ label, input|html|text, expected|expected_pattern?, description? }`. Keep the no-arg `check()` on the `renderPredicateFixtures` side, where it is the discriminator. Fold into the same commit as FIND-SPRINT-010-4, which rewrites the Location bullet of this entry.
-- **resolved_by:**
+- **resolved_by:** 
 
 ## FIND-SPRINT-010-10
 - **source:** TASK-035 (code-reviewer)
@@ -103,7 +103,7 @@ SPRINT-010 started with missing infra: playwright; tests deferred.
 - **location:** index.html:2406-2413 (Section 4 callback) and index.html:2302-2305 (Section 2 callback)
 - **description:** The `fields` escape hatch is applied inconsistently by two of the migrated `run` callbacks, in opposite directions. Section 4 returns `actual: result` *and* `fields: [['missing', result.missing], ['formatErrors', result.formatErrors]]`, but `validatePromoFields` returns exactly `{ missing, formatErrors }` (index.html:4413) — so the two `fields` are a strict subset of the new `Actual` field and every row now prints the same data twice (`Actual: {"missing":[],"formatErrors":[]}` followed by `missing: []` and `formatErrors: []`). Pre-refactor this section rendered no Actual field at all, which is why the duplication is new rather than inherited. Section 2 is the inverse: `safeAttrHtml(fixture.html, fixture.data)` takes two inputs and `data` is load-bearing for the assertion (`{}` versus `{ Request: { UniqueUrl: 'https://example.com/claim' } }` decides whether the token survives), but only `html` is rendered, so a reader debugging a red row cannot see which test data the row ran against. That omission is pre-existing, but `fields` is now the mechanism that closes it and the section was migrated in this diff.
 - **suggested_action:** In Section 4 either drop the `fields` array (Actual already shows both keys) or narrow `actual` to something the fields do not repeat; the plan's `fields` justification survives on `RICHTEXT_OVERRIDE_FIXTURES`, where `opts` is an input and genuinely absent from `actual`. In Section 2 add `fields: [['data', fixture.data]]`. Display-only in both cases — no assertion changes.
-- **resolved_by:**
+- **resolved_by:** 
 
 ## FIND-SPRINT-010-11
 - **source:** TASK-035 (code-reviewer)
@@ -143,7 +143,7 @@ SPRINT-010 started with missing infra: playwright; tests deferred.
 - **location:** CLAUDE.md (Conventions — "Behavior changes ship with their docs, in the same commit")
 - **description:** The convention added in SPRINT-009 (commit 76d7e8e) misses on both halves when measured against TASK-036, the first behavior change to land under it. (1) Its trigger list is "alters a shared helper's signature, adds or removes a UI control, or changes what reads/writes `localStorage`" — TASK-036 did none of those. It changed a shared helper's *behavior* while keeping its signature (`PassthroughLink.sanitize(url)` in, string out), which is exactly the shape of change that leaves prose stale: three of the four doc corrections this task shipped (ARCHITECTURE's Quill-editors bullet, README's Link-button bullet, CODE-PATTERNS' sanitization-contract bullet) had drifted precisely because a signature-preserving behavior change is not on the list. The executor updated them anyway, so the convention got the outcome it wants without the rule requiring it. (2) "in the same commit" does not match how any task in this repo commits: TASK-036 split the change across `fix(TASK-036)` / `test(TASK-036)` / two `docs(TASK-036)` commits, and TASK-035 before it split `refactor`/`fix`/`docs`/`test` the same way. Read literally, every SoloFlow task violates the convention while satisfying its intent, which trains readers to skip the rule.
 - **suggested_action:** Widen the trigger to cover signature-preserving behavior changes — e.g. "changes what a shared helper accepts, rejects, or returns for the same inputs" alongside the existing three — and relax "in the same commit" to "in the same task (before the task's final commit)", which is enforceable against the repo's actual `fix`/`test`/`docs` commit split. Consider for `/sf:compound` rather than an in-sprint fix.
-- **resolved_by:**
+- **resolved_by:** 
 
 ## FIND-SPRINT-010-15
 - **source:** TASK-037 (verifier)
@@ -183,4 +183,54 @@ SPRINT-010 started with missing infra: playwright; tests deferred.
 - **location:** index.html:1638-1639 (the typed-bullet pass's summary comment, "convert `<p>` elements whose visible text begins with •, -, –, or * (followed by whitespace)")
 - **description:** TASK-038 rewrote the three comments that made false glyph claims and made each of them cite the deciding construct (`BULLET_PREFIX`, `convertTypedBullets`), but the four-line summary comment that opens the same block — two lines above the rewritten gate comment, and inside the same diff hunk as unmodified context — still enumerates class membership in prose: U+2022, `-`, U+2013, `*`. That is 4 of the 16 characters `BULLET_PREFIX` actually contains (the class also holds U+25E6 U+25AA U+25AB U+2023 U+2043 U+2219 U+00B7 U+25CF U+25CB U+25A0 U+25A1 U+F0B7 U+F0A7 U+F076), and it names no constant, so it can only be checked against itself — the exact failure mode CODE-PATTERNS.md's "Behavioral claims must cite the deciding construct" bullet describes, and the mechanism that produced the five false claims this task just swept. It survived because the task's completeness gate was `grep '—'` (U+2014) and this line carries an en dash, not an em dash. Verified by codepoint dump of line 1639: the only non-ASCII characters are U+2022 and U+2013, so the claim is incomplete rather than false — nothing it lists is wrong, and no harness row goes red. The next reader who extends the class (or removes a member as "cleanup") has no signal that this line needs updating too.
 - **suggested_action:** Replace the inline glyph list with a pointer to the constant, e.g. "convert `<p>` elements whose visible text begins with a bullet glyph in `BULLET_PREFIX` followed by whitespace" — one line, comment-only, no fixture impact. Keep one or two glyphs as *examples* only if they are labelled as such. Fold into the same commit as FIND-SPRINT-010-17, which edits the comment block eleven lines below this one.
+- **resolved_by:** 
+
+## FIND-SPRINT-010-19
+- **source:** TASK-039 (verifier)
+- **type:** improvement
+- **severity:** medium
+- **status:** resolved
+- **location:** index.html:1609-1617 (`stripQuillEmptyParagraphs`) and index.html:3309 (the TASK-039 `RICHTEXT_PARITY_FIXTURES` row)
+- **description:** Two of the cleaner's four steps are mutually redundant, and the 186-row suite pins neither of them independently. Verified by mutation testing against a served scratch copy of HEAD: deleting `.replace(/<span class="ql-cursor">[\s\S]*?<\/span>/g, '')` leaves 186/186 PASS (the U+FEFF strip empties the span, then the fixpoint collapse removes it as `<span …></span>`), and deleting the U+FEFF strip (the second `.replace(...)` call in the helper) also leaves 186/186 PASS (the cursor-span regex removes the U+FEFF along with its container). The loop itself is well pinned by contrast — dropping it reddens 6 rows, and downgrading the fixpoint to a single pass reddens exactly the nested `<strong><em>` row the plan added for that purpose. The U+FEFF mutant is *not* an equivalent mutant: at HEAD, feeding `stripQuillEmptyParagraphs` a paragraph with a bare U+FEFF between two letters returns that paragraph with the character gone, but without that line it returns the input unchanged, so a stray zero-width no-break space that arrives outside a cursor span (a pasted BOM, a copied SFMC/Word fragment) would ship into the SendGrid payload with the suite still green. The new parity row only exercises U+FEFF *inside* a cursor span, so it grades the cursor-span regex and the FEFF strip as one unit. Not a criterion miss — AC#5 asked for exactly the fixture that was written, and defence in depth here is defensible — but a future simplification that deletes either line will look free.
+- **suggested_action:** Add one `RICHTEXT_PARITY_FIXTURES` row whose input carries a bare U+FEFF with no cursor span — a paragraph with the character between two letters, written with the same escape notation the neighbouring TASK-039 fixtures use, never as a raw byte, and with the expected literal captured from the harness's Actual field. That pins the FEFF strip on its own and closes the only mutant with a real behavioural delta. For the cursor-span regex, either accept it as a deliberate belt-and-braces layer and say so in the header comment (its only non-redundant case is a cursor span containing real text, which Quill does not produce), or drop it and let the FEFF strip plus the collapse loop carry the contract on their own.
+- **resolved_by:** 5f462f8 (test-writer, TASK-039) - added a RICHTEXT_PARITY_FIXTURES row with a bare U+FEFF between two letters and no cursor span, closing the mutant with a real behavioral delta (mutation-confirmed: removing the FEFF .replace() now reddens exactly this row). The cursor-span regex's own independent case (a ql-cursor span containing non-FEFF content) remains untested by design -- Quill never produces that shape, so pinning it would test an unreachable state. That half of the finding's suggested_action (document as intentional belt-and-braces, or drop the regex) is a source/comment decision outside test-writer scope; flagged for follow-up.
+
+## FIND-SPRINT-010-20
+- **source:** TASK-039 (verifier)
+- **type:** cleanup
+- **severity:** low
+- **status:** open
+- **location:** index.html:1620-1621 (`hasRichHtml` header comment)
+- **description:** The two-line comment directly above `hasRichHtml` still reads "Quill's 'empty' states are '', '<p><br></p>', and '<p></p>'" — an exhaustive enumeration that TASK-039 made incomplete without touching it. The armed-but-unused cursor artifact (a `<span class="ql-cursor">` holding a single U+FEFF, wrapped in `<em>`/`<strong>` to any depth, inside a `<p>`) is now a fourth empty state the predicate recognises, and it is the reason the function delegates to `stripQuillEmptyParagraphs` at all. The delegated helper's own 35-line comment block is accurate and complete, so the contract is documented — but the stale enumeration sits between the reader and that block, and it is a behavioural claim that cites no deciding construct, which is the exact class CODE-PATTERNS.md's "Behavioral claims must cite the deciding construct" bullet exists to catch (and the class TASK-038 was spent sweeping out of this same file eleven commits ago).
+- **suggested_action:** Replace the enumeration with a pointer, e.g. "Quill's 'empty' states are enumerated in `stripQuillEmptyParagraphs`; this function additionally treats a cleaned result of exactly `'<p></p>'` as empty." Comment-only, one line, no fixture impact.
+- **resolved_by:** 
+
+## FIND-SPRINT-010-21
+- **source:** TASK-039 (verifier)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** CHANGELOG.md:4-7 (the TASK-039 entry) and index.html:4670 (`hasRichContent`)
+- **description:** The fix changes a second user-visible behaviour that the CHANGELOG entry does not mention: Copy HTML's required-field validation. `runCopyAction` gates on `hasRichContent(bodyAboveQuill)`, which is a one-line wrapper over `hasRichHtml`, so the same artifact that fooled the microcopy gate also satisfied the "body copy is present" check. Confirmed live in headless Chromium with a before/after A/B against commit 55fdf59: click into an empty body-above editor, click Bold, type nothing, click away, then click Copy HTML — pre-fix the click is accepted with zero fields marked invalid (an email with no body copy would have been copied); post-fix the field is marked invalid and "Add body copy" is surfaced. The new behaviour is the correct one and no criterion covers it, but the CHANGELOG entry frames the whole change as a CTA-microcopy symptom ("Confirmed live in both a body editor and the CTA microcopy field" refers to artifact shapes, not to the validation gate), so a reader tracking down why an export that used to succeed now blocks has nothing to find.
+- **suggested_action:** Add one sentence to the existing TASK-039 CHANGELOG entry noting that `hasRichContent` shares the predicate, so an empty body editor with an armed-but-unused format now correctly fails Copy HTML's "body copy" check instead of silently exporting an email with no body. No code change; fold into whichever commit next touches CHANGELOG.md.
+- **resolved_by:** 
+
+## FIND-SPRINT-010-22
+- **source:** TASK-039 (code-reviewer)
+- **type:** cleanup
+- **severity:** low
+- **status:** open
+- **location:** index.html:1608 (`function stripQuillEmptyParagraphs`), call sites index.html:1624 / index.html:1642, doc anchor CODE-PATTERNS.md:23
+- **description:** After TASK-039 the helper does four things and its name covers one of them: strip `<span class="ql-cursor">` spans, strip stray U+FEFF, collapse emptied inline wrappers to a fixpoint, and — last — remove `<p><br></p>`. The diff acknowledges the mismatch in the source itself ("The name only covers the original double-Enter-paragraph case (TASK-039 kept it anyway ... the contract lives in this comment, not the identifier)"), which inverts this repo's own doc convention: CODE-PATTERNS.md's "Doc anchors, not line numbers" bullet makes the *identifier* the thing four docs and the Ctrl+Shift+T drift guard point at, so an identifier that mis-describes its function pushes the contract into a 33-line comment that nothing verifies. The concrete exposure is a future author who needs "clean this Quill artifact before testing emptiness", greps for a cleaner, reads a name about empty paragraphs, and writes a second one — the duplication the new CODE-PATTERNS entry's "don't reimplement it" line exists to prevent. Rename cost is small and fully mechanical: `grep stripQuillEmptyParagraphs` returns three hits in index.html (definition + two call sites) and one in CODE-PATTERNS.md, and no harness fixture calls it by name.
+- **suggested_action:** Rename to something covering the whole job (`cleanQuillArtifacts` / `stripQuillArtifacts`), update both call sites and the CODE-PATTERNS.md anchor in the same commit — the drift guard stays green as long as they move together — and drop the name-justification sentence from the comment block. If the name is deliberately kept, drop that sentence anyway: it records a decision, not the contract.
+- **resolved_by:** 
+
+## FIND-SPRINT-010-23
+- **source:** TASK-039 (code-reviewer)
+- **type:** anti-pattern
+- **severity:** low
+- **status:** open
+- **location:** index.html:1575-1607 (the helper's comment block), index.html:1615 (the unnamed wrapper regex), CODE-PATTERNS.md:24-26 (the `stripQuillEmptyParagraphs` entry)
+- **description:** The helper's contract is now stated twice, near-verbatim, in two files that must be edited together. Three claims are duplicated almost word for word: the "name only covers the original case" note, the "only matches a wrapper with nothing between its own open and close tags" note, and the entire "deliberately does NOT remove a bare `<p></p>` — `richTextToMjText` treats an interior empty paragraph as a real blank line; only `hasRichHtml` compares this function's output against the literal `'<p></p>'`" paragraph. Both copies also enumerate the inline-wrapper tag list (`em`, `strong`, `s`, `u`, `a`, `span`) in prose while the deciding construct is an anonymous inline regex literal at index.html:1615, so neither copy can be checked against anything but itself — the same shape as FIND-SPRINT-010-17/-18, in prose written during the sprint that swept that class out of this same file. Nothing is wrong today (the lists match the regex exactly). The exposure is that adding `<b>`/`<i>` to the alternation, or dropping a member, leaves two prose enumerations silently stale, and CODE-PATTERNS.md's own Documentation Conventions bullet states the anchor-drift guard cannot catch stale prose around a still-resolving anchor.
+- **suggested_action:** Hoist the alternation into a named constant beside the helper (e.g. `const EMPTY_INLINE_WRAPPER = /<(em|strong|s|u|a|span)(\s[^>]*)?><\/\1>/g`) so both docs can cite grep `const EMPTY_INLINE_WRAPPER` instead of restating the list, and collapse the duplicated contract paragraphs to one home — keep the mechanism notes inline and have the CODE-PATTERNS entry point at them, or the reverse.
 - **resolved_by:** 
