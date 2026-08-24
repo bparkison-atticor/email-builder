@@ -3307,6 +3307,7 @@ function renderTestHarness() {
     { label: 'Byte-parity: en dash (U+2013) typed bullet converts to <ul> (TASK-038, intentional asymmetry)', html: '<p>– Restrictions apply.</p>', expected: '        <mj-text padding="0 0 14px 0">\n          <ul style="margin:0;padding-left:24px;"><li style="margin:0 0 6px 0;">Restrictions apply.</li></ul>\n        </mj-text>' },
     { label: 'Byte-parity: em dash (U+2014) prefix stays a <p> (TASK-038, intentional asymmetry)', html: '<p>— when, where, and how</p>', expected: '        <mj-text padding="0 0 14px 0">\n          <p style="margin:0;">— when, where, and how</p>\n        </mj-text>' },
     { label: 'Byte-parity: armed-but-unused cursor artifact alongside real content (TASK-039)', html: '<p><em><span class="ql-cursor">\uFEFF</span></em>hello</p>', expected: '        <mj-text padding="0 0 14px 0">\n          <p style="margin:0;">hello</p>\n        </mj-text>' },
+    { label: 'Byte-parity: stray U+FEFF between letters, no cursor span (TASK-039, FIND-SPRINT-010-19)', html: '<p>hel\uFEFFlo</p>', expected: '        <mj-text padding="0 0 14px 0">\n          <p style="margin:0;">hello</p>\n        </mj-text>' },
   ];
 
   // opts.json: true — these are byte-parity fixtures where seeing exact
