@@ -2443,6 +2443,8 @@ function renderTestHarness() {
   // --- Section 2b: PassthroughLink.sanitize — link scheme allowlist (TASK-036) ---
   harnessSection(body, 'PassthroughLink.sanitize — link scheme allowlist');
 
+  // opts.json: true — deny fixtures carry literal tab/newline inside the
+  // scheme; without JSON.stringify the obfuscation is invisible in the row.
   renderHarnessRows(body, LINK_SANITIZE_FIXTURES, (fixture) => ({
     actual: PassthroughLink.sanitize(fixture.input),
     pass: PassthroughLink.sanitize(fixture.input) === fixture.expected,
