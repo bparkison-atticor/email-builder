@@ -2223,7 +2223,11 @@ const SAFE_ATTR_FIXTURES = [
 // itself constructs — derived from buildLinkHref (grep `function
 // buildLinkHref`) and DEFAULT_UNSUBSCRIBE (grep `const DEFAULT_UNSUBSCRIBE`),
 // not invented — plus a bare host with no scheme, which must still pass
-// through unchanged (rejecting a scheme-less value buys no security).
+// through unchanged (rejecting a scheme-less value buys no security), plus
+// a null input pinning the `String(url ?? '')` coercion at the top of
+// sanitize() — the one line no string-input fixture above exercises, and
+// the guard that keeps a nullish value (e.g. a Quill format-clear op) from
+// reaching `.replace()` unstringified.
 const LINK_SANITIZE_FIXTURES = [
   {
     label: 'deny: javascript: scheme',
@@ -2317,6 +2321,12 @@ const LINK_SANITIZE_FIXTURES = [
     input: 'www.example.com',
     expected: 'www.example.com',
     description: 'A value with no resolvable scheme cannot be javascript: — must pass through unchanged rather than be rejected',
+  },
+  {
+    label: 'allow: null input coerced to empty string',
+    input: null,
+    expected: '',
+    description: 'String(url ?? \'\') must coerce a nullish url to \'\' rather than throwing on .replace() — resolves as no scheme and passes through',
   },
 ];
 
