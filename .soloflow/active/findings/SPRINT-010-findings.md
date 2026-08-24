@@ -1,7 +1,7 @@
 ---
 sprint: SPRINT-010
-pending_count: 15
-last_updated: "2026-08-24T18:40:00.000Z"
+pending_count: 17
+last_updated: "2026-08-24T19:40:00.000Z"
 ---
 # Findings Queue
 
@@ -163,4 +163,24 @@ SPRINT-010 started with missing infra: playwright; tests deferred.
 - **location:** index.html:1700 (`div.querySelectorAll('a:not([data-autolinked]):not([data-link-type="phone"])')`)
 - **description:** TASK-037 keys the no-`target` phone contract on the `data-link-type="phone"` marker, which only `applyLink` sets (index.html:1437-1445). A `tel:` anchor that reaches an editor by any other route carries no marker and no `data-autolinked`, so it falls into the non-phone pass and is emitted with the brand-accent colour and `target="_blank"` — the exact output shape this task removed, via a different entry path. The selector-level half is plain from the code: the non-phone pass matches on the *absence of two markers*, never on the href scheme, so `richTextToMjText('<p><a href="tel:5551234567">call</a></p>', tpl)` emits `target="_blank"`. The reachable entry path is paste: `link` is on `allowedFormats` (index.html:1269) and `tel:` is on `LINK_SCHEME_ALLOWLIST` (index.html:1233), there is no custom clipboard matcher, and `autoLinkPhones` skips text already inside an `<a>` (index.html:1535) — so a phone link pasted in from a web page or a prior email survives as an unmarked `tel:` anchor. The link dialog's URL segment is *not* an entry path (`buildLinkHref` wraps any non-`http(s)` value as `{{…}}`, index.html:1524). Reachability via paste is read from the code, not confirmed live in a browser — confirm before scoping a fix. Not a TASK-037 criterion miss: the task's scope was the marker pass, and the new parity fixture is correct for what it pins.
 - **suggested_action:** Decide the contract on the href, not the marker: add `a[href^="tel:"]` (and `sms:`, if it should match) to the phone pass's selector and to the non-phone pass's `:not(…)` list, so all three phone-anchor classes converge on one rule. Add a parity fixture whose input is an unmarked `<a href="tel:5551234567">` to pin it. Capture the expected literal from the harness's own Actual field — attribute order shifts when the style assignment lands on an anchor that previously took the brand-accent pass. Coordinate with FIND-SPRINT-010-15, which touches the same three passes and the same fixtures.
+- **resolved_by:** 
+
+## FIND-SPRINT-010-17
+- **source:** TASK-038 (verifier)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** index.html:1656 (the rewritten `BULLET_PREFIX` comment, "\s+ itself excludes nothing")
+- **description:** The corrected comment opens its `\s+` clause with "\s+ itself excludes nothing" and then, in the same sentence, gives two strings that `\s+` is precisely what excludes: "its job is only to require a separator after the glyph, so `*bold*` or `-5 degrees` is not mistaken for a bullet". Both halves are individually true under different senses of "exclude" — `\s+` excludes no *glyph from class membership* (the point being made against the old backwards reasoning), but it does exclude *input strings* whose glyph is not followed by whitespace — and the comment never draws that distinction. Verified empirically against the shipped regex: `BULLET_PREFIX.test('*bold*')` and `BULLET_PREFIX.test('-5 degrees')` are both `false`, i.e. `\s+` is the sole reason those two fail. Not a criterion miss: TASK-038's AC#3 asked the comment to attribute the em-dash exclusion to class membership and to explain `\s+`'s real job, and it does both correctly. But this is a comment whose entire reason for existing is prose precision about this exact mechanism, so a reader who stops at the first clause gets a claim the next clause contradicts.
+- **suggested_action:** Scope the verb to what is being excluded, e.g. "\s+ excludes no glyph from the class; it only requires a separator after the glyph, so `*bold*` or `-5 degrees` is not mistaken for a bullet." One-word-scale edit, comment-only, no fixture impact.
+- **resolved_by:** 
+
+## FIND-SPRINT-010-18
+- **source:** TASK-038 (code-reviewer)
+- **type:** cleanup
+- **severity:** low
+- **status:** open
+- **location:** index.html:1638-1639 (the typed-bullet pass's summary comment, "convert `<p>` elements whose visible text begins with •, -, –, or * (followed by whitespace)")
+- **description:** TASK-038 rewrote the three comments that made false glyph claims and made each of them cite the deciding construct (`BULLET_PREFIX`, `convertTypedBullets`), but the four-line summary comment that opens the same block — two lines above the rewritten gate comment, and inside the same diff hunk as unmodified context — still enumerates class membership in prose: U+2022, `-`, U+2013, `*`. That is 4 of the 16 characters `BULLET_PREFIX` actually contains (the class also holds U+25E6 U+25AA U+25AB U+2023 U+2043 U+2219 U+00B7 U+25CF U+25CB U+25A0 U+25A1 U+F0B7 U+F0A7 U+F076), and it names no constant, so it can only be checked against itself — the exact failure mode CODE-PATTERNS.md's "Behavioral claims must cite the deciding construct" bullet describes, and the mechanism that produced the five false claims this task just swept. It survived because the task's completeness gate was `grep '—'` (U+2014) and this line carries an en dash, not an em dash. Verified by codepoint dump of line 1639: the only non-ASCII characters are U+2022 and U+2013, so the claim is incomplete rather than false — nothing it lists is wrong, and no harness row goes red. The next reader who extends the class (or removes a member as "cleanup") has no signal that this line needs updating too.
+- **suggested_action:** Replace the inline glyph list with a pointer to the constant, e.g. "convert `<p>` elements whose visible text begins with a bullet glyph in `BULLET_PREFIX` followed by whitespace" — one line, comment-only, no fixture impact. Keep one or two glyphs as *examples* only if they are labelled as such. Fold into the same commit as FIND-SPRINT-010-17, which edits the comment block eleven lines below this one.
 - **resolved_by:** 
