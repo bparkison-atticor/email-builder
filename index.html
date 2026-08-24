@@ -3306,6 +3306,7 @@ function renderTestHarness() {
     { label: 'Byte-parity: Quill-stamped manual phone link loses target/rel (TASK-037)', html: '<p><a href="tel:5551234567" target="_blank" rel="noopener noreferrer" data-link-type="phone">call</a></p>', expected: '        <mj-text padding="0 0 14px 0">\n          <p style="margin:0;"><a href="tel:5551234567" style="color:#0000ee;text-decoration:underline;">call</a></p>\n        </mj-text>' },
     { label: 'Byte-parity: en dash (U+2013) typed bullet converts to <ul> (TASK-038, intentional asymmetry)', html: '<p>– Restrictions apply.</p>', expected: '        <mj-text padding="0 0 14px 0">\n          <ul style="margin:0;padding-left:24px;"><li style="margin:0 0 6px 0;">Restrictions apply.</li></ul>\n        </mj-text>' },
     { label: 'Byte-parity: em dash (U+2014) prefix stays a <p> (TASK-038, intentional asymmetry)', html: '<p>— when, where, and how</p>', expected: '        <mj-text padding="0 0 14px 0">\n          <p style="margin:0;">— when, where, and how</p>\n        </mj-text>' },
+    { label: 'Byte-parity: armed-but-unused cursor artifact alongside real content (TASK-039)', html: '<p><em><span class="ql-cursor">\uFEFF</span></em>hello</p>', expected: '        <mj-text padding="0 0 14px 0">\n          <p style="margin:0;">hello</p>\n        </mj-text>' },
   ];
 
   // opts.json: true — these are byte-parity fixtures where seeing exact
@@ -3395,6 +3396,10 @@ function renderTestHarness() {
     { label: 'hasRichHtml(\'<p></p>\') === false', html: '<p></p>', expected: false },
     { label: 'hasRichHtml(\'  \') === false', html: '  ', expected: false },
     { label: 'hasRichHtml(\'<p>x</p>\') === true', html: '<p>x</p>', expected: true },
+    { label: 'hasRichHtml armed cursor artifact, bare === false (TASK-039)', html: '<p><span class="ql-cursor">\uFEFF</span></p>', expected: false },
+    { label: 'hasRichHtml armed cursor artifact, <em> wrapper === false (TASK-039)', html: '<p><em><span class="ql-cursor">\uFEFF</span></em></p>', expected: false },
+    { label: 'hasRichHtml armed cursor artifact, <strong> wrapper === false (TASK-039)', html: '<p><strong><span class="ql-cursor">\uFEFF</span></strong></p>', expected: false },
+    { label: 'hasRichHtml armed cursor artifact, nested <strong><em> wrapper === false (TASK-039)', html: '<p><strong><em><span class="ql-cursor">\uFEFF</span></em></strong></p>', expected: false },
   ];
 
   // opts.json: true — byte-parity section (see RICHTEXT_PARITY_FIXTURES above).
@@ -3462,6 +3467,12 @@ function renderTestHarness() {
       check: out => !out.includes('<ul') && out.includes('* Restrictions apply.'),
       description: 'Microcopy passes convertTypedBullets:false — fine print starting with * or - is a sentence, not a list, even though its own toolbar forbids list buttons.',
     },
+    {
+      label: 'Armed-but-unused cursor artifact emits nothing (TASK-039)',
+      html: '<p><em><span class="ql-cursor">\uFEFF</span></em></p>',
+      check: out => out === '',
+      description: 'Clicking Bold/Italic on an empty microcopy field and clicking away without typing leaves this exact markup in root.innerHTML — #ctaMicrocopyCount reads 0, so the compiled MJML must emit nothing, not a muted mj-text block.',
+    },
   ];
 
   renderHarnessRows(body, MICROCOPY_BLOCK_FIXTURES, (fixture) => {
@@ -3485,6 +3496,7 @@ function renderTestHarness() {
   const CTA_BUTTON_PADDING_FIXTURES = [
     { label: 'ctaButtonPadding(\'\') === \'14px 0 18px 0\'', html: '', expected: '14px 0 18px 0' },
     { label: 'ctaButtonPadding(\'<p>x</p>\') === \'14px 0 6px 0\'', html: '<p>x</p>', expected: '14px 0 6px 0' },
+    { label: 'ctaButtonPadding armed cursor artifact stays at the no-microcopy value (TASK-039)', html: '<p><em><span class="ql-cursor">\uFEFF</span></em></p>', expected: '14px 0 18px 0' },
   ];
 
   // opts.json: true — byte-parity section (see RICHTEXT_PARITY_FIXTURES above).
