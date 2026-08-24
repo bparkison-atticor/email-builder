@@ -2157,10 +2157,14 @@ const TEMPLATE_ERROR_SOURCES = [
 // wrapped in try/catch — a throwing getter must not escalate a syntax error
 // into a broken preview. Known cases that fall through to 'Template' on
 // purpose: the needle appearing HTML-escaped in a way text() doesn't
-// normalize, a token split across a formatting run (e.g. bold applied to
-// half of {{foo}}), and a token duplicated verbatim in two fields (order in
-// TEMPLATE_ERROR_SOURCES decides the winner, which may not be the one that
-// actually errored).
+// normalize, a token split before its first word character by a formatting
+// run (e.g. bold applied starting right after "{{", leaving a bare "{{" —
+// see the /\w/ guard below; a split that lands mid-word, e.g. "{{uniq" +
+// bold "ueToken", still attributes correctly since the needle only needs to
+// match one field's text), and a token found verbatim in more than one
+// field — attribution declines to 'Template' on ambiguity rather than
+// guessing, since a wrong field name sends the marketer hunting somewhere
+// with no error in it.
 //
 // Lowest confidence: whether the needle extracted from a Handlebars message
 // ever matches editor innerHTML in practice. If a live check shows the plain
@@ -2180,21 +2184,20 @@ function attributeTemplateError(message) {
   const needle = tokenMatch[0].trim();
   // A bare "{{" (nothing beyond the opening braces, e.g. when the parser
   // fails one character after the mustache opens — a real Handlebars shape,
-  // confirmed live: a token split across a formatting tag stops the match
-  // here) is not a specific enough needle to attribute against — it would
-  // match the first field that happens to contain any {{ at all, which is
-  // exactly the over-matching this function exists to avoid.
+  // confirmed live: a formatting run split right after the opening braces
+  // stops the match here) is not a specific enough needle to attribute
+  // against — it would match any field that happens to contain "{{" at
+  // all, which is exactly the over-matching this function exists to avoid.
   if (!/\w/.test(needle.slice(2))) return 'Template';
-  for (const source of TEMPLATE_ERROR_SOURCES) {
-    let text;
+  const hits = TEMPLATE_ERROR_SOURCES.filter(source => {
     try {
-      text = source.text();
+      const text = source.text();
+      return !!text && text.includes(needle);
     } catch {
-      continue;
+      return false;
     }
-    if (text && text.includes(needle)) return source.label;
-  }
-  return 'Template';
+  });
+  return hits.length === 1 ? hits[0].label : 'Template';
 }
 
 // Translate raw Handlebars error messages (which expose tokenizer internals like
