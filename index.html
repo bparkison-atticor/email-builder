@@ -1285,8 +1285,9 @@ const bodyBelowQuill = new Quill('#bodyBelow', {
 bodyBelowQuill.root.setAttribute('aria-labelledby', 'bodyBelowLabel');
 
 // Microcopy toolbar deliberately omits lists: this is one or two sentences
-// under the button, and the compiled output suppresses the typed-bullet
-// converter so fine-print starting with '*' or '—' stays a sentence.
+// under the button, and the compiled output passes convertTypedBullets:
+// false, so the typed-bullet conversion never runs — fine print is never
+// checked against BULLET_PREFIX, regardless of what glyph it starts with.
 const microcopyToolbar = [['bold', 'italic', 'link']];
 const microcopyFormats = ['bold', 'italic', 'link'];
 
@@ -1639,14 +1640,24 @@ function richTextToMjText(html, tpl, opts = {}) {
   // route through the existing ul/ol and li styling passes below.
   // Placed AFTER the Quill list conversion (toolbar lists are already <ul>/<ol>,
   // not <p>) and BEFORE autoLinkPhones so phone numbers inside bullets are linked.
-  // Gated by convertTypedBullets — microcopy passes false because fine-print
-  // starting with '*' or '—' is a sentence, not a list.
+  // Gated by convertTypedBullets — microcopy passes false because fine print
+  // under the CTA button is a sentence, not a list, no matter what glyph it
+  // starts with; false skips the BULLET_PREFIX check entirely.
   if (convertTypedBullets) {
     // Recognize the bullet glyphs real editors actually emit, not just U+2022.
     // Copy from Word/Outlook (and content routed through them) yields private-use
     // Symbol-font bullets (U+F0B7 etc.), square/circle bullets, or a middle dot —
-    // none of which are a literal U+2022. Trailing \s+ keeps prose that merely
-    // starts with a dash/em-dash ("— when, where...") from being mistaken for a list.
+    // none of which are a literal U+2022. The character class is what decides
+    // membership, not the trailing \s+: U+2013 (en dash) is in the class
+    // because Word's paste autoformat emits it as a list marker; U+2014
+    // (em dash) is deliberately NOT in the class — "em dash + space" is
+    // ordinary prose (an aside, a dialogue dash, an attribution), and
+    // including it would silently turn such sentences into one-item lists.
+    // \s+ itself excludes nothing; its job is only to require a separator
+    // after the glyph, so "*bold*" or "-5 degrees" is not mistaken for a
+    // bullet — it is required for a match, so on its own it cannot be the
+    // reason U+2014 fails to match ("— when, where..." would match this
+    // regex just fine if U+2014 were added to the class).
     const BULLET_PREFIX = /^[*\-\u2022\u25E6\u25AA\u25AB\u2023\u2043\u2219\u00B7\u25CF\u25CB\u25A0\u25A1\u2013\uF0B7\uF0A7\uF076]\s+/;
     const children = Array.from(div.children);
     const runs = [];
@@ -3252,6 +3263,8 @@ function renderTestHarness() {
     { label: 'Byte-parity: plaintext phone auto-link', html: '<p>Call 555-123-4567 now.</p>', expected: '        <mj-text padding="0 0 14px 0">\n          <p style="margin:0;">Call <a href="tel:5551234567" style="color:#0000ee;text-decoration:underline;" data-autolinked="phone">555-123-4567</a> now.</p>\n        </mj-text>' },
     { label: 'Byte-parity: typed asterisk bullet (default converts to <ul>)', html: '<p>* Restrictions apply.</p>', expected: '        <mj-text padding="0 0 14px 0">\n          <ul style="margin:0;padding-left:24px;"><li style="margin:0 0 6px 0;">Restrictions apply.</li></ul>\n        </mj-text>' },
     { label: 'Byte-parity: Quill-stamped manual phone link loses target/rel (TASK-037)', html: '<p><a href="tel:5551234567" target="_blank" rel="noopener noreferrer" data-link-type="phone">call</a></p>', expected: '        <mj-text padding="0 0 14px 0">\n          <p style="margin:0;"><a href="tel:5551234567" style="color:#0000ee;text-decoration:underline;">call</a></p>\n        </mj-text>' },
+    { label: 'Byte-parity: en dash (U+2013) typed bullet converts to <ul> (TASK-038, intentional asymmetry)', html: '<p>– Restrictions apply.</p>', expected: '        <mj-text padding="0 0 14px 0">\n          <ul style="margin:0;padding-left:24px;"><li style="margin:0 0 6px 0;">Restrictions apply.</li></ul>\n        </mj-text>' },
+    { label: 'Byte-parity: em dash (U+2014) prefix stays a <p> (TASK-038, intentional asymmetry)', html: '<p>— when, where, and how</p>', expected: '        <mj-text padding="0 0 14px 0">\n          <p style="margin:0;">— when, where, and how</p>\n        </mj-text>' },
   ];
 
   // opts.json: true — these are byte-parity fixtures where seeing exact
@@ -3298,7 +3311,7 @@ function renderTestHarness() {
       html: '<p>* Restrictions apply.</p>',
       opts: { convertTypedBullets: false },
       check: out => !out.includes('<ul') && out.includes('* Restrictions apply.'),
-      description: 'Fine print starting with * or — is a sentence, not a list — convertTypedBullets:false must skip the typed-bullet-to-<ul> conversion entirely.',
+      description: 'Fine print starting with * or - is a sentence, not a list — convertTypedBullets:false must skip the typed-bullet-to-<ul> conversion entirely.',
     },
     {
       label: 'convertTypedBullets omitted (default true) still converts the typed bullet',
@@ -3406,7 +3419,7 @@ function renderTestHarness() {
       label: 'Typed-bullet suppression: asterisk-prefixed sentence stays a sentence',
       html: '<p>* Restrictions apply.</p>',
       check: out => !out.includes('<ul') && out.includes('* Restrictions apply.'),
-      description: 'Microcopy passes convertTypedBullets:false — fine print starting with * or — is a sentence, not a list, even though its own toolbar forbids list buttons.',
+      description: 'Microcopy passes convertTypedBullets:false — fine print starting with * or - is a sentence, not a list, even though its own toolbar forbids list buttons.',
     },
   ];
 
