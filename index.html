@@ -3085,22 +3085,12 @@ function renderTestHarness() {
     { label: 'Byte-parity: typed asterisk bullet (default converts to <ul>)', html: '<p>* Restrictions apply.</p>', expected: '        <mj-text padding="0 0 14px 0">\n          <ul style="margin:0;padding-left:24px;"><li style="margin:0 0 6px 0;">Restrictions apply.</li></ul>\n        </mj-text>' },
   ];
 
-  for (const fixture of RICHTEXT_PARITY_FIXTURES) {
+  // opts.json: true — these are byte-parity fixtures where seeing exact
+  // whitespace and literal \n in the rendered value is the point.
+  renderHarnessRows(body, RICHTEXT_PARITY_FIXTURES, (fixture) => {
     const actual = richTextToMjText(fixture.html, RICHTEXT_TPL);
-    const pass = actual === fixture.expected;
-    const row = document.createElement('div');
-    row.className = 'harness-row ' + (pass ? 'pass' : 'fail');
-    row.innerHTML =
-      '<div class="harness-row-label">' +
-        '<span>' + escapeHtml(fixture.label) + '</span>' +
-        '<span class="harness-badge">' + (pass ? 'PASS' : 'FAIL') + '</span>' +
-      '</div>' +
-      '<div class="harness-field"><strong>Input HTML (JSON):</strong><pre>' + escapeHtml(JSON.stringify(fixture.html)) + '</pre></div>' +
-      '<div class="harness-field"><strong>Expected (JSON):</strong><pre>' + escapeHtml(JSON.stringify(fixture.expected)) + '</pre></div>' +
-      '<div class="harness-field"><strong>Actual (JSON):</strong><pre>' + escapeHtml(JSON.stringify(actual)) + '</pre></div>' +
-      '<div class="harness-field"><strong>Result:</strong> <code>' + (pass ? 'PASS' : 'FAIL — actual !== expected') + '</code></div>';
-    body.appendChild(row);
-  }
+    return { actual, pass: actual === fixture.expected };
+  }, { json: true, failText: 'FAIL — actual !== expected' });
 
   // Note: richTextToMjText never reads ctaMicrocopyFontSize/ctaMicrocopyColor
   // directly (they're passed in as opts.fontSize/opts.color by the caller), so
@@ -3171,23 +3161,10 @@ function renderTestHarness() {
     },
   ];
 
-  for (const fixture of RICHTEXT_OVERRIDE_FIXTURES) {
+  renderHarnessRows(body, RICHTEXT_OVERRIDE_FIXTURES, (fixture) => {
     const actual = richTextToMjText(fixture.html, RICHTEXT_TPL, fixture.opts);
-    const pass = (() => { try { return fixture.check(actual); } catch { return false; } })();
-    const row = document.createElement('div');
-    row.className = 'harness-row ' + (pass ? 'pass' : 'fail');
-    row.innerHTML =
-      '<div class="harness-row-label">' +
-        '<span>' + escapeHtml(fixture.label) + '</span>' +
-        '<span class="harness-badge">' + (pass ? 'PASS' : 'FAIL') + '</span>' +
-      '</div>' +
-      '<div class="harness-field"><strong>Input HTML:</strong><pre>' + escapeHtml(fixture.html) + '</pre></div>' +
-      '<div class="harness-field"><strong>opts:</strong> <code>' + escapeHtml(JSON.stringify(fixture.opts)) + '</code></div>' +
-      '<div class="harness-field"><strong>Check:</strong> <code>' + escapeHtml(fixture.description) + '</code></div>' +
-      '<div class="harness-field"><strong>Actual output:</strong> <code>' + escapeHtml(actual) + '</code></div>' +
-      '<div class="harness-field"><strong>Result:</strong> <code>' + (pass ? 'PASS' : 'FAIL — check returned false') + '</code></div>';
-    body.appendChild(row);
-  }
+    return { actual, pass: fixture.check(actual), fields: [['opts', fixture.opts]] };
+  }, { failText: 'FAIL — check returned false' });
 
   const HAS_RICH_HTML_FIXTURES = [
     { label: 'hasRichHtml(\'\') === false', html: '', expected: false },
@@ -3197,28 +3174,14 @@ function renderTestHarness() {
     { label: 'hasRichHtml(\'<p>x</p>\') === true', html: '<p>x</p>', expected: true },
   ];
 
-  for (const fixture of HAS_RICH_HTML_FIXTURES) {
+  // opts.json: true — byte-parity section (see RICHTEXT_PARITY_FIXTURES above).
+  renderHarnessRows(body, HAS_RICH_HTML_FIXTURES, (fixture) => {
     const actual = hasRichHtml(fixture.html);
-    const pass = actual === fixture.expected;
-    const row = document.createElement('div');
-    row.className = 'harness-row ' + (pass ? 'pass' : 'fail');
-    row.innerHTML =
-      '<div class="harness-row-label">' +
-        '<span>' + escapeHtml(fixture.label) + '</span>' +
-        '<span class="harness-badge">' + (pass ? 'PASS' : 'FAIL') + '</span>' +
-      '</div>' +
-      '<div class="harness-field"><strong>Input HTML (JSON):</strong><pre>' + escapeHtml(JSON.stringify(fixture.html)) + '</pre></div>' +
-      '<div class="harness-field"><strong>Expected:</strong> <code>' + String(fixture.expected) + '</code></div>' +
-      '<div class="harness-field"><strong>Actual:</strong> <code>' + String(actual) + '</code></div>' +
-      '<div class="harness-field"><strong>Result:</strong> <code>' + (pass ? 'PASS' : 'FAIL — actual !== expected') + '</code></div>';
-    body.appendChild(row);
-  }
+    return { actual, pass: actual === fixture.expected };
+  }, { json: true, failText: 'FAIL — actual !== expected' });
 
   // --- Section 15: CTA microcopy — emission gating and muted styling (TASK-027) ---
-  const h15 = document.createElement('h3');
-  h15.style.cssText = 'margin:12px 0 4px;font-size:0.85rem;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted)';
-  h15.textContent = 'CTA microcopy — emission gating and muted styling';
-  body.appendChild(h15);
+  harnessSection(body, 'CTA microcopy — emission gating and muted styling');
 
   const MICROCOPY_TPL = { ctaBackgroundColor: '#ED1C24', ctaMicrocopyFontSize: '13px', ctaMicrocopyColor: '#6b6b6b' };
   const MICROCOPY_BLOCK_FIXTURES = [
