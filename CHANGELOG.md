@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-08-24 — Template syntax errors are attributed to the field they're actually in
+
+### Changed
+- **`humanizeTemplateError`'s "Body copy: …" prefix was hard-coded on all eight of its returns, even though `{{tokens}}` are also first-class in the preheader, CTA microcopy, and CTA destination — all compiled through the same `applyTestData()` pass (TASK-040).** A malformed `{{#if}}` typed into the CTA microcopy field surfaced as "Body copy: unclosed {{#if}} block…", sending the marketer to a field with no error in it. `humanizeTemplateError` now takes a `field` parameter (`field = 'Template'`, a neutral fallback for uncertain attribution) in place of the hard-coded prefix. A new `attributeTemplateError(message)` walks the new `TEMPLATE_ERROR_SOURCES` table (Preheader, CTA microcopy, CTA destination, Body copy above/below CTA — most-specific first) looking for the offending `{{token}}` inside the raw Handlebars message, and both `applyTestData` catch arms now pass its result as the field. Deliberately biased toward giving up: a wrong field name is worse than no field name, so any uncertainty falls back to the neutral `Template:` prefix. Confirmed live: a token-visible error in CTA microcopy and in the preheader each correctly attribute to their own field; a token split across a bold run in a body editor correctly falls back to the neutral prefix rather than guessing. Also discovered live (logged as a separate finding, not fixed here — out of this task's scope): the "unclosed {{#…}} block" message branch never actually fires for a real unclosed block in this app's Handlebars build, so that specific wording still doesn't reach the marketer; they see the generic "check your {{…}} tags" message instead, correctly attributed. New harness rows: a no-field default-prefix fixture, a field-threading fixture, and a config assertion that `TEMPLATE_ERROR_SOURCES` covers exactly the five token-bearing fields.
+
 ## 2026-08-24 — CTA microcopy no longer reports content from an armed-but-unused format click
 
 ### Fixed

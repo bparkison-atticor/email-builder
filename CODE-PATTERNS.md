@@ -65,8 +65,11 @@ to a canonical example — read those for the actual implementation.
 ### `humanizeTemplateError`
 
 - **Location:** `index.html` — grep `function humanizeTemplateError`.
-- **Use it for:** Translating raw Handlebars compile/render exception messages into plain-English user-facing strings. Pattern-matches known error shapes (unclosed block, mismatched tags, unbalanced mustache) and emits "Body copy: …" messages with concrete fix suggestions.
-- **Canonical example:** called from both catch arms inside `applyTestData()` before assigning `templateError`.
+- **Use it for:** Translating raw Handlebars compile/render exception messages into plain-English user-facing strings. Pattern-matches known error shapes (unclosed block, mismatched tags, unbalanced mustache) and emits concrete fix suggestions prefixed with the field the marketer should go fix, e.g. `"CTA microcopy: unclosed {{#if}} block — add a matching {{/if}}."`.
+- **Signature:** `humanizeTemplateError(message, field = 'Template')` (TASK-040). The caller owns attribution — pass the field name the offending token lives in, or omit it to get the neutral `'Template'` fallback.
+- **Attribution:** grep `function attributeTemplateError` — walks the `TEMPLATE_ERROR_SOURCES` table (grep `const TEMPLATE_ERROR_SOURCES`, defined immediately above `humanizeTemplateError`) to find which field's rendered text contains the offending `{{token}}` extracted from the raw message, and returns that field's label. Deliberately biased toward giving up: any uncertainty (no token found, the needle is too generic to be specific, a `text()` lookup throws) returns `'Template'` rather than guess wrong.
+- **Canonical example:** called from both catch arms inside `applyTestData()` as `humanizeTemplateError(e.message, attributeTemplateError(e.message))` before assigning `templateError`.
+- **Gotcha:** the needle regex intentionally excludes `\n` from its whitespace class — a real Handlebars message's source excerpt is followed by its own "caret pointer" line (`-----^`, all hyphens, which the character class also matches), and an unbounded `\s` walks straight across it into a needle that never matches any field's real text. Confirmed by live reproduction in TASK-040.
 
 ### `createModuleToggle`
 

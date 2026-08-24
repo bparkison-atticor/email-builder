@@ -100,7 +100,7 @@ Missing paths inside a block-helper comparand are treated as falsy and route to 
 
 #### Template syntax errors
 
-If the body copy has a syntax issue (unclosed `{{#…}}` block, mismatched tags, unbalanced `{{`), the preview shows a yellow warning banner directly above the iframe with a plain-English message (e.g. `Body copy: unclosed {{#equals}} block — add a matching {{/equals}}.`). The preview still renders the underlying email structure so you can keep editing; the banner clears as soon as the syntax is valid again.
+If any field with `{{tokens}}` — preheader, CTA microcopy, CTA destination, or body copy — has a syntax issue (unclosed `{{#…}}` block, mismatched tags, unbalanced `{{`), the preview shows a yellow warning banner directly above the iframe with a plain-English message naming the field to fix (e.g. `CTA microcopy: unclosed {{#equals}} block — add a matching {{/equals}}.`). When the app can't confidently tell which field the error is in, the message falls back to a neutral `Template: …` prefix instead of guessing wrong. The preview still renders the underlying email structure so you can keep editing; the banner clears as soon as the syntax is valid again.
 
 ### Dark mode preview
 
