@@ -3352,10 +3352,7 @@ function renderTestHarness() {
   const ANCHOR_FLOORS = { 'README.md': 2, 'CODE-PATTERNS.md': 18, 'ARCHITECTURE.md': 4, 'CLAUDE.md': 1 };
   const ANCHOR_DOCS = Object.keys(ANCHOR_FLOORS);
 
-  const h16 = document.createElement('h3');
-  h16.style.cssText = 'margin:12px 0 4px;font-size:0.85rem;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted)';
-  h16.textContent = 'Documentation anchor drift guard';
-  body.appendChild(h16);
+  harnessSection(body, 'Documentation anchor drift guard');
   // Container captured synchronously. The awaited continuation appends
   // only into this element, never into `body` — so if the harness is
   // re-rendered while a fetch is in flight, the late rows land in a
