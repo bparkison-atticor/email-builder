@@ -3404,19 +3404,18 @@ function renderTestHarness() {
         const handler = ctaMicrocopyQuill.getModule('toolbar').handlers.link;
         if (typeof handler !== 'function') return false;
         // This invokes the real production handler, which focuses the editor
-        // and mutates the shared link-dialog module state (activeElement,
-        // linkDestination.value, the active link-type button). Snapshot before
-        // calling it and restore in `finally` — same save/restore discipline
-        // Section 3 uses around `const priorValue = localStorage.getItem(LS_KEY);`.
-        const priorFocus = document.activeElement;
+        // and mutates the shared link-dialog module state (ownerEditor,
+        // ownerRange, linkDestination.value, the active link-type button).
+        // Snapshot before calling it and restore in `finally` — same
+        // save/restore discipline Section 3 uses around
+        // `const priorValue = localStorage.getItem(LS_KEY);`.
         const priorDestination = linkDestination.value;
-        const priorLinkType = (Array.from(linkTypeButtons).find(b => b.classList.contains('active')) || {}).dataset?.linkType || null;
+        const priorLinkType = getLinkType();
         try {
           handler();
-          const wired = ownerEditor === ctaMicrocopyQuill && linkModal.classList.contains('visible');
-          closeLinkModal();
-          return wired;
+          return ownerEditor === ctaMicrocopyQuill && linkModal.classList.contains('visible');
         } finally {
+          closeLinkModal();
           linkDestination.value = priorDestination;
           linkTypeButtons.forEach(b => {
             const isActive = b.dataset.linkType === priorLinkType;
@@ -3424,20 +3423,9 @@ function renderTestHarness() {
             b.setAttribute('aria-pressed', String(isActive));
           });
           updateLinkFields();
-          // closeLinkModal() above just focused priorFocus's editor (the real
-          // production side effect on a real click); hand focus off to the
-          // harness overlay instead of restoring priorFocus exactly, since the
-          // overlay is modal and leaving focus underneath it would be wrong.
-          // The panel renders before it gains .visible (see the Ctrl+Shift+T
-          // handler below), so #testHarnessClose is inside a display:none
-          // subtree here and this focus() call is a no-op in that flow —
-          // harmless, and it keeps this guard self-contained if ever invoked
-          // standalone with the panel already visible. The real hand-off for
-          // the Ctrl+Shift+T flow happens after panel.classList.add('visible').
-          document.getElementById('testHarnessClose').focus();
         }
       },
-      description: 'Invokes the toolbar module\'s own "link" handler — the same function Quill calls on a real click — to prove the "Toolbar override" forEach loop includes ctaMicrocopyQuill and routes it through openLinkModal(ctaMicrocopyQuill), not just bodyAboveQuill/bodyBelowQuill or Quill\'s unwired default link behaviour. Because this exercises the real production path, it snapshots document.activeElement, linkDestination.value, and the active link-type button beforehand and restores linkDestination.value and the active link-type button in a finally block — same save/restore discipline as Section 3\'s priorValue — while sending activeElement into the harness overlay rather than back to its exact prior value, since the overlay is modal.',
+      description: 'Invokes the toolbar module\'s own "link" handler — the same function Quill calls on a real click — to prove the "Toolbar override" forEach loop includes ctaMicrocopyQuill and routes it through openLinkModal(ctaMicrocopyQuill), not just bodyAboveQuill/bodyBelowQuill or Quill\'s unwired default link behaviour. Because this exercises the real production path, it snapshots linkDestination.value and the active link-type button beforehand and, in a finally block, closes the modal (which resets ownerEditor/ownerRange and clears the pending focus timer) and restores linkDestination.value and the active link-type button — same save/restore discipline as Section 3\'s priorValue.',
     },
   ];
 
