@@ -40,7 +40,7 @@ The server binds to `127.0.0.1` (localhost only) so nothing on your Wi-Fi can re
 
 - Hit Enter once for a new paragraph, twice for an empty line between paragraphs
 - Bullet/numbered list buttons work like any editor — click to toggle the list format
-- Link button accepts `https://...`, `http://...`, `mailto:...`, `tel:+1...`, `sms:...`, and SendGrid merge fields like `{{eligibilityLink}}`; any other scheme (`javascript:`, `data:`, etc.) is rejected to `#`. The default Quill link sanitizer is overridden (`PassthroughLink`) to enforce this explicit scheme allowlist — grep `LINK_SCHEME_ALLOWLIST`
+- Link button produces `https://…`/`http://…` URLs as typed, `tel:` links from the Phone segment, and `{{variable}}` merge fields for anything else typed in the URL segment. Every href that reaches an editor — typed or carried in on a paste — is filtered against an explicit scheme allowlist (`http:`, `https:`, `mailto:`, `tel:`, `sms:`, plus `{{merge fields}}` and in-page `#` anchors); any other scheme (`javascript:`, `data:`, etc.) is rejected to `#`. The default Quill link sanitizer is overridden (`PassthroughLink`) to enforce it — grep `LINK_SCHEME_ALLOWLIST`
 - Links in output are automatically styled with the template's CTA brand color and set to `target="_blank"`
 - Plaintext US phone numbers (`555-123-4567`, `(555) 123 4567`, `+1 555.123.4567`) are auto-linked as `tel:` in the rendered output. Separators between the 3-3-4 groups are required so we don't auto-link order IDs or other long digit runs
 - Merge fields in plain text (e.g. `Dear {{Client.FirstName}},`) just work — type them directly
