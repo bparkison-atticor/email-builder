@@ -1271,6 +1271,7 @@ ctaMicrocopyQuill.root.setAttribute('aria-labelledby', 'ctaMicrocopyLabel');
 // --- Link insert modal state (TASK-001) ---
 let ownerEditor = null;
 let ownerRange = null;        // captured in openLinkModal; used in applyLink
+let linkFocusTimer = null;    // pending setTimeout id from openLinkModal's destination-focus hop
 const linkModal = document.getElementById('linkModal');
 const linkDestination = document.getElementById('linkDestination');
 const linkDestinationLabel = document.getElementById('linkDestinationLabel');
@@ -1356,10 +1357,14 @@ function openLinkModal(quill) {
   linkDestination.value = prefilledValue;
   updateLinkFields();
   linkModal.classList.add('visible');
-  setTimeout(() => { linkDestination.focus(); }, 50);
+  linkFocusTimer = setTimeout(() => { linkDestination.focus(); }, 50);
 }
 
 function closeLinkModal() {
+  // Closing within 50ms of opening otherwise lets the pending setTimeout above
+  // fire after this function returns, yanking focus into a display:none input.
+  clearTimeout(linkFocusTimer);
+  linkFocusTimer = null;
   linkModal.classList.remove('visible');
   if (ownerEditor) ownerEditor.focus();
   ownerEditor = null;
