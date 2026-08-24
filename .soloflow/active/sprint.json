@@ -12,13 +12,5 @@
     "base_sha": "2aa019bcd330ac61c403a8e63b33a95413906f23",
     "created_at": "2026-08-24T15:15:55.000Z"
   },
-  "tasks": {
-    "TASK-042": {
-      "status": "pending",
-      "depends_on": [
-        "TASK-035"
-      ],
-      "idea": "SPRINT-009-proposal"
-    }
-  }
+  "tasks": {}
 }
