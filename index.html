@@ -2188,56 +2188,129 @@ function renderTestHarness() {
   const body = document.getElementById('testHarnessBody');
   body.innerHTML = '';
 
-  // --- Section 1: humanizeTemplateError fixtures ---
-  const h1 = document.createElement('h3');
-  h1.style.cssText = 'margin:0 0 4px;font-size:0.85rem;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted)';
-  h1.textContent = 'humanizeTemplateError';
-  body.appendChild(h1);
-
-  for (const fixture of HUMANIZE_FIXTURES) {
-    const actual = humanizeTemplateError(fixture.input);
-    const pass = actual.includes(fixture.expected_pattern);
-    const row = document.createElement('div');
-    row.className = 'harness-row ' + (pass ? 'pass' : 'fail');
-    row.innerHTML =
-      '<div class="harness-row-label">' +
-        '<span>' + escapeHtml(fixture.label) + '</span>' +
-        '<span class="harness-badge">' + (pass ? 'PASS' : 'FAIL') + '</span>' +
-      '</div>' +
-      '<div class="harness-field"><strong>Input:</strong><pre>' + escapeHtml(fixture.input) + '</pre></div>' +
-      '<div class="harness-field"><strong>Expected pattern:</strong> <code>' + escapeHtml(fixture.expected_pattern) + '</code></div>' +
-      '<div class="harness-field"><strong>Actual output:</strong> <code>' + escapeHtml(actual) + '</code></div>';
-    body.appendChild(row);
+  // harnessSection(body, title) — the harness's single header-rendering
+  // helper. Every one of the harness's section headers is built by this
+  // function; do not hand-roll an <h3> for a new section. The first header
+  // in a fresh render gets a smaller top margin than the rest — that is a
+  // property of body.children.length at call time, not a caller-supplied
+  // flag, so callers never need to know whether they are first.
+  function harnessSection(body, title) {
+    const h = document.createElement('h3');
+    const topMargin = body.children.length === 0 ? '0' : '12px';
+    h.style.cssText = 'margin:' + topMargin + ' 0 4px;font-size:0.85rem;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted)';
+    h.textContent = title;
+    body.appendChild(h);
   }
+
+  // renderHarnessRows(body, fixtures, run, opts = {}) — the harness's shared
+  // row renderer for input/expected/actual-shaped fixtures (as opposed to
+  // renderPredicateFixtures below, for no-arg check()-shaped fixtures).
+  // `run(fixture)` performs the function-under-test call and returns
+  // { actual, pass, fields } — `fields` is an optional array of
+  // [label, value] pairs rendered between Check/Expected and Actual (used
+  // by sections that want to surface extra state, e.g. validatePromoFields'
+  // missing/formatErrors).
+  //
+  // The call to run(fixture) itself — not just whatever check() it may call
+  // internally — is wrapped in try/catch. A throwing fixture therefore
+  // renders as a single FAIL row with the exception text and a
+  // Threw: yes field, instead of aborting the whole harness render and
+  // blanking every section after it.
+  //
+  // opts.json forces JSON.stringify on every value (used only by the
+  // byte-parity sections, where seeing exact whitespace and literal \n is
+  // the point); otherwise strings are escaped as-is and non-strings are
+  // JSON.stringified. opts.failText overrides the default 'FAIL' result text.
+  function renderHarnessRows(body, fixtures, run, opts = {}) {
+    const fmt = (v) => escapeHtml((opts.json || typeof v !== 'string') ? JSON.stringify(v) : v);
+    for (const fixture of fixtures) {
+      let actual, pass, fields;
+      try {
+        const result = run(fixture);
+        actual = result.actual;
+        pass = result.pass;
+        fields = result.fields || [];
+      } catch (e) {
+        actual = String((e && e.message) || e);
+        pass = false;
+        fields = [['Threw', 'yes']];
+      }
+      const inputKey = ('input' in fixture) ? 'input' : ('html' in fixture) ? 'html' : ('text' in fixture) ? 'text' : null;
+      const failText = opts.failText || 'FAIL';
+      let html = '<div class="harness-row-label">' +
+          '<span>' + escapeHtml(fixture.label) + '</span>' +
+          '<span class="harness-badge">' + (pass ? 'PASS' : 'FAIL') + '</span>' +
+        '</div>';
+      if (inputKey !== null) {
+        html += '<div class="harness-field"><strong>Input:</strong><pre>' + fmt(fixture[inputKey]) + '</pre></div>';
+      }
+      if ('expected' in fixture) {
+        html += '<div class="harness-field"><strong>Expected:</strong> <code>' + fmt(fixture.expected) + '</code></div>';
+      }
+      if ('expected_pattern' in fixture) {
+        html += '<div class="harness-field"><strong>Expected pattern:</strong> <code>' + fmt(fixture.expected_pattern) + '</code></div>';
+      }
+      if ('description' in fixture) {
+        html += '<div class="harness-field"><strong>Check:</strong> <code>' + escapeHtml(fixture.description) + '</code></div>';
+      }
+      for (const [label, value] of fields) {
+        html += '<div class="harness-field"><strong>' + escapeHtml(label) + ':</strong> <code>' + fmt(value) + '</code></div>';
+      }
+      html += '<div class="harness-field"><strong>Actual:</strong><pre>' + fmt(actual) + '</pre></div>';
+      html += '<div class="harness-field"><strong>Result:</strong> <code>' + (pass ? 'PASS' : escapeHtml(failText)) + '</code></div>';
+      const row = document.createElement('div');
+      row.className = 'harness-row ' + (pass ? 'pass' : 'fail');
+      row.innerHTML = html;
+      body.appendChild(row);
+    }
+  }
+
+  // renderPredicateFixtures(body, fixtures, failText = 'FAIL') — the
+  // harness's shared row renderer for no-arg `{ label, check(), description }`
+  // fixtures (as opposed to renderHarnessRows above, for input/expected/
+  // actual-shaped fixtures). check() is called inside a try/catch so a
+  // throwing predicate renders as FAIL rather than aborting the whole
+  // harness. New predicate sections should call this; new input/expected/
+  // actual sections should call renderHarnessRows.
+  function renderPredicateFixtures(body, fixtures, failText = 'FAIL') {
+    for (const fixture of fixtures) {
+      const pass = (() => { try { return fixture.check(); } catch { return false; } })();
+      const row = document.createElement('div');
+      row.className = 'harness-row ' + (pass ? 'pass' : 'fail');
+      row.innerHTML =
+        '<div class="harness-row-label">' +
+          '<span>' + escapeHtml(fixture.label) + '</span>' +
+          '<span class="harness-badge">' + (pass ? 'PASS' : 'FAIL') + '</span>' +
+        '</div>' +
+        '<div class="harness-field"><strong>Description:</strong> <code>' + escapeHtml(fixture.description) + '</code></div>' +
+        '<div class="harness-field"><strong>Result:</strong> <code>' + (pass ? 'PASS' : escapeHtml(failText)) + '</code></div>';
+      body.appendChild(row);
+    }
+  }
+
+  // --- Section 1: humanizeTemplateError fixtures ---
+  harnessSection(body, 'humanizeTemplateError');
+
+  renderHarnessRows(body, HUMANIZE_FIXTURES, (fixture) => {
+    const actual = humanizeTemplateError(fixture.input);
+    return { actual, pass: actual.includes(fixture.expected_pattern) };
+  });
 
   // --- Section 2: safeAttrHtml fixtures (TASK-015 regression) ---
-  const h2 = document.createElement('h3');
-  h2.style.cssText = 'margin:12px 0 4px;font-size:0.85rem;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted)';
-  h2.textContent = 'safeAttrHtml — href/attr token pre-processing';
-  body.appendChild(h2);
+  harnessSection(body, 'safeAttrHtml — href/attr token pre-processing');
 
-  for (const fixture of SAFE_ATTR_FIXTURES) {
+  renderHarnessRows(body, SAFE_ATTR_FIXTURES, (fixture) => {
     const actual = safeAttrHtml(fixture.html, fixture.data);
-    const pass = fixture.check(actual);
-    const row = document.createElement('div');
-    row.className = 'harness-row ' + (pass ? 'pass' : 'fail');
-    row.innerHTML =
-      '<div class="harness-row-label">' +
-        '<span>' + escapeHtml(fixture.label) + '</span>' +
-        '<span class="harness-badge">' + (pass ? 'PASS' : 'FAIL') + '</span>' +
-      '</div>' +
-      '<div class="harness-field"><strong>Input HTML:</strong><pre>' + escapeHtml(fixture.html) + '</pre></div>' +
-      '<div class="harness-field"><strong>Check:</strong> <code>' + escapeHtml(fixture.description) + '</code></div>' +
-      '<div class="harness-field"><strong>Actual output:</strong> <code>' + escapeHtml(actual) + '</code></div>' +
-      '<div class="harness-field"><strong>Result:</strong> <code>' + (pass ? 'PASS' : 'FAIL — check returned false') + '</code></div>';
-    body.appendChild(row);
-  }
+    return { actual, pass: fixture.check(actual) };
+  });
 
   // --- Section 3: clearPromoFields fixtures (TASK-016) ---
-  const h3 = document.createElement('h3');
-  h3.style.cssText = 'margin:12px 0 4px;font-size:0.85rem;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted)';
-  h3.textContent = 'clearPromoFields — clear values, persist toggle state';
-  body.appendChild(h3);
+  // Bespoke, hand-rolled row: this block has no fixture array. It seeds DOM
+  // inputs, snapshots and restores a localStorage key, and asserts two named
+  // booleans — there is no fixture table to hand to renderHarnessRows, and
+  // inventing a one-element array to hold a procedure would be worse than
+  // just leaving it as the one hand-rolled row in the harness.
+  harnessSection(body, 'clearPromoFields — clear values, persist toggle state');
 
   {
     const LS_KEY = 'emailBuilder.module.promo';
@@ -2508,41 +2581,12 @@ function renderTestHarness() {
     body.appendChild(row);
   }
 
-  // Shared row renderer for harness sections whose fixtures are
-  // `{ label, check(), description }` (predicate-shaped rows).
-  // A fixture is { label, check(), description }; check() is called inside
-  // a try/catch so a throwing predicate renders as FAIL rather than
-  // aborting the whole harness. New predicate sections should call this.
-  // Section 15's MICROCOPY_DOM_GUARDS loop was migrated onto this helper by
-  // TASK-031 (FIND-SPRINT-009-2) — it was the same { label, check(),
-  // description } shape, differing only in its failText. The other loops
-  // in Sections 1-6 and 13-15 render an input/expected/actual field shape
-  // and deliberately do not fit here.
-  function renderPredicateFixtures(body, fixtures, failText = 'FAIL') {
-    for (const fixture of fixtures) {
-      const pass = (() => { try { return fixture.check(); } catch { return false; } })();
-      const row = document.createElement('div');
-      row.className = 'harness-row ' + (pass ? 'pass' : 'fail');
-      row.innerHTML =
-        '<div class="harness-row-label">' +
-          '<span>' + escapeHtml(fixture.label) + '</span>' +
-          '<span class="harness-badge">' + (pass ? 'PASS' : 'FAIL') + '</span>' +
-        '</div>' +
-        '<div class="harness-field"><strong>Description:</strong> <code>' + escapeHtml(fixture.description) + '</code></div>' +
-        '<div class="harness-field"><strong>Result:</strong> <code>' + (pass ? 'PASS' : escapeHtml(failText)) + '</code></div>';
-      body.appendChild(row);
-    }
-  }
-
   // --- Section 7: script-not-truncated regression guard (TASK-020) ---
   // Asserts that the module script body was NOT truncated by the HTML parser.
   // Strategy: if the script was truncated, render() never ran and lastHtml is
   // empty; if promoToggle was never defined the typeof check fails; and the
   // promo toggle DOM element would be absent. All three must pass.
-  const h7 = document.createElement('h3');
-  h7.style.cssText = 'margin:12px 0 4px;font-size:0.85rem;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted)';
-  h7.textContent = 'Script-not-truncated guard — TASK-020 regression';
-  body.appendChild(h7);
+  harnessSection(body, 'Script-not-truncated guard — TASK-020 regression');
 
   const TRUNCATION_GUARDS = [
     {
