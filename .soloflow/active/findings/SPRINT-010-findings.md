@@ -1,7 +1,7 @@
 ---
 sprint: SPRINT-010
-pending_count: 2
-last_updated: "2026-08-24T15:40:15.786Z"
+pending_count: 10
+last_updated: "2026-08-24T16:27:53.000Z"
 ---
 # Findings Queue
 
@@ -34,4 +34,83 @@ SPRINT-010 started with missing infra: playwright; tests deferred.
 - **location:** index.html:1352 (openLinkModal) and index.html:1454 (wireSegControl)
 - **description:** The four-line "activate exactly one segment button" block — `forEach` over the buttons, `classList.toggle('active', isActive)`, `setAttribute('aria-pressed', String(isActive))` — now exists in three places: inside `wireSegControl`'s click handler, inside `openLinkModal`'s pre-populate step, and (new in TASK-034) inside the link-handler guard's `finally` restore. CODE-PATTERNS.md lists `wireSegControl` as the shared utility for `.seg-control` groups, but it only wires *click* handlers and exposes no programmatic setter, so every caller that needs to set the active segment from code hand-rolls the same loop. The two pre-existing copies are outside the TASK-034 diff, so the extraction cannot be done from inside this task's scope.
 - **suggested_action:** Extract `setActiveSegment(buttons, value)` next to `wireSegControl`, have `wireSegControl`'s click handler call it with the clicked button's value, and replace the `openLinkModal` and guard copies with calls. Add the new helper to CODE-PATTERNS.md's `wireSegControl` entry in the same commit.
+- **resolved_by:** 
+
+## FIND-SPRINT-010-4
+- **source:** TASK-035 (verifier)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** CODE-PATTERNS.md:87 (Harness section renderers — Location bullet)
+- **description:** The new "Harness section renderers" entry names three functions but only one is written as a guarded anchor: "grep `function renderHarnessRows` (also `function harnessSection` and `function renderPredicateFixtures`, defined immediately beside it)". The Section 16 drift guard extracts needles with the pattern grep-backtick, so the two parenthesised names are ordinary inline code, not anchors — renaming `harnessSection` or `renderPredicateFixtures` would leave the entry pointing at nothing while the guard stays green. Independently confirmed: the doc's anchor count went 20 -> 21 across this task, not 20 -> 23. AC#9 asked for "a grep anchor that resolves" (singular), so this is not a criterion miss, but it is exactly the rot mode the anchor convention exists to prevent, on the entry that introduces the harness's shared API.
+- **suggested_action:** Rewrite the Location bullet so each named function carries its own `grep` prefix (e.g. "grep `function renderHarnessRows`; also grep `function harnessSection` and grep `function renderPredicateFixtures`"). This raises CODE-PATTERNS.md's anchor count to 23 against an unchanged floor of 18, so no ANCHOR_FLOORS edit is needed.
+- **resolved_by:** 
+
+## FIND-SPRINT-010-5
+- **source:** TASK-035 (verifier)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** index.html:2254 (renderHarnessRows) and index.html:2285 (renderPredicateFixtures)
+- **description:** The two row renderers still label the same fixture field differently: `renderHarnessRows` renders `fixture.description` as `Check:` while `renderPredicateFixtures` renders it as `Description:`. This is the "inconsistent labels for the same concept" divergence class TASK-035 set out to eliminate, surviving inside the consolidated renderers themselves. It is plan-sanctioned — the plan deliberately left `renderPredicateFixtures`'s row markup untouched so the eight existing predicate sections could adopt the header helper without a row diff — so it is not a criterion miss. But a future author who picks a renderer by fixture shape now inherits a different vocabulary for the same field, and the harness renders both labels on one screen.
+- **suggested_action:** Rename `renderPredicateFixtures`'s `Description:` label to `Check:` in a standalone commit (display-only, no assertion touched, ~30 predicate rows change one word) and note the single vocabulary in CODE-PATTERNS.md's Harness section renderers entry. Defer if the row-count/PASS-state baseline for the predicate sections has not been observed live yet.
+- **resolved_by:** 
+
+## FIND-SPRINT-010-6
+- **source:** TASK-035 (verifier)
+- **type:** claude-md
+- **severity:** low
+- **status:** open
+- **description:** TASK-035's AC#1 prescribed its own verification as "grep -c `harness-row-label` in index.html returns 3", enumerating the three expected JS row-construction sites. The real post-refactor count is 4, because `#testHarness .harness-row-label { … }` (index.html:584) is a CSS rule in the same file — this is a single-file app where markup, CSS and JS share one grep namespace, and the pre-refactor count was 15 (1 CSS + 14 JS) by the same arithmetic. The executor correctly judged intent and did not rename the CSS class; the verifier agreed. But an executor optimising for the literal number could have "fixed" the count by renaming a live CSS class, and a stricter verifier could have bounced a correct implementation.
+- **suggested_action:** Add a planning convention (CLAUDE.md Conventions, or CODE-PATTERNS.md Documentation Conventions next to the anchor rule) that count-based acceptance criteria in this single-file app must either scope the pattern to the construction site (e.g. `'<div class="harness-row-label">'` with the quote and angle bracket) or state the expected CSS/markup contribution alongside the JS one. Prefer the scoped pattern — it is self-documenting and immune to a new CSS rule being added.
+- **resolved_by:** 
+
+## FIND-SPRINT-010-7
+- **source:** TASK-035 (verifier)
+- **type:** claude-md
+- **severity:** low
+- **status:** open
+- **location:** ARCHITECTURE.md:20 (Major Components / Layers)
+- **description:** ARCHITECTURE.md's "Major Components / Layers" list enumerates the logical sections of the module script (template configs, Quill editors, MJML pipeline, dark-mode simulation, test data, copy/output, UI controls) and never mentions the Ctrl+Shift+T test harness. `renderTestHarness()` is roughly 1,300 lines of a ~4,700-line script, owns its own overlay modal and keyboard shortcut, is the repo's entire automated-test surface, and as of this task owns three documented shared renderers in CODE-PATTERNS.md — grep -i "harness" ARCHITECTURE.md returns zero hits. Pre-existing (not caused by TASK-035) and outside the CLAUDE.md doc-trigger list, but this task is what made the harness's internals a documented shared API, so the asymmetry is now conspicuous: CODE-PATTERNS documents how to add a harness row while ARCHITECTURE never says the harness exists.
+- **suggested_action:** Add a "Test harness" bullet to Major Components / Layers anchored as grep `function renderTestHarness`, naming the three renderers, the 16 sections, the Ctrl+Shift+T entry point, and the http:// requirement for Section 16's fetches. Keep it one bullet — the per-renderer detail belongs in CODE-PATTERNS.md, where it already is.
+- **resolved_by:**
+
+## FIND-SPRINT-010-8
+- **source:** TASK-035 (code-reviewer)
+- **type:** improvement
+- **severity:** medium
+- **status:** open
+- **location:** index.html:2225 (`fmt`) and index.html:2245/2248/2251/2257/2259 (the `fmt` call sites in `renderHarnessRows`)
+- **description:** `renderHarnessRows`'s throw containment covers the `run(fixture)` call but not the formatting of what `run` returns. `fmt` is `escapeHtml((opts.json || typeof v !== 'string') ? JSON.stringify(v) : v)` and every `fmt` call site — `Input`, `Expected`, `Expected pattern`, the `fields` pairs, and `Actual` — sits *after* the try/catch closes at line 2237. `JSON.stringify` throws on a circular structure or a BigInt, so a future section whose `run` returns e.g. `actual: someElement` (any DOM node is circular) aborts the whole harness render and blanks every section below it — the exact failure mode this task exists to eliminate, and one CODE-PATTERNS.md:89 now states is closed without qualification ("instead of aborting the whole harness render and blanking every section after it"). Not reachable with any current fixture: every migrated callback returns a string, a number, a boolean, or a plain `{ missing, formatErrors }` object. Verified by executing the `fmt` expression in isolation — `TypeError: Converting circular structure to JSON` escapes uncaught. Second, smaller gap in the same function: `JSON.stringify(undefined)` returns the value `undefined`, and `escapeHtml` maps `null`/`undefined` to `''`, so a fixture key that exists with an `undefined` value renders as a silently empty `<pre>` — a new instance of the unexplained-blank-box class of defect that steps 8 and 9 of this task removed, arriving through the value instead of through the key.
+- **suggested_action:** Give `fmt` its own try/catch returning a visible marker on failure (e.g. `catch { return escapeHtml('(unrenderable: ' + Object.prototype.toString.call(v) + ')'); }`), which also covers the `undefined` case if the marker is returned for non-stringifiable results. Either way the guarantee sentence in CODE-PATTERNS.md's Harness section renderers entry should say what it covers — the `run()` call and value formatting — rather than implying total containment.
+- **resolved_by:**
+
+## FIND-SPRINT-010-9
+- **source:** TASK-035 (code-reviewer)
+- **type:** claude-md
+- **severity:** low
+- **status:** open
+- **location:** CODE-PATTERNS.md:88 (Harness section renderers — "Use it for" bullet)
+- **description:** The new entry describes `renderHarnessRows`'s fixture shape as `{ label, input|html|text, expected|expected_pattern|check(), description? }`, but `renderHarnessRows` never reads `fixture.check` — grep the function body: it reads `label`, `input`/`html`/`text`, `expected`, `expected_pattern`, `description`, and nothing else. `check` is a convention of the *caller's* `run` callback (`pass: fixture.check(actual)`), not part of the renderer's contract. Worse for the entry's stated purpose of "pick a row renderer by fixture shape": arity is the actual discriminator between the two renderers — `renderHarnessRows`-section fixtures use `check(actual)` while `renderPredicateFixtures` fixtures use a genuinely no-arg `check()` — and the entry writes both as `check()`. A future author following the doc could write a no-arg `check()` fixture, hand it to `renderHarnessRows`, and land back on exactly the fake-input row that this task's Gotcha bullet warns against two bullets later.
+- **suggested_action:** Drop `check()` from the `renderHarnessRows` fixture shape and say instead that the pass/fail decision lives in the caller's `run` callback (which conventionally calls `fixture.check(actual)`), so the shape reads `{ label, input|html|text, expected|expected_pattern?, description? }`. Keep the no-arg `check()` on the `renderPredicateFixtures` side, where it is the discriminator. Fold into the same commit as FIND-SPRINT-010-4, which rewrites the Location bullet of this entry.
+- **resolved_by:**
+
+## FIND-SPRINT-010-10
+- **source:** TASK-035 (code-reviewer)
+- **type:** cleanup
+- **severity:** low
+- **status:** open
+- **location:** index.html:2406-2413 (Section 4 callback) and index.html:2302-2305 (Section 2 callback)
+- **description:** The `fields` escape hatch is applied inconsistently by two of the migrated `run` callbacks, in opposite directions. Section 4 returns `actual: result` *and* `fields: [['missing', result.missing], ['formatErrors', result.formatErrors]]`, but `validatePromoFields` returns exactly `{ missing, formatErrors }` (index.html:4413) — so the two `fields` are a strict subset of the new `Actual` field and every row now prints the same data twice (`Actual: {"missing":[],"formatErrors":[]}` followed by `missing: []` and `formatErrors: []`). Pre-refactor this section rendered no Actual field at all, which is why the duplication is new rather than inherited. Section 2 is the inverse: `safeAttrHtml(fixture.html, fixture.data)` takes two inputs and `data` is load-bearing for the assertion (`{}` versus `{ Request: { UniqueUrl: 'https://example.com/claim' } }` decides whether the token survives), but only `html` is rendered, so a reader debugging a red row cannot see which test data the row ran against. That omission is pre-existing, but `fields` is now the mechanism that closes it and the section was migrated in this diff.
+- **suggested_action:** In Section 4 either drop the `fields` array (Actual already shows both keys) or narrow `actual` to something the fields do not repeat; the plan's `fields` justification survives on `RICHTEXT_OVERRIDE_FIXTURES`, where `opts` is an input and genuinely absent from `actual`. In Section 2 add `fields: [['data', fixture.data]]`. Display-only in both cases — no assertion changes.
+- **resolved_by:**
+
+## FIND-SPRINT-010-11
+- **source:** TASK-035 (code-reviewer)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** index.html:2233-2237 (`renderHarnessRows` catch) and index.html:2277 (`renderPredicateFixtures` catch)
+- **description:** Both renderers now swallow exceptions completely. `renderHarnessRows` catches with `actual = String((e && e.message) || e)`, keeping the message but discarding the error object; `renderPredicateFixtures` catches with `catch { return false; }`, keeping nothing. Before this task an unexpected throw in a migrated section propagated to the console with a full stack — loud and un-diagnosable, which is why the task replaced it — but the replacement keeps only a one-line message, so an unexpected `TypeError` in a fixture now shows as a red row reading e.g. "Cannot read properties of undefined (reading 'length')" with no file, line, or frame to locate it. For the harness's intended failure mode (an assertion legitimately going red) that is correct and better than before; for a genuine bug in a fixture or in the function under test it trades away the only debugging affordance the harness had.
+- **suggested_action:** Add `console.error('[harness]', fixture.label, e);` inside both catch blocks. The row stays the user-facing signal, the stack stays available in devtools, and nothing about PASS/FAIL state changes. Requires binding the error in `renderPredicateFixtures`'s bare `catch { … }`.
 - **resolved_by:** 
