@@ -1572,10 +1572,49 @@ function autoLinkPhones(root) {
   });
 }
 
-// Shared Quill empty-paragraph cleaning rule — used by both the emptiness
-// predicate and richTextToMjText's own parse input. Keep these in one place.
+// Shared Quill artifact-cleaning rule used by both the emptiness predicate
+// (hasRichHtml) and richTextToMjText's own parse input (see its
+// `div.innerHTML = cleaned` line). The name only covers the original
+// double-Enter-paragraph case (TASK-039 kept it anyway: renaming a function
+// with two call sites for cosmetic precision isn't worth the diff — the
+// contract lives in this comment, not the identifier).
+//
+// Quill leaves a few "empty" states behind that a human would call blank but
+// the raw innerHTML does not:
+//   - <p><br></p> — Quill's own marker for a paragraph the user hit Enter
+//     twice on with nothing typed.
+//   - <span class="ql-cursor">\uFEFF</span>, optionally wrapped in one or
+//     more inline format tags (<em>, <strong>, ...) — left behind when the
+//     user clicks a toolbar format button (Bold, Italic, ...) with an empty
+//     selection and then clicks away without typing. Quill "arms" the format
+//     for the next keystroke and stamps a zero-width non-breaking space
+//     (U+FEFF) inside a cursor-guide span so the caret has somewhere to
+//     render; if no keystroke ever comes, the span and its wrapper(s) stay in
+//     root.innerHTML. Confirmed live in both a body editor and the CTA
+//     microcopy editor: Bold alone leaves <strong><span class="ql-cursor">
+//     ...</span></strong>, Italic alone leaves the <em> equivalent, and
+//     Bold+Italic together leave them nested two deep.
+// Removing the cursor span can leave an emptied inline wrapper behind
+// (<em></em>), and armed formats nest (<strong><em></em></strong>) — the
+// do/while loop below iterates to a fixpoint so nesting of any depth
+// collapses completely, not just one level. It only matches a wrapper with
+// nothing between its own open and close tags, so a genuinely non-empty
+// <a href="...">text</a> is never touched.
+// Deliberately does NOT remove a bare <p></p> — richTextToMjText treats an
+// interior empty paragraph as a real (if odd) blank line in
+// <p>a</p><p></p><p>b</p>; only hasRichHtml additionally compares this
+// function's output against the literal '<p></p>' string to call a *whole*
+// input empty.
 function stripQuillEmptyParagraphs(html) {
-  return (html || '').replace(/<p><br><\/p>/g, '').trim();
+  let out = String(html ?? '')
+    .replace(/<span class="ql-cursor">[\s\S]*?<\/span>/g, '')
+    .replace(/\uFEFF/g, '');
+  let prev;
+  do {
+    prev = out;
+    out = out.replace(/<(em|strong|s|u|a|span)(\s[^>]*)?><\/\1>/g, '');
+  } while (out !== prev);
+  return out.replace(/<p><br><\/p>/g, '').trim();
 }
 
 // Pure: does this Quill innerHTML carry any real content? Quill's "empty"
@@ -1597,7 +1636,9 @@ function richTextToMjText(html, tpl, opts = {}) {
     convertTypedBullets = true,
     align = null,           // mj-text align attribute; null = inherit MJML's left default
   } = opts;
-  // Strip empty paragraphs Quill inserts when the user hits Enter twice.
+  // Strip Quill's armed-but-unused artifacts (double-Enter empty paragraphs,
+  // and the cursor span + U+FEFF left behind by clicking a format button on
+  // an empty selection) before parsing — see stripQuillEmptyParagraphs.
   const cleaned = stripQuillEmptyParagraphs(html);
 
   // Parse into a DOM so we can normalize styling for email clients, which
