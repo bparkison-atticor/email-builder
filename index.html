@@ -1224,11 +1224,41 @@ els.preheader.addEventListener('input', () => {
 });
 
 // --- Quill rich text editors ---
-// Override the default link sanitizer so {{variable}}, tel:, and other non-URL
-// patterns are accepted without being stripped or mangled.
+// Override the default link sanitizer so {{variable}} and {{{variable}}}
+// Handlebars tokens, in-page "#" anchors, and the schemes in
+// LINK_SCHEME_ALLOWLIST are accepted without being stripped or mangled —
+// everything else (javascript:, data:, vbscript:, etc.) is rejected. See
+// PassthroughLink.sanitize below for the allowlist check itself.
 const QuillLink = Quill.import('formats/link');
+const LINK_SCHEME_ALLOWLIST = ['http:', 'https:', 'mailto:', 'tel:', 'sms:'];
 class PassthroughLink extends QuillLink {
-  static sanitize(url) { return url; }
+  // Resolves a scheme from `url` and allows it through only if it is in
+  // LINK_SCHEME_ALLOWLIST, or the value is a Handlebars token ({{...}} /
+  // {{{...}}}) or an in-page "#" anchor, or the value has no scheme at all
+  // (a bare host like "www.example.com" or a relative path — not a
+  // javascript: URL by construction, so there is nothing to gain by
+  // rejecting it). Everything else returns '#' rather than delegating to
+  // QuillLink's own rejection value (`about:blank`), which the preview's
+  // injected click handler (PREVIEW_LINK_HANDLER) would happily
+  // window.open — '#' is the value that handler already treats as a no-op
+  // in-page anchor, and it does not depend on a specific CDN build's
+  // internals (the quill@2 CDN tag floats).
+  //
+  // The scheme is resolved from a control-character-stripped, lowercased
+  // *probe* of the input — never from the raw value, which is what gets
+  // returned. Browsers strip ASCII whitespace/control characters from
+  // *inside* a URL scheme when parsing it, so 'java\tscript:alert(1)' and
+  // 'java\nscript:alert(1)' are live javascript: URLs that a naive
+  // startsWith('javascript:') check would miss.
+  static sanitize(url) {
+    const raw = String(url ?? '');
+    const probe = raw.replace(/[\u0000-\u0020]/g, '').toLowerCase();
+    if (probe.startsWith('{{')) return raw;
+    if (probe.startsWith('#')) return raw;
+    const scheme = (probe.match(/^[a-z][a-z0-9+.\-]*:/) || [''])[0];
+    if (!scheme) return raw;
+    return LINK_SCHEME_ALLOWLIST.includes(scheme) ? raw : '#';
+  }
 }
 Quill.register(PassthroughLink, true);
 
