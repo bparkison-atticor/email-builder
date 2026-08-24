@@ -2565,10 +2565,7 @@ function renderTestHarness() {
   // are literal HTML strings — no mocking needed. Fixture 8 is the
   // highest-value regression lock in the whole epic: it must stay in the
   // harness for the life of the feature.
-  const h8 = document.createElement('h3');
-  h8.style.cssText = 'margin:12px 0 4px;font-size:0.85rem;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted)';
-  h8.textContent = 'Dark-mode preview transforms — Gmail';
-  body.appendChild(h8);
+  harnessSection(body, 'Dark-mode preview transforms — Gmail');
 
   const DARK_MODE_FIXTURES = [
     {
@@ -2673,10 +2670,7 @@ function renderTestHarness() {
   // Same predicate-fixture shape and row renderer as Section 8. All
   // functions under test are pure, so fixtures are literal HTML strings
   // or literal color values — no mocking needed.
-  const h9 = document.createElement('h3');
-  h9.style.cssText = 'margin:12px 0 4px;font-size:0.85rem;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted)';
-  h9.textContent = 'Dark-mode preview transforms — Outlook (OWA contrast repair)';
-  body.appendChild(h9);
+  harnessSection(body, 'Dark-mode preview transforms — Outlook (OWA contrast repair)');
 
   const OUTLOOK_DARK_FIXTURES = [
     {
@@ -2787,10 +2781,7 @@ function renderTestHarness() {
   // section: it must stay in the harness for the life of the feature —
   // it is the mechanism that turns a silent premise violation (the
   // compiler starting to emit dark-mode CSS) into a loud, named failure.
-  const h10 = document.createElement('h3');
-  h10.style.cssText = 'margin:12px 0 4px;font-size:0.85rem;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted)';
-  h10.textContent = 'Dark-mode preview transforms — Apple Mail + author-CSS drift guard';
-  body.appendChild(h10);
+  harnessSection(body, 'Dark-mode preview transforms — Apple Mail + author-CSS drift guard');
 
   const APPLEMAIL_DARK_FIXTURES = [
     {
@@ -2868,10 +2859,7 @@ function renderTestHarness() {
   // 1-10, 11 (this section), 12 (TASK-031's dark-mode caption, immediately
   // below), 13-15 (rich-text italics / richtext parity / CTA microcopy,
   // shifted up two to make room).
-  const h11 = document.createElement('h3');
-  h11.style.cssText = 'margin:12px 0 4px;font-size:0.85rem;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted)';
-  h11.textContent = 'Module toggle factory — persistence opt-out';
-  body.appendChild(h11);
+  harnessSection(body, 'Module toggle factory — persistence opt-out');
 
   const MODULE_TOGGLE_FIXTURES = [
     {
@@ -2965,10 +2953,7 @@ function renderTestHarness() {
   renderPredicateFixtures(body, MODULE_TOGGLE_FIXTURES);
 
   // --- Section 12: dark-mode disclosure caption (TASK-031) ---
-  const h12 = document.createElement('h3');
-  h12.style.cssText = 'margin:12px 0 4px;font-size:0.85rem;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted)';
-  h12.textContent = 'Dark-mode disclosure caption';
-  body.appendChild(h12);
+  harnessSection(body, 'Dark-mode disclosure caption');
 
   const DARK_NOTE_FIXTURES = [
     {
