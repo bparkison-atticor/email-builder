@@ -1,7 +1,7 @@
 ---
 sprint: SPRINT-010
-pending_count: 13
-last_updated: "2026-08-24T17:40:00.000Z"
+pending_count: 15
+last_updated: "2026-08-24T18:40:00.000Z"
 ---
 # Findings Queue
 
@@ -143,4 +143,24 @@ SPRINT-010 started with missing infra: playwright; tests deferred.
 - **location:** CLAUDE.md (Conventions — "Behavior changes ship with their docs, in the same commit")
 - **description:** The convention added in SPRINT-009 (commit 76d7e8e) misses on both halves when measured against TASK-036, the first behavior change to land under it. (1) Its trigger list is "alters a shared helper's signature, adds or removes a UI control, or changes what reads/writes `localStorage`" — TASK-036 did none of those. It changed a shared helper's *behavior* while keeping its signature (`PassthroughLink.sanitize(url)` in, string out), which is exactly the shape of change that leaves prose stale: three of the four doc corrections this task shipped (ARCHITECTURE's Quill-editors bullet, README's Link-button bullet, CODE-PATTERNS' sanitization-contract bullet) had drifted precisely because a signature-preserving behavior change is not on the list. The executor updated them anyway, so the convention got the outcome it wants without the rule requiring it. (2) "in the same commit" does not match how any task in this repo commits: TASK-036 split the change across `fix(TASK-036)` / `test(TASK-036)` / two `docs(TASK-036)` commits, and TASK-035 before it split `refactor`/`fix`/`docs`/`test` the same way. Read literally, every SoloFlow task violates the convention while satisfying its intent, which trains readers to skip the rule.
 - **suggested_action:** Widen the trigger to cover signature-preserving behavior changes — e.g. "changes what a shared helper accepts, rejects, or returns for the same inputs" alongside the existing three — and relax "in the same commit" to "in the same task (before the task's final commit)", which is enforceable against the repo's actual `fix`/`test`/`docs` commit split. Consider for `/sf:compound` rather than an in-sprint fix.
+- **resolved_by:**
+
+## FIND-SPRINT-010-15
+- **source:** TASK-037 (verifier)
+- **type:** cleanup
+- **severity:** low
+- **status:** open
+- **location:** index.html:1707 (`a.removeAttribute('data-link-type')`) vs index.html:1719 (`a[data-autolinked]` pass)
+- **description:** Output-hygiene asymmetry between the two phone-anchor classes, now more visible because TASK-037 made their emitted attribute sets otherwise identical. The manual phone pass strips its marker with the stated rationale "SendGrid doesn't care, but it keeps output clean", while `data-autolinked="phone"` ships all the way into the HTML the marketer pastes into SendGrid. Confirmed end to end at HEAD in headless Chromium: typing `Call 555-123-4567 now.` into the body-above editor and clicking the real Copy HTML button yields `<a href="tel:5551234567" style="color:#0000ee;text-decoration:underline;" data-autolinked="phone">` in the copied output, against `<a href="tel:5551234567" style="color:#0000ee;text-decoration:underline;">` for a manually-inserted link. Purely cosmetic — the attribute is inert in email clients and is deliberately pinned by the "Byte-parity: plaintext phone auto-link" fixture — but the "keeps output clean" comment reads as a general policy that only half the code follows.
+- **suggested_action:** Either drop `data-autolinked` before emit or narrow the comment at index.html:1706 to say the marker strip is manual-links-only and why. If dropping it, note the ordering constraint: the `if (linkColor)` block at index.html:1718 selects on `a[data-autolinked]`, so the removal has to run after that pass, and the auto-link parity fixture's `expected` literal must be re-captured from the harness rather than hand-edited.
+- **resolved_by:** 
+
+## FIND-SPRINT-010-16
+- **source:** TASK-037 (code-reviewer)
+- **type:** bug
+- **severity:** medium
+- **status:** open
+- **location:** index.html:1700 (`div.querySelectorAll('a:not([data-autolinked]):not([data-link-type="phone"])')`)
+- **description:** TASK-037 keys the no-`target` phone contract on the `data-link-type="phone"` marker, which only `applyLink` sets (index.html:1437-1445). A `tel:` anchor that reaches an editor by any other route carries no marker and no `data-autolinked`, so it falls into the non-phone pass and is emitted with the brand-accent colour and `target="_blank"` — the exact output shape this task removed, via a different entry path. The selector-level half is plain from the code: the non-phone pass matches on the *absence of two markers*, never on the href scheme, so `richTextToMjText('<p><a href="tel:5551234567">call</a></p>', tpl)` emits `target="_blank"`. The reachable entry path is paste: `link` is on `allowedFormats` (index.html:1269) and `tel:` is on `LINK_SCHEME_ALLOWLIST` (index.html:1233), there is no custom clipboard matcher, and `autoLinkPhones` skips text already inside an `<a>` (index.html:1535) — so a phone link pasted in from a web page or a prior email survives as an unmarked `tel:` anchor. The link dialog's URL segment is *not* an entry path (`buildLinkHref` wraps any non-`http(s)` value as `{{…}}`, index.html:1524). Reachability via paste is read from the code, not confirmed live in a browser — confirm before scoping a fix. Not a TASK-037 criterion miss: the task's scope was the marker pass, and the new parity fixture is correct for what it pins.
+- **suggested_action:** Decide the contract on the href, not the marker: add `a[href^="tel:"]` (and `sms:`, if it should match) to the phone pass's selector and to the non-phone pass's `:not(…)` list, so all three phone-anchor classes converge on one rule. Add a parity fixture whose input is an unmarked `<a href="tel:5551234567">` to pin it. Capture the expected literal from the harness's own Actual field — attribute order shifts when the style assignment lands on an anchor that previously took the brand-accent pass. Coordinate with FIND-SPRINT-010-15, which touches the same three passes and the same fixtures.
 - **resolved_by:** 
