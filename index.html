@@ -3206,8 +3206,8 @@ function renderTestHarness() {
     {
       label: 'Styled emission: font-size, color, and padding read from brand config',
       html: '<p>No obligation.</p>',
-      check: out => out.includes('font-size="13px"') && out.includes('color="#6b6b6b"') && out.includes('padding="0 0 18px 0"'),
-      description: 'A populated field emits an mj-text styled from tpl.ctaMicrocopyFontSize/ctaMicrocopyColor, with the 18px bottom padding that replaces the button\'s own gap.',
+      check: out => out.startsWith('        <mj-text padding="0 0 18px 0" font-size="13px" color="#6b6b6b" align="center">'),
+      description: 'A populated field emits an mj-text styled from tpl.ctaMicrocopyFontSize/ctaMicrocopyColor, with the 18px bottom padding that replaces the button\'s own gap. Pins attribute order and indent, not just presence (FIND-SPRINT-008-15) — three separate includes() calls could not catch a wrong attribute order or a wrong indent.',
     },
     {
       label: 'Centered emission: align="center" matches the centered CTA button above it (TASK-033)',
@@ -3239,52 +3239,36 @@ function renderTestHarness() {
       check: out => !out.includes('<ul') && out.includes('* Restrictions apply.'),
       description: 'Microcopy passes convertTypedBullets:false — fine print starting with * or — is a sentence, not a list, even though its own toolbar forbids list buttons.',
     },
+  ];
+
+  renderHarnessRows(body, MICROCOPY_BLOCK_FIXTURES, (fixture) => {
+    const actual = buildMicrocopyBlock(fixture.html, MICROCOPY_TPL);
+    return { actual, pass: fixture.check(actual) };
+  }, { failText: 'FAIL — check returned false' });
+
+  // Moved out of MICROCOPY_BLOCK_FIXTURES (FIND-SPRINT-008-28): this is a
+  // no-arg config assertion, not an input/expected/actual fixture, so it
+  // renders through renderPredicateFixtures instead of carrying a fake
+  // html: null through renderHarnessRows (which previously rendered as an
+  // unexplained blank Input box).
+  renderPredicateFixtures(body, [
     {
       label: 'Toolbar/whitelist config has no list — microcopy stays sentence-only (FIND-SPRINT-008-15)',
-      html: null,
       check: () => !microcopyFormats.includes('list') && !JSON.stringify(microcopyToolbar).includes('list'),
       description: 'microcopyToolbar/microcopyFormats are ctaMicrocopyQuill\'s own consts, not aliases of the shared richToolbar/allowedFormats the body editors use. This must go red if a future change points ctaMicrocopyQuill at the shared config — the typed-bullet fixture above would keep passing (convertTypedBullets is a separate switch) while the marketer silently gained list buttons over a 13px muted caption.',
     },
-  ];
-
-  for (const fixture of MICROCOPY_BLOCK_FIXTURES) {
-    const actual = buildMicrocopyBlock(fixture.html, MICROCOPY_TPL);
-    const pass = (() => { try { return fixture.check(actual); } catch { return false; } })();
-    const row = document.createElement('div');
-    row.className = 'harness-row ' + (pass ? 'pass' : 'fail');
-    row.innerHTML =
-      '<div class="harness-row-label">' +
-        '<span>' + escapeHtml(fixture.label) + '</span>' +
-        '<span class="harness-badge">' + (pass ? 'PASS' : 'FAIL') + '</span>' +
-      '</div>' +
-      '<div class="harness-field"><strong>Input HTML:</strong><pre>' + escapeHtml(fixture.html) + '</pre></div>' +
-      '<div class="harness-field"><strong>Check:</strong> <code>' + escapeHtml(fixture.description) + '</code></div>' +
-      '<div class="harness-field"><strong>Actual output:</strong> <code>' + escapeHtml(actual) + '</code></div>' +
-      '<div class="harness-field"><strong>Result:</strong> <code>' + (pass ? 'PASS' : 'FAIL — check returned false') + '</code></div>';
-    body.appendChild(row);
-  }
+  ]);
 
   const CTA_BUTTON_PADDING_FIXTURES = [
     { label: 'ctaButtonPadding(\'\') === \'14px 0 18px 0\'', html: '', expected: '14px 0 18px 0' },
     { label: 'ctaButtonPadding(\'<p>x</p>\') === \'14px 0 6px 0\'', html: '<p>x</p>', expected: '14px 0 6px 0' },
   ];
 
-  for (const fixture of CTA_BUTTON_PADDING_FIXTURES) {
+  // opts.json: true — byte-parity section (see RICHTEXT_PARITY_FIXTURES above).
+  renderHarnessRows(body, CTA_BUTTON_PADDING_FIXTURES, (fixture) => {
     const actual = ctaButtonPadding(fixture.html);
-    const pass = actual === fixture.expected;
-    const row = document.createElement('div');
-    row.className = 'harness-row ' + (pass ? 'pass' : 'fail');
-    row.innerHTML =
-      '<div class="harness-row-label">' +
-        '<span>' + escapeHtml(fixture.label) + '</span>' +
-        '<span class="harness-badge">' + (pass ? 'PASS' : 'FAIL') + '</span>' +
-      '</div>' +
-      '<div class="harness-field"><strong>Input HTML (JSON):</strong><pre>' + escapeHtml(JSON.stringify(fixture.html)) + '</pre></div>' +
-      '<div class="harness-field"><strong>Expected:</strong> <code>' + escapeHtml(fixture.expected) + '</code></div>' +
-      '<div class="harness-field"><strong>Actual:</strong> <code>' + escapeHtml(actual) + '</code></div>' +
-      '<div class="harness-field"><strong>Result:</strong> <code>' + (pass ? 'PASS' : 'FAIL — actual !== expected') + '</code></div>';
-    body.appendChild(row);
-  }
+    return { actual, pass: actual === fixture.expected };
+  }, { json: true, failText: 'FAIL — actual !== expected' });
 
   const PLAIN_TEXT_LENGTH_FIXTURES = [
     { label: 'plainTextLength(\'abc\\n\') === 3', text: 'abc\n', expected: 3 },
@@ -3293,22 +3277,11 @@ function renderTestHarness() {
     { label: 'plainTextLength(\'\') === 0', text: '', expected: 0 },
   ];
 
-  for (const fixture of PLAIN_TEXT_LENGTH_FIXTURES) {
+  // opts.json: true — byte-parity section (see RICHTEXT_PARITY_FIXTURES above).
+  renderHarnessRows(body, PLAIN_TEXT_LENGTH_FIXTURES, (fixture) => {
     const actual = plainTextLength(fixture.text);
-    const pass = actual === fixture.expected;
-    const row = document.createElement('div');
-    row.className = 'harness-row ' + (pass ? 'pass' : 'fail');
-    row.innerHTML =
-      '<div class="harness-row-label">' +
-        '<span>' + escapeHtml(fixture.label) + '</span>' +
-        '<span class="harness-badge">' + (pass ? 'PASS' : 'FAIL') + '</span>' +
-      '</div>' +
-      '<div class="harness-field"><strong>Input text (JSON):</strong><pre>' + escapeHtml(JSON.stringify(fixture.text)) + '</pre></div>' +
-      '<div class="harness-field"><strong>Expected:</strong> <code>' + String(fixture.expected) + '</code></div>' +
-      '<div class="harness-field"><strong>Actual:</strong> <code>' + String(actual) + '</code></div>' +
-      '<div class="harness-field"><strong>Result:</strong> <code>' + (pass ? 'PASS' : 'FAIL — actual !== expected') + '</code></div>';
-    body.appendChild(row);
-  }
+    return { actual, pass: actual === fixture.expected };
+  }, { json: true, failText: 'FAIL — actual !== expected' });
 
   const MICROCOPY_DOM_GUARDS = [
     {
