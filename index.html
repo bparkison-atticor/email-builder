@@ -2124,12 +2124,78 @@ function buildTestDataContext(data) {
   return wrapObject(root, '');
 }
 
+// Sources humanizeTemplateError's caller can attribute a raw error message
+// to (TASK-040). Ordered most-specific first: attributeTemplateError below
+// walks this table top to bottom and returns the label of the first source
+// whose rendered text contains the offending {{token}}. The body editors go
+// last on purpose — they are by far the largest fields in the document and
+// the most likely to contain an incidental substring match (e.g. a marketer
+// pasting example markup into body copy that happens to echo a token typed
+// elsewhere).
+//
+// Quill entries' text() concatenates root.innerHTML (the token as it sits in
+// the editor's HTML, e.g. quote characters may be entity-escaped) with
+// getText() (the plain-text form) so either representation of the needle can
+// match — see attributeTemplateError's "Lowest confidence" note below if a
+// live check ever shows a plain-text microcopy token failing to attribute.
+const TEMPLATE_ERROR_SOURCES = [
+  { label: 'Preheader', text: () => els.preheader.value },
+  { label: 'CTA microcopy', text: () => ctaMicrocopyQuill.root.innerHTML + '\n' + ctaMicrocopyQuill.getText() },
+  { label: 'CTA destination', text: () => els.ctaDestination.value },
+  { label: 'Body copy (above CTA)', text: () => bodyAboveQuill.root.innerHTML + '\n' + bodyAboveQuill.getText() },
+  { label: 'Body copy (below CTA)', text: () => bodyBelowQuill.root.innerHTML + '\n' + bodyBelowQuill.getText() },
+];
+
+// Best-effort attribution of a raw Handlebars error message to the field the
+// offending {{token}} actually lives in, so humanizeTemplateError can point
+// the marketer at the right place instead of always guessing "Body copy".
+//
+// Design contract: this is deliberately biased toward giving up. A wrong
+// field name sends the marketer hunting in a field with no error in it,
+// which is worse than the neutral 'Template' prefix. The needle regex is
+// conservative (under-match over over-match) and every text() lookup is
+// wrapped in try/catch — a throwing getter must not escalate a syntax error
+// into a broken preview. Known cases that fall through to 'Template' on
+// purpose: the needle appearing HTML-escaped in a way text() doesn't
+// normalize, a token split across a formatting run (e.g. bold applied to
+// half of {{foo}}), and a token duplicated verbatim in two fields (order in
+// TEMPLATE_ERROR_SOURCES decides the winner, which may not be the one that
+// actually errored).
+//
+// Lowest confidence: whether the needle extracted from a Handlebars message
+// ever matches editor innerHTML in practice. If a live check shows the plain
+// microcopy case missing attribution, add getText()-only matching with
+// whitespace normalization before widening the regex.
+function attributeTemplateError(message) {
+  if (!message) return 'Template';
+  const tokenMatch = message.match(/\{\{[#\/]?[\w.\s"'-]*/);
+  if (!tokenMatch) return 'Template';
+  const needle = tokenMatch[0].trim();
+  if (!needle) return 'Template';
+  for (const source of TEMPLATE_ERROR_SOURCES) {
+    let text;
+    try {
+      text = source.text();
+    } catch {
+      continue;
+    }
+    if (text && text.includes(needle)) return source.label;
+  }
+  return 'Template';
+}
+
 // Translate raw Handlebars error messages (which expose tokenizer internals like
 // "Parse error on line N: Expecting 'CLOSE_BLOCK', got 'EOF'") into something a
 // marketer can act on. The line number refers to compiled HTML they never see,
 // so it's stripped; the "Expecting X" tail is mapped to a plain-English fix.
-function humanizeTemplateError(message) {
-  if (!message) return 'Body copy: template syntax error.';
+//
+// The caller owns attribution: `field` names the input the marketer should
+// go fix (e.g. 'Preheader', 'CTA microcopy' — see TEMPLATE_ERROR_SOURCES and
+// attributeTemplateError above, which callers should use to produce it).
+// 'Template' is the deliberate neutral default for callers that haven't
+// determined, or can't determine, which field the offending token lives in.
+function humanizeTemplateError(message, field = 'Template') {
+  if (!message) return `${field}: template syntax error.`;
 
   // Try to extract the offending helper/block name from a quoted source snippet.
   const blockMatch = message.match(/\{\{#(\w+)/);
@@ -2137,24 +2203,24 @@ function humanizeTemplateError(message) {
 
   if (/Expecting 'CLOSE_BLOCK'/.test(message)) {
     return blockName
-      ? `Body copy: unclosed {{#${blockName}}} block — add a matching {{/${blockName}}}.`
-      : 'Body copy: unclosed {{#…}} block — check for a missing closing tag like {{/if}} or {{/equals}}.';
+      ? `${field}: unclosed {{#${blockName}}} block — add a matching {{/${blockName}}}.`
+      : `${field}: unclosed {{#…}} block — check for a missing closing tag like {{/if}} or {{/equals}}.`;
   }
   const mismatch = message.match(/(\w+) doesn't match (\w+)/i);
   if (mismatch) {
-    return `Body copy: mismatched template tags — {{#${mismatch[2]}}} closed with {{/${mismatch[1]}}}.`;
+    return `${field}: mismatched template tags — {{#${mismatch[2]}}} closed with {{/${mismatch[1]}}}.`;
   }
   if (/Expecting 'CLOSE_RAW_BLOCK'/.test(message)) {
-    return 'Body copy: unclosed raw block — check your {{{{…}}}} tags.';
+    return `${field}: unclosed raw block — check your {{{{…}}}} tags.`;
   }
   if (/Expecting 'CLOSE/.test(message)) {
-    return 'Body copy: unclosed {{ tag — check for a missing }}.';
+    return `${field}: unclosed {{ tag — check for a missing }}.`;
   }
   if (/^Parse error/i.test(message)) {
-    return 'Body copy: template syntax error — check your {{…}} tags for typos or missing braces.';
+    return `${field}: template syntax error — check your {{…}} tags for typos or missing braces.`;
   }
   // Render-time error (helper threw, etc.) — show its first line; drop stack noise.
-  return 'Body copy: ' + message.split('\n')[0];
+  return `${field}: ` + message.split('\n')[0];
 }
 
 // Fixture table for the developer test harness (Ctrl+Shift+T).
@@ -3809,7 +3875,7 @@ function applyTestData(html) {
   try {
     template = Handlebars.compile(previewHtml);
   } catch (e) {
-    templateError = humanizeTemplateError(e.message);
+    templateError = humanizeTemplateError(e.message, attributeTemplateError(e.message));
     return html;
   }
   const context = buildTestDataContext(testData);
@@ -3818,7 +3884,7 @@ function applyTestData(html) {
     templateError = '';
     return out;
   } catch (e) {
-    templateError = humanizeTemplateError(e.message);
+    templateError = humanizeTemplateError(e.message, attributeTemplateError(e.message));
     return html;
   }
 }
