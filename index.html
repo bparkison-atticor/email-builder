@@ -1689,6 +1689,12 @@ function richTextToMjText(html, tpl, opts = {}) {
   // Brand color + target="_blank" only for non-phone links. Both auto-linked
   // phones (data-autolinked="phone") and manually-inserted phone links from
   // the link dialog (data-link-type="phone") keep standard-blue and no target.
+  // The a:not([data-autolinked]):not([data-link-type="phone"]) pass below is
+  // what adds target="_blank"; the a[data-link-type="phone"] pass is what
+  // removes it again for manual phone links. That removal is undoing the
+  // editor, not choosing a policy — Quill's Link blot stamps
+  // target="_blank" rel="noopener noreferrer" onto every anchor it creates
+  // at insertion time, tel: included.
   const urlLinkColor = linkColor || tpl.ctaBackgroundColor;
   const phoneLinkColor = linkColor || '#0000ee';
   div.querySelectorAll('a:not([data-autolinked]):not([data-link-type="phone"])').forEach(a => {
@@ -1699,6 +1705,12 @@ function richTextToMjText(html, tpl, opts = {}) {
     a.setAttribute('style', `color:${phoneLinkColor};text-decoration:underline;`);
     // Strip the marker before emit; SendGrid doesn't care, but it keeps output clean.
     a.removeAttribute('data-link-type');
+    // Quill's Link blot stamps target="_blank" rel="noopener noreferrer" on
+    // every anchor it creates, including tel: links from the link dialog.
+    // Undo that here: a tel: href with target="_blank" can open a blank tab
+    // instead of raising the dial intent in some webmail clients.
+    a.removeAttribute('target');
+    a.removeAttribute('rel');
   });
   // Auto-linked phones are intentionally left unstyled in body copy (they
   // inherit the client's default link colour). A caller that specifies
