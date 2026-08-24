@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-08-24 — Link sanitizer enforces an explicit scheme allowlist
+
+### Fixed
+- **`PassthroughLink.sanitize` disabled Quill's link sanitizer entirely (TASK-036).** The override existed to let `tel:` links and `{{variable}}` merge tokens through the link dialog, but it returned every input unchanged — including `javascript:`, `data:`, and `vbscript:` hrefs, which the preview's injected click handler (`PREVIEW_LINK_HANDLER`) would `window.open` on click. `sanitize` now resolves a scheme from a control-character-stripped, lowercased probe of the input (closing the `java\tscript:` / `java\nscript:` whitespace-obfuscation bypass a naive `startsWith('javascript:')` check would miss) and rejects anything not on the new `LINK_SCHEME_ALLOWLIST` (`http:`, `https:`, `mailto:`, `tel:`, `sms:`) to `#`. Handlebars tokens (`{{...}}` / `{{{...}}}`), in-page `#` anchors, and scheme-less values (bare hosts, relative paths) still pass through unchanged, so every href shape the app itself produces — `buildLinkHref`'s URL/phone output, `DEFAULT_UNSUBSCRIBE`'s `{{{unsubscribe}}}` — is unaffected. New harness section "PassthroughLink.sanitize — link scheme allowlist" (`LINK_SANITIZE_FIXTURES`) covers both the deny and allow paths.
+
 ## 2026-08-18 — New tenant: Lerner and Rowe
 
 ### Added
