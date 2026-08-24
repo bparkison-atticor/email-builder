@@ -2260,7 +2260,19 @@ const HUMANIZE_FIXTURES = [
   {
     label: 'fallback / render-time error',
     input: "TypeError: Cannot read properties of undefined",
+    field: 'Body copy',
     expected_pattern: "Body copy: TypeError",
+  },
+  {
+    label: 'no field supplied — neutral default prefix',
+    input: "Parse error on line 1: invalid token",
+    expected_pattern: "Template: ",
+  },
+  {
+    label: 'field threading — CTA microcopy attribution',
+    input: "Parse error on line 3: ...\n{{#if foo}}\n-----^\nExpecting 'CLOSE_BLOCK', got 'EOF'",
+    field: 'CTA microcopy',
+    expected_pattern: "CTA microcopy: unclosed {{#if}} block",
   },
 ];
 
@@ -2568,9 +2580,24 @@ function renderTestHarness() {
   harnessSection(body, 'humanizeTemplateError');
 
   renderHarnessRows(body, HUMANIZE_FIXTURES, (fixture) => {
-    const actual = humanizeTemplateError(fixture.input);
+    const actual = humanizeTemplateError(fixture.input, fixture.field);
     return { actual, pass: actual.includes(fixture.expected_pattern) };
   });
+
+  // Config assertion, not an input/expected/actual fixture (TASK-040) — a
+  // sixth token-bearing field added to the app without a matching entry
+  // here would leave attributeTemplateError silently falling through to the
+  // neutral 'Template' prefix for it. Checked by label rather than by index
+  // so reordering TEMPLATE_ERROR_SOURCES doesn't spuriously fail this row.
+  renderPredicateFixtures(body, [
+    {
+      label: 'TEMPLATE_ERROR_SOURCES covers exactly 5 fields, including CTA microcopy and Preheader',
+      check: () => TEMPLATE_ERROR_SOURCES.length === 5
+        && TEMPLATE_ERROR_SOURCES.some(s => s.label === 'CTA microcopy')
+        && TEMPLATE_ERROR_SOURCES.some(s => s.label === 'Preheader'),
+      description: 'attributeTemplateError can only point at a field listed here. This guards against a new token-bearing input (e.g. a future field) shipping without an attribution entry.',
+    },
+  ]);
 
   // --- Section 2: safeAttrHtml fixtures (TASK-015 regression) ---
   harnessSection(body, 'safeAttrHtml — href/attr token pre-processing');
