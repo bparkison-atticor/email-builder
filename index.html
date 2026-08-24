@@ -2350,10 +2350,7 @@ function renderTestHarness() {
   }
 
   // --- Section 4: validatePromoFields fixtures (TASK-017) ---
-  const h4 = document.createElement('h3');
-  h4.style.cssText = 'margin:12px 0 4px;font-size:0.85rem;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted)';
-  h4.textContent = 'validatePromoFields — blocking promo validation';
-  body.appendChild(h4);
+  harnessSection(body, 'validatePromoFields — blocking promo validation');
 
   const PROMO_VALIDATION_FIXTURES = [
     {
@@ -2406,29 +2403,17 @@ function renderTestHarness() {
     },
   ];
 
-  for (const fixture of PROMO_VALIDATION_FIXTURES) {
+  renderHarnessRows(body, PROMO_VALIDATION_FIXTURES, (fixture) => {
     const result = validatePromoFields(fixture.input);
-    const pass = fixture.check(result);
-    const row = document.createElement('div');
-    row.className = 'harness-row ' + (pass ? 'pass' : 'fail');
-    row.innerHTML =
-      '<div class="harness-row-label">' +
-        '<span>' + escapeHtml(fixture.label) + '</span>' +
-        '<span class="harness-badge">' + (pass ? 'PASS' : 'FAIL') + '</span>' +
-      '</div>' +
-      '<div class="harness-field"><strong>Input:</strong> <code>' + escapeHtml(JSON.stringify(fixture.input)) + '</code></div>' +
-      '<div class="harness-field"><strong>Check:</strong> <code>' + escapeHtml(fixture.description) + '</code></div>' +
-      '<div class="harness-field"><strong>missing:</strong> <code>' + escapeHtml(JSON.stringify(result.missing)) + '</code></div>' +
-      '<div class="harness-field"><strong>formatErrors:</strong> <code>' + escapeHtml(JSON.stringify(result.formatErrors)) + '</code></div>' +
-      '<div class="harness-field"><strong>Result:</strong> <code>' + (pass ? 'PASS' : 'FAIL — check returned false') + '</code></div>';
-    body.appendChild(row);
-  }
+    return {
+      actual: result,
+      pass: fixture.check(result),
+      fields: [['missing', result.missing], ['formatErrors', result.formatErrors]],
+    };
+  }, { failText: 'FAIL — check returned false' });
 
   // --- Section 5: serializePromoCard fixtures (TASK-018) ---
-  const h5 = document.createElement('h3');
-  h5.style.cssText = 'margin:12px 0 4px;font-size:0.85rem;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted)';
-  h5.textContent = 'serializePromoCard — JSON-LD block generation';
-  body.appendChild(h5);
+  harnessSection(body, 'serializePromoCard — JSON-LD block generation');
 
   const PROMO_JSONLD_FIXTURES = [
     {
@@ -2517,34 +2502,13 @@ function renderTestHarness() {
     },
   ];
 
-  for (const fixture of PROMO_JSONLD_FIXTURES) {
-    let block, pass;
-    try {
-      block = serializePromoCard(fixture.input);
-      pass = fixture.check(block);
-    } catch (e) {
-      block = '(threw: ' + e.message + ')';
-      pass = false;
-    }
-    const row = document.createElement('div');
-    row.className = 'harness-row ' + (pass ? 'pass' : 'fail');
-    row.innerHTML =
-      '<div class="harness-row-label">' +
-        '<span>' + escapeHtml(fixture.label) + '</span>' +
-        '<span class="harness-badge">' + (pass ? 'PASS' : 'FAIL') + '</span>' +
-      '</div>' +
-      '<div class="harness-field"><strong>Input:</strong> <code>' + escapeHtml(JSON.stringify(fixture.input)) + '</code></div>' +
-      '<div class="harness-field"><strong>Check:</strong> <code>' + escapeHtml(fixture.description) + '</code></div>' +
-      '<div class="harness-field"><strong>Output block:</strong><pre>' + escapeHtml(block) + '</pre></div>' +
-      '<div class="harness-field"><strong>Result:</strong> <code>' + (pass ? 'PASS' : 'FAIL — check returned false') + '</code></div>';
-    body.appendChild(row);
-  }
+  renderHarnessRows(body, PROMO_JSONLD_FIXTURES, (fixture) => {
+    const block = serializePromoCard(fixture.input);
+    return { actual: block, pass: fixture.check(block) };
+  }, { failText: 'FAIL — check returned false' });
 
   // --- Section 6: humanizePromoError fixtures (TASK-018) ---
-  const h6 = document.createElement('h3');
-  h6.style.cssText = 'margin:12px 0 4px;font-size:0.85rem;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted)';
-  h6.textContent = 'humanizePromoError — JSON-LD serialisation error humanization';
-  body.appendChild(h6);
+  harnessSection(body, 'humanizePromoError — JSON-LD serialisation error humanization');
 
   const PROMO_HUMANIZE_FIXTURES = [
     {
@@ -2564,22 +2528,10 @@ function renderTestHarness() {
     },
   ];
 
-  for (const fixture of PROMO_HUMANIZE_FIXTURES) {
+  renderHarnessRows(body, PROMO_HUMANIZE_FIXTURES, (fixture) => {
     const actual = humanizePromoError(fixture.input);
-    const pass = actual.includes(fixture.expected_pattern);
-    const row = document.createElement('div');
-    row.className = 'harness-row ' + (pass ? 'pass' : 'fail');
-    row.innerHTML =
-      '<div class="harness-row-label">' +
-        '<span>' + escapeHtml(fixture.label) + '</span>' +
-        '<span class="harness-badge">' + (pass ? 'PASS' : 'FAIL') + '</span>' +
-      '</div>' +
-      '<div class="harness-field"><strong>Input:</strong><pre>' + escapeHtml(fixture.input) + '</pre></div>' +
-      '<div class="harness-field"><strong>Expected pattern:</strong> <code>' + escapeHtml(fixture.expected_pattern) + '</code></div>' +
-      '<div class="harness-field"><strong>Actual output:</strong> <code>' + escapeHtml(actual) + '</code></div>' +
-      '<div class="harness-field"><strong>Result:</strong> <code>' + (pass ? 'PASS' : 'FAIL — check returned false') + '</code></div>';
-    body.appendChild(row);
-  }
+    return { actual, pass: actual.includes(fixture.expected_pattern) };
+  }, { failText: 'FAIL — check returned false' });
 
   // --- Section 7: script-not-truncated regression guard (TASK-020) ---
   // Asserts that the module script body was NOT truncated by the HTML parser.
