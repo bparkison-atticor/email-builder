@@ -1,5 +1,29 @@
 # Changelog
 
+## 2026-09-17 — Template dropdown labels renamed to a firm-code standard and sorted
+
+### Changed
+- **Every `templates` entry's `name`** now follows `[Firm Name Full] ([Firm Code]) - [Language] - [Type]`, so the dropdown sorts and scans by firm and states send type on its face. The map keys are untouched, `name` is only ever read at `index.html` to set `opt.textContent`, and nothing persists or matches on the label — so saved drafts, `localStorage`, and the compiled MJML are all unaffected. Applied to the `EmailBuilder-Mac/` snapshot copy as well.
+
+  | key | old label | new label |
+  | --- | --- | --- |
+  | `postmanLaw` | Postman Law | Postman Law (PL) - ENG - Promotional |
+  | `nationalDisabilityCenter` | National Disability Center | National Disability Center (NDC) - ENG - Promotional |
+  | `kellerPostman` | Keller Postman — Attorney-Client | Keller Postman (KP) - ENG - Transactional |
+  | `kellerPostmanLead` | Keller Postman — Lead Outreach | Keller Postman (KP) - ENG - Promotional |
+  | `wettermarkKeith` | Wettermark Keith | Wettermark Keith (WK) - ENG - Promotional |
+  | `nationalJusticeCenter` | National Justice Center | National Justice Center (NJC) - ENG - Promotional |
+  | `parrishDevaughn` | Parrish DeVaughn | Parrish DeVaughn (PDV) - ENG - Promotional |
+  | `parrishDevaughnEs` | Parrish DeVaughn (PDV) - Spanish Template | Parrish DeVaughn (PDV) - ESP - Promotional |
+  | `kechesLead` | Keches Law Group — Lead Outreach | Keches Law Group (KLG) - ENG - Promotional |
+  | `lernerRowe` | Lerner and Rowe | Lerner and Rowe (LR) - ENG - Promotional |
+
+- **Dropdown options now render alphabetically by label**, sorted at populate time (`Object.entries(templates).sort(…).forEach(…)`) rather than by reordering the `templates` literal — the literal stays grouped the way it is edited (`parrishDevaughn`/`parrishDevaughnEs` remain adjacent in source) and a brand added anywhere in it still lands in the right slot. `localeCompare` rather than `<` so accented and cased labels sort the way a reader expects.
+
+  One visible consequence: the `<select>` has no explicit default, so the browser selects the first option — which is now **Keches Law Group (KLG)** instead of **Postman Law (PL)**. Nothing persists the choice, so this is the landing state on every page load. If Postman Law should stay the default, that needs an explicit `selected`/`value` assignment after populate, not source order.
+
+  Type follows the relationship the disclosure block already asserts: `kellerPostman`'s copy says "you hired Keller Postman to represent you", so it is the one **Transactional** entry; every other brand — including both lead-outreach entries — is **Promotional**. **PL** and **PDV** were given; **NDC, KP, WK, NJC, KLG, LR** are initialisms derived here and not yet confirmed against the firms' own codes.
+
 ## 2026-09-17 — New template: Parrish DeVaughn (PDV) - Spanish Template
 
 ### Added
