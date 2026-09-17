@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-09-15 — Lerner and Rowe suite number corrected
+
+### Changed
+- **Lerner and Rowe disclosure address** suite corrected to Suite 1030 (was Suite P111); street, city, and ZIP unchanged: 11811 N. Tatum Blvd., Suite 1030, Phoenix, AZ 85028. Also applied to the `EmailBuilder-Mac/` snapshot copy.
+
+## 2026-08-28 — Lerner and Rowe address updated
+
+### Changed
+- **Lerner and Rowe disclosure address** updated to the firm's new location: 11811 N. Tatum Blvd., Suite P111, Phoenix, AZ 85028 (was 2701 E Camelback Rd, Suite 140, Phoenix, AZ 85016).
+
 ## 2026-08-24 — Template syntax errors are attributed to the field they're actually in
 
 ### Changed
