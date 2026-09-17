@@ -6,6 +6,8 @@ Local MJML wrapper for assembling SendGrid-ready HTML emails from approved copy.
 
 **Simplest:** double-click `Email Builder.bat`. It starts a local server (Python if available, falls back to `npx serve`) and opens your default browser automatically. Leave the terminal window open while you're using it; close the window to stop the server.
 
+**On a Mac:** zip the `EmailBuilder-Mac/` folder, move it over, and unzip. It contains a snapshot of `index.html`, a double-clickable `Email Builder.command` launcher, and a `README.txt` with the one-time first-run steps. If the app has changed since the folder was made, copy the latest `index.html` into it before zipping.
+
 **Manual alternative:** open a terminal in this folder and run one of:
 
 ```
@@ -168,5 +170,6 @@ To add a new brand: copy one of the existing entries, give it a new key, edit th
 ## Files
 
 - `Email Builder.bat` — double-click launcher (Windows)
+- `EmailBuilder-Mac/` — zip-and-go Mac bundle: `Email Builder.command` launcher, snapshot of `index.html`, first-run `README.txt`
 - `index.html` — the app. Templates and all logic inline.
 - `README.md` — this file.

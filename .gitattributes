@@ -1,0 +1,3 @@
+# The Mac launcher must keep LF line endings — a CRLF shebang line
+# ("#!/bin/bash\r") fails with "bad interpreter" on macOS.
+*.command text eol=lf

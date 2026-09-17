@@ -36,6 +36,11 @@
 ### Changed
 - **Lerner and Rowe disclosure address** suite corrected to Suite 1030 (was Suite P111); street, city, and ZIP unchanged: 11811 N. Tatum Blvd., Suite 1030, Phoenix, AZ 85028. Also applied to the `EmailBuilder-Mac/` snapshot copy.
 
+## 2026-08-28 — Mac launcher bundle
+
+### Added
+- **`EmailBuilder-Mac/`** — a self-contained folder to zip over to a Mac: `Email Builder.command` (bash port of `Email Builder.bat` — same port 8080, browser auto-open, `python3` → `npx serve` fallback), a snapshot copy of `index.html`, and a `README.txt` covering the one-time first-run steps (`chmod +x` because Windows-made zips drop the executable bit; right-click → Open past Gatekeeper). The snapshot does not auto-update — copy the latest `index.html` in before zipping. New `.gitattributes` pins `*.command` to LF so a CRLF shebang can't break the launcher.
+
 ## 2026-08-28 — Lerner and Rowe address updated
 
 ### Changed
