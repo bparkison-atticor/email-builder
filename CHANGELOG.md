@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-09-17 — New template: Parrish DeVaughn (PDV) - Spanish Template
+
+### Added
+- **Spanish-language Parrish DeVaughn template** (`parrishDevaughnEs`), a sibling entry to `parrishDevaughn` rather than a locale flag on it — the `templates` map has no locale dimension, and a tenth key keeps the dropdown the single source of truth. Every non-copy value is byte-identical to the English entry: same banner image/alt/width/href, same `#ED1C24` CTA, same microcopy and unsubscribe defaults, same Tulsa address. Only the English prose inside `disclosureHtml` was translated. No new brand-config keys, so README's schema list and the Section 16 anchor-drift guard are unaffected.
+
+  Translation decisions, all reversible in the one entry: **usted** register throughout; **"caso"** over the more literal "reclamación"; `No Fee Guarantee&reg;` **left in English** (it is a registered mark — a Spanish version needs the firm's approval, not a translator's); accented characters written as HTML entities (`&iacute;`, `&oacute;`) to match the block's existing `&reg;`/`&mdash;` style and stay charset-independent in SendGrid. The `{{CaseType.FriendlyName}}` merge field still resolves to an **English** case-type string from the CRM; the sentence was rephrased to "un posible caso de {{CaseType.FriendlyName}}" so the article agrees with "caso" and the English value sits in a `de`-phrase rather than needing gender agreement it cannot have at compile time. `unsubscribeHtml` still points at the shared `DEFAULT_UNSUBSCRIBE`, so the opt-out link renders as English "Unsubscribe" under a Spanish footer — a per-brand override is a one-line change if the firm wants "Cancelar suscripción". Copy is unreviewed by the firm and by Oklahoma-bar advertising counsel; it is attorney advertising in either language.
+
 ## 2026-09-15 — Lerner and Rowe suite number corrected
 
 ### Changed
