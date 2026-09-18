@@ -48,7 +48,7 @@ to a canonical example — read those for the actual implementation.
 - **Use it for:** Walking a DOM subtree and wrapping plain-text US phone numbers in `<a href="tel:...">` anchors.
 - **Canonical example:** called inside `richTextToMjText()` before serializing body copy.
 - **Gotcha:** `PHONE_REGEX` has the `/g` flag; always reset `lastIndex = 0` before each `.test()` call — the regex is stateful and will silently skip matches otherwise.
-- **Gotcha:** the leading boundary is `(?<!\w)`, not `\b` — a leading `\b` forces the match to start on a word character, which excludes a leading `(` or `+` and orphans it outside the anchor (TASK-042).
+- **Gotcha:** the leading boundary is `(?:\b|(?<!\w))`, a union of both assertions, not either alone — `\b` alone misses a leading `(` or `+` preceded by whitespace or start-of-string (non-word to non-word is not a transition), while `(?<!\w)` alone misses one that directly abuts a preceding word character (e.g. `Phone(555)...`); either alone orphans the `(`/`+` outside the anchor for one of the two shapes (TASK-042).
 
 ### `applyTestData`
 

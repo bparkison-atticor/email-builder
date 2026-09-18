@@ -1,7 +1,7 @@
 ---
 sprint: SPRINT-010
-pending_count: 41
-last_updated: "2026-08-24T21:06:01.084Z"
+pending_count: 42
+last_updated: "2026-09-18T15:17:58.289Z"
 ---
 # Findings Queue
 
@@ -389,6 +389,7 @@ SPRINT-010 started with missing infra: playwright; tests deferred.
 
 
 
+
 Suspected tasks: TASK-040
 
 ## FIND-SPRINT-010-39
@@ -400,6 +401,7 @@ Suspected tasks: TASK-040
 - **description:** The same unfixed defect (FIND-SPRINT-010-24, the unreachable CLOSE_BLOCK branch) is now described in the present tense in three checked-in docs, in three different phrasings, with one tracking ID between them. CODE-PATTERNS.md:68: 'a real unclosed block in the browser is EOF-shaped with no token and currently surfaces as the generic ... message ... pending FIND-SPRINT-010-24'. README.md:103: 'an unclosed {{#...}} block currently surfaces as the same generic message below rather than a block-specific one' -- no ID. CHANGELOG.md's TASK-040 entry: 'Also discovered live (logged as a separate finding, not fixed here -- out of this task's scope)' -- no ID. None of the three is anchored, and CODE-PATTERNS.md's own Documentation Conventions bullet states the drift guard checks anchor resolution only, so whoever closes FIND-24 gets no signal that three prose sites went stale; the CHANGELOG one sits inside an append-only historical entry nobody revisits, where a present-tense 'this is still broken' claim does not belong at all. Related and only visible in aggregate: this sprint introduced SoloFlow finding IDs into CODE-PATTERNS.md for the first time -- 0 occurrences at base_sha, 3 at HEAD (line 68 by TASK-040, lines 98 and 117 by TASK-042), extending a habit that previously lived only in index.html harness comments -- with no convention saying whether a repo doc may cite a .soloflow identifier whose path changes when the sprint archives.
 - **suggested_action:** Pick one home for a known-defect caveat and make the others defer to it. Concretely: keep the caveat in CODE-PATTERNS.md (maintainer-facing), delete the present-tense clause from the CHANGELOG entry (a historical record should say what shipped, not what is still broken), and either reduce README.md:103's clause to the observable behavior without the 'currently' framing or add the same FIND ID so every live site is reachable by one grep. Then append to FIND-SPRINT-010-24's suggested_action a list of every doc site that must be updated when the branch is fixed. Separately, decide as a convention whether repo docs may cite .soloflow finding IDs at all; if yes, state where they resolve after archive (.soloflow/archive/findings/), since the path in the citation is not the path they end up at.
 - **resolved_by:** 
+
 
 
 
@@ -420,6 +422,7 @@ Suspected tasks: TASK-040, TASK-042
 
 
 
+
 Suspected tasks: TASK-035, TASK-039, TASK-040
 
 ## FIND-SPRINT-010-41
@@ -431,6 +434,7 @@ Suspected tasks: TASK-035, TASK-039, TASK-040
 - **description:** TASK-040 gave HUMANIZE_FIXTURES a second input dimension -- a 'field' key threaded into the call as humanizeTemplateError(fixture.input, fixture.field) -- but the Section 1 run callback returns only { actual, pass }, so the value that decides the expected prefix is never rendered. Two rows are affected: 'field threading -- CTA microcopy attribution' displays Input as a Handlebars parse error and Expected pattern as 'CTA microcopy: unclosed {{#if}} block' with nothing on screen explaining where 'CTA microcopy' came from, and the older 'fallback / render-time error' row silently gained field: 'Body copy' so its long-standing 'Body copy: TypeError' expectation keeps passing after the prefix stopped being hard-coded. TASK-035 added the fields escape hatch earlier in this same sprint for exactly this case, and the canonical use sits one section away at index.html:3501 -- fields: [['opts', fixture.opts]] -- where opts is likewise an input that never appears in actual. CODE-PATTERNS.md:99's documented fixture shape for renderHarnessRows does not list 'field' either, so the documented shape and the live fixtures have already diverged within one sprint of the shape being written.
 - **suggested_action:** Return fields: [['field', fixture.field || '(none)']] from the Section 1 callback so both rows show the second input they were graded against, and add an optional 'field' to the fixture shape in CODE-PATTERNS.md's 'Harness section renderers' entry. Display-only; no assertion changes. Fold into the same commit as FIND-SPRINT-010-9 (which rewrites that same shape bullet) and FIND-SPRINT-010-10 (same class of omission in the Section 2 and Section 4 callbacks) so all three land together.
 - **resolved_by:** 
+
 
 
 
@@ -447,6 +451,7 @@ Suspected tasks: TASK-035, TASK-040
 - **resolved_by:** 
 
 
+
 Suspected tasks: TASK-036, TASK-037, TASK-038, TASK-039, TASK-040, TASK-042
 
 ## FIND-SPRINT-010-43
@@ -456,7 +461,28 @@ Suspected tasks: TASK-036, TASK-037, TASK-038, TASK-039, TASK-040, TASK-042
 - **status:** open
 - **location:** ARCHITECTURE.md:32 (the un-sandboxed preview iframe threat-model paragraph)
 - **description:** TASK-036 updated ARCHITECTURE.md's Quill-editors bullet (line 25) to describe the new scheme allowlist but left the threat-model paragraph seven lines below it untouched -- and that paragraph is the one describing the exact exposure the task closed: 'The preview <iframe> ... is deliberately not sandboxed: it is same-origin with the host page and executes the link-click <script> that withPreviewLinkHandler injects. Any code writing into its HTML must assume that threat model -- see injectPreviewStyle in CODE-PATTERNS.md.' The sprint's only security change added a boundary directly upstream of that handler (PassthroughLink.sanitize now rejects non-allowlisted schemes to '#' precisely so PREVIEW_LINK_HANDLER cannot window.open a javascript: href, as the CHANGELOG entry states), yet the paragraph a reader consults for the app's threat model still points only at injectPreviewStyle. FIND-SPRINT-010-12 documents the residual hole in that same path (a value with a leading double-brace bypasses the allowlist and reaches window.open), which makes this paragraph the natural single home for both the mitigation and its known gap.
+- **suggested_action:** Add one sentence to ARCHITECTURE.md:32 naming the link-scheme allowlist (grep `LINK_SCHEME_ALLOWLIST`) as the boundary that keeps a non-allowlisted href out of PREVIEW_LINK_HANDLER's window.open, and stating that it is the editor-side boundary only -- anything else written into the iframe still has to assume the un-sandboxed model. Fold into whichever change closes FIND-SPRINT-010-12, which is the residual in the same path and will want the same sentence updated.
+- **resolved_by:** 
+
 
 Suspected tasks: TASK-036
-- **suggested_action:** Add one sentence to ARCHITECTURE.md:32 naming the link-scheme allowlist (grep `LINK_SCHEME_ALLOWLIST`) as the boundary that keeps a non-allowlisted href out of PREVIEW_LINK_HANDLER's window.open, and stating that it is the editor-side boundary only -- anything else written into the iframe still has to assume the un-sandboxed model. Fold into whichever change closes FIND-SPRINT-010-12, which is the residual in the same path and will want the same sentence updated.
+
+## FIND-SPRINT-010-44
+- **source:** TASK-042 (verifier)
+- **type:** bug
+- **severity:** low
+- **status:** resolved
+- **location:** index.html:1562 (`PHONE_REGEX` leading boundary); mirrored at EmailBuilder-Mac/index.html:1562
+- **description:** The TASK-042 plan's root-cause note says a leading `\b` "requires the match to start on a word character" (the shipped comment at index.html:1559-1561 repeats it). That is only half of `\b`'s contract: `\b` asserts a word/non-word transition in *either* direction, so it also succeeded at a position whose preceding character is a word character and whose next character is not. `(?<!\w)` is therefore not a strict superset of `\b` — it is strictly narrower in exactly one shape: a `(`- or `+`-prefixed number that directly abuts a word character with no separator. Measured with a node probe against both patterns: `Phone(555) 123-4567` matched `(555) 123-4567` at index 5 under the old regex and now matches `555) 123-4567` at index 6; `Tel+1-555-123-4567` matched `+1-555-123-4567` at index 3 and now matches `1-555-123-4567` at index 4, degrading the href from `tel:+15551234567` to `tel:15551234567`. That is the same orphaned-`(`/`+` defect TASK-042 set out to remove, reintroduced for copy that omits the space before the number. This is not an acceptance-criteria failure — all six of the plan's required probe rows pass, no new false positive appears, and the shipped pattern is byte-for-byte what plan step 1 prescribed — but the fix is narrower than the commit message and CHANGELOG entry imply.
+- **suggested_action:** Widen the boundary to the union of both assertions: `/(?:\b|(?<!\w))(?:\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}\b/g`. Verified in a node probe — it returns the plan's required match string and start index for all six required rows, additionally keeps `Phone(555) 123-4567` → `(555) 123-4567`@5 and `Tel+1-555-123-4567` → `+1-555-123-4567`@3, and still rejects `Ref x555-123-4567 here.`, `Order 4567890123 shipped.` and the out-of-scope `Call (555)123-4567 now.` no-separator case. Add the two abutting inputs as RICHTEXT_PARITY_FIXTURES rows in the same change, and correct the comment's characterisation of `\b`.
+- **resolved_by:** TASK-042
+
+## FIND-SPRINT-010-45
+- **source:** TASK-042 (verifier)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** index.html:1562 and index.html:3994 (the two lookbehind regex literals); README.md (setup section), EmailBuilder-Mac/README.txt
+- **description:** `PHONE_REGEX` now uses a negative lookbehind. Lookbehind is ES2018 and did not ship in Safari until 16.4 (March 2023). Because both uses are regex *literals* inside the single `<script type="module">`, an engine without lookbehind fails the module at parse time — the entire app renders blank rather than the phone auto-linker degrading gracefully. This floor is pre-existing, not introduced by TASK-042: the `(?<!\{)` literal at index.html:3994 is already present at `2601e79^` (verified), so this task adds a second use rather than a new constraint. The Mac bundle makes it slightly more reachable: `EmailBuilder-Mac/Email Builder.command` ends with `open "http://127.0.0.1:8080/"`, which hands the app to the user's macOS default browser — Safari unless they changed it. Neither README.md nor EmailBuilder-Mac/README.txt states a minimum browser version anywhere.
+- **suggested_action:** Add one line to README.md's setup section and to EmailBuilder-Mac/README.txt naming the floor (Chrome/Edge 62+, Firefox 78+, Safari 16.4+) and the reason (regex lookbehind in a module-scoped literal fails the whole script, not just the feature). Optionally add a harness row that builds both patterns via `new RegExp(...)` inside a try/catch so the capability is asserted somewhere visible instead of only implied.
 - **resolved_by:** 
