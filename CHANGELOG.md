@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-09-18 — Fixed: auto-linked parenthesized/E.164 phone numbers no longer orphan a leading `(` or `+`
+
+### Fixed
+- **`PHONE_REGEX`'s leading boundary** changed from `\b` to a negative lookbehind, `(?<!\w)`. A leading `\b` forces a regex match to begin on a word character; since `(` and `+` are not word characters, the engine was advancing past them and starting the match at the first digit — so body copy like `Call (555) 123-4567 now.` linked only `555) 123-4567`, leaving the opening `(` as an unstyled, unclickable text node in front of the anchor. `Call +1 (555) 123-4567 now.` had the same defect on the leading `+`. Every other part of the pattern — the mandatory `[\s.-]` separators between the 3-3-4 groups, the trailing `\b`, and the optional `+1`/`1` country-code group — is unchanged, so the separator requirement (what keeps order IDs and account numbers from being auto-linked) and the no-false-positive behavior for bare digit runs are unaffected.
+- **User-visible side effect:** `+`-prefixed numbers now produce `href="tel:+15551234567"` instead of the previous `tel:15551234567` — the leading `+` is preserved end-to-end through `phoneDigits()` (which already kept it) now that the anchor's visible text also includes it. This is correct E.164 formatting, and `tel:` is already an allowed scheme (`LINK_SCHEME_ALLOWLIST`), but any existing copy relying on the old digits-only `tel:` href will see the new form after this change.
+- Two new `RICHTEXT_PARITY_FIXTURES` regression fixtures cover the parenthesized and `+1` forms; the existing plaintext-dash fixture (`Call 555-123-4567 now.`) is byte-identical, confirming no regression there. Applied to the `EmailBuilder-Mac/` snapshot copy as well.
+
 ## 2026-09-17 — Template dropdown labels renamed to a firm-code standard and sorted
 
 ### Changed
