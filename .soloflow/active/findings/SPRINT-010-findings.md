@@ -1,7 +1,7 @@
 ---
 sprint: SPRINT-010
-pending_count: 42
-last_updated: "2026-09-18T15:17:58.289Z"
+pending_count: 44
+last_updated: "2026-09-18T16:34:00.000Z"
 ---
 # Findings Queue
 
@@ -390,6 +390,7 @@ SPRINT-010 started with missing infra: playwright; tests deferred.
 
 
 
+
 Suspected tasks: TASK-040
 
 ## FIND-SPRINT-010-39
@@ -401,6 +402,7 @@ Suspected tasks: TASK-040
 - **description:** The same unfixed defect (FIND-SPRINT-010-24, the unreachable CLOSE_BLOCK branch) is now described in the present tense in three checked-in docs, in three different phrasings, with one tracking ID between them. CODE-PATTERNS.md:68: 'a real unclosed block in the browser is EOF-shaped with no token and currently surfaces as the generic ... message ... pending FIND-SPRINT-010-24'. README.md:103: 'an unclosed {{#...}} block currently surfaces as the same generic message below rather than a block-specific one' -- no ID. CHANGELOG.md's TASK-040 entry: 'Also discovered live (logged as a separate finding, not fixed here -- out of this task's scope)' -- no ID. None of the three is anchored, and CODE-PATTERNS.md's own Documentation Conventions bullet states the drift guard checks anchor resolution only, so whoever closes FIND-24 gets no signal that three prose sites went stale; the CHANGELOG one sits inside an append-only historical entry nobody revisits, where a present-tense 'this is still broken' claim does not belong at all. Related and only visible in aggregate: this sprint introduced SoloFlow finding IDs into CODE-PATTERNS.md for the first time -- 0 occurrences at base_sha, 3 at HEAD (line 68 by TASK-040, lines 98 and 117 by TASK-042), extending a habit that previously lived only in index.html harness comments -- with no convention saying whether a repo doc may cite a .soloflow identifier whose path changes when the sprint archives.
 - **suggested_action:** Pick one home for a known-defect caveat and make the others defer to it. Concretely: keep the caveat in CODE-PATTERNS.md (maintainer-facing), delete the present-tense clause from the CHANGELOG entry (a historical record should say what shipped, not what is still broken), and either reduce README.md:103's clause to the observable behavior without the 'currently' framing or add the same FIND ID so every live site is reachable by one grep. Then append to FIND-SPRINT-010-24's suggested_action a list of every doc site that must be updated when the branch is fixed. Separately, decide as a convention whether repo docs may cite .soloflow finding IDs at all; if yes, state where they resolve after archive (.soloflow/archive/findings/), since the path in the citation is not the path they end up at.
 - **resolved_by:** 
+
 
 
 
@@ -423,6 +425,7 @@ Suspected tasks: TASK-040, TASK-042
 
 
 
+
 Suspected tasks: TASK-035, TASK-039, TASK-040
 
 ## FIND-SPRINT-010-41
@@ -434,6 +437,7 @@ Suspected tasks: TASK-035, TASK-039, TASK-040
 - **description:** TASK-040 gave HUMANIZE_FIXTURES a second input dimension -- a 'field' key threaded into the call as humanizeTemplateError(fixture.input, fixture.field) -- but the Section 1 run callback returns only { actual, pass }, so the value that decides the expected prefix is never rendered. Two rows are affected: 'field threading -- CTA microcopy attribution' displays Input as a Handlebars parse error and Expected pattern as 'CTA microcopy: unclosed {{#if}} block' with nothing on screen explaining where 'CTA microcopy' came from, and the older 'fallback / render-time error' row silently gained field: 'Body copy' so its long-standing 'Body copy: TypeError' expectation keeps passing after the prefix stopped being hard-coded. TASK-035 added the fields escape hatch earlier in this same sprint for exactly this case, and the canonical use sits one section away at index.html:3501 -- fields: [['opts', fixture.opts]] -- where opts is likewise an input that never appears in actual. CODE-PATTERNS.md:99's documented fixture shape for renderHarnessRows does not list 'field' either, so the documented shape and the live fixtures have already diverged within one sprint of the shape being written.
 - **suggested_action:** Return fields: [['field', fixture.field || '(none)']] from the Section 1 callback so both rows show the second input they were graded against, and add an optional 'field' to the fixture shape in CODE-PATTERNS.md's 'Harness section renderers' entry. Display-only; no assertion changes. Fold into the same commit as FIND-SPRINT-010-9 (which rewrites that same shape bullet) and FIND-SPRINT-010-10 (same class of omission in the Section 2 and Section 4 callbacks) so all three land together.
 - **resolved_by:** 
+
 
 
 
@@ -452,6 +456,7 @@ Suspected tasks: TASK-035, TASK-040
 
 
 
+
 Suspected tasks: TASK-036, TASK-037, TASK-038, TASK-039, TASK-040, TASK-042
 
 ## FIND-SPRINT-010-43
@@ -463,6 +468,7 @@ Suspected tasks: TASK-036, TASK-037, TASK-038, TASK-039, TASK-040, TASK-042
 - **description:** TASK-036 updated ARCHITECTURE.md's Quill-editors bullet (line 25) to describe the new scheme allowlist but left the threat-model paragraph seven lines below it untouched -- and that paragraph is the one describing the exact exposure the task closed: 'The preview <iframe> ... is deliberately not sandboxed: it is same-origin with the host page and executes the link-click <script> that withPreviewLinkHandler injects. Any code writing into its HTML must assume that threat model -- see injectPreviewStyle in CODE-PATTERNS.md.' The sprint's only security change added a boundary directly upstream of that handler (PassthroughLink.sanitize now rejects non-allowlisted schemes to '#' precisely so PREVIEW_LINK_HANDLER cannot window.open a javascript: href, as the CHANGELOG entry states), yet the paragraph a reader consults for the app's threat model still points only at injectPreviewStyle. FIND-SPRINT-010-12 documents the residual hole in that same path (a value with a leading double-brace bypasses the allowlist and reaches window.open), which makes this paragraph the natural single home for both the mitigation and its known gap.
 - **suggested_action:** Add one sentence to ARCHITECTURE.md:32 naming the link-scheme allowlist (grep `LINK_SCHEME_ALLOWLIST`) as the boundary that keeps a non-allowlisted href out of PREVIEW_LINK_HANDLER's window.open, and stating that it is the editor-side boundary only -- anything else written into the iframe still has to assume the un-sandboxed model. Fold into whichever change closes FIND-SPRINT-010-12, which is the residual in the same path and will want the same sentence updated.
 - **resolved_by:** 
+
 
 
 Suspected tasks: TASK-036
@@ -485,4 +491,34 @@ Suspected tasks: TASK-036
 - **location:** index.html:1562 and index.html:3994 (the two lookbehind regex literals); README.md (setup section), EmailBuilder-Mac/README.txt
 - **description:** `PHONE_REGEX` now uses a negative lookbehind. Lookbehind is ES2018 and did not ship in Safari until 16.4 (March 2023). Because both uses are regex *literals* inside the single `<script type="module">`, an engine without lookbehind fails the module at parse time — the entire app renders blank rather than the phone auto-linker degrading gracefully. This floor is pre-existing, not introduced by TASK-042: the `(?<!\{)` literal at index.html:3994 is already present at `2601e79^` (verified), so this task adds a second use rather than a new constraint. The Mac bundle makes it slightly more reachable: `EmailBuilder-Mac/Email Builder.command` ends with `open "http://127.0.0.1:8080/"`, which hands the app to the user's macOS default browser — Safari unless they changed it. Neither README.md nor EmailBuilder-Mac/README.txt states a minimum browser version anywhere.
 - **suggested_action:** Add one line to README.md's setup section and to EmailBuilder-Mac/README.txt naming the floor (Chrome/Edge 62+, Firefox 78+, Safari 16.4+) and the reason (regex lookbehind in a module-scoped literal fails the whole script, not just the feature). Optionally add a harness row that builds both patterns via `new RegExp(...)` inside a try/catch so the capability is asserted somewhere visible instead of only implied.
+- **resolved_by:** 
+
+## FIND-SPRINT-010-46
+- **source:** TASK-042 (verifier)
+- **type:** cleanup
+- **severity:** low
+- **status:** resolved
+- **location:** CHANGELOG.md:6 (the `PHONE_REGEX` leading-boundary bullet, opening clause)
+- **description:** TASK-042 round 2 corrected the inaccurate `\b` characterisation in the index.html comment block and in CODE-PATTERNS.md, but the CHANGELOG bullet still opens with the original half-truth: "A leading `\b` alone forces a regex match to begin on a word character." That statement is false as written -- `\b` asserts a word/non-word transition in either direction, so a match can begin on a non-word `(` or `+` when the preceding character is a word character, which is precisely the shape that the round-1 `(?<!\w)`-only fix regressed (FIND-SPRINT-010-44). The same bullet contradicts itself four sentences later with the correct statement ("`\b` alone misses a leading `(`/`+` preceded by whitespace or start-of-string"). The entry is therefore self-correcting for a reader who finishes the paragraph, and the shipped behavior is correct, so this is not an acceptance-criteria failure -- but the CHANGELOG is the third and last place this exact misstatement survives, and it is the misstatement that caused the round-1 regression in the first place.
+- **suggested_action:** Reword the opening clause to match the (already correct) wording used in the index.html comment and CODE-PATTERNS.md, e.g. "A leading `\b` alone only asserts a word/non-word transition, so it fails at a `(` or `+` preceded by whitespace or start-of-string -- the engine advanced past them and started the match at the first digit." Fold into any future CHANGELOG touch; not worth a standalone commit.
+- **resolved_by:** TASK-042
+
+## FIND-SPRINT-010-47
+- **source:** TASK-042 (verifier)
+- **type:** claude-md
+- **severity:** medium
+- **status:** open
+- **location:** CLAUDE.md (Conventions) / CODE-PATTERNS.md
+- **description:** TASK-042 needed two rounds because the plan asserted a language-semantics claim as its root cause ("a leading `\b` requires the match to begin on a word character") and the replacement pattern was derived from that claim rather than measured against the pattern it replaced. The plan's own probe matrix contained only inputs that exercised the broken shape, so every required row passed while the new pattern silently lost coverage the old one had. The defect was only caught by running old and new patterns side by side over a shared input corpus. This is a repeatable trap for any change to a regex, a boundary assertion, a comparator, or a sanitiser predicate in this repo: a probe matrix built from the bug report can only prove the bug is fixed, never that nothing else broke. It cost a full extra execute/verify round on a one-line change.
+- **suggested_action:** Add a Conventions bullet to CLAUDE.md along the lines of: "Changes to a matching predicate (regex, boundary assertion, sanitiser, comparator) must be verified differentially -- run the old and new form side by side over one shared input corpus and show the new form's match set covers the old one's, rather than only re-running inputs drawn from the bug report. State the language-semantics justification as something measured, not assumed." Optionally pair it with a short CODE-PATTERNS.md note giving the three-way differential probe used here (extract the literal from the shipped file rather than retyping it, then compare match spans for containment) as the canonical shape.
+- **resolved_by:** 
+
+## FIND-SPRINT-010-48
+- **source:** TASK-042 (verifier)
+- **type:** anti-pattern
+- **severity:** medium
+- **status:** open
+- **location:** index.html:3771 (the `'SKIPPED — serve over http:// and reopen the harness (Ctrl+Shift+T)'` sentinel) and the Documentation anchor drift guard section
+- **description:** When the harness cannot fetch the doc sources (opened over `file://`, or served from a root where README.md / CODE-PATTERNS.md / ARCHITECTURE.md 404), the entire "Documentation anchor drift guard" section collapses from **39 rows to 1**, and that single replacement row is rendered through the FAIL path with `failText` `'SKIPPED — serve over http:// ...'`. Measured at TASK-042 HEAD in headless Chrome: served from the repo root over http the harness renders **203 rows, all PASS**; opened via `file://` or served from a doc-less root it renders **165 rows, of which 164 are PASS and 1 is the SKIPPED sentinel**. The failure mode is that any tally which counts `badge === 'PASS'` rows, or which reports "0 FAIL" after filtering the sentinel out, reports a clean 164-row run while 38 anchor-drift guards silently never executed -- including the `function autoLinkPhones` anchor directly relevant to this task. This is not hypothetical: it happened inside TASK-042. The test-writer reported "164 rows, 0 FAIL" and the coordinator's working hypothesis was CDN reachability; I confirmed CDN loss is *not* the cause (blocking cdn.jsdelivr.net throws `ReferenceError: Handlebars is not defined` at module top level, the module dies, and the harness never opens at all -- 0 rows, an unmissable failure). The doc-fetch degradation is the dangerous one precisely because it looks like a passing run.
+- **suggested_action:** Make a degraded run impossible to tally as clean. Either (a) give the sentinel its own `harness-row skipped` class and badge text `SKIPPED` rather than reusing the FAIL path, and add a harness summary line at the top reporting `N rows / M sections executed, K skipped`, so the row count alone reveals the degradation; or (b) have the harness refuse to render the doc section's header at all when the fetch fails, so 39-vs-1 does not masquerade as a populated section. Whichever is chosen, any agent reporting harness results should be required to state the row count *and* the serving origin, since 203 and 165 are both "all PASS".
 - **resolved_by:** 
