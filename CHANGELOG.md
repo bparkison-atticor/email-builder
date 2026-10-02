@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-10-02 — Added: Callout and Steps display toggles (referral layout)
+
+### Added
+- The single `#referralSeg` ("Callout & steps") form segment is split into `#calloutSeg` and `#stepsSeg`, each with a collapsible `.seg-body` (`#calloutSegBody` / `#stepsSegBody`) and its own `createModuleToggle` display toggle (Callout, Steps). The wrapper around the second body editor gains `#bodyBelowSeg`.
+- New `localStorage` keys `emailBuilder.module.callout` and `emailBuilder.module.steps` (default on, global, not per template). Toggle state reaches `buildReferralMjml` only through `readReferralContent()` (`showCallout` / `showSteps`).
+- New pure helper `templateFormLayout(tpl, calloutOn, stepsOn)` decides segment visibility and the body tags; `syncTemplateFormLayout()` applies it on template change and toggle flips.
+- Harness: new section "Referral form layout — templateFormLayout" (standard template, the four NDC toggle combinations, body-only config, DOM and `readReferralContent` rows).
+
+### Changed
+- A template whose referral config omits callout or steps hides that whole segment, toggle included; picking a template never changes toggle state.
+- With callout and steps both off (or unavailable) the second body editor is hidden and the first is labelled "above sign-off"; with only Steps on it reads "above steps". Copy left in the hidden second editor raises a `#warn` notice and is left out of the email; it returns intact when a section is turned back on.
+- Copy HTML validation: callout headline/body and the four steps are required only when that section renders.
+- The placeholder-image warning ignores step icons while Steps is off (`referralAssetUrls(tpl.referral, stepsEnabled)`).
+- Harness `PROD_NEEDLE_FLOORS` for `createModuleToggle('` raised from 4 to 6 (CTA, Promo, Callout, Steps, Test data, Dark mode).
+- NDC output with both toggles on is byte-identical to before.
+- README, ARCHITECTURE.md and CODE-PATTERNS.md updated.
+- Applied to the `EmailBuilder-Mac/` snapshot copy as well (snapshot refreshed from the root `index.html`).
+
 ## 2026-10-02 — Changed: referral layout callout and steps are optional (builder)
 
 ### Changed

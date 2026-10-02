@@ -312,6 +312,7 @@
   .step-inputs { display: flex; flex-direction: column; gap: 6px; }
   .seg.seg-meta { background: transparent; border: none; padding: 0; margin-bottom: 18px; }
   .seg-promo .seg-head .module-toggle { margin-left: auto; }
+  .seg-referral .seg-head .module-toggle { margin-left: auto; }
   .seg-head {
     display: flex;
     align-items: center;
@@ -685,34 +686,47 @@
       </div>
     </div>
 
-    <!-- Shown only for templates with layout: 'referral' (grep applyTemplateLayout) -->
-    <div class="seg seg-referral" id="referralSeg" hidden>
+    <!-- Callout and Steps are shown only for referral-layout templates whose config
+         provides that section; templateFormLayout decides (grep applyTemplateLayout) -->
+    <div class="seg seg-referral seg-callout" id="calloutSeg" hidden>
       <div class="seg-head">
-        <span class="seg-title">Callout &amp; steps</span>
+        <span class="seg-title">Callout</span>
         <span class="seg-tag">referral</span>
+        <!-- callout toggle appended here by JS -->
       </div>
-      <div class="field">
-        <label for="calloutHeadline">Callout headline</label>
-        <input type="text" id="calloutHeadline" />
-      </div>
-      <div class="field">
-        <label for="calloutBody">Callout body</label>
-        <textarea id="calloutBody" rows="3"></textarea>
-      </div>
-      <div class="field">
-        <label for="calloutNote">Callout note <span class="seg-tag">optional</span></label>
-        <input type="text" id="calloutNote" placeholder="e.g. Missed the call? Contact us at 555-123-4567." />
-        <div class="hint">Small italic line at the bottom of the callout. Phone numbers auto-link.</div>
-      </div>
-      <div class="field">
-        <label for="referralStep1" id="referralStepsLabel">Steps</label>
-        <div class="step-inputs">
-          <input type="text" id="referralStep1" aria-label="Step 1" />
-          <input type="text" id="referralStep2" aria-label="Step 2" />
-          <input type="text" id="referralStep3" aria-label="Step 3" />
-          <input type="text" id="referralStep4" aria-label="Step 4" />
+      <div class="seg-body" id="calloutSegBody">
+        <div class="field">
+          <label for="calloutHeadline">Callout headline</label>
+          <input type="text" id="calloutHeadline" />
         </div>
-        <div class="hint">One line each, shown next to the numbered icons.</div>
+        <div class="field">
+          <label for="calloutBody">Callout body</label>
+          <textarea id="calloutBody" rows="3"></textarea>
+        </div>
+        <div class="field">
+          <label for="calloutNote">Callout note <span class="seg-tag">optional</span></label>
+          <input type="text" id="calloutNote" placeholder="e.g. Missed the call? Contact us at 555-123-4567." />
+          <div class="hint">Small italic line at the bottom of the callout. Phone numbers auto-link.</div>
+        </div>
+      </div>
+    </div>
+    <div class="seg seg-referral seg-steps" id="stepsSeg" hidden>
+      <div class="seg-head">
+        <span class="seg-title">Steps</span>
+        <span class="seg-tag">referral</span>
+        <!-- steps toggle appended here by JS -->
+      </div>
+      <div class="seg-body" id="stepsSegBody">
+        <div class="field">
+          <label for="referralStep1" id="referralStepsLabel">Steps</label>
+          <div class="step-inputs">
+            <input type="text" id="referralStep1" aria-label="Step 1" />
+            <input type="text" id="referralStep2" aria-label="Step 2" />
+            <input type="text" id="referralStep3" aria-label="Step 3" />
+            <input type="text" id="referralStep4" aria-label="Step 4" />
+          </div>
+          <div class="hint">One line each, shown next to the numbered icons.</div>
+        </div>
       </div>
     </div>
 
@@ -761,7 +775,7 @@
       </div>
     </div>
 
-    <div class="seg">
+    <div class="seg" id="bodyBelowSeg">
       <div class="seg-head">
         <span class="seg-title" id="bodyBelowLabel">Body</span>
         <span class="seg-tag" id="bodyBelowTag">below CTA</span>
@@ -1383,7 +1397,11 @@ const els = {
   ctaSeg: document.querySelector('.seg-cta'),
   bodyAboveTag: document.getElementById('bodyAboveTag'),
   bodyBelowTag: document.getElementById('bodyBelowTag'),
-  referralSeg: document.getElementById('referralSeg'),
+  calloutSeg: document.getElementById('calloutSeg'),
+  stepsSeg: document.getElementById('stepsSeg'),
+  calloutSegBody: document.getElementById('calloutSegBody'),
+  stepsSegBody: document.getElementById('stepsSegBody'),
+  bodyBelowSeg: document.getElementById('bodyBelowSeg'),
   calloutHeadline: document.getElementById('calloutHeadline'),
   calloutBody: document.getElementById('calloutBody'),
   calloutNote: document.getElementById('calloutNote'),
@@ -2178,6 +2196,8 @@ function readReferralContent() {
     calloutBody: els.calloutBody.value.trim(),
     calloutNote: els.calloutNote.value.trim(),
     steps: els.referralSteps.map(input => input.value.trim()),
+    showCallout: calloutEnabled,
+    showSteps: stepsEnabled,
   };
 }
 
@@ -3625,7 +3645,7 @@ function renderTestHarness() {
           return localStorage.getItem(k) === 'true';
         } finally { localStorage.removeItem(k); }
       },
-      description: 'The opt-out must be opt-IN: omitting the 5th argument preserves the persisting behavior every existing caller (cta, promo, testData) relies on.',
+      description: 'The opt-out must be opt-IN: omitting the 5th argument preserves the persisting behavior every existing caller (cta, promo, callout, steps, testData) relies on.',
     },
     {
       label: 'Preview header append order: viewport, divider, Test data, divider, Dark mode, client picker',
@@ -4226,13 +4246,13 @@ function renderTestHarness() {
       // needle literals here is safe: this function's own body is excluded
       // from prodSrc by construction (see the prodSrc build above), so a
       // literal here can never satisfy the check it grades.
-      const PROD_NEEDLE_FLOORS = { "createModuleToggle('": 4 };
+      const PROD_NEEDLE_FLOORS = { "createModuleToggle('": 6 };
       for (const [needle, floor] of Object.entries(PROD_NEEDLE_FLOORS)) {
         const actualCount = countIn(prodSrc, needle);
         fixtures.push({
           label: needle + ': at least ' + floor + ' production call sites (found ' + actualCount + ')',
           check: () => seen.has(needle) && actualCount >= floor,
-          description: 'Four production callers are expected for this needle: CTA, Promo, Test data, and Dark mode. A FAIL below the floor means a caller was deleted — lower the value in PROD_NEEDLE_FLOORS in the same commit if the removal was deliberate. A FAIL because the needle is no longer a doc anchor at all means it was pruned from the docs — remove this table entry in that case instead.',
+          description: 'Six production callers are expected for this needle: CTA, Promo, Callout, Steps, Test data, and Dark mode. A FAIL below the floor means a caller was deleted — lower the value in PROD_NEEDLE_FLOORS in the same commit if the removal was deliberate. A FAIL because the needle is no longer a doc anchor at all means it was pruned from the docs — remove this table entry in that case instead.',
         });
       }
 
@@ -4446,6 +4466,76 @@ function renderTestHarness() {
           && fallback.includes('>Logo</td>') && fallback.includes('>Partner logo</td>');
       },
       description: 'The dashed header stand-ins are labelled by logoPlaceholder / partnerLogoPlaceholder, falling back to generic labels.',
+    },
+  ]);
+
+  // --- Section 19: referral form layout — templateFormLayout ---
+  // Pure rows plus two read-only DOM rows; live toggles are never flipped.
+  harnessSection(body, 'Referral form layout — templateFormLayout');
+  const layoutMatches = (actual, expected) => Object.entries(expected).every(([k, v]) => actual[k] === v);
+  const ndcLayout = (aboveTag, belowHidden) => ({
+    ctaSegHidden: true, calloutSegHidden: false, stepsSegHidden: false,
+    bodyBelowSegHidden: belowHidden, bodyAboveTag: aboveTag, bodyBelowTag: 'above sign-off',
+  });
+  renderPredicateFixtures(body, [
+    {
+      label: 'standard template: CTA shown, referral segments hidden, CTA body tags',
+      check() {
+        return layoutMatches(templateFormLayout(templates.postmanLaw, true, true), {
+          ctaSegHidden: false, calloutSegHidden: true, stepsSegHidden: true,
+          bodyBelowSegHidden: false, bodyAboveTag: 'above CTA', bodyBelowTag: 'below CTA',
+        });
+      },
+      description: 'Non-referral templates ignore the referral toggle states entirely.',
+    },
+    {
+      label: 'NDC callout on, steps on: both segments, "above callout", second body shown',
+      check() { return layoutMatches(templateFormLayout(templates.ndcWkReferral, true, true), ndcLayout('above callout', false)); },
+      description: 'Default state: body above the callout, body below the steps.',
+    },
+    {
+      label: 'NDC callout off, steps on: "above steps", second body shown',
+      check() { return layoutMatches(templateFormLayout(templates.ndcWkReferral, false, true), ndcLayout('above steps', false)); },
+      description: 'A toggled-off segment stays visible (collapsed) so its toggle stays reachable.',
+    },
+    {
+      label: 'NDC callout on, steps off: "above callout", second body shown',
+      check() { return layoutMatches(templateFormLayout(templates.ndcWkReferral, true, false), ndcLayout('above callout', false)); },
+      description: 'The second body still renders between the callout and the sign-off.',
+    },
+    {
+      label: 'NDC callout off, steps off: second body hidden, first is "above sign-off"',
+      check() { return layoutMatches(templateFormLayout(templates.ndcWkReferral, false, false), ndcLayout('above sign-off', true)); },
+      description: 'With nothing between the two body editors only one Body field is shown.',
+    },
+    {
+      label: 'body-only referral config: both segments hidden, one Body field "above sign-off"',
+      check() {
+        return layoutMatches(templateFormLayout(bodyOnlyTpl, true, true), {
+          ctaSegHidden: true, calloutSegHidden: true, stepsSegHidden: true,
+          bodyBelowSegHidden: true, bodyAboveTag: 'above sign-off', bodyBelowTag: 'above sign-off',
+        });
+      },
+      description: 'A config without callout or steps hides both segments regardless of toggle state.',
+    },
+    {
+      label: 'DOM: #calloutSeg / #stepsSeg carry toggles and .seg-body wrappers; the old single segment is gone',
+      check() {
+        return document.getElementById('referral' + 'Seg') === null
+          && document.querySelector('#calloutSeg .seg-head .module-toggle') !== null
+          && document.querySelector('#stepsSeg .seg-head .module-toggle') !== null
+          && document.getElementById('calloutSegBody').classList.contains('seg-body')
+          && document.getElementById('stepsSegBody').classList.contains('seg-body');
+      },
+      description: 'The old single Callout and steps segment was split in two, each with its own display toggle.',
+    },
+    {
+      label: 'readReferralContent() reports showCallout / showSteps from the toggle state',
+      check() {
+        const c = readReferralContent();
+        return c.showCallout === calloutEnabled && c.showSteps === stepsEnabled;
+      },
+      description: 'Toggle state reaches the pure builder only through readReferralContent.',
     },
   ]);
 }
@@ -5161,8 +5251,12 @@ function render() {
       warnings.push('Banner image URL is a placeholder — edit templates in index.html.');
     }
     if (isReferralLayout(tpl)) {
-      const pending = referralAssetUrls(tpl.referral).filter(isPlaceholderAsset).length;
+      const pending = referralAssetUrls(tpl.referral, stepsEnabled).filter(isPlaceholderAsset).length;
       if (pending) warnings.push(`${pending} header logo / step icon image${pending === 1 ? ' is a' : 's are'} placeholder${pending === 1 ? '' : 's'} — add hosted image URLs to this template in index.html.`);
+      const shownSections = referralSectionsShown(tpl.referral, calloutEnabled, stepsEnabled);
+      if (!shownSections.callout && !shownSections.steps && hasRichHtml(bodyBelowQuill.root.innerHTML)) {
+        warnings.push('The second Body field has copy that is hidden and not included in this email — the callout and steps are off, so only the first Body field is used. Move that copy into Body, or turn the callout or steps back on (or switch to a template that has them) to edit it.');
+      }
     }
     if (result.errors && result.errors.length) {
       // MJML errors in 'soft' mode are warnings — compilation still succeeded.
@@ -5377,18 +5471,46 @@ function updateCtaPreview() {
 els.ctaText.addEventListener('input', updateCtaPreview);
 els.template.addEventListener('change', updateCtaPreview);
 
-// Referral-layout templates swap the CTA module for the Callout & steps
-// fields and relabel the two body editors to match where they render.
-// The CTA toggle's own state is left alone, so switching back to a
-// standard template restores the CTA exactly as it was.
+// Pure: which form segments show and how the body editors are labelled,
+// for a template and the two referral toggle states.
+function templateFormLayout(tpl, calloutOn, stepsOn) {
+  if (!isReferralLayout(tpl)) {
+    return { ctaSegHidden: false, calloutSegHidden: true, stepsSegHidden: true,
+             bodyBelowSegHidden: false, bodyAboveTag: 'above CTA', bodyBelowTag: 'below CTA' };
+  }
+  const avail = referralModuleAvailability(tpl.referral);
+  const shown = referralSectionsShown(tpl.referral, calloutOn, stepsOn);
+  return {
+    ctaSegHidden: true,
+    calloutSegHidden: !avail.callout,
+    stepsSegHidden: !avail.steps,
+    bodyBelowSegHidden: !shown.callout && !shown.steps,
+    bodyAboveTag: shown.callout ? 'above callout' : shown.steps ? 'above steps' : 'above sign-off',
+    bodyBelowTag: 'above sign-off',
+  };
+}
+
+// Applies templateFormLayout to the live form. Called on template change and
+// whenever a Callout / Steps toggle flips.
+function syncTemplateFormLayout() {
+  const layout = templateFormLayout(templates[els.template.value], calloutEnabled, stepsEnabled);
+  els.ctaSeg.hidden = layout.ctaSegHidden;
+  els.calloutSeg.hidden = layout.calloutSegHidden;
+  els.stepsSeg.hidden = layout.stepsSegHidden;
+  els.bodyBelowSeg.hidden = layout.bodyBelowSegHidden;
+  els.bodyAboveTag.textContent = layout.bodyAboveTag;
+  els.bodyBelowTag.textContent = layout.bodyBelowTag;
+}
+
+// Referral-layout templates swap the CTA module for separate Callout and
+// Steps segments (each with its own display toggle) and relabel the body
+// editors to match where they render. Sections the template's config omits
+// are hidden. The CTA toggle's own state is left alone, so switching back to
+// a standard template restores the CTA exactly as it was.
 function applyTemplateLayout() {
   const tpl = templates[els.template.value];
-  const referral = isReferralLayout(tpl);
-  els.ctaSeg.hidden = referral;
-  els.referralSeg.hidden = !referral;
-  els.bodyAboveTag.textContent = referral ? 'above callout' : 'above CTA';
-  els.bodyBelowTag.textContent = referral ? 'above sign-off' : 'below CTA';
-  if (referral) seedReferralDefaults(tpl.referral.defaults);
+  syncTemplateFormLayout();
+  if (isReferralLayout(tpl) && tpl.referral.defaults) seedReferralDefaults(tpl.referral.defaults);
 }
 
 // Fills only the fields that are empty, so switching templates never
@@ -5398,7 +5520,7 @@ function seedReferralDefaults(defaults) {
   fill(els.calloutHeadline, defaults.calloutHeadline);
   fill(els.calloutBody, defaults.calloutBody);
   fill(els.calloutNote, defaults.calloutNote);
-  els.referralSteps.forEach((el, i) => fill(el, defaults.steps[i]));
+  els.referralSteps.forEach((el, i) => fill(el, (defaults.steps || [])[i]));
 }
 els.template.addEventListener('change', applyTemplateLayout);
 
@@ -5419,6 +5541,31 @@ function onPromoToggle(isOn) {
 }
 const promoToggle = createModuleToggle('promo', 'Gmail Promo Tab', false, onPromoToggle);
 document.querySelector('.seg-promo .seg-head').appendChild(promoToggle.element);
+
+// Referral Callout / Steps display toggles — collapse their fields and drop
+// the section from the email when OFF (persisted under emailBuilder.module.*).
+// calloutEnabled / stepsEnabled mirror the toggle state (like testDataEnabled
+// and darkModeEnabled): createModuleToggle fires onChange during construction,
+// before the other toggle's const exists, so the shared form sync cannot read
+// calloutToggle/stepsToggle directly. Both must be declared before either toggle.
+let calloutEnabled = true;
+let stepsEnabled = true;
+function onCalloutToggle(isOn) {
+  calloutEnabled = isOn;
+  els.calloutSegBody.classList.toggle('collapsed', !isOn);
+  syncTemplateFormLayout();
+  scheduleRender();
+}
+const calloutToggle = createModuleToggle('callout', 'Callout', true, onCalloutToggle);
+document.querySelector('#calloutSeg .seg-head').appendChild(calloutToggle.element);
+function onStepsToggle(isOn) {
+  stepsEnabled = isOn;
+  els.stepsSegBody.classList.toggle('collapsed', !isOn);
+  syncTemplateFormLayout();
+  scheduleRender();
+}
+const stepsToggle = createModuleToggle('steps', 'Steps', true, onStepsToggle);
+document.querySelector('#stepsSeg .seg-head').appendChild(stepsToggle.element);
 
 // clearPromoFields — empties the three promo inputs on every load.
 // Toggle state (localStorage) is intentionally NOT touched — only field values reset.
@@ -5536,23 +5683,29 @@ async function runCopyAction() {
   }
 
   // Referral layouts have no CTA button, so the (hidden) CTA fields are not
-  // validated; the callout headline/body and all four steps are required.
+  // validated; callout headline/body and all four steps are required only when
+  // that section renders (available and switched on).
   const referral = isReferralLayout(templates[els.template.value]);
   if (referral) {
-    if (!els.calloutHeadline.value.trim()) {
-      missing.push('callout headline');
-      markInvalid(els.calloutHeadline);
-    }
-    if (!els.calloutBody.value.trim()) {
-      missing.push('callout body');
-      markInvalid(els.calloutBody);
-    }
-    els.referralSteps.forEach((el, i) => {
-      if (!el.value.trim()) {
-        missing.push(`step ${i + 1}`);
-        markInvalid(el);
+    const shownSections = referralSectionsShown(templates[els.template.value].referral, calloutEnabled, stepsEnabled);
+    if (shownSections.callout) {
+      if (!els.calloutHeadline.value.trim()) {
+        missing.push('callout headline');
+        markInvalid(els.calloutHeadline);
       }
-    });
+      if (!els.calloutBody.value.trim()) {
+        missing.push('callout body');
+        markInvalid(els.calloutBody);
+      }
+    }
+    if (shownSections.steps) {
+      els.referralSteps.forEach((el, i) => {
+        if (!el.value.trim()) {
+          missing.push(`step ${i + 1}`);
+          markInvalid(el);
+        }
+      });
+    }
   }
 
   const ctaOn = !referral && ctaToggle.isOn();
