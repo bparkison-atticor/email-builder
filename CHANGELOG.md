@@ -1,5 +1,51 @@
 # Changelog
 
+## 2026-10-02 — New template: Keller Postman (KP) - ENG - Referral
+
+### Added
+- `kpSweetJamesReferral` ("Keller Postman (KP) - ENG - Referral"), a second `layout: 'referral'` entry, cloned from `ndcWkReferral` with Keller Postman as sender and Sweet James Accident Attorneys as partner firm. It is body-only: it omits `calloutEyebrow`, `stepsHeading`, `stepIcons` and `defaults`, so the Callout and Steps segments never show, the form has a single Body field ("above sign-off"), and there is no CTA.
+- Palette from the kellerpostman.com theme stylesheet (`assets/css/style.css`): ink `#0A1D40`, accent `#20CE9C`, muted `#49545F`. Fonts stay the layout's Merriweather / Source Sans 3 (the site's Gotham is licensed).
+- Logos: KP `https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/81677f52-aaa5-4147-b219-7b3cdee9a029/307x56.png` and Sweet James `https://sweetjames.com/sjcoms/sj-logo-aa-blue.png`. The Sweet James logo is hotlinked from sweetjames.com, not the SendGrid CDN; move it to the SendGrid CDN if that site changes the file.
+- New optional referral keys `logoHeight` / `partnerLogoHeight` (defaults 83 / 49, so NDC output is unchanged): KP renders at 260x47 and Sweet James at 198x61 so Outlook desktop doesn't stretch them.
+- Footer (editable assumptions): Keller Postman LLC, 150 North Riverside Plaza, Suite 4100, Chicago, IL 60606, "Our partner firm: Sweet James Accident Attorneys", and the sent-to line. No `{{CaseType.*}}` merge field.
+- Signature block: John Taylor / Chief Operating Officer, Client Services / Keller Postman LLC / (833) 633-0118, via the new optional referral key `signatureLines` (absent means NDC unchanged; the phone number auto-links).
+- English only. Dropdown is now fourteen entries; it sorts between Keller Postman (KP) - ENG - Promotional and Keller Postman (KP) - ENG - Transactional.
+- Harness: new section "Referral template — Keller Postman (KP) x Sweet James".
+- Applied to the `EmailBuilder-Mac/` snapshot copy as well.
+
+### Fixed
+- The `#warn` notice for copy left in the hidden second Body field now says "This template uses one Body field" when the template has no callout or steps config at all (KP), instead of describing toggles that template doesn't have. Templates with toggles keep the existing wording.
+
+## 2026-10-02 — Added: Callout and Steps display toggles (referral layout)
+
+### Added
+- The single `#referralSeg` ("Callout & steps") form segment is split into `#calloutSeg` and `#stepsSeg`, each with a collapsible `.seg-body` (`#calloutSegBody` / `#stepsSegBody`) and its own `createModuleToggle` display toggle (Callout, Steps). The wrapper around the second body editor gains `#bodyBelowSeg`.
+- New `localStorage` keys `emailBuilder.module.callout` and `emailBuilder.module.steps` (default on, global, not per template). Toggle state reaches `buildReferralMjml` only through `readReferralContent()` (`showCallout` / `showSteps`).
+- New pure helper `templateFormLayout(tpl, calloutOn, stepsOn)` decides segment visibility and the body tags; `syncTemplateFormLayout()` applies it on template change and toggle flips.
+- Harness: new section "Referral form layout — templateFormLayout" (standard template, the four NDC toggle combinations, body-only config, DOM and `readReferralContent` rows).
+
+### Changed
+- A template whose referral config omits callout or steps hides that whole segment, toggle included; picking a template never changes toggle state.
+- With callout and steps both off (or unavailable) the second body editor is hidden and the first is labelled "above sign-off"; with only Steps on it reads "above steps". Copy left in the hidden second editor raises a `#warn` notice and is left out of the email; it returns intact when a section is turned back on.
+- Copy HTML validation: callout headline/body and the four steps are required only when that section renders.
+- The placeholder-image warning ignores step icons while Steps is off (`referralAssetUrls(tpl.referral, stepsEnabled)`).
+- Harness `PROD_NEEDLE_FLOORS` for `createModuleToggle('` raised from 4 to 6 (CTA, Promo, Callout, Steps, Test data, Dark mode).
+- NDC output with both toggles on is byte-identical to before.
+- README, ARCHITECTURE.md and CODE-PATTERNS.md updated.
+- Applied to the `EmailBuilder-Mac/` snapshot copy as well (snapshot refreshed from the root `index.html`).
+
+## 2026-10-02 — Changed: referral layout callout and steps are optional (builder)
+
+### Changed
+- New pure helpers `referralModuleAvailability(r)` (callout available when `calloutEyebrow` is a string; steps when `stepIcons` is a non-empty array) and `referralSectionsShown(r, showCallout, showSteps)` (available AND flag on).
+- `referralAssetUrls(r, showSteps = true)` signature change: step icons are listed only when the steps section renders. The one caller in `render()` is unchanged.
+- `buildReferralMjml` reads optional `content.showCallout` / `content.showSteps` (undefined = on) and omits the matching section. When neither renders, `bodyBelowHtml` is ignored and the layout has a single body field above the sign-off.
+- `logoPlaceholder` / `partnerLogoPlaceholder` config keys replace the hard-coded `DBC logo` / `WK logo` labels (fallbacks `Logo` / `Partner logo`).
+- No form/UI change yet; NDC output unchanged (byte-identical when the flags are omitted or both true).
+- Harness: eight rows added to Section 18 (parity, each flag, both off, config without keys, asset slot counts, placeholder labels).
+- README and ARCHITECTURE.md updated for the optional config.
+- Applied to the `EmailBuilder-Mac/` snapshot copy as well.
+
 ## 2026-10-02 — Changed: body-copy links are standard link-blue (#0000ee)
 
 ### Changed

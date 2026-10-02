@@ -26,17 +26,18 @@ The server binds to `127.0.0.1` (localhost only) so nothing on your Wi-Fi can re
 1. Pick template — the dropdown lists every brand that ships; see [Templates](#templates) below for what each entry holds
 2. Write the preheader — the preview text that shows up next to the subject in the inbox (under 90 chars recommended)
 3. Paste body copy above CTA — rich text editor supports **bold**, *italics*, bullet/numbered lists, and hyperlinks
-4. Enter CTA button text — the dashed CTA preview chip below mirrors the brand's button color in real time
-5. Pick CTA type — `Phone` (becomes `tel:` link) or `URL variable` (wrapped as `{{variable}}` Handlebars tag)
-6. Enter destination (phone number in any format, or variable name without braces)
-7. Optional: add CTA microcopy — a short supporting sentence rendered as small, muted text directly under the button
-8. Optional: body copy below CTA (also rich text)
-9. Optional: edit the **Test data** JSON to substitute `{{tokens}}` in the live preview (does not affect copied HTML)
-10. Toggle viewport between **Desktop** and **Mobile** in the preview header to spot-check responsive layout
-11. Toggle **Dark mode** and pick a client (Gmail, Outlook, or Apple Mail) in the preview header to preview how each renders the email in dark mode
-12. Hit **Copy HTML** (or open **View HTML** to inspect / copy from the raw HTML modal)
-13. Paste into SendGrid → Design → Code Editor
-14. **Don't forget:** set the subject line directly in SendGrid (it's not in the HTML)
+4. Referral templates: switch the Callout and Steps toggles on or off
+5. Enter CTA button text — the dashed CTA preview chip below mirrors the brand's button color in real time
+6. Pick CTA type — `Phone` (becomes `tel:` link) or `URL variable` (wrapped as `{{variable}}` Handlebars tag)
+7. Enter destination (phone number in any format, or variable name without braces)
+8. Optional: add CTA microcopy — a short supporting sentence rendered as small, muted text directly under the button
+9. Optional: body copy below CTA (also rich text)
+10. Optional: edit the **Test data** JSON to substitute `{{tokens}}` in the live preview (does not affect copied HTML)
+11. Toggle viewport between **Desktop** and **Mobile** in the preview header to spot-check responsive layout
+12. Toggle **Dark mode** and pick a client (Gmail, Outlook, or Apple Mail) in the preview header to preview how each renders the email in dark mode
+13. Hit **Copy HTML** (or open **View HTML** to inspect / copy from the raw HTML modal)
+14. Paste into SendGrid → Design → Code Editor
+15. **Don't forget:** set the subject line directly in SendGrid (it's not in the HTML)
 
 ### Body copy editor notes
 
@@ -141,8 +142,8 @@ Brands are configured in the `templates` map in `index.html` — grep `const tem
 - `ctaMicrocopyColor` — color of the optional microcopy under the CTA button; every brand ships the shared default `DEFAULT_CTA_MICROCOPY_COLOR` (`#6b6b6b`)
 - `unsubscribeHtml` — standalone unsubscribe link block. Most brands can use `DEFAULT_UNSUBSCRIBE`. Override if you need different verbiage.
 - `disclosureHtml` — legal/compliance copy: address, dynamic fields (e.g. `{{Case.CaseType}}`, `{{Client.Email}}`), entity name, anti-spam language.
-- `layout` — optional; omit for the standard banner / body / CTA / body / footer layout. `'referral'` switches the entry to the co-branded referral letter built by `buildReferralMjml()` (grep `function buildReferralMjml`): no banner and no CTA button (the CTA module is hidden while the template is selected), and a **Callout & steps** form section appears between the two body editors.
-- `referral` — required when `layout` is `'referral'`; holds that layout's fixed content: `colors` (`ink`, `accent`, `alert`, `calloutBackground`, `muted`), the header images `logoUrl` / `logoAlt` (~3.1:1, shown at up to 260×83) and `partnerLogoUrl` / `partnerLogoAlt` (~4:1, up to 198×49) with the `partnerLabel` above the partner logo — both need dark artwork cropped tight to its edges, since the header is white and any built-in whitespace shrinks the visible logo, `calloutEyebrow`, `stepsHeading`, `stepIcons` (four `{ url, placeholder }` entries), `signoff`, `signature`, and `defaults` (the callout headline / body / note and the four step lines seeded into empty fields when the template is picked). Any image URL starting with `REPLACE_` renders as a dashed placeholder and raises a warning above the preview.
+- `layout` — optional; omit for the standard banner / body / CTA / body / footer layout. `'referral'` switches the entry to the co-branded referral letter built by `buildReferralMjml()` (grep `function buildReferralMjml`): no banner and no CTA button (the CTA module is hidden while the template is selected), and separate **Callout** and **Steps** form sections appear between the two body editors, each with an on/off toggle that persists across reloads. A section the template doesn't define is hidden. With both off, only one Body field shows and any copy left in the hidden second field is flagged above the preview and left out of the email.
+- `referral` — required when `layout` is `'referral'`; holds that layout's fixed content: `colors` (`ink`, `accent`, `alert`, `calloutBackground`, `muted`), the header images `logoUrl` / `logoAlt` (~3.1:1, shown at up to 260×83) and `partnerLogoUrl` / `partnerLogoAlt` (~4:1, up to 198×49) with the `partnerLabel` above the partner logo — both need dark artwork cropped tight to its edges, since the header is white and any built-in whitespace shrinks the visible logo, `logoPlaceholder` / `partnerLogoPlaceholder` (the labels shown in the dashed stand-ins for those two images; default `Logo` / `Partner logo`), the optional `logoHeight` / `partnerLogoHeight` (the rendered height of each header logo at its fixed 260 / 198 width; defaults 83 / 49 — set them to match a logo file's own aspect ratio so Outlook desktop doesn't stretch it), `signoff`, `signature`, the optional `signatureLines` (an array of extra lines rendered under `signature` in muted 15px sans, phone numbers auto-linked; omitted means none), and the optional callout and steps config: `calloutEyebrow` (callout), `stepsHeading` and `stepIcons` (four `{ url, placeholder }` entries) (steps), and `defaults` (the callout headline / body / note and the four step lines seeded into empty fields when the template is picked). Leaving the callout keys or the steps keys out makes that section unavailable; grep `function referralModuleAvailability` for the deciding construct (the callout is available when `calloutEyebrow` is a string, the steps when `stepIcons` is a non-empty array). `colors.alert` / `colors.calloutBackground` are needed only when the callout is present. When no optional section renders, the second body field is not used. Any image URL starting with `REPLACE_` renders as a dashed placeholder and raises a warning above the preview.
 
 `ctaMicrocopyFontSize` and `ctaMicrocopyColor` exist as per-brand override slots even though every brand currently resolves to the shared default — override either on a brand entry the same way you'd override `unsubscribeHtml`.
 
@@ -150,7 +151,9 @@ Footer renders as two separate blocks (matches SendGrid's template pattern): a 1
 
 To add a new brand: copy one of the existing entries, give it a new key, edit the values.
 
-**NDC WK - ENG - Referral** (`ndcWkReferral`) is the one `layout: 'referral'` entry. It loads Merriweather (headings) and Source Sans 3 (body) from Google Fonts; clients that block web fonts (Gmail, Outlook desktop) fall back to Georgia and Arial. Its footer sits inside the white card: its own `disclosureHtml` (company name, address, partner-firm line, sent-to line) above the unsubscribe link. It deliberately carries no `{{CaseType.*}}` merge field — the recipient has already signed, so the NDC promotional entry's "you contacted us about a potential … claim" disclosure does not apply.
+Two entries use `layout: 'referral'`. **NDC WK - ENG - Referral** (`ndcWkReferral`) loads Merriweather (headings) and Source Sans 3 (body) from Google Fonts; clients that block web fonts (Gmail, Outlook desktop) fall back to Georgia and Arial. Its footer sits inside the white card: its own `disclosureHtml` (company name, address, partner-firm line, sent-to line) above the unsubscribe link. It deliberately carries no `{{CaseType.*}}` merge field — the recipient has already signed, so the NDC promotional entry's "you contacted us about a potential … claim" disclosure does not apply.
+
+**Keller Postman (KP) - ENG - Referral** (`kpSweetJamesReferral`) is body-only. It omits the callout and steps config, so those form sections never appear and the marketer writes one Body field. It uses the KP palette, signs "John Taylor, Chief Operating Officer, Client Services, Keller Postman LLC, (833) 633-0118" via the optional `signatureLines` key, and its footer reads Keller Postman LLC / Chicago address / "Our partner firm: Sweet James Accident Attorneys" with no `{{CaseType.*}}`. Its logos use per-config `logoHeight` / `partnerLogoHeight` so each renders at its own aspect ratio.
 
 ## Output format
 
