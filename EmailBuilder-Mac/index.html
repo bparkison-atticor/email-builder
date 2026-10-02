@@ -1113,13 +1113,16 @@ const templates = {
       },
       // REPLACE_ URLs render as dashed placeholders in the preview and
       // raise a warning banner until real hosted images are dropped in.
+      // The dashed slots are labelled by logoPlaceholder / partnerLogoPlaceholder.
       logoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/bdc8acc3-4739-4c4d-bda8-8ab6c7f2e9d1/1907x612.png",
       logoAlt: "Disability Benefit Center",
+      logoPlaceholder: "DBC logo",
       partnerLabel: "In partnership with",
       // Color (dark-lettering) WK logo — the reversed white-lettering file
       // (d619d3c1…) disappears on this white header.
       partnerLogoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/3550bb97-b472-4771-be35-717d0632f07c/2285x561.png",
       partnerLogoAlt: "Wettermark Keith Personal Injury Lawyers",
+      partnerLogoPlaceholder: "WK logo",
       calloutEyebrow: "Important",
       stepsHeading: "What happens next",
       stepIcons: [
@@ -2120,7 +2123,7 @@ ${ctaBlock}${richTextToMjText(bodyBelowQuill.root.innerHTML, tpl)}
 
 // --- Referral layout (templates with layout: 'referral') ---
 // A fixed two-brand letter: co-branded header, marketer body copy, an
-// "Important" callout, a numbered step list, closing copy, sign-off and a
+// optional "Important" callout, an optional numbered step list, closing copy, sign-off and a
 // white footer — all inside a card with a navy + gold left stripe. There is
 // no CTA button; the CTA module is hidden while such a template is selected.
 const REFERRAL_SERIF = "Merriweather, Georgia, 'Times New Roman', serif";
@@ -2135,9 +2138,32 @@ function isPlaceholderAsset(url) {
   return !url || url.startsWith('REPLACE_');
 }
 
-// Every image slot in a referral config, in render order.
-function referralAssetUrls(r) {
-  return [r.logoUrl, r.partnerLogoUrl, ...r.stepIcons.map(icon => icon.url)];
+// Which optional referral sections a config can render at all. A section is
+// available only when its config is present — a body-only referral template
+// simply omits the callout keys and/or the steps keys.
+function referralModuleAvailability(r) {
+  return {
+    callout: typeof r.calloutEyebrow === 'string',
+    steps: Array.isArray(r.stepIcons) && r.stepIcons.length > 0,
+  };
+}
+
+// Which optional sections actually render: available AND switched on.
+// An omitted (undefined) flag counts as on, so pre-toggle callers and
+// fixtures keep rendering every available section.
+function referralSectionsShown(r, showCallout, showSteps) {
+  const avail = referralModuleAvailability(r);
+  return {
+    callout: avail.callout && showCallout !== false,
+    steps: avail.steps && showSteps !== false,
+  };
+}
+
+// Every image slot a referral render will actually use, in render order.
+// Step icons count only when the steps section renders.
+function referralAssetUrls(r, showSteps = true) {
+  const shown = referralSectionsShown(r, true, showSteps);
+  return [r.logoUrl, r.partnerLogoUrl, ...(shown.steps ? r.stepIcons.map(icon => icon.url) : [])];
 }
 
 // Snapshot of the form state buildReferralMjml renders — the only DOM read
@@ -2176,9 +2202,15 @@ function referralImage(url, alt, width, height, fluid = false) {
 }
 
 // Pure. `content` is the shape readReferralContent() returns.
+// content.showCallout / content.showSteps are optional booleans; undefined
+// means on. A section renders only if its config is present and its flag is
+// on. When neither renders, bodyBelowHtml is ignored and the layout has a
+// single body field.
 function buildReferralMjml(tpl, content) {
   const r = tpl.referral;
   const c = r.colors;
+  const shown = referralSectionsShown(r, content.showCallout, content.showSteps);
+  const bodyOnly = !shown.callout && !shown.steps;
   // ref-pad halves the side padding under MJML's 480px breakpoint (see the
   // mj-style below); the stripe and the callout box keep their borders.
   const stripe = `css-class="ref-pad" border-left="3px solid ${c.accent}"`;
@@ -2192,14 +2224,14 @@ function buildReferralMjml(tpl, content) {
   // together. Both slots assume artwork cropped tight to its edges; a file
   // with built-in whitespace renders visibly smaller than its slot.
   const logo = isPlaceholderAsset(r.logoUrl)
-    ? referralPlaceholder('DBC logo', 260, 83, { border: `2px dashed ${c.ink}`, round: false, color: c.ink, fluid: true })
+    ? referralPlaceholder(r.logoPlaceholder || 'Logo', 260, 83, { border: `2px dashed ${c.ink}`, round: false, color: c.ink, fluid: true })
     : referralImage(r.logoUrl, r.logoAlt, 260, 83, true);
   const partnerLogo = isPlaceholderAsset(r.partnerLogoUrl)
-    ? referralPlaceholder('WK logo', 198, 49, { border: `2px dashed ${c.ink}`, round: false, color: c.ink, fluid: true })
+    ? referralPlaceholder(r.partnerLogoPlaceholder || 'Partner logo', 198, 49, { border: `2px dashed ${c.ink}`, round: false, color: c.ink, fluid: true })
     : referralImage(r.partnerLogoUrl, r.partnerLogoAlt, 198, 49, true);
 
   const rowCell = `padding:16px 0;border-bottom:1px solid #C9D0DC;vertical-align:middle;`;
-  const stepRows = r.stepIcons.map((icon, i) => {
+  const stepRows = shown.steps ? r.stepIcons.map((icon, i) => {
     const iconHtml = isPlaceholderAsset(icon.url)
       ? referralPlaceholder(icon.placeholder, 48, 48, { border: '1px solid #B7C1D1', round: true, color: c.ink })
       : referralImage(icon.url, '', 48, 48);
@@ -2208,7 +2240,7 @@ function buildReferralMjml(tpl, content) {
           <td width="66" style="width:66px;${rowCell}">${iconHtml}</td>
           <td style="${rowCell}font-family:${REFERRAL_SANS};font-size:18px;line-height:1.4;color:${c.ink};">${escapeHtml(content.steps[i] || '')}</td>
         </tr>`;
-  }).join('\n');
+  }).join('\n') : '';
 
   const calloutBody = content.calloutBody
     ? richTextToMjText(`<p>${escapeHtml(content.calloutBody)}</p>`, tpl, {
@@ -2222,6 +2254,26 @@ function buildReferralMjml(tpl, content) {
         blockMargin: 0, convertTypedBullets: false,
       })
     : '';
+
+  const calloutSection = shown.callout ? `      <mj-section padding="8px ${sidePad} 28px ${innerPad}" ${stripe}>
+        <mj-column css-class="ref-callout" border="1px solid ${c.ink}" border-left="6px solid ${c.alert}" background-color="${c.calloutBackground}" padding="24px 28px">
+          <mj-text padding="0 0 8px 0" font-size="13px" font-weight="700" letter-spacing="2px" text-transform="uppercase" color="${c.alert}">${escapeHtml(r.calloutEyebrow)}</mj-text>
+          <mj-text padding="0 0 12px 0" font-family="${REFERRAL_SERIF}" font-size="25px" font-weight="700" line-height="1.3" color="${c.ink}">${escapeHtml(content.calloutHeadline)}</mj-text>
+${calloutBody}
+${calloutNote}
+        </mj-column>
+      </mj-section>
+` : '';
+  const stepsSection = shown.steps ? `      <mj-section padding="8px ${sidePad} 24px ${innerPad}" ${stripe}>
+        <mj-column>
+          <mj-text padding="0 0 12px 0" font-family="${REFERRAL_SERIF}" font-size="21px" font-weight="700" line-height="1.3" color="${c.ink}">${escapeHtml(r.stepsHeading)}</mj-text>
+          <mj-divider padding="0" border-width="2px" border-color="${c.accent}" />
+          <mj-table padding="0" cellpadding="0" cellspacing="0">
+${stepRows}
+          </mj-table>
+        </mj-column>
+      </mj-section>
+` : '';
 
   return `<mjml>
   <mj-head>
@@ -2260,26 +2312,9 @@ function buildReferralMjml(tpl, content) {
 ${richTextToMjText(content.bodyAboveHtml, tpl, bodyOpts)}
         </mj-column>
       </mj-section>
-      <mj-section padding="8px ${sidePad} 28px ${innerPad}" ${stripe}>
-        <mj-column css-class="ref-callout" border="1px solid ${c.ink}" border-left="6px solid ${c.alert}" background-color="${c.calloutBackground}" padding="24px 28px">
-          <mj-text padding="0 0 8px 0" font-size="13px" font-weight="700" letter-spacing="2px" text-transform="uppercase" color="${c.alert}">${escapeHtml(r.calloutEyebrow)}</mj-text>
-          <mj-text padding="0 0 12px 0" font-family="${REFERRAL_SERIF}" font-size="25px" font-weight="700" line-height="1.3" color="${c.ink}">${escapeHtml(content.calloutHeadline)}</mj-text>
-${calloutBody}
-${calloutNote}
-        </mj-column>
-      </mj-section>
-      <mj-section padding="8px ${sidePad} 24px ${innerPad}" ${stripe}>
+${calloutSection}${stepsSection}      <mj-section padding="0 ${sidePad} 40px ${innerPad}" ${stripe}>
         <mj-column>
-          <mj-text padding="0 0 12px 0" font-family="${REFERRAL_SERIF}" font-size="21px" font-weight="700" line-height="1.3" color="${c.ink}">${escapeHtml(r.stepsHeading)}</mj-text>
-          <mj-divider padding="0" border-width="2px" border-color="${c.accent}" />
-          <mj-table padding="0" cellpadding="0" cellspacing="0">
-${stepRows}
-          </mj-table>
-        </mj-column>
-      </mj-section>
-      <mj-section padding="0 ${sidePad} 40px ${innerPad}" ${stripe}>
-        <mj-column>
-${richTextToMjText(content.bodyBelowHtml, tpl, bodyOpts)}
+${bodyOnly ? '' : richTextToMjText(content.bodyBelowHtml, tpl, bodyOpts)}
           <mj-text padding="0 0 4px 0">${escapeHtml(r.signoff)}</mj-text>
           <mj-text padding="0 0 32px 0" font-family="${REFERRAL_SERIF}" font-size="22px" font-weight="700" line-height="1.3">${escapeHtml(r.signature)}</mj-text>
           <mj-divider padding="0 0 20px 0" border-width="1px" border-color="${c.ink}" />
@@ -4321,6 +4356,96 @@ function renderTestHarness() {
           && realHtml.includes(logoImg) && !realHtml.includes('DBC logo');
       },
       description: 'isPlaceholderAsset decides placeholder vs real image per slot; render() also counts the remaining placeholders into the #warn banner.',
+    },
+  ]);
+
+  // Optional callout / steps sections (TASK-044).
+  const optProbe = {
+    preheader: '', promoJsonLd: '',
+    bodyAboveHtml: '<p>AboveProbe</p>', bodyBelowHtml: '<p>BelowProbe</p>',
+    calloutHeadline: 'CalloutProbe', calloutBody: 'CalloutBodyProbe', calloutNote: '',
+    steps: ['StepProbe1', 'StepProbe2', 'StepProbe3', 'StepProbe4'],
+  };
+  const { calloutEyebrow: _ce, stepsHeading: _sh, stepIcons: _si, defaults: _df, ...bodyOnlyReferral } = referralTpl.referral;
+  const bodyOnlyTpl = { ...referralTpl, referral: bodyOnlyReferral };
+  const refHasCallout = (m) => m.includes('css-class="ref-callout"') || m.includes('CalloutProbe');
+  const refHasSteps = (m) => m.includes(referralTpl.referral.stepsHeading) || m.includes('StepProbe1');
+  const refBodyOnlyOk = (tpl, content) => {
+    const m = buildReferralMjml(tpl, content);
+    return !refHasCallout(m) && !refHasSteps(m) && !m.includes('BelowProbe') && m.includes('AboveProbe')
+      && m.includes(escapeHtml(tpl.referral.signature))
+      && compileReferral(tpl, content).errors.length === 0 && !m.includes('<mj-button');
+  };
+  renderPredicateFixtures(body, [
+    {
+      label: 'Flags omitted render exactly like showCallout/showSteps true (NDC parity)',
+      check() {
+        return buildReferralMjml(referralTpl, optProbe)
+          === buildReferralMjml(referralTpl, { ...optProbe, showCallout: true, showSteps: true });
+      },
+      description: 'An undefined flag counts as on, so today\'s caller and the NDC output are unchanged.',
+    },
+    {
+      label: 'Both on: callout, steps and both body fields render',
+      check() {
+        const m = buildReferralMjml(referralTpl, { ...optProbe, showCallout: true, showSteps: true });
+        return refHasCallout(m) && refHasSteps(m) && m.includes('AboveProbe') && m.includes('BelowProbe');
+      },
+      description: 'With both flags on and the config present, every section renders.',
+    },
+    {
+      label: 'showCallout false: callout omitted, steps and second body field kept',
+      check() {
+        const m = buildReferralMjml(referralTpl, { ...optProbe, showCallout: false });
+        return !refHasCallout(m) && refHasSteps(m) && m.includes('BelowProbe') && m.includes('AboveProbe');
+      },
+      description: 'Turning the callout off drops only the callout section.',
+    },
+    {
+      label: 'showSteps false: steps and step icons omitted, callout kept',
+      check() {
+        const m = buildReferralMjml(referralTpl, { ...optProbe, showSteps: false });
+        return refHasCallout(m) && !refHasSteps(m) && m.includes('BelowProbe')
+          && !referralTpl.referral.stepIcons.some(icon => m.includes(icon.url));
+      },
+      description: 'Turning the steps off drops the heading, rows and step icon images.',
+    },
+    {
+      label: 'Both off: single body field — no callout, no steps, second body ignored, sign-off kept, zero MJML warnings',
+      check() {
+        return refBodyOnlyOk(referralTpl, { ...optProbe, showCallout: false, showSteps: false });
+      },
+      description: 'When neither optional section renders, bodyBelowHtml is ignored and the first body block sits above the sign-off.',
+    },
+    {
+      label: 'Config without callout/steps keys renders body-only even with both flags on',
+      check() {
+        return refBodyOnlyOk(bodyOnlyTpl, { ...optProbe, showCallout: true, showSteps: true });
+      },
+      description: 'Availability is decided by config presence; flags cannot force a section the config does not define.',
+    },
+    {
+      label: 'referralAssetUrls: 6 slots for NDC, 2 with steps off, 2 for a config without steps',
+      check() {
+        return referralAssetUrls(referralTpl.referral).length === 6
+          && referralAssetUrls(referralTpl.referral, false).length === 2
+          && referralAssetUrls(bodyOnlyReferral).length === 2;
+      },
+      description: 'Step icons count as image slots only when the steps section renders.',
+    },
+    {
+      label: 'Header placeholder labels come from config, with Logo / Partner logo fallbacks',
+      check() {
+        const withLabels = (extra) => ({ ...referralTpl, referral: { ...referralTpl.referral, logoUrl: 'REPLACE_PROBE', partnerLogoUrl: 'REPLACE_PROBE', ...extra } });
+        const labelled = buildReferralMjml(withLabels({ logoPlaceholder: 'LogoLabelProbe', partnerLogoPlaceholder: 'PartnerLabelProbe' }), optProbe);
+        const bare = withLabels({});
+        delete bare.referral.logoPlaceholder;
+        delete bare.referral.partnerLogoPlaceholder;
+        const fallback = buildReferralMjml(bare, optProbe);
+        return labelled.includes('LogoLabelProbe') && labelled.includes('PartnerLabelProbe')
+          && fallback.includes('>Logo</td>') && fallback.includes('>Partner logo</td>');
+      },
+      description: 'The dashed header stand-ins are labelled by logoPlaceholder / partnerLogoPlaceholder, falling back to generic labels.',
     },
   ]);
 }

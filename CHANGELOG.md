@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-10-02 — Changed: referral layout callout and steps are optional (builder)
+
+### Changed
+- New pure helpers `referralModuleAvailability(r)` (callout available when `calloutEyebrow` is a string; steps when `stepIcons` is a non-empty array) and `referralSectionsShown(r, showCallout, showSteps)` (available AND flag on).
+- `referralAssetUrls(r, showSteps = true)` signature change: step icons are listed only when the steps section renders. The one caller in `render()` is unchanged.
+- `buildReferralMjml` reads optional `content.showCallout` / `content.showSteps` (undefined = on) and omits the matching section. When neither renders, `bodyBelowHtml` is ignored and the layout has a single body field above the sign-off.
+- `logoPlaceholder` / `partnerLogoPlaceholder` config keys replace the hard-coded `DBC logo` / `WK logo` labels (fallbacks `Logo` / `Partner logo`).
+- No form/UI change yet; NDC output unchanged (byte-identical when the flags are omitted or both true).
+- Harness: eight rows added to Section 18 (parity, each flag, both off, config without keys, asset slot counts, placeholder labels).
+- README and ARCHITECTURE.md updated for the optional config.
+- Applied to the `EmailBuilder-Mac/` snapshot copy as well.
+
 ## 2026-10-02 — Changed: body-copy links are standard link-blue (#0000ee)
 
 ### Changed
