@@ -302,6 +302,14 @@
   .seg.seg-cta  { background: #f7f7f8; border-color: #e0e0e2; }
   .seg.seg-promo { background: #f7f8fb; border-color: #e0e3ea; }
   .seg.seg-test { background: #fffaf0; border-color: #fde68a; }
+  .seg.seg-referral { background: #f7f8fb; border-color: #e0e3ea; }
+  .seg-referral textarea { min-height: 64px; }
+  .seg-referral textarea.invalid,
+  .seg-referral textarea.invalid:focus {
+    border-color: var(--danger);
+    box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.12);
+  }
+  .step-inputs { display: flex; flex-direction: column; gap: 6px; }
   .seg.seg-meta { background: transparent; border: none; padding: 0; margin-bottom: 18px; }
   .seg-promo .seg-head .module-toggle { margin-left: auto; }
   .seg-head {
@@ -670,10 +678,41 @@
     <div class="seg">
       <div class="seg-head">
         <span class="seg-title" id="bodyAboveLabel">Body</span>
-        <span class="seg-tag">above CTA</span>
+        <span class="seg-tag" id="bodyAboveTag">above CTA</span>
       </div>
       <div class="rich-editor-wrap">
         <div id="bodyAbove"></div>
+      </div>
+    </div>
+
+    <!-- Shown only for templates with layout: 'referral' (grep applyTemplateLayout) -->
+    <div class="seg seg-referral" id="referralSeg" hidden>
+      <div class="seg-head">
+        <span class="seg-title">Callout &amp; steps</span>
+        <span class="seg-tag">referral</span>
+      </div>
+      <div class="field">
+        <label for="calloutHeadline">Callout headline</label>
+        <input type="text" id="calloutHeadline" />
+      </div>
+      <div class="field">
+        <label for="calloutBody">Callout body</label>
+        <textarea id="calloutBody" rows="3"></textarea>
+      </div>
+      <div class="field">
+        <label for="calloutNote">Callout note <span class="seg-tag">optional</span></label>
+        <input type="text" id="calloutNote" placeholder="e.g. Missed the call? Contact us at 555-123-4567." />
+        <div class="hint">Small italic line at the bottom of the callout. Phone numbers auto-link.</div>
+      </div>
+      <div class="field">
+        <label for="referralStep1" id="referralStepsLabel">Steps</label>
+        <div class="step-inputs">
+          <input type="text" id="referralStep1" aria-label="Step 1" />
+          <input type="text" id="referralStep2" aria-label="Step 2" />
+          <input type="text" id="referralStep3" aria-label="Step 3" />
+          <input type="text" id="referralStep4" aria-label="Step 4" />
+        </div>
+        <div class="hint">One line each, shown next to the numbered icons.</div>
       </div>
     </div>
 
@@ -725,7 +764,7 @@
     <div class="seg">
       <div class="seg-head">
         <span class="seg-title" id="bodyBelowLabel">Body</span>
-        <span class="seg-tag">below CTA</span>
+        <span class="seg-tag" id="bodyBelowTag">below CTA</span>
         <span class="seg-desc">optional</span>
       </div>
       <div class="rich-editor-wrap">
@@ -1047,6 +1086,64 @@ const templates = {
       <p style="margin:0;">100 Grandview Pl, Suite 530, Birmingham, AL 35243</p>
     `
   },
+  ndcWkReferral: {
+    name: "NDC WK - ENG - Referral",
+    layout: 'referral',
+    // No CTA button in this layout — ctaBackgroundColor still sets the
+    // body-copy link color, as it does for every brand.
+    ctaBackgroundColor: "#1B2A47",
+    ctaTextColor: "#ffffff",
+    unsubscribeHtml: DEFAULT_UNSUBSCRIBE,
+    // Referral footer, laid out per the mockup. Deliberately no {{CaseType.*}}
+    // merge field and no "you contacted us about a potential claim" line —
+    // the recipient has already signed (harness Section 18 guards this).
+    disclosureHtml: `
+      <p style="font-size:14px;color:#1B2A47;margin:0 0 2px 0;"><strong>Disability Benefit Center</strong></p>
+      <p style="margin:0 0 12px 0;">100 Grandview Pl, Suite 530, Birmingham, AL 35243</p>
+      <p style="margin:0 0 12px 0;">Our partner firm: Wettermark Keith Law Firm, LLC</p>
+      <p style="font-size:12px;margin:0;">This message was sent to: {{Client.Email}}</p>
+    `,
+    referral: {
+      colors: {
+        ink: "#1B2A47",        // stripe, headings, body text, footer rule
+        accent: "#E3B437",     // gold rule beside the stripe + header divider
+        alert: "#B3261E",      // callout eyebrow + callout left bar
+        calloutBackground: "#FBEFEC",
+        muted: "#4A5872"
+      },
+      // REPLACE_ URLs render as dashed placeholders in the preview and
+      // raise a warning banner until real hosted images are dropped in.
+      logoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/bdc8acc3-4739-4c4d-bda8-8ab6c7f2e9d1/1907x612.png",
+      logoAlt: "Disability Benefit Center",
+      partnerLabel: "In partnership with",
+      // Color (dark-lettering) WK logo — the reversed white-lettering file
+      // (d619d3c1…) disappears on this white header.
+      partnerLogoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/3550bb97-b472-4771-be35-717d0632f07c/2285x561.png",
+      partnerLogoAlt: "Wettermark Keith Personal Injury Lawyers",
+      calloutEyebrow: "Important",
+      stepsHeading: "What happens next",
+      stepIcons: [
+        { url: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/9a05ba05-5541-4b11-853f-176bee239df8/560x558.png", placeholder: "PHONE" },
+        { url: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/b85ea99a-0579-4eb3-93b9-85c961efc179/559x557.png", placeholder: "ID ✓" },
+        { url: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/3b23fba4-b10d-4363-b37d-0c10cce89c4c/559x557.png", placeholder: "CHAT" },
+        { url: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/178b06e6-e22c-4cc3-80d4-6643b88cbc68/558x559.png", placeholder: "CAL" }
+      ],
+      signoff: "Sincerely,",
+      signature: "The Disability Benefit Center Team",
+      // Seeded into the empty callout/step fields when this template is picked.
+      defaults: {
+        calloutHeadline: "Expect a call from a (205) area code.",
+        calloutBody: "Wettermark Keith will call you within 24 business hours. Please answer the call, or return it as soon as possible.",
+        calloutNote: "",
+        steps: [
+          "Wettermark Keith calls you within 24 business hours",
+          "They verify your information",
+          "They discuss your case and explain next steps",
+          "You schedule your appointment"
+        ]
+      }
+    }
+  },
   kellerPostman: {
     name: "Keller Postman (KP) - ENG - Transactional",
     bannerImageUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/04d89848-a010-4269-aa0b-446fc30c3748/1875x469.png",
@@ -1191,6 +1288,26 @@ const templates = {
       <p style="margin:0;">2 Lakeshore Center, Suite 3, Bridgewater, MA 02324</p>
     `
   },
+  kechesLeadEs: {
+    name: "Keches Law Group (KLG) - ESP - Promotional",
+    bannerHtml: `<div style="padding:28px 0;"><a href="https://kecheslaw.com" target="_blank" style="text-decoration:none;"><img src="https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/1b228a4f-9664-4913-bc4d-03fc799814dd/600x149.png" alt="Keches Law Group" width="300" style="display:block;margin:0 auto;width:300px;max-width:70%;height:auto;border:0;" /></a></div>`,
+    bannerBackgroundColor: "#245280",
+    ctaBackgroundColor: "#245280",
+    ctaTextColor: "#ffffff",
+    ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
+    ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
+    unsubscribeHtml: DEFAULT_UNSUBSCRIBE,
+    disclosureHtml: `
+      <p style="font-size:12px;margin:0 0 6px 0;">* * *</p>
+      <p style="font-size:16px;margin:0 0 6px 0;"><strong>Keches Law Group</strong></p>
+      <p style="font-size:13px;margin:0 0 14px 0;">Abogados de Compensaci&oacute;n al Trabajador y Lesiones Personales</p>
+      <p style="font-size:12px;margin:0 0 16px 0;">Keches Law Group es uno de los bufetes de abogados de lesiones personales y compensaci&oacute;n al trabajador m&aacute;s grandes de Nueva Inglaterra, y ha recuperado m&aacute;s de $3 mil millones para clientes lesionados desde 1986.</p>
+      <p style="margin:0 0 10px 0;">Usted est&aacute; recibiendo este correo electr&oacute;nico porque se comunic&oacute; con Keches Law Group sobre un posible caso de {{CaseType.FriendlyName}}. Si ya no desea recibir estos mensajes, utilice el enlace para cancelar la suscripci&oacute;n que aparece arriba.</p>
+      <p style="margin:0 0 4px 0;">Este mensaje fue enviado a: {{Client.Email}}</p>
+      <p style="margin:0 0 4px 0;">Este mensaje fue enviado por: Keches Law Group</p>
+      <p style="margin:0;">2 Lakeshore Center, Suite 3, Bridgewater, MA 02324</p>
+    `
+  },
   lernerRowe: {
     name: "Lerner and Rowe (LR) - ENG - Promotional",
     bannerHtml: `<div style="padding:28px 0;"><img src="https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/699e1bba-1db6-4852-9378-b6664f350b89/536x193.png" alt="Lerner and Rowe Injury Attorneys" width="322" style="display:block;margin:0 auto;width:322px;max-width:70%;height:auto;border:0;" /></div>`,
@@ -1203,6 +1320,21 @@ const templates = {
       <p style="margin:0 0 10px 0;">You have received this email because you contacted Lerner and Rowe to represent you in a potential {{CaseType.FriendlyName}} claim. If you no longer wish to receive these messages, please contact us immediately.</p>
       <p style="margin:0 0 4px 0;">This message was sent to: {{Client.Email}}</p>
       <p style="margin:0 0 4px 0;">This message was sent by: Lerner and Rowe</p>
+      <p style="margin:0;">11811 N. Tatum Blvd., Suite 1030, Phoenix, AZ 85028</p>
+    `
+  },
+  lernerRoweEs: {
+    name: "Lerner and Rowe (LR) - ESP - Promotional",
+    bannerHtml: `<div style="padding:28px 0;"><img src="https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/699e1bba-1db6-4852-9378-b6664f350b89/536x193.png" alt="Lerner and Rowe Injury Attorneys" width="322" style="display:block;margin:0 auto;width:322px;max-width:70%;height:auto;border:0;" /></div>`,
+    ctaBackgroundColor: "#FFF200",
+    ctaTextColor: "#000000",
+    ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
+    ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
+    unsubscribeHtml: DEFAULT_UNSUBSCRIBE,
+    disclosureHtml: `
+      <p style="margin:0 0 10px 0;">Usted ha recibido este correo electr&oacute;nico porque se comunic&oacute; con Lerner and Rowe para que lo represente en un posible caso de {{CaseType.FriendlyName}}. Si ya no desea recibir estos mensajes, comun&iacute;quese con nosotros de inmediato.</p>
+      <p style="margin:0 0 4px 0;">Este mensaje fue enviado a: {{Client.Email}}</p>
+      <p style="margin:0 0 4px 0;">Este mensaje fue enviado por: Lerner and Rowe</p>
       <p style="margin:0;">11811 N. Tatum Blvd., Suite 1030, Phoenix, AZ 85028</p>
     `
   }
@@ -1244,7 +1376,15 @@ const els = {
   copyBtn: document.getElementById('copyBtn'),
   warn: document.getElementById('warn'),
   testData: document.getElementById('testData'),
-  testDataHint: document.getElementById('testDataHint')
+  testDataHint: document.getElementById('testDataHint'),
+  ctaSeg: document.querySelector('.seg-cta'),
+  bodyAboveTag: document.getElementById('bodyAboveTag'),
+  bodyBelowTag: document.getElementById('bodyBelowTag'),
+  referralSeg: document.getElementById('referralSeg'),
+  calloutHeadline: document.getElementById('calloutHeadline'),
+  calloutBody: document.getElementById('calloutBody'),
+  calloutNote: document.getElementById('calloutNote'),
+  referralSteps: [1, 2, 3, 4].map(n => document.getElementById(`referralStep${n}`))
 };
 
 els.preheader.addEventListener('input', () => {
@@ -1883,9 +2023,33 @@ function buildCtaHref() {
   return buildLinkHref(type, value);
 }
 
+// Pure. The <mj-head> children every layout shares, from the optional
+// <mj-preview> through the Apple data-detector reset. The first line comes
+// back unindented; callers interpolate it after four spaces.
+function buildMjmlHeadPreamble(preheader, promoJsonLd) {
+  const previewTag = preheader
+    ? `<mj-preview>${escapeHtml(preheader)}</mj-preview>\n    `
+    : '';
+  return `${previewTag}<mj-raw>
+      <meta name="format-detection" content="telephone=no,date=no,address=no,email=no,url=no" />
+      <meta name="x-apple-disable-message-reformatting" />
+    </mj-raw>
+    ${promoJsonLd ? `<mj-raw>\n      ${promoJsonLd}\n    </mj-raw>\n    ` : ''}<mj-style>
+      a[x-apple-data-detectors] {
+        color: inherit !important;
+        text-decoration: none !important;
+        font-size: inherit !important;
+        font-family: inherit !important;
+        font-weight: inherit !important;
+        line-height: inherit !important;
+      }
+    </mj-style>`;
+}
+
 function buildMjml() {
   const tpl = templates[els.template.value];
   if (!tpl) return '';
+  if (isReferralLayout(tpl)) return buildReferralMjml(tpl, readReferralContent());
   const promoJsonLd = buildPromoJsonLd();
   const ctaText = (els.ctaText.value || '').trim() || 'Click Here';
   const ctaHref = buildCtaHref();
@@ -1898,10 +2062,6 @@ function buildMjml() {
   const microcopyHtml = ctaToggle.isOn() ? ctaMicrocopyQuill.root.innerHTML : '';
   const microcopyBlock = buildMicrocopyBlock(microcopyHtml, tpl);
   const ctaPadding = ctaButtonPadding(microcopyHtml);
-  const preheader = (els.preheader.value || '').trim();
-  const previewTag = preheader
-    ? `<mj-preview>${escapeHtml(preheader)}</mj-preview>\n    `
-    : '';
   const bannerHrefAttr = tpl.bannerHref
     ? ` href="${escapeHtml(tpl.bannerHref)}"`
     : '';
@@ -1918,20 +2078,7 @@ ${microcopyBlock ? microcopyBlock + '\n' : ''}` : '';
 
   return `<mjml>
   <mj-head>
-    ${previewTag}<mj-raw>
-      <meta name="format-detection" content="telephone=no,date=no,address=no,email=no,url=no" />
-      <meta name="x-apple-disable-message-reformatting" />
-    </mj-raw>
-    ${promoJsonLd ? `<mj-raw>\n      ${promoJsonLd}\n    </mj-raw>\n    ` : ''}<mj-style>
-      a[x-apple-data-detectors] {
-        color: inherit !important;
-        text-decoration: none !important;
-        font-size: inherit !important;
-        font-family: inherit !important;
-        font-weight: inherit !important;
-        line-height: inherit !important;
-      }
-    </mj-style>
+    ${buildMjmlHeadPreamble((els.preheader.value || '').trim(), promoJsonLd)}
     <mj-attributes>
       <mj-all font-family="${DEFAULT_FONT}" />
       <mj-text font-size="16px" line-height="1.5" color="#333333" />
@@ -1964,6 +2111,184 @@ ${ctaBlock}${richTextToMjText(bodyBelowQuill.root.innerHTML, tpl)}
         </mj-text>
       </mj-column>
     </mj-section>
+  </mj-body>
+</mjml>`;
+}
+
+// --- Referral layout (templates with layout: 'referral') ---
+// A fixed two-brand letter: co-branded header, marketer body copy, an
+// "Important" callout, a numbered step list, closing copy, sign-off and a
+// white footer — all inside a card with a navy + gold left stripe. There is
+// no CTA button; the CTA module is hidden while such a template is selected.
+const REFERRAL_SERIF = "Merriweather, Georgia, 'Times New Roman', serif";
+const REFERRAL_SANS = "'Source Sans 3', 'Source Sans Pro', Arial, Helvetica, sans-serif";
+
+function isReferralLayout(tpl) {
+  return !!tpl && tpl.layout === 'referral';
+}
+
+// An image slot still holding its REPLACE_ placeholder (or nothing at all).
+function isPlaceholderAsset(url) {
+  return !url || url.startsWith('REPLACE_');
+}
+
+// Every image slot in a referral config, in render order.
+function referralAssetUrls(r) {
+  return [r.logoUrl, r.partnerLogoUrl, ...r.stepIcons.map(icon => icon.url)];
+}
+
+// Snapshot of the form state buildReferralMjml renders — the only DOM read
+// in the referral path, so buildReferralMjml itself stays pure for the harness.
+function readReferralContent() {
+  return {
+    preheader: (els.preheader.value || '').trim(),
+    promoJsonLd: buildPromoJsonLd(),
+    bodyAboveHtml: bodyAboveQuill.root.innerHTML,
+    bodyBelowHtml: bodyBelowQuill.root.innerHTML,
+    calloutHeadline: els.calloutHeadline.value.trim(),
+    calloutBody: els.calloutBody.value.trim(),
+    calloutNote: els.calloutNote.value.trim(),
+    steps: els.referralSteps.map(input => input.value.trim()),
+  };
+}
+
+// Dashed stand-in for an image that hasn't been supplied yet, sized like the
+// real asset so the preview holds its final layout.
+// `label` is trusted config HTML (it may carry a <br>). `fluid` lets the
+// slot shrink below `width` on narrow screens (see referralImage).
+function referralPlaceholder(label, width, height, { border, round, color, fluid = false }) {
+  const radius = round ? 'border-radius:50%;' : '';
+  const widthCss = fluid ? `width:100%;max-width:${width}px;` : `width:${width}px;`;
+  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="${width}" style="${widthCss}border-collapse:separate;"><tr><td height="${height - 4}" align="center" valign="middle" style="height:${height - 4}px;border:${border};${radius}background:#EEF1F6;font-family:${REFERRAL_SANS};font-size:11px;font-weight:700;line-height:1.3;color:${color};">${label}</td></tr></table>`;
+}
+
+// `fluid` images keep their width attribute (Outlook desktop honours it)
+// but scale down with the column elsewhere — the header row is wider than
+// a 375px phone once the stripe and side padding are counted.
+function referralImage(url, alt, width, height, fluid = false) {
+  const sizeCss = fluid
+    ? `width:100%;max-width:${width}px;height:auto;`
+    : `width:${width}px;height:${height}px;`;
+  return `<img src="${escapeHtml(url)}" alt="${escapeHtml(alt)}" width="${width}" height="${height}" style="display:block;${sizeCss}border:0;" />`;
+}
+
+// Pure. `content` is the shape readReferralContent() returns.
+function buildReferralMjml(tpl, content) {
+  const r = tpl.referral;
+  const c = r.colors;
+  // ref-pad halves the side padding under MJML's 480px breakpoint (see the
+  // mj-style below); the stripe and the callout box keep their borders.
+  const stripe = `css-class="ref-pad" border-left="3px solid ${c.accent}"`;
+  const sidePad = '40px';
+  const innerPad = '37px'; // sidePad less the 3px gold rule
+  const bodyOpts = { fontSize: '17px', color: c.ink, padding: '0 0 18px 0', blockMargin: 18 };
+
+  // Both header logos are fluid: at desktop width they sit at 260×83 and
+  // 198×49 — together they fill the 502px content row, less the 43px of
+  // divider and gutters — and on a phone the 56% / 44% cells shrink them
+  // together. Both slots assume artwork cropped tight to its edges; a file
+  // with built-in whitespace renders visibly smaller than its slot.
+  const logo = isPlaceholderAsset(r.logoUrl)
+    ? referralPlaceholder('DBC logo', 260, 83, { border: `2px dashed ${c.ink}`, round: false, color: c.ink, fluid: true })
+    : referralImage(r.logoUrl, r.logoAlt, 260, 83, true);
+  const partnerLogo = isPlaceholderAsset(r.partnerLogoUrl)
+    ? referralPlaceholder('WK logo', 198, 49, { border: `2px dashed ${c.ink}`, round: false, color: c.ink, fluid: true })
+    : referralImage(r.partnerLogoUrl, r.partnerLogoAlt, 198, 49, true);
+
+  const rowCell = `padding:16px 0;border-bottom:1px solid #C9D0DC;vertical-align:middle;`;
+  const stepRows = r.stepIcons.map((icon, i) => {
+    const iconHtml = isPlaceholderAsset(icon.url)
+      ? referralPlaceholder(icon.placeholder, 48, 48, { border: '1px solid #B7C1D1', round: true, color: c.ink })
+      : referralImage(icon.url, '', 48, 48);
+    return `        <tr>
+          <td width="40" style="width:40px;${rowCell}font-family:${REFERRAL_SERIF};font-size:21px;font-weight:700;color:${c.ink};">${i + 1}.</td>
+          <td width="66" style="width:66px;${rowCell}">${iconHtml}</td>
+          <td style="${rowCell}font-family:${REFERRAL_SANS};font-size:18px;line-height:1.4;color:${c.ink};">${escapeHtml(content.steps[i] || '')}</td>
+        </tr>`;
+  }).join('\n');
+
+  const calloutBody = content.calloutBody
+    ? richTextToMjText(`<p>${escapeHtml(content.calloutBody)}</p>`, tpl, {
+        fontSize: '17px', color: c.ink, padding: content.calloutNote ? '0 0 10px 0' : '0',
+        blockMargin: 0, convertTypedBullets: false,
+      })
+    : '';
+  const calloutNote = content.calloutNote
+    ? richTextToMjText(`<p><em>${escapeHtml(content.calloutNote)}</em></p>`, tpl, {
+        fontSize: '15px', color: c.muted, linkColor: c.muted, padding: '0',
+        blockMargin: 0, convertTypedBullets: false,
+      })
+    : '';
+
+  return `<mjml>
+  <mj-head>
+    ${buildMjmlHeadPreamble(content.preheader, content.promoJsonLd)}
+    <mj-font name="Merriweather" href="https://fonts.googleapis.com/css2?family=Merriweather:wght@700&amp;display=swap" />
+    <mj-font name="Source Sans 3" href="https://fonts.googleapis.com/css2?family=Source+Sans+3:ital,wght@0,400;0,700;1,400&amp;display=swap" />
+    <mj-style>
+      @media only screen and (max-width:480px) {
+        .ref-pad > table > tbody > tr > td { padding-left: 17px !important; padding-right: 20px !important; }
+        .ref-callout > table > tbody > tr > td { padding-left: 20px !important; padding-right: 20px !important; }
+        .ref-partner-label { font-size: 11px !important; letter-spacing: 1px !important; }
+      }
+    </mj-style>
+    <mj-attributes>
+      <mj-all font-family="${REFERRAL_SANS}" />
+      <mj-text font-size="17px" line-height="1.55" color="${c.ink}" />
+    </mj-attributes>
+  </mj-head>
+  <mj-body background-color="#f4f4f4">
+    <mj-wrapper padding="0 0 0 4px" background-color="#ffffff" border-left="14px solid ${c.ink}">
+      <mj-section padding="40px ${sidePad} 16px ${innerPad}" ${stripe}>
+        <mj-column>
+          <mj-table padding="0" cellpadding="0" cellspacing="0">
+            <tr>
+              <td width="56%" style="width:56%;padding:0 20px 0 0;vertical-align:middle;">${logo}</td>
+              <td width="44%" style="width:44%;border-left:3px solid ${c.accent};padding:4px 0 4px 20px;vertical-align:middle;">
+                <div class="ref-partner-label" style="font-family:${REFERRAL_SANS};font-size:13px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:${c.muted};margin:0 0 10px 0;">${escapeHtml(r.partnerLabel)}</div>
+                ${partnerLogo}
+              </td>
+            </tr>
+          </mj-table>
+        </mj-column>
+      </mj-section>
+      <mj-section padding="28px ${sidePad} 0 ${innerPad}" ${stripe}>
+        <mj-column>
+${richTextToMjText(content.bodyAboveHtml, tpl, bodyOpts)}
+        </mj-column>
+      </mj-section>
+      <mj-section padding="8px ${sidePad} 28px ${innerPad}" ${stripe}>
+        <mj-column css-class="ref-callout" border="1px solid ${c.ink}" border-left="6px solid ${c.alert}" background-color="${c.calloutBackground}" padding="24px 28px">
+          <mj-text padding="0 0 8px 0" font-size="13px" font-weight="700" letter-spacing="2px" text-transform="uppercase" color="${c.alert}">${escapeHtml(r.calloutEyebrow)}</mj-text>
+          <mj-text padding="0 0 12px 0" font-family="${REFERRAL_SERIF}" font-size="25px" font-weight="700" line-height="1.3" color="${c.ink}">${escapeHtml(content.calloutHeadline)}</mj-text>
+${calloutBody}
+${calloutNote}
+        </mj-column>
+      </mj-section>
+      <mj-section padding="8px ${sidePad} 24px ${innerPad}" ${stripe}>
+        <mj-column>
+          <mj-text padding="0 0 12px 0" font-family="${REFERRAL_SERIF}" font-size="21px" font-weight="700" line-height="1.3" color="${c.ink}">${escapeHtml(r.stepsHeading)}</mj-text>
+          <mj-divider padding="0" border-width="2px" border-color="${c.accent}" />
+          <mj-table padding="0" cellpadding="0" cellspacing="0">
+${stepRows}
+          </mj-table>
+        </mj-column>
+      </mj-section>
+      <mj-section padding="0 ${sidePad} 40px ${innerPad}" ${stripe}>
+        <mj-column>
+${richTextToMjText(content.bodyBelowHtml, tpl, bodyOpts)}
+          <mj-text padding="0 0 4px 0">${escapeHtml(r.signoff)}</mj-text>
+          <mj-text padding="0 0 32px 0" font-family="${REFERRAL_SERIF}" font-size="22px" font-weight="700" line-height="1.3">${escapeHtml(r.signature)}</mj-text>
+          <mj-divider padding="0 0 20px 0" border-width="1px" border-color="${c.ink}" />
+          <mj-text padding="0 0 12px 0" font-size="13px" line-height="1.6" color="${c.muted}">
+            ${tpl.disclosureHtml}
+          </mj-text>
+          <mj-text padding="0" font-size="12px" color="#6b6b6b">
+            ${tpl.unsubscribeHtml}
+          </mj-text>
+        </mj-column>
+      </mj-section>
+    </mj-wrapper>
   </mj-body>
 </mjml>`;
 }
@@ -3941,6 +4266,58 @@ function renderTestHarness() {
       description: 'Three fixtures in one array, the middle one throwing, must still yield three rendered rows — this is the failure mode the try/catch fixes: before this task, a throw here would blank every section after it.',
     },
   ], 'FAIL — renderHarnessRows throw containment regressed');
+
+  // --- Section 18: referral layout — buildReferralMjml (NDC WK referral) ---
+  // buildReferralMjml is pure (form state arrives via the content object), so
+  // these fixtures compile it against fixed content, never live form state.
+  harnessSection(body, 'Referral layout — buildReferralMjml');
+  const referralTpl = templates.ndcWkReferral;
+  const referralContent = {
+    preheader: '', promoJsonLd: '',
+    bodyAboveHtml: '<p>Dear {{Client.FirstName}},</p>', bodyBelowHtml: '',
+    calloutHeadline: 'Headline <probe>', calloutBody: 'Body copy.', calloutNote: '',
+    steps: ['One', 'Two', 'Three', 'Four'],
+  };
+  const compileReferral = (tpl, content) => mjml2html(buildReferralMjml(tpl, content), { validationLevel: 'soft' });
+  renderPredicateFixtures(body, [
+    {
+      label: 'ndcWkReferral uses no {{CaseType.*}} merge field',
+      check() {
+        return !buildReferralMjml(referralTpl, referralContent).includes('CaseType');
+      },
+      description: 'The referral goes to a client who has already signed, so its footer must not carry the lead-stage "you contacted us about a potential {{CaseType.CaseName}} claim" disclosure the NDC promotional template uses. Checks the whole compiled MJML, not just disclosureHtml.',
+    },
+    {
+      label: 'ndcWkReferral compiles with zero MJML warnings and emits no CTA button',
+      check() {
+        const mjml = buildReferralMjml(referralTpl, referralContent);
+        return compileReferral(referralTpl, referralContent).errors.length === 0 && !mjml.includes('<mj-button');
+      },
+      description: 'The referral layout has no CTA by design (the CTA module is hidden while it is selected); a stray mj-button or a new MJML soft-validation warning turns this red.',
+    },
+    {
+      label: 'Callout headline and step text are HTML-escaped; all four steps render',
+      check() {
+        const html = compileReferral(referralTpl, referralContent).html;
+        return html.includes('Headline &lt;probe&gt;') && ['One', 'Two', 'Three', 'Four'].every(t => html.includes(t));
+      },
+      description: 'The callout and step fields are plain text inputs, so their values must go through escapeHtml before landing in the MJML.',
+    },
+    {
+      label: 'REPLACE_ image slots render placeholders; a real URL renders an <img>',
+      check() {
+        // Self-contained: forces the slot both ways so it keeps testing the
+        // switch no matter which real assets the live config holds.
+        const withLogo = (url) => ({ ...referralTpl, referral: { ...referralTpl.referral, logoUrl: url } });
+        const placeholderHtml = buildReferralMjml(withLogo('REPLACE_PROBE'), referralContent);
+        const realHtml = buildReferralMjml(withLogo('https://example.com/logo.png'), referralContent);
+        const logoImg = '<img src="https://example.com/logo.png"';
+        return placeholderHtml.includes('DBC logo') && !placeholderHtml.includes(logoImg)
+          && realHtml.includes(logoImg) && !realHtml.includes('DBC logo');
+      },
+      description: 'isPlaceholderAsset decides placeholder vs real image per slot; render() also counts the remaining placeholders into the #warn banner.',
+    },
+  ]);
 }
 
 // resolveTokenPath(path, data) — walk a dot-separated path through `data`.
@@ -4653,6 +5030,10 @@ function render() {
     if (tpl.bannerImageUrl && tpl.bannerImageUrl.startsWith('REPLACE_')) {
       warnings.push('Banner image URL is a placeholder — edit templates in index.html.');
     }
+    if (isReferralLayout(tpl)) {
+      const pending = referralAssetUrls(tpl.referral).filter(isPlaceholderAsset).length;
+      if (pending) warnings.push(`${pending} header logo / step icon image${pending === 1 ? ' is a' : 's are'} placeholder${pending === 1 ? '' : 's'} — add hosted image URLs to this template in index.html.`);
+    }
     if (result.errors && result.errors.length) {
       // MJML errors in 'soft' mode are warnings — compilation still succeeded.
       const msgs = result.errors.slice(0, 3).map(e => e.formattedMessage || e.message);
@@ -4682,7 +5063,8 @@ function scheduleRender() {
   renderTimer = setTimeout(render, 150);
 }
 
-['template', 'preheader', 'ctaText', 'ctaDestination'].forEach(id => {
+['template', 'preheader', 'ctaText', 'ctaDestination', 'calloutHeadline', 'calloutBody', 'calloutNote',
+ 'referralStep1', 'referralStep2', 'referralStep3', 'referralStep4'].forEach(id => {
   const el = document.getElementById(id);
   el.addEventListener('input', scheduleRender);
   el.addEventListener('change', scheduleRender);
@@ -4865,6 +5247,31 @@ function updateCtaPreview() {
 els.ctaText.addEventListener('input', updateCtaPreview);
 els.template.addEventListener('change', updateCtaPreview);
 
+// Referral-layout templates swap the CTA module for the Callout & steps
+// fields and relabel the two body editors to match where they render.
+// The CTA toggle's own state is left alone, so switching back to a
+// standard template restores the CTA exactly as it was.
+function applyTemplateLayout() {
+  const tpl = templates[els.template.value];
+  const referral = isReferralLayout(tpl);
+  els.ctaSeg.hidden = referral;
+  els.referralSeg.hidden = !referral;
+  els.bodyAboveTag.textContent = referral ? 'above callout' : 'above CTA';
+  els.bodyBelowTag.textContent = referral ? 'above sign-off' : 'below CTA';
+  if (referral) seedReferralDefaults(tpl.referral.defaults);
+}
+
+// Fills only the fields that are empty, so switching templates never
+// overwrites copy the marketer has already typed.
+function seedReferralDefaults(defaults) {
+  const fill = (el, value) => { if (!el.value.trim()) el.value = value || ''; };
+  fill(els.calloutHeadline, defaults.calloutHeadline);
+  fill(els.calloutBody, defaults.calloutBody);
+  fill(els.calloutNote, defaults.calloutNote);
+  els.referralSteps.forEach((el, i) => fill(el, defaults.steps[i]));
+}
+els.template.addEventListener('change', applyTemplateLayout);
+
 // CTA module toggle — collapses the CTA fields and omits mj-button when OFF.
 // Module-scope so buildMjml() can read ctaToggle.isOn().
 function onCtaToggle(isOn) {
@@ -4953,6 +5360,12 @@ els.promoUrl.addEventListener('input', () => {
   els.promoUrl.classList.remove('invalid');
   invalidEls.delete(els.promoUrl);
 });
+[els.calloutHeadline, els.calloutBody, ...els.referralSteps].forEach(el => {
+  el.addEventListener('input', () => {
+    el.classList.remove('invalid');
+    invalidEls.delete(el);
+  });
+});
 bodyAboveQuill.on('text-change', () => {
   bodyAboveWrap.classList.remove('invalid');
   invalidEls.delete(bodyAboveWrap);
@@ -4992,7 +5405,27 @@ async function runCopyAction() {
     markInvalid(bodyAboveWrap);
   }
 
-  const ctaOn = ctaToggle.isOn();
+  // Referral layouts have no CTA button, so the (hidden) CTA fields are not
+  // validated; the callout headline/body and all four steps are required.
+  const referral = isReferralLayout(templates[els.template.value]);
+  if (referral) {
+    if (!els.calloutHeadline.value.trim()) {
+      missing.push('callout headline');
+      markInvalid(els.calloutHeadline);
+    }
+    if (!els.calloutBody.value.trim()) {
+      missing.push('callout body');
+      markInvalid(els.calloutBody);
+    }
+    els.referralSteps.forEach((el, i) => {
+      if (!el.value.trim()) {
+        missing.push(`step ${i + 1}`);
+        markInvalid(el);
+      }
+    });
+  }
+
+  const ctaOn = !referral && ctaToggle.isOn();
   let phoneFormatError = false;
   if (ctaOn) {
     if (!els.ctaText.value.trim()) {
@@ -5162,6 +5595,7 @@ copyFromModal.addEventListener('click', async () => {
 loadTestData();
 autoSizeTestData();
 updateCtaPreview();
+applyTemplateLayout();
 updateMicrocopyCount();
 clearPromoFields();
 render();

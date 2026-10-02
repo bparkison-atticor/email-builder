@@ -141,12 +141,16 @@ Brands are configured in the `templates` map in `index.html` — grep `const tem
 - `ctaMicrocopyColor` — color of the optional microcopy under the CTA button; every brand ships the shared default `DEFAULT_CTA_MICROCOPY_COLOR` (`#6b6b6b`)
 - `unsubscribeHtml` — standalone unsubscribe link block. Most brands can use `DEFAULT_UNSUBSCRIBE`. Override if you need different verbiage.
 - `disclosureHtml` — legal/compliance copy: address, dynamic fields (e.g. `{{Case.CaseType}}`, `{{Client.Email}}`), entity name, anti-spam language.
+- `layout` — optional; omit for the standard banner / body / CTA / body / footer layout. `'referral'` switches the entry to the co-branded referral letter built by `buildReferralMjml()` (grep `function buildReferralMjml`): no banner and no CTA button (the CTA module is hidden while the template is selected), and a **Callout & steps** form section appears between the two body editors.
+- `referral` — required when `layout` is `'referral'`; holds that layout's fixed content: `colors` (`ink`, `accent`, `alert`, `calloutBackground`, `muted`), the header images `logoUrl` / `logoAlt` (~3.1:1, shown at up to 260×83) and `partnerLogoUrl` / `partnerLogoAlt` (~4:1, up to 198×49) with the `partnerLabel` above the partner logo — both need dark artwork cropped tight to its edges, since the header is white and any built-in whitespace shrinks the visible logo, `calloutEyebrow`, `stepsHeading`, `stepIcons` (four `{ url, placeholder }` entries), `signoff`, `signature`, and `defaults` (the callout headline / body / note and the four step lines seeded into empty fields when the template is picked). Any image URL starting with `REPLACE_` renders as a dashed placeholder and raises a warning above the preview.
 
 `ctaMicrocopyFontSize` and `ctaMicrocopyColor` exist as per-brand override slots even though every brand currently resolves to the shared default — override either on a brand entry the same way you'd override `unsubscribeHtml`.
 
 Footer renders as two separate blocks (matches SendGrid's template pattern): a 12px unsubscribe link sits alone, followed by the smaller 11px disclosure. Both on an `#f1f1f1` background to visually separate from the white content card.
 
 To add a new brand: copy one of the existing entries, give it a new key, edit the values.
+
+**NDC WK - ENG - Referral** (`ndcWkReferral`) is the one `layout: 'referral'` entry. It loads Merriweather (headings) and Source Sans 3 (body) from Google Fonts; clients that block web fonts (Gmail, Outlook desktop) fall back to Georgia and Arial. Its footer sits inside the white card: its own `disclosureHtml` (company name, address, partner-firm line, sent-to line) above the unsubscribe link. It deliberately carries no `{{CaseType.*}}` merge field — the recipient has already signed, so the NDC promotional entry's "you contacted us about a potential … claim" disclosure does not apply.
 
 ## Output format
 
