@@ -1,7 +1,7 @@
 ---
 sprint: SPRINT-012
-pending_count: 7
-last_updated: "2026-10-02T16:20:00.000Z"
+pending_count: 11
+last_updated: "2026-10-02T16:24:38.561Z"
 ---
 # Findings Queue
 
@@ -85,4 +85,58 @@ SPRINT-012 started with missing infra: playwright; tests deferred.
 - **location:** index.html:2305
 - **description:** `buildReferralMjml` renders each `r.signatureLines` entry as its own `richTextToMjText` call, so each line becomes a separate `<mj-text>` and compiles to a separate table row. The 32px bottom padding goes to whichever line is last, picked with `i === sigLines.length - 1`. Because `richTextToMjText` returns `''` for empty input, a config whose last entry is blank (e.g. `['A', '']`) loses the 32px gap before the divider, and the signature keeps only its 6px. That cannot happen with today's KP config. The per-line split is also heavier compiled HTML than the block needs.
 - **suggested_action:** Make one call: `richTextToMjText(sigLines.map(l => `<p>${escapeHtml(l)}</p>`).join(''), tpl, { fontSize: '15px', color: c.muted, linkColor: c.muted, padding: '0 0 32px 0', blockMargin: 0, convertTypedBullets: false })`. With `blockMargin: 0` the visual result is the same, the index logic goes away, and blank entries no longer affect spacing. Base the signature `<mj-text>` padding on whether that result is non-empty rather than on `sigLines.length`. Combine this with FIND-SPRINT-012-6 if a `lineHeight` option is added.
+- **resolved_by:** 
+
+## FIND-SPRINT-012-9
+- **source:** SPRINT-012 (sprint-code-reviewer)
+- **type:** improvement
+- **severity:** medium
+- **status:** open
+- **location:** index.html:5434
+- **description:** Body-only referral warning tells the marketer to do something the form does not allow. TASK-045 hides `#bodyBelowSeg` whenever no optional section renders (`templateFormLayout` -> `bodyBelowSegHidden`). TASK-046 added the body-only branch of the warning in `render()`: `'This template uses one Body field — the second Body field’s copy is not included in this email. Move it into Body.'` On `kpSweetJamesReferral` the second editor is hidden at every toggle state, so the copy cannot be selected, moved, or cleared from this template. The warning stays up until the marketer switches to another template, moves or clears the copy there, and switches back. The NDC both-off branch is fine because it offers a way out (turn a toggle back on). Each task was correct by itself; the problem only shows when TASK-045's hiding and TASK-046's wording are combined.
+- **suggested_action:** Pick one. (a) Give `templateFormLayout` a `bodyBelowHasCopy` argument (keeping it pure) and leave `#bodyBelowSeg` visible, tagged 'not included', while it still holds copy on a body-only layout. The marketer can then cut it into Body, and the segment hides once it is empty (re-sync on `bodyBelowQuill` text-change). (b) Add a 'Move into Body' action to the warning that appends `bodyBelowQuill` contents to `bodyAboveQuill` and clears the second editor. (c) At minimum, change the wording to say what the marketer can actually do: 'switch to a template with two Body fields to move or clear it'. If (a) is chosen, add a Section 19 harness row and update the ARCHITECTURE Major Components bullet together with the change.
+- **resolved_by:** 
+
+
+
+
+Suspected tasks: TASK-045, TASK-046
+
+## FIND-SPRINT-012-10
+- **source:** SPRINT-012 (sprint-code-reviewer)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** index.html:2211
+- **description:** Step count rules disagree with each other. TASK-044 made a steps section available when `stepIcons` is any non-empty array (`steps: Array.isArray(r.stepIcons) && r.stepIcons.length > 0`), and README now presents `stepIcons` as optional config. The form, seeding, and validation all still assume exactly four steps: `referralSteps: [1, 2, 3, 4].map(...)` (line 1457), and `runCopyAction` loops `els.referralSteps.forEach(... missing.push(`step ${i + 1}`))` (line 5881). `buildReferralMjml` renders one row per `stepIcons` entry. With 3 icons, Copy blocks on a 'step 4' that never renders. With 5 icons, a row with empty text is emitted. No current config hits this; both referral configs have 0 or 4 icons.
+- **suggested_action:** Make the four-step assumption explicit or derive the count from config. Option 1: in `referralModuleAvailability`, require `r.stepIcons.length === els.referralSteps.length` (or a `REFERRAL_STEP_COUNT = 4` const used in both places), and state 'exactly four' in README. Option 2: validate only the first `r.stepIcons.length` inputs in `runCopyAction` and hide the extra inputs in `syncTemplateFormLayout`.
+- **resolved_by:** 
+
+
+
+Suspected tasks: TASK-044
+
+## FIND-SPRINT-012-11
+- **source:** SPRINT-012 (sprint-code-reviewer)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** index.html:2194
+- **description:** Referral builder comments still describe NDC only. TASK-046 turned `buildReferralMjml` into a multi-brand builder (KP uses a green accent, per-config logo heights and placeholder labels), but the block comment still says 'a card with a navy + gold left stripe' (line 2194). `const innerPad = '37px'; // sidePad less the 3px gold rule` (line 2287) has the same problem. The render() placeholder warning always reads '... header logo / step icon image(s) ...' (line 5429), even on a body-only template that has no step icons.
+- **suggested_action:** Replace 'gold' with 'accent' in the two comments (the color comes from `c.accent`). Build the warning noun from `referralSectionsShown(...).steps` so a body-only or steps-off template says 'header logo image(s)'.
+- **resolved_by:** 
+
+
+Suspected tasks: TASK-044, TASK-046
+
+## FIND-SPRINT-012-12
+- **source:** SPRINT-012 (sprint-code-reviewer)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** index.html:4634
+- **description:** Harness duplicates the body-only assertion. TASK-044 added `refBodyOnlyOk(tpl, content)` (line 4453): no callout, no steps, second body ignored, first body kept, signature kept, zero MJML errors, no `<mj-button>`. TASK-046's Section 20 row 'KP x Sweet James: no callout or steps markup, second body field ignored, even with both flags on' re-checks most of that inline with Kp-prefixed probes. Separate KP rows also re-check compile-clean and no-`mj-button`. The two copies can drift apart: a future change to what 'body-only' means would have to be made in both places.
+
+Suspected tasks: TASK-044, TASK-046
+- **suggested_action:** Hoist `refBodyOnlyOk` so Section 20 can use it, and change the KP row to `refBodyOnlyOk(kpTpl, kpContent) && !m.includes('What happens next') && !m.includes('Important')`. The Kp-prefixed probes already contain the `CalloutProbe` / `StepProbe1` / `BelowProbe` / `AboveProbe` substrings it matches on. Make `refHasSteps` check `tpl.referral.stepsHeading` with a fallback, not `referralTpl`'s.
 - **resolved_by:** 
