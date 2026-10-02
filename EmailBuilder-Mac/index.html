@@ -4694,6 +4694,23 @@ function renderTestHarness() {
       },
       description: 'A body-only config shows one Body field regardless of the global toggles.',
     },
+    {
+      label: 'buildReferralMjml: signatureLines present moves the 32px gap from the name to the last signature line; absent keeps it on the name',
+      check() {
+        const sigPad = (m) => (m.match(/<mj-text padding="([^"]*)"[^>]*font-size="22px"/) || [])[1];
+        const m = buildReferralMjml(kpTpl, kpContent);
+        const ndcM = buildReferralMjml(templates.ndcWkReferral, kpContent);
+        const lastLine = kpTpl.referral.signatureLines[kpTpl.referral.signatureLines.length - 1];
+        const block = m.slice(m.indexOf('font-size="22px"'), m.indexOf('<mj-divider padding="0 0 20px 0"'));
+        const lastIdx = block.lastIndexOf(lastLine);
+        const beforeLast = block.slice(0, lastIdx);
+        const lastOpen = beforeLast.slice(beforeLast.lastIndexOf('<mj-text'));
+        return sigPad(m) === '0 0 6px 0' && sigPad(ndcM) === '0 0 32px 0'
+          && lastIdx > 0 && lastOpen.includes('padding="0 0 32px 0"')
+          && (block.match(/padding="0 0 32px 0"/g) || []).length === 1;
+      },
+      description: 'Pure builder check, no live state. With signatureLines the name sits tight above them and only the final line carries the bottom gap.',
+    },
   ]);
 }
 
