@@ -5,6 +5,11 @@
       "status": "ready",
       "depends_on": [],
       "idea": "SPRINT-009-proposal"
+    },
+    "TASK-043": {
+      "status": "ready",
+      "depends_on": [],
+      "idea": "IDEA-008"
     }
   }
 }
