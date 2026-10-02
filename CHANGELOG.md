@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-10-02 — Changed: body-copy links are standard link-blue (#0000ee)
+
+### Changed
+- URL links in body copy now emit `color:#0000ee` instead of the brand's `tpl.ctaBackgroundColor`. Output changes for every brand in both layouts, e.g. PDV-style red `#ED1C24` and referral navy `#1B2A47` both become blue `#0000ee`. Phone links were already `#0000ee`.
+- The `linkColor` override is unchanged: CTA microcopy and the referral callout note links stay muted.
+- `richTextToMjText(html, tpl, opts)` signature is unchanged; `tpl` is retained but now unread.
+- Harness: byte-parity fixture updated, default-blue lock fixture added, override fixtures now assert against `#0000ee`.
+- README and CODE-PATTERNS wording corrected; ARCHITECTURE.md needed no change.
+- Applied to the `EmailBuilder-Mac/` snapshot copy as well.
+
 ## 2026-09-29 — New template: NDC WK - ENG - Referral
 
 ### Added

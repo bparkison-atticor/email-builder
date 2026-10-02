@@ -43,7 +43,7 @@ The server binds to `127.0.0.1` (localhost only) so nothing on your Wi-Fi can re
 - Hit Enter once for a new paragraph, twice for an empty line between paragraphs
 - Bullet/numbered list buttons work like any editor — click to toggle the list format
 - Link button produces `https://…`/`http://…` URLs as typed, `tel:` links from the Phone segment, and `{{variable}}` merge fields for anything else typed in the URL segment. Every href that reaches an editor — typed or carried in on a paste — is filtered against an explicit scheme allowlist (`http:`, `https:`, `mailto:`, `tel:`, `sms:`, plus `{{merge fields}}` and in-page `#` anchors); any other scheme (`javascript:`, `data:`, etc.) is rejected to `#`. The default Quill link sanitizer is overridden (`PassthroughLink`) to enforce it — grep `LINK_SCHEME_ALLOWLIST`
-- Links in output are automatically styled with the template's CTA brand color and set to `target="_blank"` — except phone links (both auto-linked and manually-inserted via the Phone segment), which get standard-blue and no `target`/`rel` at all. The grep `a[data-link-type="phone"]` pass in `richTextToMjText` strips the `target`/`rel` Quill's Link blot stamps onto manually-inserted phone links, since a `tel:` href with `target="_blank"` can open a blank tab instead of raising the dial intent in some webmail clients
+- Every link in body copy is styled standard link-blue (`#0000ee`, underlined) regardless of brand template. URL links also get `target="_blank"`; phone links (both auto-linked and manually-inserted via the Phone segment) get no `target`/`rel` at all. The grep `a[data-link-type="phone"]` pass in `richTextToMjText` strips the `target`/`rel` Quill's Link blot stamps onto manually-inserted phone links, since a `tel:` href with `target="_blank"` can open a blank tab instead of raising the dial intent in some webmail clients
 - Plaintext US phone numbers (`555-123-4567`, `(555) 123 4567`, `+1 555.123.4567`) are auto-linked as `tel:` in the rendered output. Separators between the 3-3-4 groups are required so we don't auto-link order IDs or other long digit runs
 - Merge fields in plain text (e.g. `Dear {{Client.FirstName}},`) just work — type them directly
 - Paste is sanitized: colors, headers, images, base64 data URLs, and any other formatting outside the toolbar's whitelist (`bold`, `italic`, `link`, `list`) get stripped to plain text on the way in
@@ -55,7 +55,7 @@ An optional sentence or two rendered under the CTA button — a reassurance line
 - **It's part of the CTA module.** Switching the **Call to action** toggle off hides the field and drops the microcopy from the output along with the button; what you typed comes back when the toggle goes back on.
 - **Renders centered**, matching the centered CTA button directly above it, so a short caption reads as attached to the button instead of as detached body copy.
 - **Toolbar is bold, italics, and link — no lists, on purpose.** This field is fine print, not a list.
-- **Links inside microcopy stay muted gray**, not the brand accent color body-copy links use. Auto-linked phone numbers are muted here too.
+- **Links inside microcopy stay muted gray**, not the standard link-blue (`#0000ee`) body-copy links use. Auto-linked phone numbers are muted here too.
 - **A leading `*` or `-` stays literal.** In body copy that pattern becomes a bullet; here it's deliberately left alone so `* Restrictions apply.` reads as fine print, not a one-item list.
 - The character count under the field targets 140 as guidance only — there's no limit, and nothing is blocked or truncated.
 - Content doesn't survive a reload, same as every other copy field.
@@ -135,7 +135,7 @@ Brands are configured in the `templates` map in `index.html` — grep `const tem
 - `bannerHref` — optional; wraps banner in a clickable link
 - `bannerHtml` — inline HTML banner (a text wordmark or a hand-sized `<img>`), used *instead of* `bannerImageUrl` / `bannerAlt` / `bannerWidth`. `buildMjml()` prefers it when present.
 - `bannerBackgroundColor` — background behind the banner block; pairs with `bannerHtml`.
-- `ctaBackgroundColor` — brand hex for the CTA button fill (also used to style links in body copy)
+- `ctaBackgroundColor` — brand hex for the CTA button fill
 - `ctaTextColor` — usually `#ffffff`
 - `ctaMicrocopyFontSize` — size of the optional microcopy under the CTA button; every brand ships the shared default `DEFAULT_CTA_MICROCOPY_FONT_SIZE` (`13px`)
 - `ctaMicrocopyColor` — color of the optional microcopy under the CTA button; every brand ships the shared default `DEFAULT_CTA_MICROCOPY_COLOR` (`#6b6b6b`)
@@ -163,7 +163,7 @@ To add a new brand: copy one of the existing entries, give it a new key, edit th
 - CTA button: 16px font, 4px border-radius (modern mobile tap target)
 - Footer: 11–12px `#6b6b6b` on `#f1f1f1` background (passes WCAG AA contrast)
 - `format-detection` and `x-apple-disable-message-reformatting` meta tags are emitted to suppress iOS auto-detection and Apple's auto-reformatting
-- CTA microcopy (when present) renders as a centered, 13px `#6b6b6b` block directly beneath the CTA button, with any links inside it muted rather than brand-colored, and the button's own bottom padding tightens from 18px to 6px so the caption reads as attached to the button
+- CTA microcopy (when present) renders as a centered, 13px `#6b6b6b` block directly beneath the CTA button, with any links inside it muted gray rather than the standard link-blue used in body copy, and the button's own bottom padding tightens from 18px to 6px so the caption reads as attached to the button
 
 ## Scope
 
