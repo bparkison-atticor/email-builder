@@ -12,13 +12,5 @@
     "base_sha": "0bde92f290c3ead3698a70bbb6c6faa7f8dc6599",
     "created_at": "2026-10-02T15:45:14.267Z"
   },
-  "tasks": {
-    "TASK-046": {
-      "status": "pending",
-      "depends_on": [
-        "TASK-045"
-      ],
-      "idea": "IDEA-009"
-    }
-  }
+  "tasks": {}
 }
