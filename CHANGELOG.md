@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-10-02 — New template: Keller Postman (KP) - ENG - Referral
+
+### Added
+- `kpSweetJamesReferral` ("Keller Postman (KP) - ENG - Referral"), a second `layout: 'referral'` entry, cloned from `ndcWkReferral` with Keller Postman as sender and Sweet James Accident Attorneys as partner firm. It is body-only: it omits `calloutEyebrow`, `stepsHeading`, `stepIcons` and `defaults`, so the Callout and Steps segments never show, the form has a single Body field ("above sign-off"), and there is no CTA.
+- Palette from the kellerpostman.com theme stylesheet (`assets/css/style.css`): ink `#0A1D40`, accent `#20CE9C`, muted `#49545F`. Fonts stay the layout's Merriweather / Source Sans 3 (the site's Gotham is licensed).
+- Logos: KP `https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/81677f52-aaa5-4147-b219-7b3cdee9a029/307x56.png` and Sweet James `https://sweetjames.com/sjcoms/sj-logo-aa-blue.png`. The Sweet James logo is hotlinked from sweetjames.com, not the SendGrid CDN; move it to the SendGrid CDN if that site changes the file.
+- New optional referral keys `logoHeight` / `partnerLogoHeight` (defaults 83 / 49, so NDC output is unchanged): KP renders at 260x47 and Sweet James at 198x61 so Outlook desktop doesn't stretch them.
+- Footer (editable assumptions): Keller Postman LLC, 150 North Riverside Plaza, Suite 4100, Chicago, IL 60606, "Our partner firm: Sweet James Accident Attorneys", and the sent-to line. No `{{CaseType.*}}` merge field.
+- Signature block: John Taylor / Chief Operating Officer, Client Services / Keller Postman LLC / (833) 633-0118, via the new optional referral key `signatureLines` (absent means NDC unchanged; the phone number auto-links).
+- English only. Dropdown is now fourteen entries; it sorts between Keller Postman (KP) - ENG - Promotional and Keller Postman (KP) - ENG - Transactional.
+- Harness: new section "Referral template — Keller Postman (KP) x Sweet James".
+- Applied to the `EmailBuilder-Mac/` snapshot copy as well.
+
+### Fixed
+- The `#warn` notice for copy left in the hidden second Body field now says "This template uses one Body field" when the template has no callout or steps config at all (KP), instead of describing toggles that template doesn't have. Templates with toggles keep the existing wording.
+
 ## 2026-10-02 — Added: Callout and Steps display toggles (referral layout)
 
 ### Added

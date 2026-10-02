@@ -1204,6 +1204,55 @@ const templates = {
       <p style="font-size:10px;color:#acacac;margin:0;">150 North Riverside Plaza, Suite 4100, Chicago, IL 60606</p>
     `
   },
+  kpSweetJamesReferral: {
+    name: "Keller Postman (KP) - ENG - Referral",
+    layout: 'referral',
+    // Body-only referral: no callout and no steps config, so those sections
+    // and their form segments are unavailable for this template. No CTA
+    // button in this layout; ctaBackgroundColor is unused and kept so every
+    // brand entry carries the same keys.
+    ctaBackgroundColor: "#0A1D40",
+    ctaTextColor: "#ffffff",
+    unsubscribeHtml: DEFAULT_UNSUBSCRIBE,
+    // Retained-client referral footer: deliberately no {{CaseType.*}} merge
+    // field (harness guards this).
+    disclosureHtml: `
+      <p style="font-size:14px;color:#0A1D40;margin:0 0 2px 0;"><strong>Keller Postman LLC</strong></p>
+      <p style="margin:0 0 12px 0;">150 North Riverside Plaza, Suite 4100, Chicago, IL 60606</p>
+      <p style="margin:0 0 12px 0;">Our partner firm: Sweet James Accident Attorneys</p>
+      <p style="font-size:12px;margin:0;">This message was sent to: {{Client.Email}}</p>
+    `,
+    referral: {
+      colors: {
+        // From kellerpostman.com's theme stylesheet (assets/css/style.css).
+        ink: "#0A1D40",     // KP site navy (heroes, section headings) — stripe, headings, body text, footer rule
+        accent: "#20CE9C",  // KP site green (--bs-secondary, heading underlines) — rule beside the stripe + header divider
+        muted: "#49545F"    // KP site slate — partner label, footer text
+      },
+      // Heights follow each file's own aspect ratio at the slot width
+      // (KP 307x56 -> 260x47, Sweet James 2126x655 -> 198x61) so Outlook
+      // desktop, which honours the height attribute, doesn't stretch them.
+      // The Sweet James file is hotlinked from sweetjames.com, not the
+      // SendGrid CDN.
+      logoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/81677f52-aaa5-4147-b219-7b3cdee9a029/307x56.png",
+      logoHeight: 47,
+      logoAlt: "Keller Postman",
+      logoPlaceholder: "KP logo",
+      partnerLabel: "In partnership with",
+      partnerLogoUrl: "https://sweetjames.com/sjcoms/sj-logo-aa-blue.png",
+      partnerLogoHeight: 61,
+      partnerLogoAlt: "Sweet James Accident Attorneys",
+      partnerLogoPlaceholder: "Sweet James logo",
+      signoff: "Sincerely,",
+      signature: "John Taylor",
+      // Optional lines under the signature.
+      signatureLines: [
+        "Chief Operating Officer, Client Services",
+        "Keller Postman LLC",
+        "(833) 633-0118"
+      ]
+    }
+  },
   wettermarkKeith: {
     name: "Wettermark Keith (WK) - ENG - Promotional",
     bannerImageUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/e7e3bc1e-0aa2-4716-9f6c-94dc32b0072b/3750x938.png",
@@ -2238,17 +2287,27 @@ function buildReferralMjml(tpl, content) {
   const innerPad = '37px'; // sidePad less the 3px gold rule
   const bodyOpts = { fontSize: '17px', color: c.ink, padding: '0 0 18px 0', blockMargin: 18 };
 
-  // Both header logos are fluid: at desktop width they sit at 260×83 and
-  // 198×49 — together they fill the 502px content row, less the 43px of
+  // Both header logos are fluid: at desktop width they sit at 260 and 198
+  // wide, with per-config heights (r.logoHeight / r.partnerLogoHeight,
+  // defaulting to 83 and 49) — together they fill the 502px content row, less the 43px of
   // divider and gutters — and on a phone the 56% / 44% cells shrink them
   // together. Both slots assume artwork cropped tight to its edges; a file
   // with built-in whitespace renders visibly smaller than its slot.
+  const logoH = r.logoHeight || 83;
+  const partnerLogoH = r.partnerLogoHeight || 49;
   const logo = isPlaceholderAsset(r.logoUrl)
-    ? referralPlaceholder(r.logoPlaceholder || 'Logo', 260, 83, { border: `2px dashed ${c.ink}`, round: false, color: c.ink, fluid: true })
-    : referralImage(r.logoUrl, r.logoAlt, 260, 83, true);
+    ? referralPlaceholder(r.logoPlaceholder || 'Logo', 260, logoH, { border: `2px dashed ${c.ink}`, round: false, color: c.ink, fluid: true })
+    : referralImage(r.logoUrl, r.logoAlt, 260, logoH, true);
   const partnerLogo = isPlaceholderAsset(r.partnerLogoUrl)
-    ? referralPlaceholder(r.partnerLogoPlaceholder || 'Partner logo', 198, 49, { border: `2px dashed ${c.ink}`, round: false, color: c.ink, fluid: true })
-    : referralImage(r.partnerLogoUrl, r.partnerLogoAlt, 198, 49, true);
+    ? referralPlaceholder(r.partnerLogoPlaceholder || 'Partner logo', 198, partnerLogoH, { border: `2px dashed ${c.ink}`, round: false, color: c.ink, fluid: true })
+    : referralImage(r.partnerLogoUrl, r.partnerLogoAlt, 198, partnerLogoH, true);
+
+  const sigLines = Array.isArray(r.signatureLines) ? r.signatureLines : [];
+  const signatureLines = sigLines.map((line, i) => richTextToMjText(`<p>${escapeHtml(line)}</p>`, tpl, {
+    fontSize: '15px', color: c.muted, linkColor: c.muted,
+    padding: i === sigLines.length - 1 ? '0 0 32px 0' : '0',
+    blockMargin: 0, convertTypedBullets: false,
+  })).join('\n');
 
   const rowCell = `padding:16px 0;border-bottom:1px solid #C9D0DC;vertical-align:middle;`;
   const stepRows = shown.steps ? r.stepIcons.map((icon, i) => {
@@ -2336,7 +2395,8 @@ ${calloutSection}${stepsSection}      <mj-section padding="0 ${sidePad} 40px ${i
         <mj-column>
 ${bodyOnly ? '' : richTextToMjText(content.bodyBelowHtml, tpl, bodyOpts)}
           <mj-text padding="0 0 4px 0">${escapeHtml(r.signoff)}</mj-text>
-          <mj-text padding="0 0 32px 0" font-family="${REFERRAL_SERIF}" font-size="22px" font-weight="700" line-height="1.3">${escapeHtml(r.signature)}</mj-text>
+          <mj-text padding="${sigLines.length ? '0 0 6px 0' : '0 0 32px 0'}" font-family="${REFERRAL_SERIF}" font-size="22px" font-weight="700" line-height="1.3">${escapeHtml(r.signature)}</mj-text>
+${signatureLines}
           <mj-divider padding="0 0 20px 0" border-width="1px" border-color="${c.ink}" />
           <mj-text padding="0 0 12px 0" font-size="13px" line-height="1.6" color="${c.muted}">
             ${tpl.disclosureHtml}
@@ -4538,6 +4598,103 @@ function renderTestHarness() {
       description: 'Toggle state reaches the pure builder only through readReferralContent.',
     },
   ]);
+
+  // --- Section 20: Keller Postman (KP) x Sweet James body-only referral ---
+  harnessSection(body, 'Referral template — Keller Postman (KP) x Sweet James');
+  const kpTpl = templates.kpSweetJamesReferral;
+  const kpContent = {
+    preheader: '', promoJsonLd: '',
+    bodyAboveHtml: '<p>Dear {{Client.FirstName}},</p><p>KpAboveProbe</p>', bodyBelowHtml: '<p>KpBelowProbe</p>',
+    calloutHeadline: 'KpCalloutProbe', calloutBody: 'KpCalloutBodyProbe', calloutNote: '',
+    steps: ['KpStepProbe1', 'KpStepProbe2', 'KpStepProbe3', 'KpStepProbe4'],
+    showCallout: true, showSteps: true,
+  };
+  renderPredicateFixtures(body, [
+    {
+      label: 'kpSweetJamesReferral is in the template picker as Keller Postman (KP) - ENG - Referral',
+      check() {
+        return [...templateSelect.options].some(o => o.value === 'kpSweetJamesReferral' && o.textContent === 'Keller Postman (KP) - ENG - Referral');
+      },
+      description: 'The picker is built from the templates map, so the entry must exist with exactly this display name.',
+    },
+    {
+      label: 'KP x Sweet James compiles with zero MJML warnings and emits no CTA button',
+      check() {
+        const mjml = buildReferralMjml(kpTpl, kpContent);
+        return mjml2html(mjml, { validationLevel: 'soft' }).errors.length === 0 && !mjml.includes('<mj-button');
+      },
+      description: 'The referral layout has no CTA by design; a stray mj-button or a new MJML soft-validation warning turns this red.',
+    },
+    {
+      label: 'KP x Sweet James uses no {{CaseType.*}} merge field',
+      check() { return !buildReferralMjml(kpTpl, kpContent).includes('CaseType'); },
+      description: 'A retained-client referral must not carry the lead-stage CaseType disclosure. Checks the whole compiled MJML.',
+    },
+    {
+      label: 'KP x Sweet James: no callout or steps markup, second body field ignored, even with both flags on',
+      check() {
+        const m = buildReferralMjml(kpTpl, kpContent);
+        return !m.includes('css-class="ref-callout"') && !m.includes('KpCalloutProbe') && !m.includes('KpStepProbe1')
+          && !m.includes('What happens next') && !m.includes('Important')
+          && !m.includes('KpBelowProbe') && m.includes('KpAboveProbe');
+      },
+      description: 'Body-only output comes from the omitted callout/steps config, not from toggle state.',
+    },
+    {
+      label: 'KP x Sweet James footer: Keller Postman LLC, Chicago address, Our partner firm: Sweet James Accident Attorneys; signed John Taylor, Chief Operating Officer, Client Services, Keller Postman LLC, (833) 633-0118',
+      check() {
+        const m = buildReferralMjml(kpTpl, kpContent);
+        const ndcM = buildReferralMjml(templates.ndcWkReferral, kpContent);
+        return m.includes('Keller Postman LLC') && m.includes('150 North Riverside Plaza, Suite 4100, Chicago, IL 60606')
+          && m.includes('Our partner firm: Sweet James Accident Attorneys')
+          && m.includes('John Taylor') && m.includes('Chief Operating Officer, Client Services')
+          && /<a [^>]*href="tel:[^"]*"[^>]*>\(833\) 633-0118<\/a>/.test(m)
+          && m.includes('{{Client.Email}}') && m.includes('{{{unsubscribe}}}')
+          && !ndcM.includes('tel:');
+      },
+      description: 'Footer and signature block as supplied. The phone number auto-links; NDC has no signatureLines so it gains no tel: link.',
+    },
+    {
+      label: 'KP x Sweet James uses the KP palette (ink #0A1D40, accent #20CE9C, muted #49545F)',
+      check() {
+        const c = kpTpl.referral.colors;
+        const m = buildReferralMjml(kpTpl, kpContent);
+        return c.ink === '#0A1D40' && c.accent === '#20CE9C' && c.muted === '#49545F'
+          && m.includes('border-left="14px solid #0A1D40"') && m.includes('border-left="3px solid #20CE9C"');
+      },
+      description: 'Palette from the kellerpostman.com theme stylesheet.',
+    },
+    {
+      label: 'KP x Sweet James: header has exactly 2 image slots; forced REPLACE_ slots render the KP / Sweet James labels',
+      check() {
+        const forced = { ...kpTpl, referral: { ...kpTpl.referral, logoUrl: 'REPLACE_PROBE', partnerLogoUrl: 'REPLACE_PROBE' } };
+        const m = buildReferralMjml(forced, kpContent);
+        return referralAssetUrls(kpTpl.referral).length === 2
+          && m.includes('>KP logo</td>') && m.includes('>Sweet James logo</td>') && !m.includes('<img');
+      },
+      description: 'Self-contained: forces the slots so it survives the logo swap.',
+    },
+    {
+      label: 'KP x Sweet James header images carry aspect-correct height attributes (260x47, 198x61); NDC keeps 260x83 / 198x49',
+      check() {
+        const m = buildReferralMjml(kpTpl, kpContent);
+        const ndcM = buildReferralMjml(templates.ndcWkReferral, kpContent);
+        return m.includes('width="260" height="47"') && m.includes('width="198" height="61"')
+          && ndcM.includes('width="260" height="83"') && ndcM.includes('width="198" height="49"');
+      },
+      description: 'Per-config logoHeight / partnerLogoHeight; defaults 83 / 49 keep NDC unchanged.',
+    },
+    {
+      label: 'templateFormLayout(KP): callout, steps and second body segments hidden at any toggle state',
+      check() {
+        return [[true, true], [false, false]].every(([a, b]) => {
+          const l = templateFormLayout(kpTpl, a, b);
+          return l.ctaSegHidden && l.calloutSegHidden && l.stepsSegHidden && l.bodyBelowSegHidden && l.bodyAboveTag === 'above sign-off';
+        });
+      },
+      description: 'A body-only config shows one Body field regardless of the global toggles.',
+    },
+  ]);
 }
 
 // resolveTokenPath(path, data) — walk a dot-separated path through `data`.
@@ -5255,7 +5412,12 @@ function render() {
       if (pending) warnings.push(`${pending} header logo / step icon image${pending === 1 ? ' is a' : 's are'} placeholder${pending === 1 ? '' : 's'} — add hosted image URLs to this template in index.html.`);
       const shownSections = referralSectionsShown(tpl.referral, calloutEnabled, stepsEnabled);
       if (!shownSections.callout && !shownSections.steps && hasRichHtml(bodyBelowQuill.root.innerHTML)) {
-        warnings.push('The second Body field has copy that is hidden and not included in this email — the callout and steps are off, so only the first Body field is used. Move that copy into Body, or turn the callout or steps back on (or switch to a template that has them) to edit it.');
+        const avail = referralModuleAvailability(tpl.referral);
+        if (!avail.callout && !avail.steps) {
+          warnings.push('This template uses one Body field — the second Body field’s copy is not included in this email. Move it into Body.');
+        } else {
+          warnings.push('The second Body field has copy that is hidden and not included in this email — the callout and steps are off, so only the first Body field is used. Move that copy into Body, or turn the callout or steps back on (or switch to a template that has them) to edit it.');
+        }
       }
     }
     if (result.errors && result.errors.length) {
