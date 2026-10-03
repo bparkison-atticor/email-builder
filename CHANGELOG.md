@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-10-03 — Added: Mailchimp cleanup and KP footer on partner newsletters
+
+### Added
+- Partner newsletters now lose their Mailchimp-only artifacts: the campaign-archive "View in browser" link, the forward-to-friend "Refer a Friend" link (HTML and VML copies), every list-manage link and the `MCE_TRACKING_PIXEL` placeholder. `removeMailchimpArtifacts()` removes each link's element plus wrappers left visually empty; a table cell that still shares a row keeps its shape, and removal never cuts through an Outlook comment.
+- The Mailchimp footer (`mceFooterSection`, with its CSS rules) is replaced by a compiled KP footer inserted after the last `</center>` by `swapPartnerFooter()`: Keller Postman LLC, the Chicago address, "Our partner firm: Sweet James Accident Attorneys" and `{{{unsubscribe}}}`. The SJ attorney-advertising disclaimer is kept verbatim exactly once (compliance decision: SJ disclaimer only).
+- Pure scanners `findHtmlCommentRanges`, `findElementRange`, `findEnclosingElement` and `findPartnerHrefs` (reused by the link report). `SWEET_JAMES_PARTNER` gains `disclaimerMatcher` and `footerLinesHtml`.
+- Humanized errors `footer-missing`, `disclaimer-missing`, `mailchimp-link-left` and `footer-compile-failed` block Copy; leftover `*|MERGE|*` tags add a non-blocking notice. Removed links are recorded in `result.links` with status `removed: Mailchimp`.
+- Harness section "Partner newsletter — Mailchimp cleanup and KP footer" (17 rows) and 5 fixture rows.
+
+### Changed
+- `buildPartnerNewsletter(source, parts)`: `parts` also carries `footerHtml` / `footerError` (default: the memoized footer). The already-processed guard also refuses `kp-partner-footer`.
+- Mac snapshot (`EmailBuilder-Mac/index.html`) refreshed from root `index.html`.
+
 ## 2026-10-03 — Added: KP header on partner newsletters
 
 ### Added

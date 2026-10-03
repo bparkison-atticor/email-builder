@@ -26,6 +26,15 @@ to a canonical example — read those for the actual implementation.
 - **Contract:** Pure. The first line is returned unindented and every following line carries its absolute indentation, so interpolating it at a 10-space position reproduces the original template byte for byte (same convention as `buildMjmlHeadPreamble`). Referral output is byte-identical to before the extraction; the harness row "buildReferralMjml embeds buildReferralHeaderTable verbatim" locks it.
 - **Callers:** `buildReferralMjml` and `buildPartnerHeaderMjml` (the partner newsletter header).
 
+### `findElementRange`
+
+- **Location:** `index.html` — grep `function findElementRange`.
+- **Use it for:** Finding where an HTML element starts and ends in a raw string, so partner HTML can be cut at exact offsets without parsing it. Companions: `findEnclosingElement` (nearest element strictly containing a range), `findHtmlCommentRanges` (comment ranges with a `conditional` flag for Outlook `[if` comments) and `findPartnerHrefs` (every href with its offsets, owning tag and a `where` of `email`, `outlook-only`, `outlook-vml` or `comment`; `<link>` and `<base>` are skipped, and the link report reuses it).
+- **Signature:** `findElementRange(html, openIndex, comments?)` returns `{ start, end, tag }` or `null` for unbalanced input. `openIndex` must be an opening tag. Void and self-closed tags end at their own bracket; otherwise same-name opens and closes are counted to depth 0.
+- **Comment-boundary rule:** tags inside comments are not part of the document and are skipped, so a half-open Outlook pair cannot unbalance the count. The one exception is an element that starts inside a comment (a VML copy of a link): its scan stays inside that comment. A removal range may contain whole comments or sit wholly inside one, but must never cut through one (`pnPartialCommentOverlap`); anything that would is left in place and the leftover guard blocks the output instead.
+- **Removal rules** (`removeMailchimpArtifacts`, `swapPartnerFooter`): climb from the removed element through `a span strong em b i u font p div table tbody tr td th` only while everything else inside the wrapper is visually empty (after dropping tags, comments, whitespace, `&nbsp;` and zero-width fillers, with no `<img`). Never climb into `<center>`, `<body>`, the KP header or a wrapper whose conditional comments would be left with unpaired `table/tr/td` tags. A `td`/`th` that ends up as the outermost element keeps its cell: only its inner content is removed, so rows that still have other cells keep their shape.
+- **Gotcha:** substituting partner-derived text into a template string with `String.replace` must use a function replacer (`() => text`). A string replacement turns `$&`, `$1` or `$$` in the partner's text into something else; the disclaimer slot fill is guarded by the harness row "a '$&' inside the disclaimer survives the slot replacement".
+
 ### `stripQuillEmptyParagraphs`
 
 - **Location:** `index.html` — grep `function stripQuillEmptyParagraphs`.

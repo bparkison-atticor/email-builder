@@ -1446,7 +1446,14 @@ const SWEET_JAMES_PARTNER = {
   // Marketer-editable copy: the sentence shown under the co-branded header.
   headerSentence: 'Keller Postman is sharing this newsletter from our partner firm, Sweet James Accident Attorneys.',
   // Width (px) the standalone header is compiled at; matches the partner's layout table.
-  contentWidth: 660
+  contentWidth: 660,
+  // Marks the SJ attorney-advertising disclaimer in their file. Confirmed against
+  // the Sep26 export (fixtures/SJ-Newsletter-100126.html): the text begins
+  // "Attorney Advertising. SweetJames.com ...".
+  disclaimerMatcher: /attorney advertising/i,
+  // The three footer lines, styled like kpSweetJamesReferral.disclosureHtml
+  // (without its per-recipient "sent to" line, which the partner flow lacks).
+  footerLinesHtml: `<p style="font-size:14px;color:#0A1D40;margin:0 0 2px 0;"><strong>Keller Postman LLC</strong></p><p style="margin:0 0 12px 0;">150 North Riverside Plaza, Suite 4100, Chicago, IL 60606</p><p style="margin:0;">Our partner firm: Sweet James Accident Attorneys</p>`
 };
 
 // Partner-mode error messages. Same rule as humanizeTemplateError: never show
@@ -1459,6 +1466,10 @@ const PARTNER_ERROR_MESSAGES = {
   'header-anchor-missing': 'Partner newsletter: couldn\'t find where the Keller Postman header goes. This file doesn\'t have the usual Sweet James layout (the newsletter should sit in a centered block right after the hidden preview text). Re-export it from Mailchimp, or ask Sweet James for the original file.',
   'already-processed': 'Partner newsletter: this file already has the Keller Postman header. It looks like output copied from this tool. Paste the original Sweet James file instead.',
   'header-compile-failed': 'Partner newsletter: the Keller Postman header couldn\'t be built. This is a problem in the app, not in your file. Tell the Email Builder maintainer.',
+  'footer-missing': 'Partner newsletter: couldn\'t find Mailchimp\'s footer section, so Sweet James\'s unsubscribe links can\'t be removed safely. Re-export the newsletter from Mailchimp, or ask Sweet James for the original file.',
+  'disclaimer-missing': 'Partner newsletter: couldn\'t find Sweet James\'s attorney-advertising disclaimer. It must be included when Keller Postman sends this. Ask Sweet James to confirm it is in this month\'s file.',
+  'mailchimp-link-left': 'Partner newsletter: a Mailchimp link is still in the email after cleanup. Don\'t send it; tell the Email Builder maintainer.',
+  'footer-compile-failed': 'Partner newsletter: the Keller Postman footer couldn\'t be built. This is a problem in the app, not in your file. Tell the Email Builder maintainer.',
   'internal': 'Partner newsletter: something went wrong while preparing this newsletter. Reload the page and try again; if it keeps happening, tell the Email Builder maintainer.'
 };
 function humanizePartnerError(code) {
@@ -1561,7 +1572,7 @@ function getPartnerHeaderHtml() {
 // concatenation only (no .replace): headerHtml may contain $ sequences.
 function injectPartnerHeader(html, headerHtml) {
   const s = String(html ?? '');
-  if (/\bkp-partner-header\b/.test(s)) return { html: s, error: humanizePartnerError('already-processed') };
+  if (/\bkp-partner-(header|footer)\b/.test(s)) return { html: s, error: humanizePartnerError('already-processed') };
   const bodyOpen = /<body\b[^>]*>/i.exec(s);
   if (!bodyOpen) return { html: s, error: humanizePartnerError('not-a-document') };
   const centerRe = /<center\b/gi;
@@ -1571,9 +1582,465 @@ function injectPartnerHeader(html, headerHtml) {
   return { html: s.slice(0, m.index) + headerHtml + s.slice(m.index), error: '' };
 }
 
+// ---- Mailchimp cleanup and KP footer (TASK-049) ----
+// Everything below is string-level on purpose: partner HTML is only ever cut
+// and joined at computed offsets, never parsed and re-serialized, because that
+// would rewrite Outlook conditional comments and VML. The delimiters are built
+// from parts so this script never contains a literal comment opener or closer.
+const PN_COMMENT_OPEN = '<!' + '--';
+const PN_COMMENT_CLOSE = '--' + '>';
+const PN_VOID_TAGS = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr']);
+const PN_TAG_SRC = '<(\\/?)([a-zA-Z][\\w:.-]*)((?:"[^"]*"|\'[^\']*\'|[^\'">])*)>';
+
+// findHtmlCommentRanges(html) returns [{ start, end, conditional }].
+// Each range runs from an opener to the first closer after it. `conditional`
+// is true for an Outlook/IE conditional (body starts with "[if"). A
+// downlevel-revealed opener closes immediately, so the content it reveals is in
+// no range.
+function findHtmlCommentRanges(html) {
+  const s = String(html ?? '');
+  const out = [];
+  let i = 0;
+  for (;;) {
+    const a = s.indexOf(PN_COMMENT_OPEN, i);
+    if (a === -1) break;
+    let end;
+    if (s[a + 4] === '>') {
+      end = a + 5; // an empty comment closes right after its opener
+    } else if (s.startsWith('->', a + 4)) {
+      end = a + 6;
+    } else {
+      const b = s.indexOf(PN_COMMENT_CLOSE, a + 4);
+      end = b === -1 ? s.length : b + PN_COMMENT_CLOSE.length;
+    }
+    out.push({ start: a, end, conditional: s.startsWith('[if', a + 4) });
+    i = end;
+  }
+  return out;
+}
+
+// Index of the comment range containing `pos`, or -1. `comments` is sorted.
+function pnCommentAt(comments, pos) {
+  let lo = 0, hi = comments.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    const c = comments[mid];
+    if (pos < c.start) hi = mid - 1;
+    else if (pos >= c.end) lo = mid + 1;
+    else return mid;
+  }
+  return -1;
+}
+
+// Calls cb(match) for every tag token in [from, to) that is not inside one of
+// `comments`; cb returns true to stop.
+function pnForEachTag(s, from, to, comments, cb) {
+  const re = new RegExp(PN_TAG_SRC, 'g');
+  re.lastIndex = from;
+  let m;
+  while ((m = re.exec(s)) !== null) {
+    if (m.index >= to) break;
+    const ci = comments.length ? pnCommentAt(comments, m.index) : -1;
+    if (ci !== -1) { re.lastIndex = comments[ci].end; continue; }
+    if (cb(m)) return;
+  }
+}
+
+function pnIsSelfClosing(m) {
+  return PN_VOID_TAGS.has(m[2].toLowerCase()) || /\/\s*$/.test(m[3]);
+}
+
+// findElementRange(html, openIndex, comments?) returns { start, end, tag } or null.
+// `openIndex` must be the position of an opening tag. Void and self-closed tags
+// end at their own `>`. Otherwise same-name opens and closes are counted to
+// depth 0, skipping comments (their tags are not part of the document). When
+// the open tag itself sits inside a comment (a VML copy), the scan stays inside
+// that comment, with no comment skipping. Unbalanced input returns null.
+function findElementRange(html, openIndex, comments) {
+  const s = String(html ?? '');
+  const open = new RegExp(PN_TAG_SRC, 'y');
+  open.lastIndex = openIndex;
+  const m = open.exec(s);
+  if (!m || m[1]) return null;
+  const tag = m[2].toLowerCase();
+  const openEnd = openIndex + m[0].length;
+  if (pnIsSelfClosing(m)) return { start: openIndex, end: openEnd, tag };
+  const cs = comments || findHtmlCommentRanges(s);
+  const ci = pnCommentAt(cs, openIndex);
+  const limit = ci === -1 ? s.length : cs[ci].end;
+  const scanComments = ci === -1 ? cs : [];
+  let depth = 1;
+  let end = -1;
+  pnForEachTag(s, openEnd, limit, scanComments, (t) => {
+    if (t[2].toLowerCase() !== tag || t.index + t[0].length > limit) return false;
+    if (t[1]) {
+      depth--;
+      if (depth === 0) { end = t.index + t[0].length; return true; }
+    } else if (!pnIsSelfClosing(t)) {
+      depth++;
+    }
+    return false;
+  });
+  return end === -1 ? null : { start: openIndex, end, tag };
+}
+
+// findEnclosingElement(html, start, end, comments?) returns the nearest element
+// whose range strictly contains [start, end), or null. One forward pass keeps
+// a stack of the tags still open before `start`; the stack is then walked from
+// the top, each candidate confirmed with findElementRange.
+function findEnclosingElement(html, start, end, comments) {
+  const s = String(html ?? '');
+  const cs = comments || findHtmlCommentRanges(s);
+  const stack = [];
+  pnForEachTag(s, 0, start, cs, (m) => {
+    if (m.index + m[0].length > start) return true;
+    const name = m[2].toLowerCase();
+    if (m[1]) {
+      const k = stack.map(e => e.tag).lastIndexOf(name);
+      if (k !== -1) stack.length = k;
+    } else if (!pnIsSelfClosing(m)) {
+      stack.push({ start: m.index, tag: name });
+    }
+    return false;
+  });
+  for (let k = stack.length - 1; k >= 0; k--) {
+    const r = findElementRange(s, stack[k].start, cs);
+    if (r && r.start <= start && r.end >= end && (r.start < start || r.end > end)) return r;
+  }
+  return null;
+}
+
+// findPartnerHrefs(html) returns [{ attrStart, valueStart, valueEnd, value, tag, where }].
+// `where` is 'comment' (plain comment), 'outlook-vml' (a v: tag inside a
+// conditional comment), 'outlook-only' (any other tag inside a conditional
+// comment) or 'email'. <link> and <base> owners are skipped.
+function findPartnerHrefs(html, comments) {
+  const s = String(html ?? '');
+  const cs = comments || findHtmlCommentRanges(s);
+  const re = /(?<![\w:-])href\s*=\s*(["'])([\s\S]*?)\1/gi;
+  const out = [];
+  let m;
+  while ((m = re.exec(s)) !== null) {
+    const lt = s.lastIndexOf('<', m.index);
+    const nm = lt === -1 ? null : /^<([a-zA-Z][\w:.-]*)/.exec(s.slice(lt, lt + 40));
+    if (!nm) continue;
+    const tag = nm[1].toLowerCase();
+    if (tag === 'link' || tag === 'base') continue;
+    const valueEnd = m.index + m[0].length - 1;
+    const valueStart = valueEnd - m[2].length;
+    const ci = pnCommentAt(cs, m.index);
+    let where = 'email';
+    if (ci !== -1) where = !cs[ci].conditional ? 'comment' : (tag.startsWith('v:') ? 'outlook-vml' : 'outlook-only');
+    out.push({ attrStart: m.index, valueStart, valueEnd, value: m[2], tag, where });
+  }
+  return out;
+}
+
+const MAILCHIMP_ARTIFACT_HOSTS = ['campaign-archive.com', 'forward-to-friend.com', 'list-manage.com'];
+function isMailchimpArtifactHref(value) {
+  let host;
+  try {
+    host = new URL(String(value).split('&amp;').join('&').trim()).hostname.toLowerCase();
+  } catch (e) {
+    return false;
+  }
+  return MAILCHIMP_ARTIFACT_HOSTS.some(h => host === h || host.endsWith('.' + h));
+}
+
+const REMOVABLE_WRAPPER_TAGS = new Set(['a', 'span', 'strong', 'em', 'b', 'i', 'u', 'font', 'p', 'div', 'table', 'tbody', 'tr', 'td', 'th']);
+
+// True when markup shows nothing a reader can see: no text, no image. Comments
+// and tags are dropped first; spaces, nbsp and zero-width fillers count as empty.
+function pnIsVisuallyEmpty(fragment) {
+  let f = String(fragment);
+  const cs = findHtmlCommentRanges(f);
+  for (let k = cs.length - 1; k >= 0; k--) f = f.slice(0, cs[k].start) + f.slice(cs[k].end);
+  if (/<(img|hr|video|iframe|svg|input|button)\b/i.test(f)) return false;
+  const text = f.replace(/<[^>]*>/g, '')
+    .replace(/&(nbsp|zwnj|zwj|shy);|&#(160|847|8204|8205|173|xA0|x34F|x200C);/gi, '')
+    .replace(/[\s ­͏​-‍﻿]/g, '');
+  return text === '';
+}
+
+// Outlook table scaffolding inside conditional comments must stay paired. A
+// candidate range is refused when the conditional comments inside it open more
+// (or fewer) table/tr/td tags than they close.
+function pnConditionalsBalanced(s, start, end, comments) {
+  const counts = {};
+  for (const c of comments) {
+    if (!c.conditional || c.end <= start || c.start >= end) continue;
+    const body = s.slice(c.start, c.end);
+    const re = /<(\/?)(table|tr|td|th)\b/gi;
+    let m;
+    while ((m = re.exec(body)) !== null) {
+      const k = m[2].toLowerCase();
+      counts[k] = (counts[k] || 0) + (m[1] ? -1 : 1);
+    }
+  }
+  return Object.values(counts).every(v => v === 0);
+}
+
+function pnPartialCommentOverlap(start, end, comments) {
+  return comments.some(c => {
+    if (c.start >= end || c.end <= start) return false;
+    const inside = c.start >= start && c.end <= end;
+    const contains = c.start <= start && c.end >= end;
+    return !inside && !contains;
+  });
+}
+
+// Climbs from a removed element outward through wrappers that would be left
+// visually empty, never into <body>, <center>, the KP header or a wrapper whose
+// conditional comments would be left unpaired. Returns the final range; a
+// td/th result is flagged `cell` and only its inner content is removed, so a
+// row that still has other cells keeps its shape.
+function pnExpandRemovalRange(s, range, comments) {
+  let cur = range;
+  for (let n = 0; n < 60; n++) {
+    const enc = findEnclosingElement(s, cur.start, cur.end, comments);
+    if (!enc || !REMOVABLE_WRAPPER_TAGS.has(enc.tag)) break;
+    const outside = s.slice(enc.start, cur.start) + s.slice(cur.end, enc.end);
+    if (!pnIsVisuallyEmpty(outside)) break;
+    if (/\bkp-partner-(header|footer)\b/.test(s.slice(enc.start, enc.end))) break;
+    if (pnPartialCommentOverlap(enc.start, enc.end, comments)) break;
+    if (!pnConditionalsBalanced(s, enc.start, enc.end, comments)) break;
+    cur = enc;
+  }
+  if (cur.tag === 'td' || cur.tag === 'th') {
+    const open = new RegExp(PN_TAG_SRC, 'y');
+    open.lastIndex = cur.start;
+    const m = open.exec(s);
+    return { start: cur.start + m[0].length, end: s.lastIndexOf('<', cur.end - 1), tag: cur.tag, cell: true };
+  }
+  return { start: cur.start, end: cur.end, tag: cur.tag, cell: false };
+}
+
+// removeMailchimpArtifacts(html) returns { html, removed }.
+// Removes every Mailchimp-only link (view in browser, forward to a friend, any
+// list-manage link) with the wrappers it leaves empty, then the tracking pixel
+// placeholder. `removed` holds one link-report record per removed href.
+function removeMailchimpArtifacts(html) {
+  let s = String(html ?? '');
+  const removed = [];
+  let skip = 0;
+  for (let n = 0; n < 50; n++) {
+    const comments = findHtmlCommentRanges(s);
+    const hrefs = findPartnerHrefs(s, comments);
+    const hit = hrefs.filter(h => isMailchimpArtifactHref(h.value))[skip];
+    if (!hit) break;
+    const owner = findElementRange(s, s.lastIndexOf('<', hit.attrStart), comments);
+    let range = null;
+    if (owner) {
+      range = hit.where === 'email' ? pnExpandRemovalRange(s, owner, comments) : { start: owner.start, end: owner.end };
+      if (range.end < range.start || pnPartialCommentOverlap(range.start, range.end, comments)) range = null;
+    }
+    if (!range) { skip++; continue; }
+    hrefs.filter(h => isMailchimpArtifactHref(h.value) && h.attrStart >= range.start && h.attrStart < range.end)
+      .forEach(h => removed.push({ before: h.value, after: '', status: 'removed: Mailchimp', where: h.where }));
+    s = s.slice(0, range.start) + s.slice(range.end);
+  }
+  const pixelRe = new RegExp(PN_COMMENT_OPEN + '\\s*MCE_TRACKING_PIXEL\\s*' + PN_COMMENT_CLOSE, 'g');
+  s = s.replace(pixelRe, () => {
+    removed.push({ before: '(Mailchimp tracking pixel placeholder)', after: '', status: 'removed: Mailchimp', where: 'comment' });
+    return '';
+  });
+  return { html: s, removed };
+}
+
+// Pure. Standalone MJML document for the KP footer that follows a partner
+// newsletter. The disclaimer slot token is replaced after compiling (see
+// swapPartnerFooter) so MJML never touches the partner's disclaimer text.
+const PARTNER_DISCLAIMER_SLOT = 'EB_SJ_DISCLAIMER_SLOT';
+function buildPartnerFooterMjml(tpl, width) {
+  return `<mjml>
+  <mj-head>
+    <mj-attributes><mj-all font-family="${REFERRAL_SANS}" /></mj-attributes>
+  </mj-head>
+  <mj-body width="${width}px" background-color="#ffffff">
+    <mj-section css-class="kp-partner-footer" padding="24px 40px 32px 40px" background-color="#ffffff" border-top="1px solid #C9D0DC">
+      <mj-column>
+        <mj-text padding="0 0 12px 0" font-size="13px" line-height="1.6" color="${tpl.referral.colors.muted}">${SWEET_JAMES_PARTNER.footerLinesHtml}</mj-text>
+        <mj-text padding="0" font-size="12px" line-height="1.6" color="${tpl.referral.colors.muted}">${PARTNER_DISCLAIMER_SLOT}</mj-text>
+        <mj-text padding="12px 0 0 0" font-size="12px" color="#6b6b6b">${DEFAULT_UNSUBSCRIBE}</mj-text>
+      </mj-column>
+    </mj-section>
+  </mj-body>
+</mjml>`;
+}
+
+// Compiled once and cached, like the header.
+let partnerFooterCache = null;
+function getPartnerFooterHtml() {
+  if (partnerFooterCache) return partnerFooterCache;
+  try {
+    const out = mjml2html(
+      buildPartnerFooterMjml(templates[SWEET_JAMES_PARTNER.headerTemplateKey], SWEET_JAMES_PARTNER.contentWidth),
+      { validationLevel: 'soft' }
+    );
+    const html = extractMjmlBodyFragment(out.html);
+    partnerFooterCache = html.includes(PARTNER_DISCLAIMER_SLOT)
+      ? { html, error: '' }
+      : { html: '', error: humanizePartnerError('footer-compile-failed') };
+  } catch (e) {
+    // Never surface the MJML exception text.
+    partnerFooterCache = { html: '', error: humanizePartnerError('footer-compile-failed') };
+  }
+  return partnerFooterCache;
+}
+
+// Elements (outside comments) whose class list includes mceFooterSection,
+// outermost only, as ranges.
+function pnFindFooterRanges(s, comments) {
+  const found = [];
+  pnForEachTag(s, 0, s.length, comments, (m) => {
+    if (m[1]) return false;
+    const cm = /\bclass\s*=\s*(["'])([\s\S]*?)\1/i.exec(m[3]);
+    if (!cm || !cm[2].split(/\s+/).includes('mceFooterSection')) return false;
+    if (found.some(f => m.index >= f.start && m.index < f.end)) return false;
+    const r = findElementRange(s, m.index, comments);
+    if (r) found.push(r);
+    return false;
+  });
+  return found;
+}
+
+// First disclaimerMatcher hit outside comments and tags, with the innermost
+// p/div/td around it: { index, el } or null.
+function pnFindDisclaimer(s, comments) {
+  const base = SWEET_JAMES_PARTNER.disclaimerMatcher;
+  const re = new RegExp(base.source, base.flags.includes('g') ? base.flags : base.flags + 'g');
+  let m;
+  while ((m = re.exec(s)) !== null) {
+    if (m[0] === '') { re.lastIndex++; continue; }
+    if (pnCommentAt(comments, m.index) !== -1) continue;
+    if (s.lastIndexOf('<', m.index) > s.lastIndexOf('>', m.index)) continue;
+    let r = { start: m.index, end: m.index + m[0].length };
+    for (let n = 0; n < 40; n++) {
+      const enc = findEnclosingElement(s, r.start, r.end, comments);
+      if (!enc) break;
+      if (enc.tag === 'p' || enc.tag === 'div' || enc.tag === 'td') return { index: m.index, el: enc };
+      r = enc;
+    }
+  }
+  return null;
+}
+
+// Drops the Mailchimp footer's own CSS rules from <style> blocks (the class
+// name must not linger in the output). Selectors that do not mention it stay.
+function pnStripFooterCss(s) {
+  const styleRe = /(<style\b[^>]*>)([\s\S]*?)(<\/style\s*>)/gi;
+  const pieces = [];
+  let last = 0;
+  let m;
+  while ((m = styleRe.exec(s)) !== null) {
+    const css = m[2];
+    if (!css.includes('mceFooterSection')) continue;
+    const ruleRe = /([^{}]*\bmceFooterSection\b[^{}]*)\{[^{}]*\}/g;
+    let out = '';
+    let at = 0;
+    let r;
+    while ((r = ruleRe.exec(css)) !== null) {
+      const keep = r[1].split(',').filter(x => !/\bmceFooterSection\b/.test(x));
+      out += css.slice(at, r.index);
+      if (keep.length) out += keep.join(',') + r[0].slice(r[1].length);
+      at = r.index + r[0].length;
+    }
+    out += css.slice(at);
+    const bodyStart = m.index + m[1].length;
+    pieces.push(s.slice(last, bodyStart), out);
+    last = bodyStart + css.length;
+  }
+  pieces.push(s.slice(last));
+  return pieces.join('');
+}
+
+// swapPartnerFooter(html, footerHtml) returns { html, removed, disclaimerHtml, error }.
+// Removes the Mailchimp footer (and the wrappers it leaves empty), keeps the
+// attorney-advertising disclaimer exactly once, and inserts the KP footer after
+// the last </center>. A disclaimer inside the removed footer is carried
+// verbatim into the footer's slot; one outside it stays where it is.
+function swapPartnerFooter(html, footerHtml) {
+  const s0 = String(html ?? '');
+  const fail = (code) => ({ html: s0, removed: [], disclaimerHtml: '', error: humanizePartnerError(code) });
+  const comments = findHtmlCommentRanges(s0);
+  const footers = pnFindFooterRanges(s0, comments);
+  if (!footers.length) return fail('footer-missing');
+  const disc = pnFindDisclaimer(s0, comments);
+  if (!disc) return fail('disclaimer-missing');
+  const ranges = footers.map(f => pnExpandRemovalRange(s0, f, comments)).sort((a, b) => a.start - b.start);
+  const merged = [];
+  for (const r of ranges) {
+    const prev = merged[merged.length - 1];
+    if (prev && r.start < prev.end) prev.end = Math.max(prev.end, r.end);
+    else merged.push({ start: r.start, end: r.end });
+  }
+  if (merged.some(r => pnPartialCommentOverlap(r.start, r.end, comments))) return fail('footer-missing');
+  const holder = merged.find(r => disc.index >= r.start && disc.index < r.end);
+  let disclaimerHtml;
+  let slotContent = '';
+  if (holder) {
+    const el = disc.el;
+    let a = el.start;
+    let b = el.end;
+    if (el.tag === 'td') {
+      const open = new RegExp(PN_TAG_SRC, 'y');
+      open.lastIndex = el.start;
+      a = el.start + open.exec(s0)[0].length;
+      b = s0.lastIndexOf('<', el.end - 1);
+    }
+    disclaimerHtml = s0.slice(Math.max(a, holder.start), Math.min(b, holder.end));
+    slotContent = disclaimerHtml;
+  } else {
+    disclaimerHtml = s0.slice(disc.el.start, disc.el.end);
+  }
+  const removed = [];
+  findPartnerHrefs(s0, comments)
+    .filter(h => merged.some(r => h.attrStart >= r.start && h.attrStart < r.end))
+    .forEach(h => removed.push({ before: h.value, after: '', status: 'removed: Mailchimp', where: h.where }));
+  let s = s0;
+  for (let k = merged.length - 1; k >= 0; k--) s = s.slice(0, merged[k].start) + s.slice(merged[k].end);
+  s = pnStripFooterCss(s);
+  // Function replacer: a "$&" or "$1" inside the partner's text must stay literal.
+  const kpFooter = String(footerHtml).replace(PARTNER_DISCLAIMER_SLOT, () => slotContent);
+  const cs = findHtmlCommentRanges(s);
+  let bodyClose = -1;
+  const bodyRe = /<\/body\s*>/gi;
+  let m;
+  while ((m = bodyRe.exec(s)) !== null) if (pnCommentAt(cs, m.index) === -1) bodyClose = m.index;
+  if (bodyClose === -1) bodyClose = s.length;
+  let at = bodyClose;
+  const centerRe = /<\/center\s*>/gi;
+  while ((m = centerRe.exec(s)) !== null) {
+    if (m.index < bodyClose && pnCommentAt(cs, m.index) === -1) at = m.index + m[0].length;
+  }
+  return { html: s.slice(0, at) + kpFooter + s.slice(at), removed, disclaimerHtml, error: '' };
+}
+
+// Anything Mailchimp-hosted still linked after cleanup.
+function findMailchimpLeftovers(html) {
+  return findPartnerHrefs(html).filter(h => isMailchimpArtifactHref(h.value));
+}
+
+// Leftover Mailchimp merge tags outside comments: a notice string, or ''.
+function partnerMergeTagNotice(html) {
+  const s = String(html ?? '');
+  const cs = findHtmlCommentRanges(s);
+  const hits = [];
+  const re = /\*\|[A-Z0-9_:]{1,60}\|\*|\[UNIQID\]/gi;
+  let m;
+  while ((m = re.exec(s)) !== null) {
+    if (pnCommentAt(cs, m.index) === -1) hits.push(m[0]);
+  }
+  if (!hits.length) return '';
+  const examples = [...new Set(hits)].slice(0, 3).join(', ');
+  const n = hits.length;
+  return 'Partner newsletter: ' + n + ' leftover Mailchimp merge tag' + (n === 1 ? '' : 's') + ' (' + examples + ') will show as literal text in SendGrid.';
+}
+
 function defaultPartnerParts() {
   const h = getPartnerHeaderHtml();
-  return { headerHtml: h.html, headerError: h.error };
+  const f = getPartnerFooterHtml();
+  return { headerHtml: h.html, headerError: h.error, footerHtml: f.html, footerError: f.error };
 }
 
 // buildPartnerNewsletter(source) -> {
@@ -1581,12 +2048,15 @@ function defaultPartnerParts() {
 //   html,       // the string that Copy HTML / View HTML export
 //   sourceHtml, // the unwrapped partner string, before the header splice and any later transforms
 //   unwrapped,  // true when an outer wrapper document was removed
-//   links,      // reserved: later tasks list the links found in the file
-//   notices,    // reserved: later tasks add non-fatal warnings (strings)
+//   links,      // removed-link records { before, after, status, where }; later tasks add the kept links
+//   notices,    // non-fatal warnings (strings), e.g. leftover Mailchimp merge tags
 //   error       // '' or a humanizePartnerError message
 // }
-// Pure and string-only. `parts` = { headerHtml, headerError } carries the
-// precompiled KP header (default: the memoized one); tests pass a stub.
+// Pure and string-only. `parts` = { headerHtml, headerError, footerHtml, footerError }
+// carries the precompiled KP header and footer (default: the memoized ones);
+// tests pass stubs. A parts object without footer keys gets the real footer.
+// Order: unwrap, body check, header splice, Mailchimp cleanup, footer swap,
+// leftover guards.
 // Later tasks extend this shape and add parameters.
 function buildPartnerNewsletter(source, parts = defaultPartnerParts()) {
   const raw = String(source ?? '');
@@ -1600,7 +2070,17 @@ function buildPartnerNewsletter(source, parts = defaultPartnerParts()) {
   if (parts.headerError) { result.error = parts.headerError; return result; }
   const inj = injectPartnerHeader(un.html, parts.headerHtml);
   if (inj.error) { result.error = inj.error; return result; }
-  result.html = inj.html;
+  const footerError = 'footerError' in parts ? parts.footerError : getPartnerFooterHtml().error;
+  const footerHtml = 'footerHtml' in parts ? parts.footerHtml : getPartnerFooterHtml().html;
+  if (footerError) { result.error = footerError; return result; }
+  const cleaned = removeMailchimpArtifacts(inj.html);
+  const swapped = swapPartnerFooter(cleaned.html, footerHtml);
+  if (swapped.error) { result.error = swapped.error; return result; }
+  if (findMailchimpLeftovers(swapped.html).length) { result.error = humanizePartnerError('mailchimp-link-left'); return result; }
+  result.links = cleaned.removed.concat(swapped.removed);
+  const mergeNotice = partnerMergeTagNotice(swapped.html);
+  if (mergeNotice) result.notices.push(mergeNotice);
+  result.html = swapped.html;
   return result;
 }
 
@@ -5186,6 +5666,203 @@ function renderTestHarness() {
     },
   ]);
 
+  // --- Section 21c: Mailchimp cleanup and KP footer (IDEA-010, TASK-049) ---
+  harnessSection(body, 'Partner newsletter — Mailchimp cleanup and KP footer');
+  // Synthetic docs are single-line and built from these pieces.
+  const PC_DOC = (inner) => '<!DOCTYPE html><html><head><title>T</title></head><body><center>' + inner + '</center></body></html>';
+  const PC_FOOT = (inner) => '<table class="x mceFooterSection"><tbody><tr><td>' + inner + '</td></tr></tbody></table>';
+  const PC_DISC = 'Attorney Advertising. Offices in Phoenix &amp; Atlanta.';
+  const PC_LINK = (host, text) => '<a href="https://us1.' + host + '/go?e=[UNIQID]&amp;u=1">' + text + '</a>';
+  const PC_FOOTER_STUB = '<div class="kp-partner-footer">F|' + PARTNER_DISCLAIMER_SLOT + '|</div>';
+  const PC_PARTS = { headerHtml: PH_STUB, headerError: '', footerHtml: PC_FOOTER_STUB, footerError: '' };
+  const pcMso = (inner) => PN_C + '[if mso]>' + inner + '<![endif]' + PN_E;
+  renderPredicateFixtures(body, [
+    {
+      label: 'Partner scan: findElementRange handles nesting, void tags and unbalanced input',
+      check() {
+        const nest = '<div><div>x</div></div>';
+        const r1 = findElementRange(nest, 0);
+        const br = findElementRange('<br>z', 0);
+        const selfClosed = findElementRange('<img src="a" />z', 0);
+        const unbalanced = findElementRange('<p>y', 0);
+        const cm = '<div>' + PN_C + ' </div> ' + PN_E + 'x</div>';
+        const r2 = findElementRange(cm, 0);
+        const inner = findEnclosingElement(nest, 10, 11);
+        const outer = findEnclosingElement(nest, 5, 17);
+        return !!r1 && r1.end === nest.length && r1.tag === 'div'
+          && !!br && br.end === 4 && !!selfClosed && selfClosed.end === 15 && unbalanced === null
+          && !!r2 && r2.end === cm.length
+          && !!inner && inner.start === 5 && inner.end === 17 && !!outer && outer.start === 0 && outer.end === nest.length;
+      },
+      description: 'Elements are found by counting same-name opens and closes; void and self-closed tags end at their own bracket; tags inside comments are ignored; unbalanced input returns null; the enclosing element strictly contains the range.',
+    },
+    {
+      label: 'Partner scan: comment ranges classify mso conditionals and downlevel-revealed blocks correctly',
+      check() {
+        const doc = pcMso('<td>') + 'A' + PN_C + ' note ' + PN_E + PN_C + '[if !mso]><!' + PN_E + '<b>real</b>' + PN_C + '<![endif]' + PN_E + PN_C + PN_E + 'Z';
+        const rs = findHtmlCommentRanges(doc);
+        const real = doc.indexOf('<b>real</b>');
+        return rs.length === 5
+          && rs.map(r => r.conditional).join() === 'true,false,true,false,false'
+          && rs.every(r => !(real >= r.start && real < r.end));
+      },
+      description: 'The revealed opener closes immediately so content after it is not inside a comment; only bodies starting with [if count as conditional.',
+    },
+    {
+      label: 'Partner scan: findPartnerHrefs reports where (email / outlook-only / outlook-vml / comment) and skips <link>',
+      check() {
+        const doc = '<link href="x.css"><a href="https://e.com/a">A</a>' + PN_C + '[if mso]><a href="https://e.com/o">O</a><v:roundrect href=\'https://e.com/v\'></v:roundrect><![endif]' + PN_E + PN_C + ' <a href="https://e.com/c">C</a> ' + PN_E;
+        const hs = findPartnerHrefs(doc);
+        return hs.length === 4
+          && hs.map(h => h.where).join() === 'email,outlook-only,outlook-vml,comment'
+          && hs.map(h => h.tag).join() === 'a,a,v:roundrect,a'
+          && hs.every(h => doc.slice(h.valueStart, h.valueEnd) === h.value);
+      },
+      description: 'Both quote styles are read, the owning tag and its comment context are classified, and offsets slice back to the value.',
+    },
+    {
+      label: 'Partner cleanup: view-in-browser link and its now-empty paragraph are removed',
+      check() {
+        const r = removeMailchimpArtifacts(PC_DOC('<p>' + PC_LINK('campaign-archive.com', 'View') + '</p><p>Keep</p>'));
+        return r.html === PC_DOC('<p>Keep</p>') && r.removed.length === 1 && r.removed[0].status === 'removed: Mailchimp';
+      },
+      description: 'The paragraph holding only the link goes with it; neighbouring content is untouched.',
+    },
+    {
+      label: 'Partner cleanup: forward-to-friend removed from both the HTML and the VML copy',
+      check() {
+        const vml = pcMso('<v:roundrect href="https://us1.forward-to-friend.com/f?u=1"><v:textbox>Refer</v:textbox></v:roundrect>');
+        const r = removeMailchimpArtifacts(PC_DOC('<p>Hi</p>' + vml + '<p>' + PC_LINK('forward-to-friend.com', 'Refer') + '</p>'));
+        return r.html === PC_DOC('<p>Hi</p>' + pcMso('') + '') && r.removed.length === 2
+          && r.removed.map(x => x.where).sort().join() === 'email,outlook-vml';
+      },
+      description: 'The VML copy inside the conditional comment is cut out without touching the comment itself; the HTML copy goes with its empty paragraph.',
+    },
+    {
+      label: 'Partner cleanup: a link alone in a table cell empties the cell but keeps it',
+      check() {
+        const tbl = (a) => '<table><tbody><tr><td>' + a + '</td><td>Keep</td></tr></tbody></table>';
+        const r = removeMailchimpArtifacts(PC_DOC(tbl(PC_LINK('list-manage.com', 'Prefs'))));
+        return r.html === PC_DOC(tbl('')) && r.removed.length === 1;
+      },
+      description: 'A td whose row still has other cells keeps its shape: only its content is removed.',
+    },
+    {
+      label: 'Partner cleanup: removal never crosses a comment boundary',
+      check() {
+        const half = '<div>' + pcMso('<table><tr><td>') + '<p>' + PC_LINK('campaign-archive.com', 'View') + '</p></div>' + pcMso('</td></tr></table>');
+        const r1 = removeMailchimpArtifacts(PC_DOC(half));
+        const kept = PC_DOC('<div>' + pcMso('<table><tr><td>') + '</div>' + pcMso('</td></tr></table>'));
+        const straddle = '<a href="https://us1.list-manage.com/x">x' + pcMso('</a>');
+        const r2 = removeMailchimpArtifacts(PC_DOC(straddle));
+        const piped = buildPartnerNewsletter(PC_DOC(PC_FOOT('<p>' + PC_DISC + '</p>') + straddle), PC_PARTS);
+        return r1.html === kept
+          && r2.html === PC_DOC(straddle) && r2.removed.length === 0
+          && piped.error === humanizePartnerError('mailchimp-link-left');
+      },
+      description: 'A wrapper that holds only half of an Outlook table pair is not removed; a link whose element straddles a comment is left alone, and the leftover guard then blocks the output.',
+    },
+    {
+      label: 'Partner cleanup: list-manage link outside the footer is removed',
+      check() {
+        const r = removeMailchimpArtifacts(PC_DOC('<p>Update ' + PC_LINK('list-manage.com', 'prefs') + '</p>'));
+        return r.html === PC_DOC('<p>Update </p>') && r.removed.length === 1;
+      },
+      description: 'Any list-manage host, including subdomains, is an artifact wherever it sits.',
+    },
+    {
+      label: 'Partner cleanup: tracking pixel comment removed',
+      check() {
+        const r = removeMailchimpArtifacts(PC_DOC('<p>A</p>' + PN_C + 'MCE_TRACKING_PIXEL' + PN_E));
+        return r.html === PC_DOC('<p>A</p>') && r.removed.length === 1 && r.removed[0].status === 'removed: Mailchimp';
+      },
+      description: 'The placeholder comment goes and is recorded.',
+    },
+    {
+      label: 'Partner cleanup: leftover *|MERGE|* tags raise a notice, not an error',
+      check() {
+        const src = PC_DOC('<p>*|MC:SUBJECT|* hi *|FNAME|*</p>' + PN_C + ' *|IGNORED|* ' + PN_E + PC_FOOT('<p>' + PC_DISC + '</p>'));
+        const r = buildPartnerNewsletter(src, PC_PARTS);
+        return r.error === '' && r.notices.length === 1
+          && r.notices[0].startsWith('Partner newsletter:') && !/[<>]/.test(r.notices[0])
+          && r.notices[0].includes('*|MC:SUBJECT|*') && !r.notices[0].includes('IGNORED')
+          && r.html.includes('*|MC:SUBJECT|*');
+      },
+      description: 'Merge tags are listed (outside comments only) and left in place; they never block Copy.',
+    },
+    {
+      label: 'Partner footer: KP footer after the last </center> with address, partner line and {{{unsubscribe}}}',
+      check() {
+        const r = buildPartnerNewsletter(PC_DOC('<p>Body</p>' + PC_FOOT('<p>' + PC_DISC + '</p>')));
+        const i = r.html.indexOf('kp-partner-footer');
+        return r.error === '' && i > r.html.lastIndexOf('</center>') && i < r.html.lastIndexOf('</body>')
+          && r.html.includes('Keller Postman LLC')
+          && r.html.includes('150 North Riverside Plaza, Suite 4100, Chicago, IL 60606')
+          && r.html.includes('Our partner firm: Sweet James Accident Attorneys')
+          && r.html.includes('href="{{{unsubscribe}}}"');
+      },
+      description: 'Uses the real compiled footer: it follows the partner layout and carries the unsubscribe token.',
+    },
+    {
+      label: 'Partner footer: disclaimer inside the Mailchimp footer is carried verbatim',
+      check() {
+        const p = '<p style="font-size: 8px">' + PC_DISC + ' "q"</p>';
+        const r = buildPartnerNewsletter(PC_DOC('<p>Body</p>' + PC_FOOT('<p>Address</p>' + p)), PC_PARTS);
+        return r.error === '' && r.html.split(p).length - 1 === 1
+          && r.html.indexOf(p) > r.html.lastIndexOf('</center>')
+          && !r.html.includes('mceFooterSection') && !r.html.includes('Address');
+      },
+      description: 'The disclaimer element is lifted out of the removed footer byte for byte and lands in the KP footer slot, exactly once.',
+    },
+    {
+      label: 'Partner footer: disclaimer outside the footer stays in place and is not duplicated',
+      check() {
+        const p = '<p>' + PC_DISC + '</p>';
+        const r = buildPartnerNewsletter(PC_DOC(p + PC_FOOT('<p>Address</p>')), PC_PARTS);
+        return r.error === '' && r.html.split(p).length - 1 === 1
+          && r.html.indexOf(p) < r.html.lastIndexOf('</center>')
+          && r.html.includes('F||') && !r.html.includes('Address');
+      },
+      description: 'When the disclaimer is not part of the removed footer it is left where it is and the footer slot stays empty.',
+    },
+    {
+      label: "Partner footer: a '$&' inside the disclaimer survives the slot replacement",
+      check() {
+        const p = '<p>Attorney Advertising. Save $& and $1 and $$ and $`.</p>';
+        const r = buildPartnerNewsletter(PC_DOC(PC_FOOT(p)), PC_PARTS);
+        return r.error === '' && r.html.split(p).length - 1 === 1;
+      },
+      description: 'Replacement patterns in partner text are literal because the slot is filled with a function replacer.',
+    },
+    {
+      label: 'Partner footer: standalone footer compiles with zero MJML warnings at 660px',
+      check() {
+        const mjml = buildPartnerFooterMjml(phTpl, SWEET_JAMES_PARTNER.contentWidth);
+        const f = getPartnerFooterHtml();
+        return mjml2html(mjml, { validationLevel: 'soft' }).errors.length === 0 && mjml.includes('width="660px"')
+          && f.error === '' && !/<(html|head|body|style)\b/i.test(f.html)
+          && f.html.includes(PARTNER_DISCLAIMER_SLOT) && f.html.includes('class="kp-partner-footer"');
+      },
+      description: 'The footer is its own MJML document at the partner layout width and its fragment is body-only with the slot token intact.',
+    },
+    {
+      label: 'Partner footer: missing mceFooterSection blocks',
+      check() {
+        const r = buildPartnerNewsletter(PC_DOC('<p>' + PC_DISC + '</p>'), PC_PARTS);
+        return r.error === humanizePartnerError('footer-missing') && r.error.startsWith('Partner newsletter:') && !/[<>]/.test(r.error);
+      },
+      description: 'Without the Mailchimp footer there is no safe way to remove its unsubscribe links, so Copy is blocked with a plain-English error.',
+    },
+    {
+      label: 'Partner footer: missing disclaimer blocks',
+      check() {
+        const r = buildPartnerNewsletter(PC_DOC(PC_FOOT('<p>Address</p>')), PC_PARTS);
+        return r.error === humanizePartnerError('disclaimer-missing') && r.error.startsWith('Partner newsletter:') && !/[<>]/.test(r.error);
+      },
+      description: 'The SJ attorney-advertising disclaimer is a compliance requirement, so its absence blocks.',
+    },
+  ]);
+
   // --- Section 22: Sweet James fixture (async, must stay the LAST section) ---
   // Later partner-newsletter tasks insert their synthetic sections ABOVE this
   // one and push their fixture rows into the `fixtures` array below.
@@ -5255,6 +5932,54 @@ function renderTestHarness() {
             return out.error === '' && i > 0 && out.html.slice(0, i) + out.html.slice(i + h.length) === un.html;
           },
           description: 'Cutting the header back out must restore the unwrapped fixture byte for byte.',
+        },
+        {
+          label: 'Fixture: no Mailchimp artifacts or footer remain',
+          check() {
+            return built.error === ''
+              && ['campaign-archive.com', 'forward-to-friend.com', 'list-manage.com', 'MCE_TRACKING_PIXEL', '[UNIQID]', 'mceFooterSection']
+                .every(k => !built.html.includes(k));
+          },
+          description: 'None of the six Mailchimp markers survives anywhere in the output, including the footer CSS rule.',
+        },
+        {
+          label: 'Fixture: KP footer present with address, partner line and {{{unsubscribe}}}',
+          check() {
+            const i = built.html.indexOf('class="kp-partner-footer"');
+            return built.error === '' && i > built.html.lastIndexOf('</center>')
+              && built.html.includes('Keller Postman LLC')
+              && built.html.includes('150 North Riverside Plaza, Suite 4100, Chicago, IL 60606')
+              && built.html.includes('Our partner firm: Sweet James Accident Attorneys')
+              && built.html.includes('href="{{{unsubscribe}}}"');
+          },
+          description: 'The KP footer follows the partner layout and carries the unsubscribe token.',
+        },
+        {
+          label: 'Fixture: SJ disclaimer present verbatim exactly once',
+          check() {
+            const d = pnFindDisclaimer(un.html, findHtmlCommentRanges(un.html));
+            if (!d) return false;
+            const el = un.html.slice(d.el.start, d.el.end);
+            return el.length > 100 && built.html.split(el).length - 1 === 1;
+          },
+          description: 'The disclaimer element sliced from the source (same matcher and enclosing-element logic) occurs exactly once in the output.',
+        },
+        {
+          label: 'Fixture: conditional comment openers and closers stay balanced',
+          check() {
+            const opens = built.html.split(PN_C + '[if').length - 1;
+            const closes = built.html.split('<![endif]' + PN_E).length - 1;
+            return opens > 0 && opens === closes;
+          },
+          description: 'Removal never leaves an Outlook conditional comment half cut.',
+        },
+        {
+          label: 'Fixture: removed Mailchimp links are recorded',
+          check() {
+            const rec = (host) => built.links.some(l => l.status === 'removed: Mailchimp' && l.before.includes(host));
+            return rec('campaign-archive.com') && rec('forward-to-friend.com');
+          },
+          description: 'Every removed link is recorded for the link report.',
         },
       ];
       renderPredicateFixtures(partnerFixtureSection, fixtures);
