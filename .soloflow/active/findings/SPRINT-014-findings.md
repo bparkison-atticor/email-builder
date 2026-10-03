@@ -1,7 +1,7 @@
 ---
 sprint: SPRINT-014
-pending_count: 12
-last_updated: "2026-10-03T23:15:00.000Z"
+pending_count: 18
+last_updated: "2026-10-03T23:55:00.000Z"
 ---
 # Findings Queue
 
@@ -145,4 +145,64 @@ SPRINT-014 started with missing infra: maestro, playwright; tests deferred.
 - **location:** index.html:1998 (`swapPartnerFooter`: `if (merged.some(r => pnPartialCommentOverlap(...))) return fail('footer-missing')`); index.html:1810 and index.html:2008 (duplicated td inner-content slicing)
 - **description:** (1) When the footer *is* found but its removal range would cut through an Outlook comment, the user sees `footer-missing` ("couldn't find Mailchimp's footer section ... Re-export the newsletter"). That message is false, and re-exporting will not help: this is an app limitation, the same class as `mailchimp-link-left`. (2) The "inner content of a td" computation is open-coded twice: a sticky `PN_TAG_SRC` exec for the open-tag length, plus `lastIndexOf('<', end - 1)`. One copy is in `pnExpandRemovalRange` and the other in the disclaimer carry in `swapPartnerFooter`.
 - **suggested_action:** (1) Add a `footer-unsafe` code to `PARTNER_ERROR_MESSAGES`, e.g. "Partner newsletter: Mailchimp's footer couldn't be removed without breaking the Outlook layout. Don't send it; tell the Email Builder maintainer.", and return it at line 1998. (2) Extract `pnElementInnerRange(s, el)` returning `{ start, end }`, and call it from both sites.
+- **resolved_by:**
+
+## FIND-SPRINT-014-15
+- **source:** TASK-050 (verifier)
+- **type:** bug
+- **severity:** medium
+- **status:** open
+- **location:** index.html (`rewritePartnerUtm` vs `classifyPartnerHref`)
+- **description:** `classifyPartnerHref` trims the href before reading its host, but `rewritePartnerUtm` works on the untrimmed value. When an href has trailing whitespace, the query is therefore appended after the space. The verifier reproduced this in a node vm: `rewritePartnerUtm(' https://sweetjames.com/a ', 'lbl')` returns `' https://sweetjames.com/a ?utm_source=...'`. Browsers strip only leading and trailing whitespace from a URL, so the inner space becomes `%20` in the path (`/a%20`) and the link most likely 404s. The link report shows this as an ordinary "Rewritten" row. The Sep26 fixture has no padded hrefs, but hand-edited or code-your-own Mailchimp templates sometimes do.
+- **suggested_action:** In `rewritePartnerUtm` (or in `rewritePartnerLinks`), split off leading and trailing whitespace, rewrite the trimmed core, and re-attach the whitespace unchanged. Add a harness row: `' https://sweetjames.com/a '` becomes `' https://sweetjames.com/a?utm_...'` with the trailing space after the query. TASK-051's lint could also flag padded hrefs.
+- **resolved_by:**
+
+## FIND-SPRINT-014-16
+- **source:** TASK-050 (verifier)
+- **type:** bug
+- **severity:** low
+- **status:** open
+- **location:** index.html (`rewritePartnerUtm`: the fragment split at the first `#`)
+- **description:** An href that uses a numeric character reference as its separator (`&#38;` or `&#x26;`) is split at the entity's `#`. Everything after the entity is treated as the fragment. Node vm repro: `https://sweetjames.com/a?x=1&#38;y=2` becomes `...?x=1&utm_source=...&utm_content=lbl#38;y=2`, so `y=2` is silently moved into the fragment and dropped from the query. The split is exactly what the plan prescribes ("split off the fragment at the first `#`"). Mailchimp exports use raw `&` (the fixture has 0 `&amp;` and 0 `#` in any href), so this is an edge case.
+- **suggested_action:** Find the fragment at the first `#` that is not part of `&#\d+;` or `&#x[0-9a-f]+;`, and treat those references as separators, like `&amp;`. Alternatively, make `classifyPartnerHref` return a new skip reason such as `'skipped: unusual encoding'` when an href contains `&#`, so the report shows the link and leaves it untouched.
+- **resolved_by:**
+
+## FIND-SPRINT-014-17
+- **source:** TASK-050 (verifier)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** index.html (`pnNearestHeadingIn` / `findNearestHeading`; `buildLinkReportHtml` columns)
+- **description:** The utm_content rule is "nearest preceding heading", so a link that sits above its section's heading gets the previous section's label. This is common for Mailchimp image blocks. In the fixture, the scholarship image link (`.../sweet-james-scholarship-2026//?...`, rows 22–23 of the report) is tagged `utm_content=care_after_a_crash_a_california_clients_story` instead of `safe_roads_bright_futures_scholarship`. The footer home-logo link (rows 28–29) is tagged `join_our_team`. This is per plan, but it misattributes clicks in partner analytics, and the report has no Label column, so the marketer has to spot the slug inside the After URL. Two smaller points. (a) `slugifyPartnerLabel` drops accented letters to underscores, so 'tráfico' becomes `tr_fico`. That matters if Spanish editions are planned. (b) README says "Muted rows were not changed", but rows with status "Unchanged (already tagged)" are not muted. The summary also adds an " · N already tagged" segment that the plan's summary format does not have. This is harmless, and the executor disclosed it.
+- **suggested_action:** Consider preferring a heading inside the same Mailchimp block or section (for example the same `mceSection`/`mceLayout` row) over an earlier one, or the first heading that follows within the same block when none precedes it. Add a Label column to the report. Normalize the slug with NFD and strip combining marks before applying the `[^a-z0-9]` rule. Align the README sentence with the muting rule.
+- **resolved_by:**
+
+## FIND-SPRINT-014-18
+- **source:** TASK-050 (code-reviewer)
+- **type:** cleanup
+- **severity:** low
+- **status:** open
+- **location:** index.html:7907 (`openLinkReport`) and index.html:7849 (`runPartnerCopyAction`)
+- **description:** `openLinkReport()` repeats the first half of `runPartnerCopyAction()` line for line: the empty-source check with `markInvalid(els.partnerSource)` and the string 'Paste or upload the partner newsletter', then `render()` and the `!lastHtml` check with 'Can’t copy yet — see the message above the preview'. That leaves two copies of the gate and its two user-facing messages, which can drift apart. It also means a report-gated copy runs the full partner pipeline twice: `render()` in `openLinkReport`, then again in `runPartnerCopyAction` when `#linkReportCopy` is clicked. That pipeline is the header splice, the Mailchimp cleanup, the footer swap, the UTM rewrite and one DOMParser call per heading.
+- **suggested_action:** Extract `function validatePartnerCopy()` that returns `true` when it is OK to copy, or calls `markInvalid`/`showCopyError` and returns `false`. Have both `openLinkReport()` and `runPartnerCopyAction()` call it, so `runPartnerCopyAction` becomes `if (!validatePartnerCopy()) return 'validation-failed'; return copyTextToClipboard(lastHtml);`.
+- **resolved_by:**
+
+## FIND-SPRINT-014-19
+- **source:** TASK-050 (code-reviewer)
+- **type:** cleanup
+- **severity:** low
+- **status:** open
+- **location:** index.html:7968 (Escape keydown chain comment)
+- **description:** TASK-050 put `linkReportModal` into the Escape else-chain, but the comment just below it still says `#testHarness` "never stacks with linkModal/htmlModal". The chain now handles three modals ahead of the harness, so the comment no longer gives the full justification for handling the harness last.
+- **suggested_action:** Change the comment to "never stacks with linkModal/linkReportModal/htmlModal".
+- **resolved_by:**
+
+## FIND-SPRINT-014-20
+- **source:** TASK-050 (code-reviewer)
+- **type:** cleanup
+- **severity:** low
+- **status:** open
+- **location:** index.html:1775 (`isMailchimpArtifactHref`) vs index.html:2102 (`pnHostMatches`) / `classifyPartnerHref`
+- **description:** Two copies of the same host-allowlist logic now exist. `isMailchimpArtifactHref` (TASK-049) inlines `host === h || host.endsWith('.' + h)` and its own `new URL(value.split('&amp;').join('&').trim())` hostname read. `pnHostMatches` plus the URL block in `classifyPartnerHref` (TASK-050) do the same thing. The two differ slightly: classify also rejects non-http(s) protocols, and isMailchimpArtifactHref does not. A future fix to host matching, such as trailing-dot hosts or the entity decoding raised in FIND-SPRINT-014-16, would have to be made in both places.
+- **suggested_action:** Extract `pnHrefHost(value)`, which decodes `&amp;`, trims, parses with `new URL`, and returns the lowercase hostname, or `''` on failure or for non-http(s) URLs. Use it with `pnHostMatches` in both `isMailchimpArtifactHref` and `classifyPartnerHref`.
 - **resolved_by:**
