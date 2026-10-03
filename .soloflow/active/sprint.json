@@ -13,11 +13,6 @@
     "created_at": "2026-10-03T03:55:35.225Z"
   },
   "tasks": {
-    "TASK-047": {
-      "status": "pending",
-      "depends_on": [],
-      "idea": "IDEA-010"
-    },
     "TASK-048": {
       "status": "pending",
       "depends_on": [

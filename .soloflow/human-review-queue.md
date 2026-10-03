@@ -1,8 +1,8 @@
 ---
-pending_count: 7
+pending_count: 8
 buckets:
   decisions: 1
-  actions: 0
+  actions: 1
   testing: 6
   deferred_visual: 0
 items: []
@@ -27,7 +27,15 @@ items: []
 
 ## Actions
 
-_No items._
+- task: TASK-047
+  type: action_required
+  bucket: actions
+  plan_ref: .soloflow/active/plans/partner-newsletter/TASK-047-plan.md
+  action: "Refresh the Mac snapshot deliberately: copy root index.html over EmailBuilder-Mac/index.html (it was already behind root before TASK-047, about 121 lines, so this also ships the earlier unrefreshed changes), then re-run the hash check. Plan step 15 forbade the executor from overwriting a pre-diverged snapshot."
+  blocked_checks:
+    - "AC10: The Mac snapshot is byte-identical to root (Get-FileHash parity)"
+  level: requirements
+  severity: low
 
 ## Testing
 
