@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-10-03 — Added: KP header on partner newsletters
+
+### Added
+- Partner newsletters now get the Keller Postman co-branded header (KP logo | divider | "In partnership with" + Sweet James logo) and one sharing sentence (`SWEET_JAMES_PARTNER.headerSentence`, marketer-editable copy). It is compiled standalone at 660px by `buildPartnerHeaderMjml()` / `getPartnerHeaderHtml()` (memoized), reduced to its body fragment by `extractMjmlBodyFragment()`, and spliced by `injectPartnerHeader()` immediately before the first `<center` after `<body>`, with no other byte changed.
+- Humanized errors `header-anchor-missing`, `already-processed` and `header-compile-failed`; a missing anchor or an already-processed file blocks Copy.
+- Harness section "Partner newsletter — KP header" (7 rows) and 2 fixture rows.
+
+### Changed
+- The referral header row moved out of `buildReferralMjml` into the shared pure `buildReferralHeaderTable(tpl)`. NDC and KP referral output byte-identical (View HTML hashes compared before and after).
+- `buildPartnerNewsletter(source, parts)` takes the precompiled header as a second argument (default: the memoized one).
+- Mac snapshot (`EmailBuilder-Mac/index.html`) not refreshed: it had already diverged from root before this change, so it was left for the owner to reconcile (FIND-SPRINT-014-1).
+
 ## 2026-10-02 — Added: Partner newsletter mode (Sweet James) — ingest, unwrap, preview
 
 ### Added

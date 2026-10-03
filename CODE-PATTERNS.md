@@ -18,6 +18,13 @@ to a canonical example — read those for the actual implementation.
 - **Use it for:** Registering a group of `.seg-control button` elements as a mutually exclusive toggle that fires a callback on change. Used for CTA type, link type, viewport, the dark-mode client picker, and the Template / Partner newsletter mode switch.
 - **Canonical example:** grep `wireSegControl(` for all call sites — CTA type (`ctaTypeButtons`) and viewport (`viewportButtons`) are the simplest two.
 
+### `buildReferralHeaderTable`
+
+- **Location:** `index.html` — grep `function buildReferralHeaderTable`.
+- **Use it for:** The co-branded referral header row (logo, accent divider, partner label and partner logo) as an `<mj-table>` string, for any MJML document that needs it.
+- **Contract:** Pure. The first line is returned unindented and every following line carries its absolute indentation, so interpolating it at a 10-space position reproduces the original template byte for byte (same convention as `buildMjmlHeadPreamble`). Referral output is byte-identical to before the extraction; the harness row "buildReferralMjml embeds buildReferralHeaderTable verbatim" locks it.
+- **Callers:** `buildReferralMjml` and `buildPartnerHeaderMjml` (the partner newsletter header).
+
 ### `stripQuillEmptyParagraphs`
 
 - **Location:** `index.html` — grep `function stripQuillEmptyParagraphs`.
@@ -115,6 +122,7 @@ to a canonical example — read those for the actual implementation.
 ## Recurring Patterns
 
 - **Partner HTML is spliced, never re-serialized.** Partner newsletter HTML is edited only by string slicing at known offsets (see `unwrapPartnerHtml`, grep `function unwrapPartnerHtml`). DOMParser or `innerHTML` may be used to read text, never to produce output, because re-serializing rewrites conditional comments and VML. Use function replacers (never string replacement patterns) when substituting partner-derived text.
+- **Splice only the MJML body, never its head styles.** When MJML output is inserted into foreign HTML (the partner header), take just the body fragment with `extractMjmlBodyFragment` (grep `function extractMjmlBodyFragment`). MJML's head `<style>` (body reset, `p { margin:13px 0 }`) would restyle the partner's own content. This drops the `ref-partner-label` mobile media query, which is accepted.
 - **Gotcha: no literal comment delimiters in script source.** Never write the four characters that open an HTML comment or the three that close one in the module script. Build them as `'<!' + '--'` and `'--' + '>'`, or match them with `-{2}`. The anchor-drift guard's comment stripper and the HTML script parser both react to them.
 - **Single-file constraint.** All features are implemented inside `index.html` as inline CSS and vanilla JS. Do not introduce a build step, npm dependencies, React, or separate module files. CDN imports via `esm.sh` are acceptable for new libraries.
 - **CDN-first dependencies.** New libraries must be loaded via `<script src="...">` or `import ... from 'https://esm.sh/...'` — no `npm install`.

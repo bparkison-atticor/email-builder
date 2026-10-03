@@ -131,6 +131,7 @@ Use **Mode > Partner newsletter** (above the Template picker) to prepare a finis
 
 - **Load the file.** Upload the exported `.html` file, or paste the whole file into the text box. The status line names the file and says when an outer wrapper was removed.
 - **Wrapper removal.** Some exports wrap the real newsletter in an outer "Untitled Document" page. The app cuts the real newsletter out exactly as it was written.
+- **Keller Postman header.** The app adds a co-branded header (Keller Postman logo, divider, "In partnership with" and the Sweet James logo) above the newsletter, followed by one sentence saying Keller Postman is sharing its partner firm's newsletter. It goes right after the hidden preview text and before the newsletter's own layout. If the file doesn't have that layout, you get a message starting "Partner newsletter:" explaining the header couldn't be placed, and Copy is blocked. A file that already has the header (output copied back from this tool) is refused too.
 - **The file is never rebuilt.** The HTML is kept as-is, never parsed and re-written, so Outlook-only code (conditional comments, VML buttons) survives.
 - **Copy and View HTML** use the partner output, and the preview runs in a sandboxed frame. A file that isn't a complete document is refused with a plain-English message and Copy is blocked.
 - The mode is not saved: reloading the page returns to Template mode. A sample file lives in `fixtures/` for the test harness.

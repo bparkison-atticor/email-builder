@@ -1439,7 +1439,15 @@ const templates = {
 // appears). Kept outside the `templates` map on purpose: a partner file is
 // not an MJML template and must never reach the template picker or form.
 // Later tasks add fields (footer, disclaimer, link rules) to this object.
-const SWEET_JAMES_PARTNER = { name: 'Sweet James Accident Attorneys' };
+const SWEET_JAMES_PARTNER = {
+  name: 'Sweet James Accident Attorneys',
+  // The KP co-branded header is built from this template's referral config.
+  headerTemplateKey: 'kpSweetJamesReferral',
+  // Marketer-editable copy: the sentence shown under the co-branded header.
+  headerSentence: 'Keller Postman is sharing this newsletter from our partner firm, Sweet James Accident Attorneys.',
+  // Width (px) the standalone header is compiled at; matches the partner's layout table.
+  contentWidth: 660
+};
 
 // Partner-mode error messages. Same rule as humanizeTemplateError: never show
 // a raw exception message; every message here is plain English, starts with
@@ -1448,6 +1456,9 @@ const PARTNER_ERROR_MESSAGES = {
   'not-a-document': 'Partner newsletter: this doesn\'t look like a complete newsletter file. Paste the whole exported file, or use Upload.',
   'file-read-failed': 'Partner newsletter: couldn\'t read that file. Save it again and re-upload, or paste its contents instead.',
   'file-not-html': 'Partner newsletter: that file isn\'t an .html file. Export the newsletter as HTML and upload that.',
+  'header-anchor-missing': 'Partner newsletter: couldn\'t find where the Keller Postman header goes. This file doesn\'t have the usual Sweet James layout (the newsletter should sit in a centered block right after the hidden preview text). Re-export it from Mailchimp, or ask Sweet James for the original file.',
+  'already-processed': 'Partner newsletter: this file already has the Keller Postman header. It looks like output copied from this tool. Paste the original Sweet James file instead.',
+  'header-compile-failed': 'Partner newsletter: the Keller Postman header couldn\'t be built. This is a problem in the app, not in your file. Tell the Email Builder maintainer.',
   'internal': 'Partner newsletter: something went wrong while preparing this newsletter. Reload the page and try again; if it keeps happening, tell the Email Builder maintainer.'
 };
 function humanizePartnerError(code) {
@@ -1481,17 +1492,99 @@ function unwrapPartnerHtml(source) {
   return { html: s.slice(innerStart, innerEnd), unwrapped: true };
 }
 
+// Pure. Standalone MJML document for the Keller Postman header that sits above
+// a partner newsletter: the shared co-branded referral header row, then one
+// plain sentence. Compiled on its own (see getPartnerHeaderHtml) at the
+// partner's content width so it lines up with their layout table.
+function buildPartnerHeaderMjml(tpl, sentence, width) {
+  return `<mjml>
+  <mj-head>
+    <mj-attributes><mj-all font-family="${REFERRAL_SANS}" /></mj-attributes>
+  </mj-head>
+  <mj-body width="${width}px" background-color="#ffffff">
+    <mj-section css-class="kp-partner-header" padding="24px 40px 8px 40px" background-color="#ffffff">
+      <mj-column>
+        ${buildReferralHeaderTable(tpl)}
+      </mj-column>
+    </mj-section>
+    <mj-section padding="4px 40px 20px 40px" background-color="#ffffff" border-bottom="1px solid #C9D0DC">
+      <mj-column>
+        <mj-text padding="0" font-size="15px" line-height="1.5" color="${tpl.referral.colors.ink}">${escapeHtml(sentence)}</mj-text>
+      </mj-column>
+    </mj-section>
+  </mj-body>
+</mjml>`;
+}
+
+// Pure. Inner content of the first <body ...>...</body>, or '' when there is
+// none. Only the body is spliced into partner HTML: MJML's head <style> (body
+// reset, p { margin:13px 0 }) would restyle the partner's own content.
+function extractMjmlBodyFragment(html) {
+  const s = String(html ?? '');
+  const open = /<body\b[^>]*>/i.exec(s);
+  if (!open) return '';
+  const start = open.index + open[0].length;
+  const close = s.toLowerCase().indexOf('</body>', start);
+  if (close === -1) return '';
+  return s.slice(start, close);
+}
+
+// The header never changes within a page load, so it is compiled once and
+// cached. render() must not call mjml2html per keystroke in partner mode.
+let partnerHeaderCache = null;
+function getPartnerHeaderHtml() {
+  if (partnerHeaderCache) return partnerHeaderCache;
+  try {
+    const out = mjml2html(
+      buildPartnerHeaderMjml(templates[SWEET_JAMES_PARTNER.headerTemplateKey], SWEET_JAMES_PARTNER.headerSentence, SWEET_JAMES_PARTNER.contentWidth),
+      { validationLevel: 'soft' }
+    );
+    const html = extractMjmlBodyFragment(out.html);
+    partnerHeaderCache = html
+      ? { html, error: '' }
+      : { html: '', error: humanizePartnerError('header-compile-failed') };
+  } catch (e) {
+    // Never surface the MJML exception text.
+    partnerHeaderCache = { html: '', error: humanizePartnerError('header-compile-failed') };
+  }
+  return partnerHeaderCache;
+}
+
+// injectPartnerHeader(html, headerHtml) -> { html, error }
+// Splices headerHtml immediately before the first <center that follows <body>.
+// In Mailchimp exports that is the outer layout wrapper, and the hidden
+// preheader divs precede it, so the header lands after the preheader. Slice
+// concatenation only (no .replace): headerHtml may contain $ sequences.
+function injectPartnerHeader(html, headerHtml) {
+  const s = String(html ?? '');
+  if (/\bkp-partner-header\b/.test(s)) return { html: s, error: humanizePartnerError('already-processed') };
+  const bodyOpen = /<body\b[^>]*>/i.exec(s);
+  if (!bodyOpen) return { html: s, error: humanizePartnerError('not-a-document') };
+  const centerRe = /<center\b/gi;
+  centerRe.lastIndex = bodyOpen.index + bodyOpen[0].length;
+  const m = centerRe.exec(s);
+  if (!m) return { html: s, error: humanizePartnerError('header-anchor-missing') };
+  return { html: s.slice(0, m.index) + headerHtml + s.slice(m.index), error: '' };
+}
+
+function defaultPartnerParts() {
+  const h = getPartnerHeaderHtml();
+  return { headerHtml: h.html, headerError: h.error };
+}
+
 // buildPartnerNewsletter(source) -> {
 //   empty,      // true when the input is blank (not an error)
 //   html,       // the string that Copy HTML / View HTML export
-//   sourceHtml, // the unwrapped partner string before any later transforms
+//   sourceHtml, // the unwrapped partner string, before the header splice and any later transforms
 //   unwrapped,  // true when an outer wrapper document was removed
 //   links,      // reserved: later tasks list the links found in the file
 //   notices,    // reserved: later tasks add non-fatal warnings (strings)
 //   error       // '' or a humanizePartnerError message
 // }
-// Pure and string-only. Later tasks extend this shape and add parameters.
-function buildPartnerNewsletter(source) {
+// Pure and string-only. `parts` = { headerHtml, headerError } carries the
+// precompiled KP header (default: the memoized one); tests pass a stub.
+// Later tasks extend this shape and add parameters.
+function buildPartnerNewsletter(source, parts = defaultPartnerParts()) {
   const raw = String(source ?? '');
   const result = { empty: false, html: '', sourceHtml: '', unwrapped: false, links: [], notices: [], error: '' };
   if (!raw.trim()) { result.empty = true; return result; }
@@ -1499,7 +1592,11 @@ function buildPartnerNewsletter(source) {
   result.unwrapped = un.unwrapped;
   result.sourceHtml = un.html;
   result.html = un.html;
-  if (!/<body\b/i.test(un.html)) result.error = humanizePartnerError('not-a-document');
+  if (!/<body\b/i.test(un.html)) { result.error = humanizePartnerError('not-a-document'); return result; }
+  if (parts.headerError) { result.error = parts.headerError; return result; }
+  const inj = injectPartnerHeader(un.html, parts.headerHtml);
+  if (inj.error) { result.error = inj.error; return result; }
+  result.html = inj.html;
   return result;
 }
 
@@ -2371,6 +2468,40 @@ function referralImage(url, alt, width, height, fluid = false) {
   return `<img src="${escapeHtml(url)}" alt="${escapeHtml(alt)}" width="${width}" height="${height}" style="display:block;${sizeCss}border:0;" />`;
 }
 
+// Pure. The co-branded referral header row (logo | accent divider | partner
+// label + partner logo) as an <mj-table>. Shared by buildReferralMjml and the
+// partner newsletter header (buildPartnerHeaderMjml). The first line is
+// returned unindented and every following line carries its absolute
+// indentation, so interpolating it at a 10-space position reproduces the
+// original template byte for byte (same contract as buildMjmlHeadPreamble).
+function buildReferralHeaderTable(tpl) {
+  const r = tpl.referral;
+  const c = r.colors;
+  // Both header logos are fluid: at desktop width they sit at 260 and 198
+  // wide, with per-config heights (r.logoHeight / r.partnerLogoHeight,
+  // defaulting to 83 and 49) — together they fill the 502px content row, less the 43px of
+  // divider and gutters — and on a phone the 56% / 44% cells shrink them
+  // together. Both slots assume artwork cropped tight to its edges; a file
+  // with built-in whitespace renders visibly smaller than its slot.
+  const logoH = r.logoHeight || 83;
+  const partnerLogoH = r.partnerLogoHeight || 49;
+  const logo = isPlaceholderAsset(r.logoUrl)
+    ? referralPlaceholder(r.logoPlaceholder || 'Logo', 260, logoH, { border: `2px dashed ${c.ink}`, round: false, color: c.ink, fluid: true })
+    : referralImage(r.logoUrl, r.logoAlt, 260, logoH, true);
+  const partnerLogo = isPlaceholderAsset(r.partnerLogoUrl)
+    ? referralPlaceholder(r.partnerLogoPlaceholder || 'Partner logo', 198, partnerLogoH, { border: `2px dashed ${c.ink}`, round: false, color: c.ink, fluid: true })
+    : referralImage(r.partnerLogoUrl, r.partnerLogoAlt, 198, partnerLogoH, true);
+  return `<mj-table padding="0" cellpadding="0" cellspacing="0">
+            <tr>
+              <td width="56%" style="width:56%;padding:0 20px 0 0;vertical-align:middle;">${logo}</td>
+              <td width="44%" style="width:44%;border-left:3px solid ${c.accent};padding:4px 0 4px 20px;vertical-align:middle;">
+                <div class="ref-partner-label" style="font-family:${REFERRAL_SANS};font-size:13px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:${c.muted};margin:0 0 10px 0;">${escapeHtml(r.partnerLabel)}</div>
+                ${partnerLogo}
+              </td>
+            </tr>
+          </mj-table>`;
+}
+
 // Pure. `content` is the shape readReferralContent() returns.
 // content.showCallout / content.showSteps are optional booleans; undefined
 // means on. A section renders only if its config is present and its flag is
@@ -2387,21 +2518,6 @@ function buildReferralMjml(tpl, content) {
   const sidePad = '40px';
   const innerPad = '37px'; // sidePad less the 3px gold rule
   const bodyOpts = { fontSize: '17px', color: c.ink, padding: '0 0 18px 0', blockMargin: 18 };
-
-  // Both header logos are fluid: at desktop width they sit at 260 and 198
-  // wide, with per-config heights (r.logoHeight / r.partnerLogoHeight,
-  // defaulting to 83 and 49) — together they fill the 502px content row, less the 43px of
-  // divider and gutters — and on a phone the 56% / 44% cells shrink them
-  // together. Both slots assume artwork cropped tight to its edges; a file
-  // with built-in whitespace renders visibly smaller than its slot.
-  const logoH = r.logoHeight || 83;
-  const partnerLogoH = r.partnerLogoHeight || 49;
-  const logo = isPlaceholderAsset(r.logoUrl)
-    ? referralPlaceholder(r.logoPlaceholder || 'Logo', 260, logoH, { border: `2px dashed ${c.ink}`, round: false, color: c.ink, fluid: true })
-    : referralImage(r.logoUrl, r.logoAlt, 260, logoH, true);
-  const partnerLogo = isPlaceholderAsset(r.partnerLogoUrl)
-    ? referralPlaceholder(r.partnerLogoPlaceholder || 'Partner logo', 198, partnerLogoH, { border: `2px dashed ${c.ink}`, round: false, color: c.ink, fluid: true })
-    : referralImage(r.partnerLogoUrl, r.partnerLogoAlt, 198, partnerLogoH, true);
 
   const sigLines = Array.isArray(r.signatureLines) ? r.signatureLines : [];
   const signatureLines = sigLines.map((line, i) => richTextToMjText(`<p>${escapeHtml(line)}</p>`, tpl, {
@@ -2476,15 +2592,7 @@ ${stepRows}
     <mj-wrapper padding="0 0 0 4px" background-color="#ffffff" border-left="14px solid ${c.ink}">
       <mj-section padding="40px ${sidePad} 16px ${innerPad}" ${stripe}>
         <mj-column>
-          <mj-table padding="0" cellpadding="0" cellspacing="0">
-            <tr>
-              <td width="56%" style="width:56%;padding:0 20px 0 0;vertical-align:middle;">${logo}</td>
-              <td width="44%" style="width:44%;border-left:3px solid ${c.accent};padding:4px 0 4px 20px;vertical-align:middle;">
-                <div class="ref-partner-label" style="font-family:${REFERRAL_SANS};font-size:13px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:${c.muted};margin:0 0 10px 0;">${escapeHtml(r.partnerLabel)}</div>
-                ${partnerLogo}
-              </td>
-            </tr>
-          </mj-table>
+          ${buildReferralHeaderTable(tpl)}
         </mj-column>
       </mj-section>
       <mj-section padding="28px ${sidePad} 0 ${innerPad}" ${stripe}>
@@ -4953,7 +5061,7 @@ function renderTestHarness() {
     {
       label: 'Partner: humanizePartnerError covers every code and falls back for unknown codes',
       check() {
-        return ['not-a-document', 'file-read-failed', 'file-not-html', 'internal', 'no-such-code']
+        return ['not-a-document', 'file-read-failed', 'file-not-html', 'header-anchor-missing', 'already-processed', 'header-compile-failed', 'internal', 'no-such-code']
           .every(c => { const m = humanizePartnerError(c); return m.startsWith('Partner newsletter: ') && !/[<>]/.test(m); });
       },
       description: 'Every message is prefixed, plain English and free of angle brackets.',
@@ -4973,6 +5081,84 @@ function renderTestHarness() {
           && !!document.querySelector('.seg-control button[data-mode="template"]') && !!document.querySelector('.seg-control button[data-mode="partner"]');
       },
       description: 'The Mode buttons, partner card, textarea and file input must exist.',
+    },
+  ]);
+
+  // --- Section 21b: KP header injection (IDEA-010, TASK-048) ---
+  harnessSection(body, 'Partner newsletter — KP header');
+  const PH_STUB = '<div class="kp-partner-header">HDR</div>';
+  const PH_CONTENT = {
+    preheader: '', promoJsonLd: '',
+    bodyAboveHtml: '<p>Dear {{Client.FirstName}},</p>', bodyBelowHtml: '',
+    calloutHeadline: 'Headline', calloutBody: 'Body copy.', calloutNote: '',
+    steps: ['One', 'Two', 'Three', 'Four'],
+  };
+  const phTpl = templates[SWEET_JAMES_PARTNER.headerTemplateKey];
+  renderPredicateFixtures(body, [
+    {
+      label: 'Partner header: buildReferralMjml embeds buildReferralHeaderTable verbatim (NDC and KP)',
+      check() {
+        return ['ndcWkReferral', 'kpSweetJamesReferral'].every(k => {
+          const tpl = templates[k];
+          return buildReferralMjml(tpl, PH_CONTENT).includes(buildReferralHeaderTable(tpl));
+        });
+      },
+      description: 'The referral header row comes from one shared helper; the referral MJML must contain its output unchanged.',
+    },
+    {
+      label: 'Partner header: standalone header compiles with zero MJML warnings at 660px',
+      check() {
+        const mjml = buildPartnerHeaderMjml(phTpl, SWEET_JAMES_PARTNER.headerSentence, SWEET_JAMES_PARTNER.contentWidth);
+        return mjml2html(mjml, { validationLevel: 'soft' }).errors.length === 0 && mjml.includes('width="660px"');
+      },
+      description: 'The header is its own MJML document at the partner layout width; a new soft-validation warning turns this red.',
+    },
+    {
+      label: 'Partner header: fragment is body-only and carries both logos, the sentence and the kp-partner-header marker',
+      check() {
+        const h = getPartnerHeaderHtml();
+        const r = phTpl.referral;
+        return h.error === '' && !/<(html|head|body|style)\b/i.test(h.html)
+          && h.html.includes(r.logoUrl) && h.html.includes(r.partnerLogoUrl)
+          && h.html.includes(escapeHtml(SWEET_JAMES_PARTNER.headerSentence))
+          && h.html.includes('class="kp-partner-header"');
+      },
+      description: 'Only the MJML body is spliced into partner HTML; its head styles would restyle the partner content.',
+    },
+    {
+      label: 'Partner header: inserted after the hidden preheader and immediately before <center>',
+      check() {
+        const out = injectPartnerHeader(PN_INNER, PH_STUB);
+        const i = out.html.indexOf(PH_STUB);
+        return out.error === '' && i > out.html.indexOf('display:none') && out.html.slice(i + PH_STUB.length).startsWith('<center');
+      },
+      description: 'The splice point is the first center element after the body open tag.',
+    },
+    {
+      label: 'Partner header: everything outside the insertion point is byte-identical',
+      check() {
+        const out = injectPartnerHeader(PN_INNER, PH_STUB);
+        return out.error === '' && out.html.replace(PH_STUB, '') === PN_INNER;
+      },
+      description: 'Removing the inserted header must give back the input exactly.',
+    },
+    {
+      label: 'Partner header: missing <center> blocks with a plain-English error',
+      check() {
+        const out = injectPartnerHeader(PN_INNER.split('<center').join('<section'), PH_STUB);
+        return out.error.startsWith('Partner newsletter:') && !/[<>]/.test(out.error);
+      },
+      description: 'No anchor means no guess: the error is humanized and Copy stays blocked.',
+    },
+    {
+      label: 'Partner header: already-processed input is refused',
+      check() {
+        const first = injectPartnerHeader(PN_INNER, PH_STUB).html;
+        const again = injectPartnerHeader(first, PH_STUB);
+        const piped = buildPartnerNewsletter(first, { headerHtml: PH_STUB, headerError: '' });
+        return again.error.startsWith('Partner newsletter:') && piped.error === again.error;
+      },
+      description: 'Output copied back into the tool must not get a second header.',
     },
   ]);
 
@@ -5020,6 +5206,30 @@ function renderTestHarness() {
           label: 'Fixture: pipeline reports no error',
           check() { return built.error === '' && !built.empty; },
           description: 'buildPartnerNewsletter accepts the real fixture.',
+        },
+        {
+          label: 'Fixture: KP header inserted once, after the preheader, before the first <center>',
+          check() {
+            const h = getPartnerHeaderHtml().html;
+            const out = injectPartnerHeader(un.html, h);
+            const i = un.html.search(/<center/i);
+            const afterBody = un.html.search(/<body/i);
+            return h !== '' && out.error === ''
+              && out.html.split('class="kp-partner-header"').length - 1 === 1
+              && i === out.html.indexOf(h)
+              && i > un.html.indexOf('display:none', afterBody);
+          },
+          description: 'The header lands exactly where the first center begins, behind the hidden preheader, and only once.',
+        },
+        {
+          label: 'Fixture: header splice changes nothing else',
+          check() {
+            const h = getPartnerHeaderHtml().html;
+            const out = injectPartnerHeader(un.html, h);
+            const i = out.html.indexOf(h);
+            return out.error === '' && i > 0 && out.html.slice(0, i) + out.html.slice(i + h.length) === un.html;
+          },
+          description: 'Cutting the header back out must restore the unwrapped fixture byte for byte.',
         },
       ];
       renderPredicateFixtures(partnerFixtureSection, fixtures);
