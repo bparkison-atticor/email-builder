@@ -5911,6 +5911,15 @@ function renderTestHarness() {
       description: 'Without the Mailchimp footer there is no safe way to remove its unsubscribe links, so Copy is blocked with a plain-English error.',
     },
     {
+      label: 'Partner footer: attorney-advertising text inside a comment or an attribute is not a disclaimer',
+      check() {
+        const sneaky = PN_C + ' Attorney Advertising ' + PN_E + '<img alt="Attorney Advertising" src="a.png">';
+        const r = buildPartnerNewsletter(PC_DOC(sneaky + PC_FOOT('<p>Address</p>')), PC_PARTS);
+        return r.error === humanizePartnerError('disclaimer-missing');
+      },
+      description: 'Only visible text counts: a comment or an alt attribute that mentions attorney advertising must not satisfy the compliance check.',
+    },
+    {
       label: 'Partner footer: missing disclaimer blocks',
       check() {
         const r = buildPartnerNewsletter(PC_DOC(PC_FOOT('<p>Address</p>')), PC_PARTS);
