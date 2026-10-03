@@ -7,7 +7,10 @@
 - The Mailchimp footer (`mceFooterSection`, with its CSS rules) is replaced by a compiled KP footer inserted after the last `</center>` by `swapPartnerFooter()`: Keller Postman LLC, the Chicago address, "Our partner firm: Sweet James Accident Attorneys" and `{{{unsubscribe}}}`. The SJ attorney-advertising disclaimer is kept verbatim exactly once (compliance decision: SJ disclaimer only).
 - Pure scanners `findHtmlCommentRanges`, `findElementRange`, `findEnclosingElement` and `findPartnerHrefs` (reused by the link report). `SWEET_JAMES_PARTNER` gains `disclaimerMatcher` and `footerLinesHtml`.
 - Humanized errors `footer-missing`, `disclaimer-missing`, `mailchimp-link-left` and `footer-compile-failed` block Copy; leftover `*|MERGE|*` tags add a non-blocking notice. Removed links are recorded in `result.links` with status `removed: Mailchimp`.
-- Harness section "Partner newsletter — Mailchimp cleanup and KP footer" (17 rows) and 5 fixture rows.
+- Harness section "Partner newsletter — Mailchimp cleanup and KP footer" (18 rows) and 5 fixture rows.
+
+### Fixed
+- When the newsletter body mentions "attorney advertising" before the footer, the footer's full disclaimer is still carried into the KP footer: a disclaimer match inside the removed footer wins over an earlier body match (deviation from plan step 6, which took the first match anywhere and could silently drop the full disclaimer). With no match in the footer, the first match stays in place.
 
 ### Changed
 - `buildPartnerNewsletter(source, parts)`: `parts` also carries `footerHtml` / `footerError` (default: the memoized footer). The already-processed guard also refuses `kp-partner-footer`.
