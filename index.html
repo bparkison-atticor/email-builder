@@ -1904,32 +1904,43 @@ function pnFindFooterRanges(s, comments) {
   return found;
 }
 
-// disclaimerMatcher hit outside comments and tags, with the innermost p/div/td
-// around it: { index, el } or null. With `ranges` (the footer removal ranges),
-// a hit inside one of them wins; otherwise the first hit anywhere is returned.
-function pnFindDisclaimer(s, comments, ranges) {
+// Every disclaimerMatcher hit outside comments and tags, with the innermost
+// p/div/td around it: [{ index, el }] in document order.
+function pnCollectDisclaimerHits(s, comments) {
   const base = SWEET_JAMES_PARTNER.disclaimerMatcher;
   const re = new RegExp(base.source, base.flags.includes('g') ? base.flags : base.flags + 'g');
+  const hits = [];
   let m;
-  let first = null;
   while ((m = re.exec(s)) !== null) {
     if (m[0] === '') { re.lastIndex++; continue; }
     if (pnCommentAt(comments, m.index) !== -1) continue;
     if (s.lastIndexOf('<', m.index) > s.lastIndexOf('>', m.index)) continue;
     let r = { start: m.index, end: m.index + m[0].length };
-    let hit = null;
     for (let n = 0; n < 40; n++) {
       const enc = findEnclosingElement(s, r.start, r.end, comments);
       if (!enc) break;
-      if (enc.tag === 'p' || enc.tag === 'div' || enc.tag === 'td') { hit = { index: m.index, el: enc }; break; }
+      if (enc.tag === 'p' || enc.tag === 'div' || enc.tag === 'td') { hits.push({ index: m.index, el: enc }); break; }
       r = enc;
     }
-    if (!hit) continue;
-    if (!ranges) return hit;
-    if (ranges.some(x => hit.index >= x.start && hit.index < x.end)) return hit;
-    if (!first) first = hit;
   }
-  return first;
+  return hits;
+}
+
+// First disclaimerMatcher hit anywhere: { index, el } or null.
+function pnFindDisclaimer(s, comments) {
+  return pnCollectDisclaimerHits(s, comments)[0] || null;
+}
+
+// Hits inside the footer removal ranges, deduplicated by element, with any
+// element nested inside another hit's element dropped: [{ index, el }].
+function pnFooterDisclaimerHits(s, comments, ranges) {
+  const inside = pnCollectDisclaimerHits(s, comments)
+    .filter(h => ranges.some(x => h.index >= x.start && h.index < x.end));
+  const uniq = [];
+  for (const h of inside) if (!uniq.some(u => u.el.start === h.el.start && u.el.end === h.el.end)) uniq.push(h);
+  return uniq
+    .filter(h => !uniq.some(o => o !== h && o.el.start <= h.el.start && h.el.end <= o.el.end))
+    .sort((x, y) => x.el.start - y.el.start);
 }
 
 // Drops the Mailchimp footer's own CSS rules from <style> blocks (the class
@@ -1964,9 +1975,10 @@ function pnStripFooterCss(s) {
 // swapPartnerFooter(html, footerHtml) returns { html, removed, disclaimerHtml, error }.
 // Removes the Mailchimp footer (and the wrappers it leaves empty), keeps the
 // attorney-advertising disclaimer exactly once, and inserts the KP footer after
-// the last </center>. A disclaimer inside the removed footer is carried
-// verbatim into the footer's slot (it wins over earlier body mentions); one
-// outside it stays where it is only when none lies inside the footer.
+// the last </center>. Every disclaimer element inside the removed
+// footer is carried verbatim, in document order, into the footer's slot (they
+// win over body mentions); one outside stays where it is only when none lies
+// inside the footer.
 function swapPartnerFooter(html, footerHtml) {
   const s0 = String(html ?? '');
   const fail = (code) => ({ html: s0, removed: [], disclaimerHtml: '', error: humanizePartnerError(code) });
@@ -1980,26 +1992,29 @@ function swapPartnerFooter(html, footerHtml) {
     if (prev && r.start < prev.end) prev.end = Math.max(prev.end, r.end);
     else merged.push({ start: r.start, end: r.end });
   }
-  const disc = pnFindDisclaimer(s0, comments, merged);
-  if (!disc) return fail('disclaimer-missing');
+  const footHits = pnFooterDisclaimerHits(s0, comments, merged);
+  const outside = footHits.length ? null : pnFindDisclaimer(s0, comments);
+  if (!footHits.length && !outside) return fail('disclaimer-missing');
   if (merged.some(r => pnPartialCommentOverlap(r.start, r.end, comments))) return fail('footer-missing');
-  const holder = merged.find(r => disc.index >= r.start && disc.index < r.end);
   let disclaimerHtml;
   let slotContent = '';
-  if (holder) {
-    const el = disc.el;
-    let a = el.start;
-    let b = el.end;
-    if (el.tag === 'td') {
-      const open = new RegExp(PN_TAG_SRC, 'y');
-      open.lastIndex = el.start;
-      a = el.start + open.exec(s0)[0].length;
-      b = s0.lastIndexOf('<', el.end - 1);
-    }
-    disclaimerHtml = s0.slice(Math.max(a, holder.start), Math.min(b, holder.end));
+  if (footHits.length) {
+    disclaimerHtml = footHits.map(d => {
+      const holder = merged.find(r => d.index >= r.start && d.index < r.end);
+      const el = d.el;
+      let a = el.start;
+      let b = el.end;
+      if (el.tag === 'td') {
+        const open = new RegExp(PN_TAG_SRC, 'y');
+        open.lastIndex = el.start;
+        a = el.start + open.exec(s0)[0].length;
+        b = s0.lastIndexOf('<', el.end - 1);
+      }
+      return s0.slice(Math.max(a, holder.start), Math.min(b, holder.end));
+    }).join('');
     slotContent = disclaimerHtml;
   } else {
-    disclaimerHtml = s0.slice(disc.el.start, disc.el.end);
+    disclaimerHtml = s0.slice(outside.el.start, outside.el.end);
   }
   const removed = [];
   findPartnerHrefs(s0, comments)
@@ -5844,6 +5859,28 @@ function renderTestHarness() {
           && r.html.includes(body) && !r.html.includes('Address');
       },
       description: 'A disclaimer-like sentence in the body does not stop the full footer disclaimer from being carried into the KP footer.',
+    },
+    {
+      label: 'Partner footer: a second attorney-advertising mention in the footer does not drop the full disclaimer',
+      check() {
+        const h = '<p>Attorney Advertising</p>';
+        const p = '<p>' + PC_DISC + '</p>';
+        const r = buildPartnerNewsletter(PC_DOC('<p>Body</p>' + PC_FOOT('<p>Address</p>' + h + p)), PC_PARTS);
+        const tail = r.html.slice(r.html.lastIndexOf('</center>'));
+        return r.error === '' && r.html.split(p).length - 1 === 1 && r.html.split(h).length - 1 === 1
+          && tail.includes(h + p) && !r.html.includes('Address');
+      },
+      description: 'Every disclaimer-matching element inside the removed footer is carried, in order, so an earlier heading cannot hide the full disclaimer.',
+    },
+    {
+      label: 'Partner footer: a matching cell containing a matching paragraph is carried once',
+      check() {
+        const p = '<p>' + PC_DISC + '</p>';
+        const r = buildPartnerNewsletter(PC_DOC(PC_FOOT('<table><tbody><tr><td>Attorney Advertising ' + p + '</td></tr></tbody></table>')), PC_PARTS);
+        const tail = r.html.slice(r.html.lastIndexOf('</center>'));
+        return r.error === '' && r.html.split(p).length - 1 === 1 && tail.includes(p);
+      },
+      description: 'A hit nested inside another hit element is not duplicated in the KP footer.',
     },
     {
       label: "Partner footer: a '$&' inside the disclaimer survives the slot replacement",
