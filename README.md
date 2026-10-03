@@ -125,6 +125,16 @@ The switch and the selected client **reset on reload**, unlike the Test data tog
 
 **View HTML** opens a modal showing the compiled HTML in a read-only textarea, with size / char count / line count in the footer. The modal's **Copy HTML** button runs the same validation as the main one. `Esc` or click-outside closes it.
 
+### Partner newsletter mode (Sweet James)
+
+Use **Mode > Partner newsletter** (above the Template picker) to prepare a finished partner newsletter instead of building one from a template. The template form is hidden; only the Mode switch, the partner card and the Test data card remain.
+
+- **Load the file.** Upload the exported `.html` file, or paste the whole file into the text box. The status line names the file and says when an outer wrapper was removed.
+- **Wrapper removal.** Some exports wrap the real newsletter in an outer "Untitled Document" page. The app cuts the real newsletter out exactly as it was written.
+- **The file is never rebuilt.** The HTML is kept as-is, never parsed and re-written, so Outlook-only code (conditional comments, VML buttons) survives.
+- **Copy and View HTML** use the partner output, and the preview runs in a sandboxed frame. A file that isn't a complete document is refused with a plain-English message and Copy is blocked.
+- The mode is not saved: reloading the page returns to Template mode. A sample file lives in `fixtures/` for the test harness.
+
 ## Templates
 
 Brands are configured in the `templates` map in `index.html` — grep `const templates`. The map's keys are the authoritative brand list; each entry's `name` is the label shown in the template dropdown. Scroll to the `TEMPLATE CONFIGS` block (grep `TEMPLATE CONFIGS`) in the `<script>` to edit them. Each brand has:
@@ -170,7 +180,7 @@ Two entries use `layout: 'referral'`. **NDC WK - ENG - Referral** (`ndcWkReferra
 
 ## Scope
 
-**In:** single CTA with optional supporting microcopy, two rich-text body sections (bold / italics / lists / links), multiple brand templates, live preview with desktop/mobile viewport toggle, dark-mode preview simulation (Gmail / Outlook / Apple Mail), raw HTML inspector modal, one-click copy with validation + invalid-field highlighting, plaintext phone auto-linking, preview-only Handlebars test data (full SendGrid helper dialect — `#if` / `#each` / `#equals` / `#notEquals` / `#greaterThan` / `#lessThan` / `insert` / `formatDate`) with missing-data chips, humanized syntax-error banner, and `localStorage` persistence.
+**In:** single CTA with optional supporting microcopy, two rich-text body sections (bold / italics / lists / links), multiple brand templates, live preview with desktop/mobile viewport toggle, dark-mode preview simulation (Gmail / Outlook / Apple Mail), raw HTML inspector modal, one-click copy with validation + invalid-field highlighting, plaintext phone auto-linking, preview-only Handlebars test data (full SendGrid helper dialect — `#if` / `#each` / `#equals` / `#notEquals` / `#greaterThan` / `#lessThan` / `insert` / `formatDate`) with missing-data chips, humanized syntax-error banner, `localStorage` persistence, and Partner newsletter mode (paste or upload a finished Sweet James file, unwrap, sandboxed preview, copy).
 
 **Out:** multiple CTAs, image uploads, A/B variants, subject line injection, persistence of email content (only the test-data JSON and toggle state persist).
 
@@ -179,4 +189,5 @@ Two entries use `layout: 'referral'`. **NDC WK - ENG - Referral** (`ndcWkReferra
 - `Email Builder.bat` — double-click launcher (Windows)
 - `EmailBuilder-Mac/` — zip-and-go Mac bundle: `Email Builder.command` launcher, snapshot of `index.html`, first-run `README.txt`
 - `index.html` — the app. Templates and all logic inline.
+- `fixtures/` — sample partner newsletter files used by the Ctrl+Shift+T test harness (not shipped in the Mac bundle).
 - `README.md` — this file.

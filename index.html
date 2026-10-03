@@ -311,6 +311,15 @@
   }
   .step-inputs { display: flex; flex-direction: column; gap: 6px; }
   .seg.seg-meta { background: transparent; border: none; padding: 0; margin-bottom: 18px; }
+  .seg.seg-mode { background: transparent; border: none; padding: 0; margin-bottom: 12px; }
+  .seg.seg-partner { background: #f7f8fb; border-color: #e0e3ea; }
+  #partnerSource { max-height: 260px; overflow: auto; }
+  .seg-partner textarea.invalid,
+  .seg-partner textarea.invalid:focus {
+    border-color: var(--danger);
+    box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.12);
+  }
+  .form-panel.partner-mode > .seg:not(.seg-mode):not(.seg-partner):not(.seg-test) { display: none; }
   .seg-promo .seg-head .module-toggle { margin-left: auto; }
   .seg-referral .seg-head .module-toggle { margin-left: auto; }
   .seg-head {
@@ -627,6 +636,8 @@
     </div>
     <div class="app-subtitle">Email Template Builder</div>
 
+    <div class="seg seg-mode"><div class="field"><label>Mode</label><div class="seg-control" role="group" aria-label="Builder mode"><button type="button" class="active" data-mode="template" aria-pressed="true">Template</button><button type="button" data-mode="partner" aria-pressed="false">Partner newsletter</button></div></div></div>
+
     <div class="seg seg-meta">
       <div class="field">
         <label for="template">Template</label>
@@ -636,6 +647,22 @@
         <label for="preheader">Preheader</label>
         <input type="text" id="preheader" maxlength="150" placeholder="e.g. See if you qualify for benefits today" />
         <div class="hint">Appears next to the subject in the inbox. <span id="preheaderCount">0</span> chars · aim for under 90. Subject line is set in SendGrid, not here.</div>
+      </div>
+    </div>
+
+    <div class="seg seg-partner" id="partnerSeg" hidden>
+      <div class="seg-head">
+        <span class="seg-title">Partner newsletter</span>
+        <span class="seg-tag">Sweet James</span>
+      </div>
+      <div class="field">
+        <label for="partnerFile">Upload the exported HTML file</label>
+        <input type="file" id="partnerFile" accept=".html,.htm,text/html" />
+      </div>
+      <div class="field">
+        <label for="partnerSource">…or paste the whole file</label>
+        <textarea id="partnerSource" class="mono-textarea" spellcheck="false" rows="8"></textarea>
+        <div class="hint" id="partnerStatus">Paste or upload the full file. It is kept exactly as sent and never rebuilt, so Outlook-only code survives.</div>
       </div>
     </div>
 
@@ -1407,6 +1434,75 @@ const templates = {
 };
 // ============================================================
 
+// Partner newsletter mode (IDEA-010). The one supported partner is hardcoded
+// by decision (IDEA-010 Q3: refactor into a partner map when a second partner
+// appears). Kept outside the `templates` map on purpose: a partner file is
+// not an MJML template and must never reach the template picker or form.
+// Later tasks add fields (footer, disclaimer, link rules) to this object.
+const SWEET_JAMES_PARTNER = { name: 'Sweet James Accident Attorneys' };
+
+// Partner-mode error messages. Same rule as humanizeTemplateError: never show
+// a raw exception message; every message here is plain English, starts with
+// "Partner newsletter: " and contains no angle brackets.
+const PARTNER_ERROR_MESSAGES = {
+  'not-a-document': 'Partner newsletter: this doesn\'t look like a complete newsletter file. Paste the whole exported file, or use Upload.',
+  'file-read-failed': 'Partner newsletter: couldn\'t read that file. Save it again and re-upload, or paste its contents instead.',
+  'file-not-html': 'Partner newsletter: that file isn\'t an .html file. Export the newsletter as HTML and upload that.',
+  'internal': 'Partner newsletter: something went wrong while preparing this newsletter. Reload the page and try again; if it keeps happening, tell the Email Builder maintainer.'
+};
+function humanizePartnerError(code) {
+  return Object.prototype.hasOwnProperty.call(PARTNER_ERROR_MESSAGES, code)
+    ? PARTNER_ERROR_MESSAGES[code]
+    : 'Partner newsletter: something unexpected happened with this file. Paste the whole exported file again, or reload the page.';
+}
+
+// unwrapPartnerHtml(source) -> { html, unwrapped }
+// Some exports (e.g. a Dreamweaver "Untitled Document" shell) wrap the real
+// newsletter document inside an outer document's <body>. This finds the inner
+// document and returns it as a byte-exact slice of the input. It never trims,
+// normalizes, parses or re-serializes anything: partner HTML is only ever cut
+// at known offsets, because re-serializing would rewrite Outlook conditional
+// comments and VML. Anything that does not look wrapped passes through as-is.
+function unwrapPartnerHtml(source) {
+  const s = String(source ?? '');
+  const passthrough = { html: s, unwrapped: false };
+  const bodyOpen = /<body\b[^>]*>/i.exec(s);
+  if (!bodyOpen) return passthrough;
+  const afterBody = bodyOpen.index + bodyOpen[0].length;
+  const innerRel = s.slice(afterBody).search(/<!doctype\b|<html\b/i);
+  if (innerRel === -1) return passthrough;
+  const innerStart = afterBody + innerRel;
+  const closeRel = s.slice(innerStart).search(/<\/html>/i);
+  if (closeRel === -1) return passthrough;
+  const innerEnd = innerStart + closeRel + 7;
+  // The outer document must close after the inner one, otherwise this is just
+  // a document with a stray doctype, not a wrapper.
+  if (s.slice(innerEnd).search(/<\/html>/i) === -1) return passthrough;
+  return { html: s.slice(innerStart, innerEnd), unwrapped: true };
+}
+
+// buildPartnerNewsletter(source) -> {
+//   empty,      // true when the input is blank (not an error)
+//   html,       // the string that Copy HTML / View HTML export
+//   sourceHtml, // the unwrapped partner string before any later transforms
+//   unwrapped,  // true when an outer wrapper document was removed
+//   links,      // reserved: later tasks list the links found in the file
+//   notices,    // reserved: later tasks add non-fatal warnings (strings)
+//   error       // '' or a humanizePartnerError message
+// }
+// Pure and string-only. Later tasks extend this shape and add parameters.
+function buildPartnerNewsletter(source) {
+  const raw = String(source ?? '');
+  const result = { empty: false, html: '', sourceHtml: '', unwrapped: false, links: [], notices: [], error: '' };
+  if (!raw.trim()) { result.empty = true; return result; }
+  const un = unwrapPartnerHtml(raw);
+  result.unwrapped = un.unwrapped;
+  result.sourceHtml = un.html;
+  result.html = un.html;
+  if (!/<body\b/i.test(un.html)) result.error = humanizePartnerError('not-a-document');
+  return result;
+}
+
 const DEFAULT_FONT = "Arial, Helvetica, sans-serif";
 
 // Populate template dropdown, alphabetically by label. Sorting here rather than
@@ -1454,7 +1550,12 @@ const els = {
   calloutHeadline: document.getElementById('calloutHeadline'),
   calloutBody: document.getElementById('calloutBody'),
   calloutNote: document.getElementById('calloutNote'),
-  referralSteps: [1, 2, 3, 4].map(n => document.getElementById(`referralStep${n}`))
+  referralSteps: [1, 2, 3, 4].map(n => document.getElementById(`referralStep${n}`)),
+  partnerSeg: document.getElementById('partnerSeg'),
+  partnerSource: document.getElementById('partnerSource'),
+  partnerFile: document.getElementById('partnerFile'),
+  partnerStatus: document.getElementById('partnerStatus'),
+  formPanel: document.querySelector('.form-panel')
 };
 
 els.preheader.addEventListener('input', () => {
@@ -2412,6 +2513,13 @@ ${signatureLines}
 }
 
 let lastHtml = '';
+// Partner newsletter mode state. Session-only: never read from or written to
+// localStorage (email content is deliberately not persisted).
+let partnerMode = false;
+let partnerLoadNote = '';
+let lastPartnerResult = null;
+const PARTNER_STATUS_DEFAULT = els.partnerStatus.textContent;
+const PARTNER_SANDBOX_FLAGS = 'allow-scripts allow-popups allow-popups-to-escape-sandbox';
 let promoJsonError = ''; // staged by buildPromoJsonLd's catch; folded into render()'s warnings
 
 // --- Gmail Promotions tab annotation helpers (TASK-018) ---
@@ -4794,6 +4902,135 @@ function renderTestHarness() {
       description: 'Pure builder check, no live state. With signatureLines the name sits tight above them and only the final line carries the bottom gap.',
     },
   ]);
+
+  // --- Section 21: Partner newsletter mode (IDEA-010) ---
+  harnessSection(body, 'Partner newsletter — ingest and unwrap');
+  const PN_C = '<!' + '--';
+  const PN_E = '--' + '>';
+  const PN_INNER = '<!DOCTYPE html><html xmlns:v="urn:schemas-microsoft-com:vml"><head><title>Inner</title></head><body><div style="display:none">Pre</div><center>' + PN_C + '[if mso]><v:roundrect href="https://sweetjames.com/x?a=1&amp;b=2"></v:roundrect><![endif]' + PN_E + '<a href="https://sweetjames.com/x?a=1&amp;b=2">Go</a></center></body></html>';
+  const PN_WRAPPED = '<!doctype html><html><head><title>Untitled Document</title></head><body>\n' + PN_INNER + '\n</body></html>';
+  renderPredicateFixtures(body, [
+    {
+      label: 'Partner: wrapped document unwraps to the inner document byte-for-byte',
+      check() {
+        const r = unwrapPartnerHtml(PN_WRAPPED);
+        return r.unwrapped === true && r.html === PN_INNER;
+      },
+      description: 'The inner document is returned as an exact slice, with no trimming or normalizing.',
+    },
+    {
+      label: 'Partner: an unwrapped document passes through unchanged (unwrapped false)',
+      check() {
+        const r = unwrapPartnerHtml(PN_INNER);
+        return r.unwrapped === false && r.html === PN_INNER;
+      },
+      description: 'A document with no wrapper must come back identical.',
+    },
+    {
+      label: 'Partner: Outlook conditional comments and VML survive unwrapping untouched',
+      check() {
+        const out = unwrapPartnerHtml(PN_WRAPPED).html;
+        return out.includes(PN_C + '[if mso]><v:roundrect') && out.split('&amp;b=2').length - 1 === 2;
+      },
+      description: 'Conditional comments, VML and entity-encoded query strings must not be rewritten.',
+    },
+    {
+      label: 'Partner: a fragment with no <body> is refused with a Partner newsletter: message',
+      check() {
+        const r = buildPartnerNewsletter('<p>hello</p>');
+        return !r.empty && r.error.startsWith('Partner newsletter:') && !/[<>]/.test(r.error);
+      },
+      description: 'A non-document gets a humanized, bracket-free error.',
+    },
+    {
+      label: 'Partner: empty input is empty, not an error',
+      check() {
+        const r = buildPartnerNewsletter('  \n ');
+        return r.empty === true && r.error === '';
+      },
+      description: 'Whitespace-only input is the idle state, not a failure.',
+    },
+    {
+      label: 'Partner: humanizePartnerError covers every code and falls back for unknown codes',
+      check() {
+        return ['not-a-document', 'file-read-failed', 'file-not-html', 'internal', 'no-such-code']
+          .every(c => { const m = humanizePartnerError(c); return m.startsWith('Partner newsletter: ') && !/[<>]/.test(m); });
+      },
+      description: 'Every message is prefixed, plain English and free of angle brackets.',
+    },
+    {
+      label: 'Partner: preview iframe sandbox matches the current mode',
+      check() {
+        const sb = els.preview.getAttribute('sandbox');
+        return partnerMode ? sb === 'allow-scripts allow-popups allow-popups-to-escape-sandbox' : !els.preview.hasAttribute('sandbox');
+      },
+      description: 'The preview is sandboxed (no allow-same-origin) only while partner mode is on.',
+    },
+    {
+      label: 'Partner: mode control and partner inputs are in the DOM',
+      check() {
+        return !!document.getElementById('partnerSeg') && !!document.getElementById('partnerSource') && !!document.getElementById('partnerFile')
+          && !!document.querySelector('.seg-control button[data-mode="template"]') && !!document.querySelector('.seg-control button[data-mode="partner"]');
+      },
+      description: 'The Mode buttons, partner card, textarea and file input must exist.',
+    },
+  ]);
+
+  // --- Section 22: Sweet James fixture (async, must stay the LAST section) ---
+  // Later partner-newsletter tasks insert their synthetic sections ABOVE this
+  // one and push their fixture rows into the `fixtures` array below.
+  harnessSection(body, 'Partner newsletter — Sweet James fixture');
+  const partnerFixtureSection = document.createElement('div');
+  body.appendChild(partnerFixtureSection);
+  (async () => {
+    const PARTNER_FIXTURE_PATH = 'fixtures/SJ-Newsletter-100126.html';
+    let src;
+    try {
+      const res = await fetch(PARTNER_FIXTURE_PATH, { cache: 'no-store' });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      src = await res.text();
+    } catch {
+      renderPredicateFixtures(partnerFixtureSection, [{
+        label: 'Read the Sweet James fixture over HTTP',
+        check() { return false; },
+        description: 'Serve the app from the repo root over http:// and make sure ' + PARTNER_FIXTURE_PATH + ' is committed. The Mac bundle ships without fixtures, so this section SKIPs there by design.',
+      }], 'SKIPPED — fixture not available');
+      return;
+    }
+    try {
+      const un = unwrapPartnerHtml(src);
+      const built = buildPartnerNewsletter(src);
+      const fixtures = [
+        {
+          label: 'Fixture: outer wrapper detected and removed',
+          check() { return un.unwrapped === true && !un.html.includes('Untitled Document'); },
+          description: 'The Dreamweaver shell must be detected and its title must not survive.',
+        },
+        {
+          label: 'Fixture: unwrapped document is a byte-exact slice of the file',
+          check() { return un.html.length > 0 && src.includes(un.html); },
+          description: 'The result must occur verbatim inside the original file.',
+        },
+        {
+          label: 'Fixture: exactly one <html> open tag remains and a <center> is present',
+          check() { return (un.html.match(/<html\b/gi) || []).length === 1 && /<center\b/i.test(un.html); },
+          description: 'One inner document, with the center wrapper intact.',
+        },
+        {
+          label: 'Fixture: pipeline reports no error',
+          check() { return built.error === '' && !built.empty; },
+          description: 'buildPartnerNewsletter accepts the real fixture.',
+        },
+      ];
+      renderPredicateFixtures(partnerFixtureSection, fixtures);
+    } catch {
+      renderPredicateFixtures(partnerFixtureSection, [{
+        label: 'FAIL — fixture rows crashed',
+        check() { return false; },
+        description: 'An exception was thrown while building the fixture rows.',
+      }]);
+    }
+  })();
 }
 
 // resolveTokenPath(path, data) — walk a dot-separated path through `data`.
@@ -5516,6 +5753,7 @@ function showWarn(msg) {
 }
 
 function render() {
+  if (partnerMode) { renderPartnerNewsletter(); return; }
   const mjml = buildMjml();
   try {
     const result = mjml2html(mjml, { validationLevel: 'soft' });
@@ -5568,6 +5806,78 @@ function render() {
     showWarn('MJML compilation failed. See preview.');
   }
 }
+
+function renderPartnerNewsletter() {
+  try {
+    const result = buildPartnerNewsletter(els.partnerSource.value);
+    lastPartnerResult = result;
+    if (result.empty) {
+      lastHtml = '';
+      els.preview.srcdoc = '<p style="font-family:Arial,sans-serif;color:#6b7280;padding:24px;">Paste or upload the Sweet James newsletter to preview it here.</p>';
+      showWarn('');
+    } else if (result.error) {
+      lastHtml = '';
+      els.preview.srcdoc = withPreviewLinkHandler(result.sourceHtml);
+      showWarn(result.error);
+    } else {
+      lastHtml = result.html;
+      els.preview.srcdoc = withPreviewLinkHandler(applyDarkMode(applyTestData(result.html)));
+      const warnings = [];
+      if (templateError) warnings.unshift(templateError);
+      warnings.push(...result.notices);
+      if (darkModeError) warnings.push(darkModeError);
+      showWarn(warnings.join(' · '));
+    }
+    const note = partnerLoadNote + (result.unwrapped ? ' Outer wrapper document removed.' : '');
+    els.partnerStatus.textContent = note.trim() ? note.trim() : PARTNER_STATUS_DEFAULT;
+  } catch (e) {
+    lastHtml = '';
+    showWarn(humanizePartnerError('internal'));
+  }
+}
+
+// Mode switch. Session-only; render() runs last on purpose: sandbox flags only
+// take effect on the next navigation, which the srcdoc assignment inside
+// render() triggers. The template form is hidden by a CSS class (not the
+// hidden attribute) so syncTemplateFormLayout()'s own hidden state survives.
+function setPartnerMode(on) {
+  partnerMode = !!on;
+  els.formPanel.classList.toggle('partner-mode', partnerMode);
+  els.partnerSeg.hidden = !partnerMode;
+  if (partnerMode) els.preview.setAttribute('sandbox', PARTNER_SANDBOX_FLAGS);
+  else els.preview.removeAttribute('sandbox');
+  clearAllInvalid();
+  render();
+}
+wireSegControl(document.querySelectorAll('.seg-control button[data-mode]'), btn => setPartnerMode(btn.dataset.mode === 'partner'));
+
+els.partnerSource.addEventListener('input', () => {
+  partnerLoadNote = '';
+  els.partnerSource.classList.remove('invalid');
+  invalidEls.delete(els.partnerSource);
+  scheduleRender();
+});
+els.partnerFile.addEventListener('change', () => {
+  const input = els.partnerFile;
+  const file = input.files && input.files[0];
+  if (!file) return;
+  if (!/\.html?$/i.test(file.name) && file.type !== 'text/html') {
+    els.partnerStatus.textContent = humanizePartnerError('file-not-html');
+    input.value = '';
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = () => {
+    els.partnerSource.value = String(reader.result ?? '');
+    partnerLoadNote = 'Loaded ' + file.name + ' (' + (file.size / 1024).toFixed(1) + ' KB).';
+    render();
+  };
+  reader.onerror = () => {
+    els.partnerStatus.textContent = humanizePartnerError('file-read-failed');
+  };
+  reader.readAsText(file);
+  input.value = '';
+});
 
 let renderTimer;
 function scheduleRender() {
@@ -5971,6 +6281,7 @@ els.copyBtn.addEventListener('click', async () => {
 // Shared by the main Copy HTML button and the modal's Copy button.
 async function runCopyAction() {
   clearAllInvalid();
+  if (partnerMode) return runPartnerCopyAction();
   const missing = [];
   if (!hasRichContent(bodyAboveQuill)) {
     missing.push('body copy');
@@ -6067,13 +6378,18 @@ async function runCopyAction() {
 
   if (!lastHtml) { render(); if (!lastHtml) return 'no-html'; }
 
+  return copyTextToClipboard(lastHtml);
+}
+
+// Returns: 'copied' | 'copy-failed'. Shared by the template and partner copy paths.
+async function copyTextToClipboard(text) {
   try {
-    await navigator.clipboard.writeText(lastHtml);
+    await navigator.clipboard.writeText(text);
     return 'copied';
   } catch {
     // Fallback for non-secure contexts (e.g. file:// in some browsers)
     const ta = document.createElement('textarea');
-    ta.value = lastHtml;
+    ta.value = text;
     ta.style.position = 'fixed';
     ta.style.opacity = '0';
     document.body.appendChild(ta);
@@ -6083,6 +6399,21 @@ async function runCopyAction() {
     document.body.removeChild(ta);
     return ok ? 'copied' : 'copy-failed';
   }
+}
+
+// Partner-mode copy: exports exactly lastHtml (the partner output), no template validation.
+async function runPartnerCopyAction() {
+  if (!els.partnerSource.value.trim()) {
+    markInvalid(els.partnerSource);
+    showCopyError('Paste or upload the partner newsletter');
+    return 'validation-failed';
+  }
+  render();
+  if (!lastHtml) {
+    showCopyError('Can\u2019t copy yet \u2014 see the message above the preview');
+    return 'validation-failed';
+  }
+  return copyTextToClipboard(lastHtml);
 }
 
 function flashCopyButton(btn, label, cls) {

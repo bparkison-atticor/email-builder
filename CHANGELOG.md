@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-10-02 — Added: Partner newsletter mode (Sweet James) — ingest, unwrap, preview
+
+### Added
+- A **Mode** control (Template / Partner newsletter) above the Template picker. Partner mode hides the template form and shows a card to upload (`#partnerFile`) or paste (`#partnerSource`) a full partner HTML file. Session-only; `localStorage` is unchanged.
+- `unwrapPartnerHtml()` removes an outer wrapper document (e.g. the Dreamweaver "Untitled Document" shell) as a byte-exact slice, never parsing or re-serializing, so Outlook conditional comments and VML survive. `buildPartnerNewsletter()` is the pure pipeline; `humanizePartnerError()` supplies plain-English `Partner newsletter:` messages shown in `#warn`; `SWEET_JAMES_PARTNER` is hardcoded outside the `templates` map.
+- `fixtures/SJ-Newsletter-100126.html` sample, and two harness sections: "Partner newsletter — ingest and unwrap" (synthetic) and "Partner newsletter — Sweet James fixture" (async, SKIPs when the fixture can't be fetched, e.g. in the Mac bundle).
+
+### Changed
+- `render()` forks to `renderPartnerNewsletter()` in partner mode; View HTML and Copy HTML use the partner output. `runCopyAction()` delegates to the new `runPartnerCopyAction()` in partner mode, and the clipboard write moved into the shared `copyTextToClipboard()` (template behavior unchanged).
+- The preview iframe is sandboxed (`allow-scripts allow-popups allow-popups-to-escape-sandbox`, no `allow-same-origin`) in partner mode only.
+- Docs: ARCHITECTURE.md, README.md, CODE-PATTERNS.md and CLAUDE.md updated (new bullets, `fixtures/` layout entries, "never re-serialized" and no-literal-comment-delimiter patterns).
+- The `EmailBuilder-Mac/` snapshot copy was already out of date with the root `index.html` and was NOT refreshed in this change; it must be refreshed manually before zipping.
+
 ## 2026-10-02 — Fixed: app no longer dies when browser storage throws
 
 ### Changed
