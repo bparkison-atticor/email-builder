@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-10-02 — Fixed: app no longer dies when browser storage throws
+
+### Changed
+- New helpers `readStoredValue` / `writeStoredValue` wrap every production `localStorage` read and write (module toggle factory, `loadTestData`, test-data input listener). A throwing storage layer (blocked site data, hardened profile) now degrades to defaults and silent no-op writes instead of aborting module init. The one-time `testDataEnabled` migration shim keeps its own unit-scoped try/catch.
+- Harness: three new fixtures under "Module toggle factory — persistence opt-out" stub `Storage.prototype` to prove the degradation.
+
 ## 2026-10-02 — New template: Keller Postman (KP) - ENG - Referral
 
 ### Added
