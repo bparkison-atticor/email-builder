@@ -3757,7 +3757,89 @@ function renderTestHarness() {
     },
   ];
 
+  // Storage-hardening fixtures. They stub Storage.prototype (never
+  // localStorage.getItem = ..., which would hit the named-property setter)
+  // around a live call, always restoring in a finally.
+  const STORAGE_HARDENING_FIXTURES = [
+    {
+      label: 'readStoredValue: createModuleToggle boots and flips when localStorage.getItem throws',
+      check() {
+        const k = 'emailBuilder.module.__harnessProbeD';
+        const origGet = Storage.prototype.getItem;
+        try {
+          Storage.prototype.getItem = function () { throw new Error('storage blocked'); };
+          let threw = false;
+          try { localStorage.getItem('x'); } catch { threw = true; }
+          if (!threw) return false; // stub did not take effect
+          const t = createModuleToggle('__harnessProbeD', 'probe', true, () => {});
+          const el = t.element;
+          const initialOk = el.classList.contains('module-toggle')
+            && el.classList.contains('on')
+            && el.getAttribute('role') === 'switch'
+            && el.getAttribute('aria-checked') === 'true'
+            && t.isOn() === true;
+          el.click();
+          return initialOk && t.isOn() === false && !el.classList.contains('on') && el.getAttribute('aria-checked') === 'false';
+        } finally {
+          Storage.prototype.getItem = origGet;
+          localStorage.removeItem(k);
+        }
+      },
+      description: 'readStoredValue must swallow a throwing localStorage.getItem so createModuleToggle falls back to defaultOn and stays clickable. Without it, the throw aborts module init and the app never renders.',
+    },
+    {
+      label: 'writeStoredValue: flipping a persisting toggle when localStorage.setItem throws still updates state and DOM',
+      check() {
+        const k = 'emailBuilder.module.__harnessProbeE';
+        localStorage.removeItem(k);
+        try {
+          const origSet = Storage.prototype.setItem;
+          let t;
+          try {
+            Storage.prototype.setItem = function () { throw new Error('storage blocked'); };
+            let threw = false;
+            try { localStorage.setItem('x', 'y'); } catch { threw = true; }
+            if (!threw) return false; // stub did not take effect
+            t = createModuleToggle('__harnessProbeE', 'probe', false, () => {});
+            t.element.click();
+          } finally {
+            Storage.prototype.setItem = origSet;
+          }
+          return t.isOn() === true
+            && t.element.classList.contains('on')
+            && t.element.getAttribute('aria-checked') === 'true'
+            && localStorage.getItem(k) === null;
+        } finally {
+          localStorage.removeItem(k);
+        }
+      },
+      description: 'writeStoredValue must swallow a throwing localStorage.setItem so flip() still runs sync() and onChange(); nothing is persisted.',
+    },
+    {
+      label: 'readStoredValue: loadTestData falls back to the SAMPLE_TEST_DATA seed when localStorage.getItem throws',
+      check() {
+        const savedValue = els.testData.value;
+        const origGet = Storage.prototype.getItem;
+        try {
+          Storage.prototype.getItem = function () { throw new Error('storage blocked'); };
+          let threw = false;
+          try { localStorage.getItem('x'); } catch { threw = true; }
+          if (!threw) return false; // stub did not take effect
+          loadTestData();
+          return els.testData.value === JSON.stringify(SAMPLE_TEST_DATA, null, 2)
+            && testDataValid === true;
+        } finally {
+          Storage.prototype.getItem = origGet;
+          els.testData.value = savedValue;
+          parseTestData();
+        }
+      },
+      description: 'loadTestData reads through readStoredValue, so a throwing storage layer looks like an absent key and the textarea is seeded with SAMPLE_TEST_DATA instead of aborting init.',
+    },
+  ];
+
   renderPredicateFixtures(body, MODULE_TOGGLE_FIXTURES);
+  renderPredicateFixtures(body, STORAGE_HARDENING_FIXTURES);
 
   // --- Section 12: dark-mode disclosure caption (TASK-031) ---
   harnessSection(body, 'Dark-mode disclosure caption');
@@ -5353,8 +5435,35 @@ function setTestDataHint(text, kind) {
   if (kind) els.testDataHint.classList.add(kind);
 }
 
+// Storage access is best-effort. A hardened browser profile, blocked site
+// data, or an extension stub can make any localStorage call throw, and an
+// unguarded throw during module init aborts the rest of the script — no
+// toggles, no render. Every PRODUCTION read/write goes through these two
+// helpers: a failed read is indistinguishable from an absent key, and a
+// failed write is a silent no-op.
+//
+// The Ctrl+Shift+T harness fixtures deliberately call localStorage
+// directly. They assert real persistence behaviour and would be vacuous
+// if routed through a swallowing helper — do not "clean them up".
+function readStoredValue(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredValue(key, value) {
+  try {
+    localStorage.setItem(key, value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function loadTestData() {
-  const stored = localStorage.getItem(TEST_DATA_STORAGE_KEY);
+  const stored = readStoredValue(TEST_DATA_STORAGE_KEY);
   if (stored !== null) {
     els.testData.value = stored;
   } else {
@@ -5396,7 +5505,7 @@ function autoSizeTestData() {
 els.testData.addEventListener('input', () => {
   autoSizeTestData();
   parseTestData();
-  localStorage.setItem(TEST_DATA_STORAGE_KEY, els.testData.value);
+  writeStoredValue(TEST_DATA_STORAGE_KEY, els.testData.value);
   scheduleRender();
 });
 
@@ -5505,6 +5614,10 @@ const previewHeaderLeft = document.querySelector('.preview-header-left');
 //
 // One-time migration: preserve the pre-TASK-014 saved preference.
 // Old key: emailBuilder.testDataEnabled ; new factory key: emailBuilder.module.testData
+// Deliberately NOT using readStoredValue/writeStoredValue (the canonical path
+// for everything else): the read-copy-remove sequence must be guarded as one
+// unit, or a swallowed failed write would still be followed by a successful
+// removeItem and destroy the legacy value.
 try {
   if (localStorage.getItem('emailBuilder.module.testData') === null) {
     const legacy = localStorage.getItem('emailBuilder.testDataEnabled');
@@ -5583,10 +5696,13 @@ wireSegControl(darkClientControl.querySelectorAll('button[data-dm]'), (btn) => {
 // reads nor writes storage and always starts at `defaultOn`. The dark-mode
 // toggle is the canonical non-persisting caller (IDEA-005 locked its state
 // as non-persistent) — do NOT hand-roll a module-toggle element to dodge
-// persistence, pass persist: false.
+// persistence, pass persist: false. Persistence is best-effort: when the
+// storage layer throws, the read degrades to `defaultOn` and the write is a
+// silent no-op, and the toggle remains fully functional for the session
+// (see the readStoredValue helper).
 function createModuleToggle(id, label, defaultOn, onChange, persist = true) {
   const key = `emailBuilder.module.${id}`;
-  const stored = persist ? localStorage.getItem(key) : null;
+  const stored = persist ? readStoredValue(key) : null;
   // Mirror testDataEnabled init: missing key falls back to defaultOn;
   // explicit 'false'/'true' overrides regardless of defaultOn.
   let state;
@@ -5618,7 +5734,7 @@ function createModuleToggle(id, label, defaultOn, onChange, persist = true) {
 
   function flip() {
     state = !state;
-    if (persist) localStorage.setItem(key, String(state));
+    if (persist) writeStoredValue(key, String(state));
     sync();
     onChange(state);
   }

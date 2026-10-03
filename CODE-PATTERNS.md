@@ -77,9 +77,18 @@ to a canonical example — read those for the actual implementation.
 - **Location:** `index.html` — `createModuleToggle()` (grep `function createModuleToggle`).
 - **Use it for:** Building an enable/disable toggle for an optional module. `createModuleToggle(id, label, defaultOn, onChange, persist = true)` returns `{ element, isOn }`; caller appends `element` to the DOM. `onChange(state)` fires once on init and on every flip.
 - **Canonical example:** grep `createModuleToggle('` for all callers — CTA, Promo, Callout, Steps, Test data (persisting) and Dark mode (non-persisting).
-- **Gotcha — persistence:** state persists under `emailBuilder.module.<id>` unless the 5th argument `persist` is `false`, which makes the toggle session-only: it neither reads nor writes `localStorage` and always starts at `defaultOn`. The Dark mode toggle is the canonical non-persisting caller. Do NOT hand-roll a `module-toggle` element to avoid persistence — that is what produced two forked switch implementations across SPRINT-007.
+- **Gotcha — persistence:** state persists under `emailBuilder.module.<id>` unless the 5th argument `persist` is `false`, which makes the toggle session-only: it neither reads nor writes `localStorage` and always starts at `defaultOn`. The Dark mode toggle is the canonical non-persisting caller. Do NOT hand-roll a `module-toggle` element to avoid persistence — that is what produced two forked switch implementations across SPRINT-007. Persistence is best-effort: a storage layer that throws degrades the toggle to `defaultOn` and stops persisting silently rather than aborting module init (grep `function readStoredValue`).
 - **Gotcha — onChange fires during construction:** the callback runs once *inside* the factory, before the caller can insert `element` into the DOM. Anything the callback touches must already exist. The dark-mode caller handles this by inserting its client picker first, then `insertBefore`-ing the toggle ahead of it.
 - **Note:** the Test data toggle carries a one-time copy shim preserving its pre-TASK-014 `emailBuilder.testDataEnabled` value.
+
+### `readStoredValue` / `writeStoredValue`
+
+- **Location:** `index.html` — grep `function readStoredValue` and `function writeStoredValue`.
+- **Use it for:** every production `localStorage` read and write. Both swallow storage exceptions: `readStoredValue(key)` returns `null` on failure, `writeStoredValue(key, value)` returns `false` on failure.
+- **Canonical example:** grep `readStoredValue(` for call sites — the module toggle factory and `loadTestData`.
+- **Gotcha — a swallowed read is indistinguishable from an absent key:** callers must have a sensible default-on-null path.
+- **Gotcha — the migration shim keeps its own try/catch:** the one-time `emailBuilder.testDataEnabled` shim is guarded as a unit on purpose; splitting it into helper calls would remove the legacy key even when the copy failed.
+- **Gotcha — harness fixtures bypass the helpers on purpose:** the persistence probes call `localStorage` directly and must keep doing so, or they become vacuous.
 
 ### `injectPreviewStyle`
 

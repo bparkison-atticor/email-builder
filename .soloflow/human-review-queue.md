@@ -1,9 +1,9 @@
 ---
-pending_count: 5
+pending_count: 8
 buckets:
   decisions: 1
-  actions: 0
-  testing: 4
+  actions: 1
+  testing: 6
   deferred_visual: 0
 items: []
 ---
@@ -27,7 +27,14 @@ items: []
 
 ## Actions
 
-_No items._
+- task: TASK-047
+  type: action_required
+  bucket: actions
+  action: "Save the Sweet James sample as fixtures/SJ-Newsletter-100126.html, then: git add fixtures/SJ-Newsletter-100126.html && git commit -m 'chore: add Sweet James newsletter fixture (IDEA-010)'"
+  blocked_checks:
+    - "prerequisite: Every partner-newsletter task grounds its anchors (wrapper, <center>, mceFooterSection, disclaimer, links) in this file, and the harness fetches it. It must be tracked so run branches and worktrees contain it."
+  level: ground_truth
+  severity: high
 
 ## Testing
 
@@ -73,6 +80,28 @@ _No items._
   blocked_checks:
     - "AC4 guard still reddens when ctaMicrocopyQuill is dropped from the toolbar-override loop, and greens again after revert"
   level: requirements
+  severity: medium
+
+- task: TASK-041
+  type: action_required
+  bucket: testing
+  plan_ref: .soloflow/active/plans/TASK-041-plan.md
+  action: "Serve the app over http:// (python -m http.server 8080 --bind 127.0.0.1), open it, press Ctrl+Shift+T, and confirm every row in every section reads PASS. In particular check: the three new STORAGE_HARDENING_FIXTURES rows under \"Module toggle factory - persistence opt-out\" (labels starting readStoredValue: / writeStoredValue:), probes A/B/C, the Section 3 clearPromoFields localStorage snapshot row, and the Documentation anchor drift guard section (including the new CODE-PATTERNS.md -> function readStoredValue and readStoredValue( rows). After closing the harness, confirm the #testDataHint text and test-data textarea look unchanged (fixture 3 restores them). Verifier ran all six Section 11 rows in a node vm with a stub DOM/Storage (all PASS, unguarded-helper mutation turns all three new rows red) and simulated the anchor guard (0 missing anchors), but a real browser run was not possible."
+  blocked_checks:
+    - A browser that throws on localStorage.getItem still boots the app fully (three new rows PASS live)
+    - Every other harness row still reads PASS
+    - Anchor drift guard section is green
+  level: requirements
+  severity: high
+
+- task: TASK-041
+  type: action_required
+  bucket: testing
+  plan_ref: .soloflow/active/plans/TASK-041-plan.md
+  action: "Check that persistence still works normally (plan Verification steps 4-5). With the app served over http://: (a) turn the CTA toggle off and reload; it should stay off. (b) Turn Dark mode on and reload; it should come back off (persist: false). (c) Type into the test-data JSON textarea and reload; the edit should survive. This shows that routing through readStoredValue/writeStoredValue did not break normal persistence."
+  blocked_checks:
+    - "Happy path intact: toggle states and test-data edits survive a reload"
+  level: goal_backward
   severity: medium
 
 ## Deferred Visual
