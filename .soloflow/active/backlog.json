@@ -1,4 +1,38 @@
 {
   "version": 2,
-  "tasks": {}
+  "tasks": {
+    "TASK-047": {
+      "status": "ready",
+      "depends_on": [],
+      "idea": "IDEA-010"
+    },
+    "TASK-048": {
+      "status": "ready",
+      "depends_on": [
+        "TASK-047"
+      ],
+      "idea": "IDEA-010"
+    },
+    "TASK-049": {
+      "status": "ready",
+      "depends_on": [
+        "TASK-048"
+      ],
+      "idea": "IDEA-010"
+    },
+    "TASK-050": {
+      "status": "ready",
+      "depends_on": [
+        "TASK-049"
+      ],
+      "idea": "IDEA-010"
+    },
+    "TASK-051": {
+      "status": "ready",
+      "depends_on": [
+        "TASK-050"
+      ],
+      "idea": "IDEA-010"
+    }
+  }
 }
