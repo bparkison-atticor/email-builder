@@ -3773,12 +3773,13 @@ function renderTestHarness() {
           if (!threw) return false; // stub did not take effect
           const t = createModuleToggle('__harnessProbeD', 'probe', true, () => {});
           const el = t.element;
-          const initialOk = el.className === 'module-toggle'
+          const initialOk = el.classList.contains('module-toggle')
+            && el.classList.contains('on')
             && el.getAttribute('role') === 'switch'
             && el.getAttribute('aria-checked') === 'true'
             && t.isOn() === true;
           el.click();
-          return initialOk && t.isOn() === false && el.getAttribute('aria-checked') === 'false';
+          return initialOk && t.isOn() === false && !el.classList.contains('on') && el.getAttribute('aria-checked') === 'false';
         } finally {
           Storage.prototype.getItem = origGet;
           localStorage.removeItem(k);
@@ -5698,7 +5699,7 @@ wireSegControl(darkClientControl.querySelectorAll('button[data-dm]'), (btn) => {
 // persistence, pass persist: false. Persistence is best-effort: when the
 // storage layer throws, the read degrades to `defaultOn` and the write is a
 // silent no-op, and the toggle remains fully functional for the session
-// (see function readStoredValue).
+// (see the readStoredValue helper).
 function createModuleToggle(id, label, defaultOn, onChange, persist = true) {
   const key = `emailBuilder.module.${id}`;
   const stored = persist ? readStoredValue(key) : null;
