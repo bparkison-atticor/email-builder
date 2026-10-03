@@ -1496,6 +1496,10 @@ function unwrapPartnerHtml(source) {
 // a partner newsletter: the shared co-branded referral header row, then one
 // plain sentence. Compiled on its own (see getPartnerHeaderHtml) at the
 // partner's content width so it lines up with their layout table.
+// Inline label sizing for the partner header (matches the referral phone-width
+// .ref-partner-label rule, which the body-only fragment cannot carry).
+const PARTNER_HEADER_LABEL_STYLE = { labelFontSize: '11px', labelLetterSpacing: '1px' };
+
 function buildPartnerHeaderMjml(tpl, sentence, width) {
   return `<mjml>
   <mj-head>
@@ -1504,7 +1508,7 @@ function buildPartnerHeaderMjml(tpl, sentence, width) {
   <mj-body width="${width}px" background-color="#ffffff">
     <mj-section css-class="kp-partner-header" padding="24px 40px 8px 40px" background-color="#ffffff">
       <mj-column>
-        ${buildReferralHeaderTable(tpl)}
+        ${buildReferralHeaderTable(tpl, PARTNER_HEADER_LABEL_STYLE)}
       </mj-column>
     </mj-section>
     <mj-section padding="4px 40px 20px 40px" background-color="#ffffff" border-bottom="1px solid #C9D0DC">
@@ -2474,7 +2478,13 @@ function referralImage(url, alt, width, height, fluid = false) {
 // returned unindented and every following line carries its absolute
 // indentation, so interpolating it at a 10-space position reproduces the
 // original template byte for byte (same contract as buildMjmlHeadPreamble).
-function buildReferralHeaderTable(tpl) {
+// Optional opts { labelFontSize, labelLetterSpacing } override the partner
+// label's inline style (defaults 13px / 2px, which referral output relies on
+// for byte parity). The partner header passes 11px / 1px because it drops the
+// .ref-partner-label mobile media query.
+function buildReferralHeaderTable(tpl, opts = {}) {
+  const labelFontSize = (opts && opts.labelFontSize) || '13px';
+  const labelLetterSpacing = (opts && opts.labelLetterSpacing) || '2px';
   const r = tpl.referral;
   const c = r.colors;
   // Both header logos are fluid: at desktop width they sit at 260 and 198
@@ -2495,7 +2505,7 @@ function buildReferralHeaderTable(tpl) {
             <tr>
               <td width="56%" style="width:56%;padding:0 20px 0 0;vertical-align:middle;">${logo}</td>
               <td width="44%" style="width:44%;border-left:3px solid ${c.accent};padding:4px 0 4px 20px;vertical-align:middle;">
-                <div class="ref-partner-label" style="font-family:${REFERRAL_SANS};font-size:13px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:${c.muted};margin:0 0 10px 0;">${escapeHtml(r.partnerLabel)}</div>
+                <div class="ref-partner-label" style="font-family:${REFERRAL_SANS};font-size:${labelFontSize};font-weight:700;letter-spacing:${labelLetterSpacing};text-transform:uppercase;color:${c.muted};margin:0 0 10px 0;">${escapeHtml(r.partnerLabel)}</div>
                 ${partnerLogo}
               </td>
             </tr>
@@ -5104,6 +5114,17 @@ function renderTestHarness() {
         });
       },
       description: 'The referral header row comes from one shared helper; the referral MJML must contain its output unchanged.',
+    },
+    {
+      label: 'Partner header: label carries the 11px / 1px inline override; referral default stays 13px / 2px',
+      check() {
+        const h = getPartnerHeaderHtml().html;
+        const d = buildReferralHeaderTable(phTpl);
+        return /class="ref-partner-label"[^>]*font-size:11px;[^>]*letter-spacing:1px/.test(h)
+          && /class="ref-partner-label"[^>]*font-size:13px;[^>]*letter-spacing:2px/.test(d)
+          && !/class="ref-partner-label"[^>]*font-size:13px/.test(h);
+      },
+      description: 'The partner header drops the referral mobile media query, so its label must be sized inline; the shared default must stay unchanged for byte parity.',
     },
     {
       label: 'Partner header: standalone header compiles with zero MJML warnings at 660px',
