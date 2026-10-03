@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-10-03 — Added: source lint for partner newsletters
+
+### Added
+- Non-blocking lint of the partner file. `lintPartnerSource()` flags an image on a dev/staging host, a generic `tiktok.com` link, a `utm_campaign` month that differs from the issue month, a double slash in a link path, and `{{`/`}}` in the source (SendGrid would read them as merge fields). Each warning says whether its URL is still in the Keller Postman version. Warnings never block Copy and never change the output.
+- The issue month comes from `partnerIssueDate()`: MMDDYY in the uploaded file name (`SJ-Newsletter-100126.html` is October 2026), else the current month, and the message names which. The uploaded file name is session state (`partnerFileName`), not persisted.
+- Partner mode shows one count line in `#warn`; the link report lists the warnings under a "Source warnings" heading above the table (`buildLinkReportHtml(links, lint)`) and the summary gains a warning count. `buildPartnerNewsletter(source, parts, opts)` returns `lint` and accepts `opts.issue`.
+- Harness section "Partner newsletter — source lint" (12 rows) and 1 fixture row (351 rows total). The Mac snapshot (`EmailBuilder-Mac/index.html`) is refreshed from root.
+
 ## 2026-10-03 — Added: UTM rewriting and link report for partner newsletters
 
 ### Added

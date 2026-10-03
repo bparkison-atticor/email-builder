@@ -2241,9 +2241,11 @@ function rewritePartnerLinks(html) {
 
 const PARTNER_WHERE_LABELS = { 'email': 'Email', 'outlook-only': 'Outlook-only copy', 'outlook-vml': 'Outlook button (VML)', 'comment': 'Inside a comment' };
 
-// buildLinkReportHtml(links) -> { html, summary }. Every cell goes through escapeHtml.
-function buildLinkReportHtml(links) {
+// buildLinkReportHtml(links, lint) -> { html, summary }. Every cell and lint
+// message goes through escapeHtml. A non-empty lint list is rendered first.
+function buildLinkReportHtml(links, lint = []) {
   const list = Array.isArray(links) ? links : [];
+  const warns = Array.isArray(lint) ? lint : [];
   let rewritten = 0, skipped = 0, removed = 0, tagged = 0;
   const rows = list.map((l, i) => {
     const st = String(l.status || '');
@@ -2259,11 +2261,112 @@ function buildLinkReportHtml(links) {
       + '<td><span class="lr-pill">' + escapeHtml(stLabel) + '</span></td>'
       + '<td class="lr-url">' + escapeHtml(l.before) + '</td><td class="lr-url">' + escapeHtml(after) + '</td></tr>';
   });
-  const html = '<table class="lr-table"><thead><tr><th>#</th><th>Where</th><th>Status</th><th>Before</th><th>After</th></tr></thead><tbody>'
+  const warnHtml = warns.length
+    ? '<h3>Source warnings</h3><ul>' + warns.map(w => '<li>' + escapeHtml(w.message) + '</li>').join('') + '</ul>'
+    : '';
+  const html = warnHtml + '<table class="lr-table"><thead><tr><th>#</th><th>Where</th><th>Status</th><th>Before</th><th>After</th></tr></thead><tbody>'
     + rows.join('') + '</tbody></table>';
   const summary = list.length + ' links · ' + rewritten + ' rewritten · ' + skipped + ' skipped · ' + removed + ' removed'
-    + (tagged ? ' · ' + tagged + ' already tagged' : '');
+    + (tagged ? ' · ' + tagged + ' already tagged' : '')
+    + (warns.length ? ' · ' + warns.length + ' source warning' + (warns.length === 1 ? '' : 's') : '');
   return { html, summary };
+}
+
+// --- Source lint (IDEA-010, TASK-051) ---
+const PN_MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const PN_MONTH_ABBR = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const PN_DEV_HOST_TOKENS = ['dev', 'staging', 'stage', 'test', 'qa', 'sandbox'];
+
+// partnerIssueDate(fileName, now) -> { year, month, basis }. MMDDYY from the file
+// name when it is a real date, else now's year and month (labelled as such).
+function partnerIssueDate(fileName, now) {
+  const name = String(fileName ?? '');
+  const re = /(\d{2})(\d{2})(\d{2})(?!\d)/g;
+  let m;
+  while ((m = re.exec(name)) !== null) {
+    const mo = Number(m[1]);
+    const day = Number(m[2]);
+    if (mo >= 1 && mo <= 12 && day >= 1 && day <= 31) return { year: 2000 + Number(m[3]), month: mo, basis: 'file name ' + name };
+  }
+  const d = now instanceof Date ? now : new Date();
+  return { year: d.getFullYear(), month: d.getMonth() + 1, basis: 'current month (no date in a file name)' };
+}
+
+function pnQueryParam(value, name) {
+  const q = String(value).split('#')[0];
+  const i = q.indexOf('?');
+  if (i === -1) return '';
+  const pairs = q.slice(i + 1).split(/&amp;|&/);
+  for (const p of pairs) {
+    const e = p.indexOf('=');
+    if ((e === -1 ? p : p.slice(0, e)).toLowerCase() === name) return e === -1 ? '' : p.slice(e + 1);
+  }
+  return '';
+}
+
+// lintPartnerSource(sourceHtml, outputHtml, issue) -> [{ code, message, url, inOutput }].
+// Pure and non-blocking: reads strings only. inOutput says whether the URL
+// (compared without its query, since UTM rewriting changes the query) is still
+// in the final KP html.
+function lintPartnerSource(sourceHtml, outputHtml, issue) {
+  const src = String(sourceHtml ?? '');
+  const out = String(outputHtml ?? '');
+  const iss = issue || partnerIssueDate('', new Date());
+  const found = [];
+  const seen = new Set();
+  const add = (code, text, url, outKey) => {
+    const key = code + '|' + url;
+    if (seen.has(key)) return;
+    seen.add(key);
+    const inOutput = out.includes(outKey);
+    const note = inOutput ? '' : (code === 'dev-image' || code === 'generic-tiktok'
+      ? ' (Not in the Keller Postman version \u2014 removed with the Mailchimp footer.)'
+      : ' (Not in the Keller Postman version.)');
+    found.push({ code, message: 'Sweet James file: ' + text + note, url, inOutput });
+  };
+  const baseOf = (u) => { const i = u.search(/[?#]/); return i === -1 ? u : u.slice(0, i); };
+  const hostOf = (u) => { const m = /^https?:\/\/([^\/?#:@]+)/i.exec(u.trim()); return m ? m[1].toLowerCase() : ''; };
+  const imgRe = /(?<![\w:-])(?:src|background)\s*=\s*(["'])([\s\S]*?)\1/gi;
+  let m;
+  while ((m = imgRe.exec(src)) !== null) {
+    const host = hostOf(m[2]);
+    if (host && host.split(/[.-]/).some(t => PN_DEV_HOST_TOKENS.includes(t))) {
+      add('dev-image', 'an image is hosted on a development server (' + host + ') and may disappear. Ask Sweet James to host it on their live site.', m[2], baseOf(m[2]));
+    }
+  }
+  const hrefs = findPartnerHrefs(src).filter(h => h.where !== 'comment');
+  const monthRe = /(?:^|[^a-z])(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?![a-z])[-_ ]?(\d{2}(?:\d{2})?)?/i;
+  for (const h of hrefs) {
+    const v = h.value.trim();
+    const host = hostOf(v);
+    if (!host) continue;
+    if (host === 'tiktok.com' || host === 'www.tiktok.com') {
+      const rest = v.replace(/^https?:\/\/[^\/?#]*/i, '').split(/[?#]/)[0];
+      if (rest === '' || rest === '/') add('generic-tiktok', 'the TikTok link goes to tiktok.com\u2019s home page, not Sweet James\u2019s profile.', v, baseOf(v));
+    }
+    const path = v.replace(/^https?:\/\/[^\/?#]*/i, '').split(/[?#]/)[0];
+    if (path.includes('//')) add('double-slash', 'a link has a double slash in its address (' + v + '), which may break on Sweet James\u2019s site.', v, baseOf(v));
+    if (pnHostMatches(host, SWEET_JAMES_PARTNER.domains)) {
+      const camp = pnQueryParam(v, 'utm_campaign');
+      const mm = camp ? monthRe.exec(camp) : null;
+      if (mm) {
+        const month = PN_MONTH_ABBR.indexOf(mm[1].toLowerCase().slice(0, 3)) + 1;
+        const yr = mm[2] ? (mm[2].length === 4 ? Number(mm[2]) : 2000 + Number(mm[2])) : 0;
+        if (month !== iss.month || (yr && yr % 100 !== iss.year % 100)) {
+          add('campaign-month', 'campaign tag ' + camp + ' points to ' + PN_MONTH_NAMES[month - 1] + (yr ? ' ' + yr : '') + ' but this issue is ' + PN_MONTH_NAMES[iss.month - 1] + ' ' + iss.year + ' (based on ' + iss.basis + ').', camp, baseOf(v));
+        }
+      }
+    }
+  }
+  const OPEN = '{' + '{';
+  const CLOSE = '}' + '}';
+  if (src.includes(OPEN) || src.includes(CLOSE)) {
+    // The KP footer always carries the unsubscribe token; ignore it when asking if the partner's braces survive.
+    const outLeft = out.split(OPEN + '{unsubscribe}}}').join('');
+    const survives = outLeft.includes(OPEN) || outLeft.includes(CLOSE);
+    found.push({ code: 'handlebars-braces', message: 'Sweet James file: the file contains ' + OPEN + ' or ' + CLOSE + ', which SendGrid will try to treat as a merge field. Ask Sweet James to remove them.' + (survives ? '' : ' (Not in the Keller Postman version.)'), url: '', inOutput: survives });
+  }
+  return found;
 }
 
 function defaultPartnerParts() {
@@ -2280,17 +2383,19 @@ function defaultPartnerParts() {
 //   links,      // removed-link records { before, after: '', status: 'removed: Mailchimp', where } followed by one
 //               { before, after, status, where, label } per remaining href (rewritePartnerLinks), in document order
 //   notices,    // non-fatal warnings (strings), e.g. leftover Mailchimp merge tags
+//   lint,       // lintPartnerSource findings { code, message, url, inOutput } ([] on error); never blocks
 //   error       // '' or a humanizePartnerError message
 // }
 // Pure and string-only. `parts` = { headerHtml, headerError, footerHtml, footerError }
 // carries the precompiled KP header and footer (default: the memoized ones);
 // tests pass stubs. A parts object without footer keys gets the real footer.
 // Order: unwrap, body check, header splice, Mailchimp cleanup, footer swap,
-// UTM rewrite, leftover guards.
+// UTM rewrite, leftover guards, source lint. opts.issue = { year, month, basis }
+// sets the issue month for the campaign check (default: the current month).
 // Later tasks extend this shape and add parameters.
-function buildPartnerNewsletter(source, parts = defaultPartnerParts()) {
+function buildPartnerNewsletter(source, parts = defaultPartnerParts(), opts = {}) {
   const raw = String(source ?? '');
-  const result = { empty: false, html: '', sourceHtml: '', unwrapped: false, links: [], notices: [], error: '' };
+  const result = { empty: false, html: '', sourceHtml: '', unwrapped: false, links: [], notices: [], lint: [], error: '' };
   if (!raw.trim()) { result.empty = true; return result; }
   const un = unwrapPartnerHtml(raw);
   result.unwrapped = un.unwrapped;
@@ -2312,6 +2417,7 @@ function buildPartnerNewsletter(source, parts = defaultPartnerParts()) {
   const mergeNotice = partnerMergeTagNotice(tagged.html);
   if (mergeNotice) result.notices.push(mergeNotice);
   result.html = tagged.html;
+  result.lint = lintPartnerSource(un.html, tagged.html, opts.issue || partnerIssueDate('', new Date()));
   return result;
 }
 
@@ -3346,6 +3452,7 @@ let lastHtml = '';
 // localStorage (email content is deliberately not persisted).
 let partnerMode = false;
 let partnerLoadNote = '';
+let partnerFileName = ''; // uploaded file's name; feeds the issue month for lint; session-only
 let lastPartnerResult = null;
 const PARTNER_STATUS_DEFAULT = els.partnerStatus.textContent;
 const PARTNER_SANDBOX_FLAGS = 'allow-scripts allow-popups allow-popups-to-escape-sandbox';
@@ -6311,6 +6418,137 @@ function renderTestHarness() {
     },
   ]);
 
+  // --- Section 21e: source lint (IDEA-010, TASK-051) ---
+  harnessSection(body, 'Partner newsletter — source lint');
+  const LT_ISSUE = { year: 2026, month: 10, basis: 'test' };
+  const LT_DOC = (inner) => '<!DOCTYPE html><html><head><title>T</title></head><body><center>' + inner + '</center></body></html>';
+  const LT_LINT = (inner, out) => lintPartnerSource(LT_DOC(inner), out === undefined ? LT_DOC(inner) : out, LT_ISSUE);
+  const LT_CODES = (list) => list.map(l => l.code).join();
+  const LT_OPEN = '{' + '{';
+  renderPredicateFixtures(body, [
+    {
+      label: 'Lint: dev storage host flagged; production host not',
+      check() {
+        const bad = LT_LINT('<img src="https://sawa-dev-2-storage-bucket.storage.googleapis.com/p.png">');
+        const good = LT_LINT('<img src="https://storage.googleapis.com/sweetjames-prod/p.png"><img src="https://cdn.sweetjames.com/a.png">');
+        return LT_CODES(bad) === 'dev-image' && bad[0].message.startsWith('Sweet James file: ') && bad[0].message.includes('sawa-dev-2-storage-bucket.storage.googleapis.com')
+          && !good.some(l => l.code === 'dev-image');
+      },
+      description: 'A host label such as dev or staging flags an image src; ordinary hosts do not.',
+    },
+    {
+      label: 'Lint: tiktok.com home flagged; a profile URL not',
+      check() {
+        const bad = LT_LINT('<a href="https://tiktok.com/">t</a><a href="https://www.tiktok.com">u</a>');
+        const good = LT_LINT('<a href="https://www.tiktok.com/@sweetjames">t</a>');
+        return bad.filter(l => l.code === 'generic-tiktok').length === 2 && !good.some(l => l.code === 'generic-tiktok');
+      },
+      description: 'A TikTok link with no path is flagged; one with a profile path is not.',
+    },
+    {
+      label: 'Lint: campaign month mismatch flagged; matching month not',
+      check() {
+        const bad = LT_LINT('<a href="https://sweetjames.com/a?utm_campaign=Sep26">x</a><a href="https://sweetjames.com/b?utm_campaign=Sep26">y</a>');
+        const good = LT_LINT('<a href="https://sweetjames.com/a?utm_campaign=Oct26">x</a><a href="https://sweetjames.com/a?utm_campaign=October2026">y</a><a href="https://sweetjames.com/a?utm_campaign=kellerpostman_newsletter">z</a><a href="https://sweetjames.com/a?utm_campaign=decision_time">w</a>');
+        const yr = LT_LINT('<a href="https://sweetjames.com/a?utm_campaign=Oct25">x</a>');
+        return bad.length === 1 && bad[0].code === 'campaign-month' && bad[0].message.includes('September 2026') && bad[0].message.includes('October 2026') && bad[0].message.includes('test')
+          && good.length === 0 && yr.length === 1;
+      },
+      description: 'Sep26 in an October 2026 issue is flagged once per distinct value; Oct26, October2026, no month token and words that merely contain a month abbreviation are not; a wrong year alone is flagged.',
+    },
+    {
+      label: 'Lint: double slash in path flagged; https:// not',
+      check() {
+        const bad = LT_LINT('<a href="https://sweetjames.com/blog/x//?a=1">x</a>');
+        const good = LT_LINT('<a href="https://sweetjames.com/blog/x/?a=1&amp;u=https://e.com//y">x</a>');
+        return LT_CODES(bad) === 'double-slash' && !good.some(l => l.code === 'double-slash');
+      },
+      description: 'A // after the host and before the query is flagged; the scheme and a // inside the query are not.',
+    },
+    {
+      label: 'Lint: {{ in the source flagged',
+      check() {
+        const bad = LT_LINT('<p>Hi ' + LT_OPEN + 'name}}</p>');
+        const good = LT_LINT('<p>Hi there</p>');
+        return LT_CODES(bad) === 'handlebars-braces' && bad[0].message.includes('merge field') && LT_CODES(good) === '';
+      },
+      description: 'Handlebars-style braces in the partner file are flagged; plain text is not.',
+    },
+    {
+      label: 'Lint: inOutput false when the URL was removed from the output',
+      check() {
+        const inner = '<a href="https://tiktok.com/">t</a><img src="https://dev.example.com/a.png">';
+        const kept = LT_LINT(inner);
+        const gone = LT_LINT(inner, LT_DOC('<p>nothing</p>'));
+        return kept.length === 2 && kept.every(l => l.inOutput && !l.message.includes('Not in the Keller Postman'))
+          && gone.length === 2 && gone.every(l => !l.inOutput && l.message.includes('Not in the Keller Postman version'))
+          && gone.find(l => l.code === 'dev-image').message.includes('removed with the Mailchimp footer');
+      },
+      description: 'A warning for a URL missing from the final html says so; one still present does not.',
+    },
+    {
+      label: 'Lint: inOutput survives UTM rewriting of the query',
+      check() {
+        const link = 'https://sweetjames.com/x//?utm_campaign=Sep26';
+        const r = lintPartnerSource(LT_DOC('<a href="' + link + '">x</a>'), LT_DOC('<a href="' + rewritePartnerUtm(link, 'h') + '">x</a>'), LT_ISSUE);
+        return r.length === 2 && r.every(l => l.inOutput);
+      },
+      description: 'URLs are matched in the output without their query, because the rewrite changes the query.',
+    },
+    {
+      label: 'Lint: mso/VML duplicates of one href produce one warning',
+      check() {
+        const link = 'https://sweetjames.com/x//?utm_campaign=Sep26';
+        const r = LT_LINT(PN_C + '[if mso]><a href="' + link + '">o</a><v:roundrect href="' + link + '"></v:roundrect><![endif]' + PN_E + '<a href="' + link + '">h</a>');
+        return r.filter(l => l.code === 'double-slash').length === 1 && r.filter(l => l.code === 'campaign-month').length === 1;
+      },
+      description: 'Warnings are deduplicated by code and URL.',
+    },
+    {
+      label: 'Lint: hrefs inside a plain comment are not linted',
+      check() {
+        return LT_LINT(PN_C + ' <a href="https://tiktok.com/">t</a> ' + PN_E + '<p>t</p>').length === 0;
+      },
+      description: 'Commented-out links are not shipped, so they raise no warning.',
+    },
+    {
+      label: 'Lint: issue month from MMDDYY file name, else current month',
+      check() {
+        const now = new Date(2026, 0, 15);
+        const a = partnerIssueDate('SJ-Newsletter-100126.html', now);
+        const b = partnerIssueDate('', now);
+        const c = partnerIssueDate('x-139926.html', now);
+        const d = partnerIssueDate('x-103226.html', now);
+        return a.month === 10 && a.year === 2026 && a.basis.includes('SJ-Newsletter-100126.html')
+          && b.month === 1 && b.year === 2026 && b.basis.includes('current month')
+          && c.month === 1 && d.month === 1;
+      },
+      description: 'A valid MMDDYY in the file name sets the issue month; an invalid month or day, or no name, falls back to the supplied date.',
+    },
+    {
+      label: 'Report: source warnings list rendered only when lint is non-empty',
+      check() {
+        const links = [{ before: 'https://sweetjames.com/', after: 'https://sweetjames.com/', status: 'unchanged (already tagged)', where: 'email' }];
+        const none = buildLinkReportHtml(links, []);
+        const dflt = buildLinkReportHtml(links);
+        const some = buildLinkReportHtml(links, [{ code: 'x', message: 'Sweet James file: <b>bad</b> thing', url: '', inOutput: true }]);
+        return !none.html.includes('Source warnings') && !dflt.html.includes('Source warnings') && !none.summary.includes('warning')
+          && some.html.startsWith('<h3>Source warnings</h3><ul><li>') && !some.html.includes('<b>') && some.html.includes('&lt;b&gt;')
+          && some.html.indexOf('Source warnings') < some.html.indexOf('<table') && some.summary.endsWith('1 source warning');
+      },
+      description: 'The list sits above the table, escapes its text, adds to the summary, and is absent for an empty list.',
+    },
+    {
+      label: 'Lint: never sets error or changes the html',
+      check() {
+        const doc = PC_DOC('<p>' + LT_OPEN + 'x}}</p><a href="https://tiktok.com/">t</a>' + PC_FOOT(PC_DISC));
+        const withLint = buildPartnerNewsletter(doc, PC_PARTS, { issue: LT_ISSUE });
+        return withLint.error === '' && withLint.lint.length > 0 && withLint.html.includes('https://tiktok.com/') && buildPartnerNewsletter('', PC_PARTS).lint.length === 0;
+      },
+      description: 'A source with warnings still builds, and the output keeps the flagged content.',
+    },
+  ]);
+
   // --- Section 22: Sweet James fixture (async, must stay the LAST section) ---
   // Later partner-newsletter tasks insert their synthetic sections ABOVE this
   // one and push their fixture rows into the `fixtures` array below.
@@ -6477,6 +6715,16 @@ function renderTestHarness() {
             });
           },
           description: 'Path, fragment and every non-utm parameter (such as cpc=y) match the source in value and order.',
+        },
+        {
+          label: 'Fixture: lint flags the dev-bucket image, the generic tiktok.com link, the Sep26 campaign in an October 2026 issue, and the double slash',
+          check() {
+            const b = buildPartnerNewsletter(src, undefined, { issue: { year: 2026, month: 10, basis: 'test' } });
+            const codes = b.lint.map(l => l.code);
+            return b.error === '' && ['dev-image', 'generic-tiktok', 'campaign-month', 'double-slash'].every(c => codes.includes(c))
+              && !codes.includes('handlebars-braces') && b.html === built.html;
+          },
+          description: 'The four problems named in the idea are found in the real file; the issue date is fixed so the row does not depend on today.',
         },
       ];
       renderPredicateFixtures(partnerFixtureSection, fixtures);
@@ -7266,7 +7514,7 @@ function render() {
 
 function renderPartnerNewsletter() {
   try {
-    const result = buildPartnerNewsletter(els.partnerSource.value);
+    const result = buildPartnerNewsletter(els.partnerSource.value, undefined, { issue: partnerIssueDate(partnerFileName, new Date()) });
     lastPartnerResult = result;
     if (result.empty) {
       lastHtml = '';
@@ -7282,6 +7530,7 @@ function renderPartnerNewsletter() {
       const warnings = [];
       if (templateError) warnings.unshift(templateError);
       warnings.push(...result.notices);
+      if (result.lint.length) warnings.push('Partner newsletter: ' + result.lint.length + ' thing' + (result.lint.length === 1 ? '' : 's') + ' in Sweet James\u2019s file look wrong. They\u2019re listed at the top of the link report (Copy HTML) and don\u2019t block copying.');
       if (darkModeError) warnings.push(darkModeError);
       showWarn(warnings.join(' · '));
     }
@@ -7312,6 +7561,7 @@ wireSegControl(document.querySelectorAll('.seg-control button[data-mode]'), btn 
 
 els.partnerSource.addEventListener('input', () => {
   partnerLoadNote = '';
+  partnerFileName = '';
   els.partnerSource.classList.remove('invalid');
   invalidEls.delete(els.partnerSource);
   scheduleRender();
@@ -7328,6 +7578,7 @@ els.partnerFile.addEventListener('change', () => {
   const reader = new FileReader();
   reader.onload = () => {
     els.partnerSource.value = String(reader.result ?? '');
+    partnerFileName = file.name;
     partnerLoadNote = 'Loaded ' + file.name + ' (' + (file.size / 1024).toFixed(1) + ' KB).';
     render();
   };
@@ -7933,7 +8184,7 @@ function openLinkReport() {
     showCopyError('Can\u2019t copy yet \u2014 see the message above the preview');
     return;
   }
-  const rep = buildLinkReportHtml(lastPartnerResult.links);
+  const rep = buildLinkReportHtml(lastPartnerResult.links, lastPartnerResult.lint);
   linkReportBody.innerHTML = rep.html;
   linkReportMeta.textContent = rep.summary;
   linkReportModal.classList.add('visible');
