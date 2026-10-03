@@ -101,10 +101,13 @@ _No items._
   type: action_required
   bucket: testing
   plan_ref: .soloflow/active/plans/partner-newsletter/TASK-048-plan.md
-  action: "Send the partner output (Partner newsletter mode, upload fixtures/SJ-Newsletter-100126.html, Copy HTML) as a SendGrid test to an Outlook desktop (Windows) inbox and an iPhone (390px-wide) mail app. Confirm (a) no visible seam or gap between the white KP header and the Sweet James layout in Outlook, and (b) how the In partnership with label wraps on the phone (after the 11px/1px fix, headless Chrome wraps cleanly at 360-414px; only 320px still splits mid-word, FIND-SPRINT-014-7)."
+  action: "Send the partner output (Partner newsletter mode, upload fixtures/SJ-Newsletter-100126.html, Copy HTML) as a SendGrid test to an Outlook desktop (Windows) inbox and an iPhone (390px-wide) mail app. Confirm (a) no visible seam or gap between the white KP header and the Sweet James layout in Outlook, and (b) how the In partnership with label wraps on the phone (after the 11px/1px fix, headless Chrome wraps cleanly at 360-414px; only 320px still splits mid-word, FIND-SPRINT-014-7). Extended by TASK-049 (plan_ref .soloflow/active/plans/partner-newsletter/TASK-049-plan.md), in the same test send: (c) the KP footer sits after the last </center>, outside the Sweet James wrapper, so it renders as a white full-width band. Confirm in both clients that the change from SJ's gray gutters to the white footer reads as intended and leaves no stray gap or colored band between them. (d) The SJ attorney-advertising disclaimer is carried verbatim at its original 8px size. Confirm it is legible on the iPhone and in Outlook, or flag it for a compliance or legal decision on size. (e) In Outlook, confirm the Refer-a-Friend removal (the HTML link and its VML roundrect copy) and the Mailchimp footer removal leave no empty bordered box, orphan button outline, or black padding bar. (f) Confirm the footer's Unsubscribe link is a working SendGrid unsubscribe."
   blocked_checks:
     - "Plan Lowest Confidence: Outlook desktop seam between the 660px header and the partner layout"
     - Real-client rendering of the KP header label on phones
+    - "TASK-049: KP footer placement after </center> (white full-width vs SJ gray gutters) in Outlook and iPhone"
+    - "TASK-049: legibility of the verbatim 8px SJ disclaimer in real clients"
+    - "TASK-049: Outlook render of the Refer-a-Friend (HTML + VML) and mceFooterSection removals"
   level: goal_backward
   severity: medium
 
