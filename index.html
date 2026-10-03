@@ -5110,10 +5110,12 @@ function renderTestHarness() {
       check() {
         return ['ndcWkReferral', 'kpSweetJamesReferral'].every(k => {
           const tpl = templates[k];
-          return buildReferralMjml(tpl, PH_CONTENT).includes(buildReferralHeaderTable(tpl));
+          const d = buildReferralHeaderTable(tpl);
+          return /class="ref-partner-label"[^>]*font-size:13px;[^>]*letter-spacing:2px/.test(d)
+            && buildReferralMjml(tpl, PH_CONTENT).includes(d);
         });
       },
-      description: 'The referral header row comes from one shared helper; the referral MJML must contain its output unchanged.',
+      description: 'The referral header row comes from one shared helper; the referral MJML must contain its output unchanged, and the default label style (13px / 2px) is pinned so a helper change cannot silently alter referral output.',
     },
     {
       label: 'Partner header: label carries the 11px / 1px inline override; referral default stays 13px / 2px',
@@ -5151,7 +5153,8 @@ function renderTestHarness() {
       check() {
         const out = injectPartnerHeader(PN_INNER, PH_STUB);
         const i = out.html.indexOf(PH_STUB);
-        return out.error === '' && i > out.html.indexOf('display:none') && out.html.slice(i + PH_STUB.length).startsWith('<center');
+        const pre = out.html.indexOf('display:none');
+        return out.error === '' && pre >= 0 && i > pre && out.html.slice(i + PH_STUB.length).startsWith('<center');
       },
       description: 'The splice point is the first center element after the body open tag.',
     },
@@ -5235,10 +5238,11 @@ function renderTestHarness() {
             const out = injectPartnerHeader(un.html, h);
             const i = un.html.search(/<center/i);
             const afterBody = un.html.search(/<body/i);
+            const pre = un.html.indexOf('display:none', afterBody);
             return h !== '' && out.error === ''
               && out.html.split('class="kp-partner-header"').length - 1 === 1
               && i === out.html.indexOf(h)
-              && i > un.html.indexOf('display:none', afterBody);
+              && pre >= 0 && i > pre;
           },
           description: 'The header lands exactly where the first center begins, behind the hidden preheader, and only once.',
         },
