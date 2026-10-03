@@ -6192,6 +6192,23 @@ function renderTestHarness() {
       description: 'Only the hostname decides; suffix tricks, userinfo and query mentions do not match.',
     },
     {
+      label: 'UTM: host edge cases (port, encoded dot, javascript: tail) classify safely',
+      check() {
+        return classifyPartnerHref('https://WWW.SweetJames.com:8443/x') === 'rewrite'
+          && classifyPartnerHref('https://sweetjames.com%2eevil.test/') !== 'rewrite'
+          && classifyPartnerHref('javascript:alert(1)//sweetjames.com') === 'skipped: unreadable URL';
+      },
+      description: 'A port and uppercase still match, while an encoded-dot lookalike and a javascript: URL never reach the rewrite path.',
+    },
+    {
+      label: 'UTM: rewriting an already-rewritten href is a no-op',
+      check() {
+        const inputs = ['https://sweetjames.com/a', 'https://sweetjames.com/a?x=1&utm_source=n#f', 'https://sweetjames.com/a?x=1&amp;y=2'];
+        return inputs.every(u => { const once = rewritePartnerUtm(u, 'apply_today'); return rewritePartnerUtm(once, 'apply_today') === once; });
+      },
+      description: 'Running the rewrite twice (for example a second Copy) yields the same href, so tags never pile up.',
+    },
+    {
       label: 'UTM: skip statuses for social, tel:, mailto:, third-party, {{{unsubscribe}}} and #anchor',
       check() {
         const cases = [
