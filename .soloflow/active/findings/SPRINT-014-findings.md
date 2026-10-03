@@ -1,7 +1,7 @@
 ---
 sprint: SPRINT-014
-pending_count: 18
-last_updated: "2026-10-03T23:55:00.000Z"
+pending_count: 22
+last_updated: "2026-10-03T19:30:00.000Z"
 ---
 # Findings Queue
 
@@ -205,4 +205,44 @@ SPRINT-014 started with missing infra: maestro, playwright; tests deferred.
 - **location:** index.html:1775 (`isMailchimpArtifactHref`) vs index.html:2102 (`pnHostMatches`) / `classifyPartnerHref`
 - **description:** Two copies of the same host-allowlist logic now exist. `isMailchimpArtifactHref` (TASK-049) inlines `host === h || host.endsWith('.' + h)` and its own `new URL(value.split('&amp;').join('&').trim())` hostname read. `pnHostMatches` plus the URL block in `classifyPartnerHref` (TASK-050) do the same thing. The two differ slightly: classify also rejects non-http(s) protocols, and isMailchimpArtifactHref does not. A future fix to host matching, such as trailing-dot hosts or the entity decoding raised in FIND-SPRINT-014-16, would have to be made in both places.
 - **suggested_action:** Extract `pnHrefHost(value)`, which decodes `&amp;`, trims, parses with `new URL`, and returns the lowercase hostname, or `''` on failure or for non-http(s) URLs. Use it with `pnHostMatches` in both `isMailchimpArtifactHref` and `classifyPartnerHref`.
+- **resolved_by:**
+
+## FIND-SPRINT-014-21
+- **source:** TASK-051 (verifier)
+- **type:** improvement
+- **severity:** medium
+- **status:** open
+- **location:** fixtures/SJ-Newsletter-100126.html (block `b17`, `img.mceLogo` and its mso copy); index.html `lintPartnerSource` (`dev-image`)
+- **description:** The idea and the plan both assumed the dev-bucket image (`sawa-dev-2-storage-bucket.storage.googleapis.com/profiles/81e0e86c-….png`) was "the footer logo" inside the removed Mailchimp footer. It isn't. It is the Sweet James logo in image block `b17`, linked to sweetjames.com, and it sits outside `mceFooterSection`. It survives into the KP output twice (HTML and mso copies, verified: 2 occurrences in the built html), and every KP send will load it from a development bucket. If the bucket is cleaned up, the logo breaks in subscribers' inboxes after the send. TASK-051 surfaces it as a non-blocking warning, which matches the idea's explicit "Non-blocking warnings" wording. The `#warn` line, though, reports only a count ("4 things … look wrong"), so the one warning that affects what KP subscribers see looks the same as cosmetic ones.
+- **suggested_action:** Product decision: either (a) keep it warning-only but name dev-hosted images that survive into the output directly in `#warn`, for example "an image in the KP version is hosted on a development server", or (b) ask Sweet James to re-host the logo before the first send. The real-send check in the human-review queue (TASK-048 entry, item (i)) now covers confirming that the logo loads.
+- **resolved_by:**
+
+## FIND-SPRINT-014-22
+- **source:** TASK-051 (verifier)
+- **type:** cleanup
+- **severity:** low
+- **status:** open
+- **location:** index.html `renderPartnerNewsletter` (lint `#warn` line), `lintPartnerSource` (`add()` note and double-slash message), `partnerIssueDate` (fallback `basis`)
+- **description:** Lint copy nits. (1) The singular case reads "1 thing in Sweet James's file look wrong": the noun is pluralised but the verb is not. (2) On paste, the basis renders as "(based on current month (no date in a file name))", with nested parentheses. (3) For `dev-image` and `generic-tiktok`, the "Not in the KP version — removed with the Mailchimp footer" suffix is chosen by warning code, not by what actually removed the URL. If a future cleanup step removes such a URL, the message will name the wrong cause. (4) The `double-slash` rule fires on any http(s) host, as the plan specifies, but its message always says "may break on Sweet James's site", which is wrong for third-party links such as `https://ex.com/a//b`.
+- **suggested_action:** Use "look"/"looks" by count. Change the fallback basis to "the current month — no date in a file name". Choose the footer-removal suffix only when the URL appears in `result.links` with status `removed: Mailchimp`. Word the double-slash message by host, for example "on that site".
+- **resolved_by:**
+
+## FIND-SPRINT-014-23
+- **source:** TASK-051 (verifier)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** index.html `lintPartnerSource` (`monthRe`, `imgRe`, `hostOf`, `inOutput` via `baseOf`)
+- **description:** Heuristic gaps found by edge probing in a Node vm harness; none affects the fixture. (a) `campaign-month`: the tightened regex, which requires a non-letter before the month, misses camelCase tokens such as `newsletterSep26` and `SJSep26`. It also flags English words such as `march_madness` and `may_promo` as months. (b) `dev-image`: protocol-relative `//dev.host/a.png` is not checked, because `hostOf` requires `https?:`. Images inside plain HTML comments are flagged, although hrefs inside plain comments are deliberately skipped. (c) `inOutput` compares the query-stripped URL with `includes()`, so `https://tiktok.com/` counts as present when the output only holds `https://tiktok.com/@sj`. That is a prefix false positive, and it only affects the "Not in the KP version" note.
+- **suggested_action:** If the noise matters: also accept a month token preceded by a lowercase-to-uppercase boundary. Accept `//` hosts in `hostOf`. Skip `src` values inside plain comments, using the same `findHtmlCommentRanges` filter as hrefs. Match `inOutput` against the base followed by `"`, `'`, `?` or `#`.
+- **resolved_by:**
+
+## FIND-SPRINT-014-24
+- **source:** TASK-051 (code-reviewer)
+- **type:** cleanup
+- **severity:** low
+- **status:** open
+- **location:** index.html `lintPartnerSource` (`hostOf`, tiktok `rest` / `path` lines, `iss` default), `pnQueryParam`, `partnerIssueDate`, `buildPartnerNewsletter` (`opts.issue ||` default)
+- **description:** Small duplication and parsing nits in the TASK-051 lint code. (1) `hostOf` is a third host parser. It uses a regex, while `classifyPartnerHref` and `isMailchimpArtifactHref` use `new URL` (see FIND-SPRINT-014-20). Its `[^\/?#:@]+` class stops at `@`, so `https://cdn@dev.example.com/a.png` yields host `cdn` and the dev image is missed. (2) The tiktok branch computes `rest` with the same expression as the `path` line right after it. (3) `pnQueryParam` re-implements the `split(/&amp;|&/)` plus `keyOf`/`valOf` pair parsing that is local to `rewritePartnerUtm`. (4) The current-month default appears twice: `buildPartnerNewsletter` passes `opts.issue || partnerIssueDate('', new Date())`, and `lintPartnerSource` applies the same fallback internally. (5) `partnerIssueDate`'s `/(\d{2})(\d{2})(\d{2})(?!\d)/` has no leading-digit boundary, so a 7-digit run such as `SJ-Newsletter-1100126.html` is read as October 1, 2026 from its last six digits.
+- **suggested_action:** Fold `hostOf` into the shared `pnHrefHost` helper proposed in FIND-SPRINT-014-20 (handle userinfo, and protocol-relative per FIND-SPRINT-014-23). Compute `path` once and reuse it for the tiktok check. Hoist a shared `pnQueryPairs(href)` used by both `pnQueryParam` and `rewritePartnerUtm`. Drop one of the two issue-date defaults. Add `(?<!\d)` to the MMDDYY regex.
 - **resolved_by:**
