@@ -577,6 +577,18 @@
     color: var(--muted);
   }
 
+  /* Link report modal (partner mode) */
+  #linkReportModal .modal-body { flex-direction: column; overflow-y: auto; }
+  #linkReportModal .modal-actions { display: flex; gap: 8px; }
+  #linkReportModal .btn-secondary { background: #eef0f3; color: var(--text); }
+  #linkReportModal .btn-secondary:hover { background: #e2e5ea; }
+  .lr-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .lr-table th { text-align: left; font-weight: 600; padding: 6px 8px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: white; }
+  .lr-table td { padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  .lr-table .lr-url { word-break: break-all; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 11px; }
+  .lr-pill { display: inline-block; padding: 1px 8px; border-radius: 10px; background: #eef0f3; white-space: nowrap; }
+  .lr-table tr.lr-skipped td { color: var(--muted); }
+
   /* Link insert modal overrides */
   #linkModal .modal {
     max-width: 440px;
@@ -894,6 +906,23 @@
     <div class="modal-footer">
       <span class="modal-meta" id="htmlMeta"></span>
       <button class="btn-primary" id="copyFromModal">Copy HTML</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="linkReportModal" role="dialog" aria-modal="true" aria-labelledby="linkReportTitle">
+  <div class="modal">
+    <div class="modal-header">
+      <h2 id="linkReportTitle">Check links before copying</h2>
+      <button class="modal-close" id="linkReportClose" aria-label="Close" title="Close (Esc)">×</button>
+    </div>
+    <div class="modal-body" id="linkReportBody"></div>
+    <div class="modal-footer">
+      <span class="modal-meta" id="linkReportMeta"></span>
+      <span class="modal-actions">
+        <button class="btn-secondary" id="linkReportCancel">Cancel</button>
+        <button class="btn-primary" id="linkReportCopy">Copy HTML</button>
+      </span>
     </div>
   </div>
 </div>
@@ -1453,7 +1482,13 @@ const SWEET_JAMES_PARTNER = {
   disclaimerMatcher: /attorney advertising/i,
   // The three footer lines, styled like kpSweetJamesReferral.disclosureHtml
   // (without its per-recipient "sent to" line, which the partner flow lacks).
-  footerLinesHtml: `<p style="font-size:14px;color:#0A1D40;margin:0 0 2px 0;"><strong>Keller Postman LLC</strong></p><p style="margin:0 0 12px 0;">150 North Riverside Plaza, Suite 4100, Chicago, IL 60606</p><p style="margin:0;">Our partner firm: Sweet James Accident Attorneys</p>`
+  footerLinesHtml: `<p style="font-size:14px;color:#0A1D40;margin:0 0 2px 0;"><strong>Keller Postman LLC</strong></p><p style="margin:0 0 12px 0;">150 North Riverside Plaza, Suite 4100, Chicago, IL 60606</p><p style="margin:0;">Our partner firm: Sweet James Accident Attorneys</p>`,
+  // Hosts whose links get UTM tags (an exact host or any subdomain of it).
+  domains: ['sweetjames.com'],
+  // utm_source and utm_medium always overwrite; utm_campaign is kept when the
+  // partner set one. The fallback value came from a tentative answer (IDEA-010
+  // Q2) and lives only here.
+  utm: { source: 'kellerpostman_newsletter', medium: 'email', campaignFallback: 'kellerpostman_newsletter' }
 };
 
 // Partner-mode error messages. Same rule as humanizeTemplateError: never show
@@ -2060,6 +2095,177 @@ function partnerMergeTagNotice(html) {
   return 'Partner newsletter: ' + n + ' leftover Mailchimp merge tag' + (n === 1 ? '' : 's') + ' (' + examples + ') will show as literal text in SendGrid.';
 }
 
+// --- UTM rewriting and link report (IDEA-010, TASK-050) ---
+// Social hosts are skipped with their own reason instead of "third-party".
+const PARTNER_SOCIAL_DOMAINS = ['instagram.com', 'facebook.com', 'fb.com', 'youtube.com', 'youtu.be', 'x.com', 'twitter.com', 'linkedin.com', 'tiktok.com'];
+
+function pnHostMatches(host, domains) {
+  return domains.some(d => host === d || host.endsWith('.' + d));
+}
+
+// classifyPartnerHref(value) -> 'rewrite' or a 'skipped: ...' reason. `new URL`
+// is used only to read the hostname; it never rebuilds the href.
+function classifyPartnerHref(value) {
+  const v = String(value ?? '').trim();
+  if (v.includes('{{')) return /unsubscribe/i.test(v) ? 'skipped: unsubscribe' : 'skipped: merge field';
+  if (v.startsWith('#')) return 'skipped: anchor';
+  if (/^tel:/i.test(v)) return 'skipped: phone';
+  if (/^mailto:/i.test(v)) return 'skipped: mailto';
+  let host;
+  try {
+    const u = new URL(v.split('&amp;').join('&'));
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return 'skipped: unreadable URL';
+    host = u.hostname.toLowerCase();
+  } catch (e) {
+    return 'skipped: unreadable URL';
+  }
+  if (pnHostMatches(host, SWEET_JAMES_PARTNER.domains)) return 'rewrite';
+  if (pnHostMatches(host, PARTNER_SOCIAL_DOMAINS)) return 'skipped: social';
+  return 'skipped: third-party';
+}
+
+// rewritePartnerUtm(href, contentLabel) -> the href with utm_* set. String
+// surgery only: URL/URLSearchParams would re-encode values, normalize &amp;
+// and reorder params. utm_source/utm_medium are overwritten (first occurrence
+// in place, later duplicates dropped); utm_campaign and utm_content are fill-only.
+function rewritePartnerUtm(href, contentLabel) {
+  const h = String(href ?? '');
+  const utm = SWEET_JAMES_PARTNER.utm;
+  const sep = h.includes('&amp;') ? '&amp;' : (h.includes('&') ? '&' : '&amp;');
+  const hash = h.indexOf('#');
+  const fragment = hash === -1 ? '' : h.slice(hash);
+  const beforeFrag = hash === -1 ? h : h.slice(0, hash);
+  const q = beforeFrag.indexOf('?');
+  const path = q === -1 ? beforeFrag : beforeFrag.slice(0, q);
+  const query = q === -1 ? '' : beforeFrag.slice(q + 1);
+  const pairs = query.split(/&amp;|&/).filter(p => p !== '');
+  const keyOf = (p) => { const i = p.indexOf('='); return (i === -1 ? p : p.slice(0, i)).toLowerCase(); };
+  const valOf = (p) => { const i = p.indexOf('='); return i === -1 ? '' : p.slice(i + 1); };
+  const indexesOf = (name) => pairs.reduce((a, p, i) => (p !== null && keyOf(p) === name ? a.concat(i) : a), []);
+  const overwrite = (name, value) => {
+    const idx = indexesOf(name);
+    if (!idx.length) { pairs.push(name + '=' + value); return; }
+    pairs[idx[0]] = name + '=' + value;
+    idx.slice(1).forEach(i => { pairs[i] = null; });
+  };
+  const fill = (name, value) => {
+    const idx = indexesOf(name);
+    if (!idx.length) { if (value) pairs.push(name + '=' + value); return; }
+    const keep = idx.find(i => valOf(pairs[i]) !== '');
+    if (keep !== undefined) {
+      idx.forEach(i => { if (i !== keep) pairs[i] = null; });
+      return;
+    }
+    if (!value) return;
+    pairs[idx[0]] = name + '=' + value;
+    idx.slice(1).forEach(i => { pairs[i] = null; });
+  };
+  overwrite('utm_source', utm.source);
+  overwrite('utm_medium', utm.medium);
+  fill('utm_campaign', utm.campaignFallback);
+  if (contentLabel) fill('utm_content', contentLabel);
+  const kept = pairs.filter(p => p !== null);
+  return path + (kept.length ? '?' + kept.join(sep) : '') + fragment;
+}
+
+// Section headings: <h1>-<h6> (the Sep26 export titles every block with h1/h2).
+// A fresh RegExp per call because the pattern is global (lastIndex state).
+function pnHeadingRegex() { return /<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1\s*>/gi; }
+
+function pnCollectHeadings(html) {
+  const re = pnHeadingRegex();
+  const out = [];
+  let m;
+  while ((m = re.exec(html)) !== null) out.push({ start: m.index, inner: m[2], text: null });
+  return out;
+}
+
+// Reads text only: DOMParser never serializes anything into the output.
+function pnHeadingText(h) {
+  if (h.text === null) {
+    const t = new DOMParser().parseFromString(h.inner, 'text/html').body.textContent;
+    h.text = String(t || '').replace(/\s+/g, ' ').trim();
+  }
+  return h.text;
+}
+
+function pnNearestHeadingIn(headings, offset) {
+  let found = null;
+  for (const h of headings) { if (h.start < offset) found = h; else break; }
+  return found ? pnHeadingText(found) : '';
+}
+
+// findNearestHeading(html, offset) -> text of the last heading starting before offset, or ''.
+function findNearestHeading(html, offset) {
+  return pnNearestHeadingIn(pnCollectHeadings(String(html ?? '')), offset);
+}
+
+function slugifyPartnerLabel(text) {
+  const s = String(text ?? '').toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+  return s.slice(0, 50).replace(/_+$/, '');
+}
+
+// rewritePartnerLinks(html) -> { html, links }. Only href values change; every
+// other byte is a verbatim slice. links: { before, after, status, where, label }
+// in document order, one per href occurrence (email, Outlook-only, VML, comment).
+function rewritePartnerLinks(html) {
+  const s = String(html ?? '');
+  const hrefs = findPartnerHrefs(s);
+  const headings = pnCollectHeadings(s);
+  const links = [];
+  let out = '';
+  let pos = 0;
+  for (const h of hrefs) {
+    let after = h.value;
+    let status;
+    let label = '';
+    if (h.where === 'comment') {
+      status = 'skipped: inside comment';
+    } else {
+      const c = classifyPartnerHref(h.value);
+      if (c === 'rewrite') {
+        label = slugifyPartnerLabel(pnNearestHeadingIn(headings, h.attrStart));
+        after = rewritePartnerUtm(h.value, label);
+        status = after === h.value ? 'unchanged (already tagged)' : 'rewritten';
+      } else {
+        status = c;
+      }
+    }
+    out += s.slice(pos, h.valueStart) + after;
+    pos = h.valueEnd;
+    links.push({ before: h.value, after, status, where: h.where, label });
+  }
+  out += s.slice(pos);
+  return { html: out, links };
+}
+
+const PARTNER_WHERE_LABELS = { 'email': 'Email', 'outlook-only': 'Outlook-only copy', 'outlook-vml': 'Outlook button (VML)', 'comment': 'Inside a comment' };
+
+// buildLinkReportHtml(links) -> { html, summary }. Every cell goes through escapeHtml.
+function buildLinkReportHtml(links) {
+  const list = Array.isArray(links) ? links : [];
+  let rewritten = 0, skipped = 0, removed = 0, tagged = 0;
+  const rows = list.map((l, i) => {
+    const st = String(l.status || '');
+    let muted = false;
+    if (st === 'rewritten') rewritten++;
+    else if (st.startsWith('removed')) removed++;
+    else if (st.startsWith('skipped')) { skipped++; muted = true; }
+    else if (st.startsWith('unchanged')) tagged++;
+    const after = st.startsWith('removed') ? '(removed)' : (l.after === l.before ? '—' : l.after);
+    const where = PARTNER_WHERE_LABELS[l.where] || String(l.where || '');
+    const stLabel = st ? st.charAt(0).toUpperCase() + st.slice(1) : '';
+    return '<tr' + (muted ? ' class="lr-skipped"' : '') + '><td>' + (i + 1) + '</td><td>' + escapeHtml(where) + '</td>'
+      + '<td><span class="lr-pill">' + escapeHtml(stLabel) + '</span></td>'
+      + '<td class="lr-url">' + escapeHtml(l.before) + '</td><td class="lr-url">' + escapeHtml(after) + '</td></tr>';
+  });
+  const html = '<table class="lr-table"><thead><tr><th>#</th><th>Where</th><th>Status</th><th>Before</th><th>After</th></tr></thead><tbody>'
+    + rows.join('') + '</tbody></table>';
+  const summary = list.length + ' links · ' + rewritten + ' rewritten · ' + skipped + ' skipped · ' + removed + ' removed'
+    + (tagged ? ' · ' + tagged + ' already tagged' : '');
+  return { html, summary };
+}
+
 function defaultPartnerParts() {
   const h = getPartnerHeaderHtml();
   const f = getPartnerFooterHtml();
@@ -2071,7 +2277,8 @@ function defaultPartnerParts() {
 //   html,       // the string that Copy HTML / View HTML export
 //   sourceHtml, // the unwrapped partner string, before the header splice and any later transforms
 //   unwrapped,  // true when an outer wrapper document was removed
-//   links,      // removed-link records { before, after, status, where }; later tasks add the kept links
+//   links,      // removed-link records { before, after: '', status: 'removed: Mailchimp', where } followed by one
+//               { before, after, status, where, label } per remaining href (rewritePartnerLinks), in document order
 //   notices,    // non-fatal warnings (strings), e.g. leftover Mailchimp merge tags
 //   error       // '' or a humanizePartnerError message
 // }
@@ -2079,7 +2286,7 @@ function defaultPartnerParts() {
 // carries the precompiled KP header and footer (default: the memoized ones);
 // tests pass stubs. A parts object without footer keys gets the real footer.
 // Order: unwrap, body check, header splice, Mailchimp cleanup, footer swap,
-// leftover guards.
+// UTM rewrite, leftover guards.
 // Later tasks extend this shape and add parameters.
 function buildPartnerNewsletter(source, parts = defaultPartnerParts()) {
   const raw = String(source ?? '');
@@ -2099,11 +2306,12 @@ function buildPartnerNewsletter(source, parts = defaultPartnerParts()) {
   const cleaned = removeMailchimpArtifacts(inj.html);
   const swapped = swapPartnerFooter(cleaned.html, footerHtml);
   if (swapped.error) { result.error = swapped.error; return result; }
-  if (findMailchimpLeftovers(swapped.html).length) { result.error = humanizePartnerError('mailchimp-link-left'); return result; }
-  result.links = cleaned.removed.concat(swapped.removed);
-  const mergeNotice = partnerMergeTagNotice(swapped.html);
+  const tagged = rewritePartnerLinks(swapped.html);
+  if (findMailchimpLeftovers(tagged.html).length) { result.error = humanizePartnerError('mailchimp-link-left'); return result; }
+  result.links = cleaned.removed.concat(swapped.removed, tagged.links);
+  const mergeNotice = partnerMergeTagNotice(tagged.html);
   if (mergeNotice) result.notices.push(mergeNotice);
-  result.html = swapped.html;
+  result.html = tagged.html;
   return result;
 }
 
@@ -5929,6 +6137,163 @@ function renderTestHarness() {
     },
   ]);
 
+  // --- Section 21d: UTM rewriting and link report (IDEA-010, TASK-050) ---
+  harnessSection(body, 'Partner newsletter — UTM rewriting and link report');
+  const UT_K = 'kellerpostman_newsletter';
+  const UT_TAGS = 'utm_source=' + UT_K + '&utm_medium=email&utm_campaign=' + UT_K;
+  const UT_TAGS_AMP = UT_TAGS.split('&').join('&amp;');
+  const UT_ROWS = [
+    { label: 'UTM: untagged link gets all four tags', input: 'https://sweetjames.com/a', content: 'apply_today',
+      expected: 'https://sweetjames.com/a?' + UT_TAGS_AMP + '&amp;utm_content=apply_today' },
+    { label: 'UTM: existing utm_source overwritten, never duplicated', input: 'https://sweetjames.com/a?utm_source=newsletter&utm_medium=email',
+      expected: 'https://sweetjames.com/a?utm_source=' + UT_K + '&utm_medium=email&utm_campaign=' + UT_K },
+    { label: 'UTM: duplicate utm_source collapsed to one', input: 'https://sweetjames.com/a?utm_source=a&x=1&utm_source=b',
+      expected: 'https://sweetjames.com/a?utm_source=' + UT_K + '&x=1&utm_medium=email&utm_campaign=' + UT_K },
+    { label: 'UTM: partner utm_campaign kept', input: 'https://sweetjames.com/a?utm_campaign=Sep26',
+      expected: 'https://sweetjames.com/a?utm_campaign=Sep26&amp;utm_source=' + UT_K + '&amp;utm_medium=email' },
+    { label: 'UTM: empty utm_campaign filled with kellerpostman_newsletter', input: 'https://sweetjames.com/a?utm_campaign=&utm_source=x',
+      expected: 'https://sweetjames.com/a?utm_campaign=' + UT_K + '&utm_source=' + UT_K + '&utm_medium=email' },
+    { label: 'UTM: existing utm_content kept', input: 'https://sweetjames.com/a?utm_content=mine', content: 'heading',
+      expected: 'https://sweetjames.com/a?utm_content=mine&amp;utm_source=' + UT_K + '&amp;utm_medium=email&amp;utm_campaign=' + UT_K },
+    { label: 'UTM: other params (cpc=y) untouched and in place', input: 'https://sweetjames.com/a?x=1&cpc=y&utm_source=newsletter&utm_medium=email&utm_campaign=Sep26&z=%20q+r',
+      expected: 'https://sweetjames.com/a?x=1&cpc=y&utm_source=' + UT_K + '&utm_medium=email&utm_campaign=Sep26&z=%20q+r' },
+    { label: 'UTM: &amp; separators preserved', input: 'https://sweetjames.com/a?x=1&amp;utm_source=n',
+      expected: 'https://sweetjames.com/a?x=1&amp;utm_source=' + UT_K + '&amp;utm_medium=email&amp;utm_campaign=' + UT_K },
+    { label: 'UTM: raw & separators preserved', input: 'https://sweetjames.com/a?x=1&y=2',
+      expected: 'https://sweetjames.com/a?x=1&y=2&utm_source=' + UT_K + '&utm_medium=email&utm_campaign=' + UT_K },
+    { label: 'UTM: #fragment stays after the query', input: 'https://sweetjames.com/a?x=1#sec',
+      expected: 'https://sweetjames.com/a?x=1&amp;' + UT_TAGS_AMP + '#sec' },
+    { label: 'UTM: double slash in path preserved', input: 'https://sweetjames.com/2026//?utm_source=n',
+      expected: 'https://sweetjames.com/2026//?utm_source=' + UT_K + '&amp;utm_medium=email&amp;utm_campaign=' + UT_K },
+  ];
+  renderHarnessRows(body, UT_ROWS, (f) => {
+    const actual = rewritePartnerUtm(f.input, f.content || '');
+    return { actual, pass: actual === f.expected, fields: [['Content label', f.content || '']] };
+  }, { json: true });
+
+  const UT_STRIP = (h) => { let o = '', p = 0; findPartnerHrefs(h).forEach(x => { o += h.slice(p, x.valueStart); p = x.valueEnd; }); return o + h.slice(p); };
+  const UT_DOC = (inner) => '<!DOCTYPE html><html><head><title>T</title></head><body><center>' + inner + '</center></body></html>';
+  const UT_LINK = 'https://sweetjames.com/x?a=1&amp;b=2';
+  renderPredicateFixtures(body, [
+    {
+      label: 'UTM: allowlist accepts sweetjames.com and www.sweetjames.com',
+      check() {
+        return ['https://sweetjames.com/', 'https://www.sweetjames.com/x?a=1', 'HTTPS://SweetJames.com/', 'http://blog.sweetjames.com/p']
+          .every(u => classifyPartnerHref(u) === 'rewrite');
+      },
+      description: 'The apex domain, www and other subdomains are rewritten, case-insensitively.',
+    },
+    {
+      label: 'UTM: lookalike domains are not allowlisted',
+      check() {
+        return ['https://sweetjames.com.evil.test/', 'https://notsweetjames.com/', 'https://evil-sweetjames.com/', 'https://sweetjames.com@evil.test/', 'https://evil.test/?u=sweetjames.com']
+          .every(u => classifyPartnerHref(u) === 'skipped: third-party');
+      },
+      description: 'Only the hostname decides; suffix tricks, userinfo and query mentions do not match.',
+    },
+    {
+      label: 'UTM: skip statuses for social, tel:, mailto:, third-party, {{{unsubscribe}}} and #anchor',
+      check() {
+        const cases = [
+          ['https://www.instagram.com/sj', 'skipped: social'], ['https://youtu.be/abc', 'skipped: social'],
+          ['tel:+18005551212', 'skipped: phone'], ['mailto:a@b.co', 'skipped: mailto'],
+          ['https://example.com/x?utm_source=n', 'skipped: third-party'], ['{{{unsubscribe}}}', 'skipped: unsubscribe'],
+          ['{{{other}}}', 'skipped: merge field'], ['#top', 'skipped: anchor'], ['not a url', 'skipped: unreadable URL'], ['', 'skipped: unreadable URL'],
+          ['sms:+18005551212', 'skipped: unreadable URL'],
+        ];
+        const doc = UT_DOC(cases.map(c => '<a href="' + c[0] + '">x</a>').join(''));
+        const r = rewritePartnerLinks(doc);
+        return cases.every(c => classifyPartnerHref(c[0]) === c[1])
+          && r.html === doc && r.links.length === cases.length && r.links.every((l, i) => l.status === cases[i][1] && l.after === l.before);
+      },
+      description: 'Each non-allowlisted href gets its own reason and the document comes back byte for byte.',
+    },
+    {
+      label: 'UTM: mso-comment and VML hrefs rewritten exactly like the HTML copy',
+      check() {
+        const doc = UT_DOC('<h2>Go now</h2>' + PN_C + '[if mso]><a href="' + UT_LINK + '">o</a><v:roundrect href="' + UT_LINK + '"></v:roundrect><![endif]' + PN_E
+          + '<a href="' + UT_LINK + '">h</a>');
+        const r = rewritePartnerLinks(doc);
+        const afters = r.links.map(l => l.after);
+        return r.links.length === 3 && afters[0] === afters[1] && afters[1] === afters[2] && afters[0] !== UT_LINK
+          && r.links.map(l => l.where).join() === 'outlook-only,outlook-vml,email'
+          && afters[0].includes('utm_content=go_now') && r.links.every(l => l.status === 'rewritten');
+      },
+      description: 'The Outlook-only copy, the VML button and the plain HTML link of one button end up with identical hrefs.',
+    },
+    {
+      label: 'UTM: hrefs inside a plain comment are skipped',
+      check() {
+        const doc = UT_DOC(PN_C + ' <a href="' + UT_LINK + '">x</a> ' + PN_E + '<p>t</p>');
+        const r = rewritePartnerLinks(doc);
+        return r.html === doc && r.links.length === 1 && r.links[0].status === 'skipped: inside comment' && r.links[0].where === 'comment';
+      },
+      description: 'Commented-out markup is reported but never rewritten.',
+    },
+    {
+      label: 'UTM: <link href> in the head is not reported',
+      check() {
+        const doc = '<!DOCTYPE html><html><head><link href="https://sweetjames.com/s.css" rel="stylesheet"></head><body><center><p>t</p></center></body></html>';
+        const r = rewritePartnerLinks(doc);
+        return r.html === doc && r.links.length === 0;
+      },
+      description: 'Stylesheet links are not clickable links, so they are neither rewritten nor listed.',
+    },
+    {
+      label: 'UTM: utm_content slug from the nearest preceding heading',
+      check() {
+        const doc = UT_DOC('<h1>First</h1><a href="https://sweetjames.com/a">1</a><h2 style="x">Apply <b>Today</b>, it\'s free!</h2><a href="https://sweetjames.com/b">2</a>');
+        const r = rewritePartnerLinks(doc);
+        return r.links[0].label === 'first' && r.links[0].after.includes('utm_content=first')
+          && r.links[1].label === 'apply_today_its_free' && r.links[1].after.includes('utm_content=apply_today_its_free')
+          && slugifyPartnerLabel('A'.repeat(60)).length === 50 && slugifyPartnerLabel('  --Hi!! There--  ') === 'hi_there';
+      },
+      description: 'Each link takes the slug of the last heading above it: lowercase, apostrophes dropped, other runs become underscores, 50 characters at most.',
+    },
+    {
+      label: 'UTM: no heading before the link means no utm_content',
+      check() {
+        const doc = UT_DOC('<a href="https://sweetjames.com/a">1</a><h2>Later</h2>');
+        const r = rewritePartnerLinks(doc);
+        return r.links[0].label === '' && !r.links[0].after.includes('utm_content');
+      },
+      description: 'A heading that comes after the link does not label it.',
+    },
+    {
+      label: 'UTM: bytes outside href values are unchanged',
+      check() {
+        const doc = UT_DOC('<h2>H</h2><p style="a:b">t &amp; u</p><a  class="c" href=\'' + UT_LINK + '\'  >x</a>' + PN_C + '[if mso]><v:roundrect href="' + UT_LINK + '" arcsize="10%"></v:roundrect><![endif]' + PN_E + '<a href="tel:1">p</a>');
+        const r = rewritePartnerLinks(doc);
+        return r.html !== doc && UT_STRIP(r.html) === UT_STRIP(doc);
+      },
+      description: 'Cutting every href value out of the input and the output leaves identical strings.',
+    },
+    {
+      label: 'Report: URLs are HTML-escaped and counts are correct',
+      check() {
+        const bad = 'https://sweetjames.com/?a=<b>"x"&amp;y';
+        const rep = buildLinkReportHtml([
+          { before: bad, after: bad + '&amp;utm_source=k', status: 'rewritten', where: 'email' },
+          { before: 'https://example.com/', after: 'https://example.com/', status: 'skipped: third-party', where: 'outlook-only' },
+          { before: 'https://x.list-manage.com/<i>', after: '', status: 'removed: Mailchimp', where: 'comment' },
+        ]);
+        return !rep.html.includes('<b>') && !rep.html.includes('<i>') && rep.html.includes('&lt;b&gt;&quot;x&quot;&amp;amp;y')
+          && rep.html.includes('(removed)') && rep.html.includes('Outlook-only copy')
+          && rep.summary === '3 links · 1 rewritten · 1 skipped · 1 removed'
+          && (rep.html.match(/<tr/g) || []).length === 4;
+      },
+      description: 'Every URL cell is escaped (so markup in a URL cannot inject), removed items show (removed), and the summary counts match.',
+    },
+    {
+      label: 'Report: #linkReportModal, #linkReportCopy and #linkReportCancel exist',
+      check() {
+        return !!document.getElementById('linkReportModal') && !!document.getElementById('linkReportCopy')
+          && !!document.getElementById('linkReportCancel') && !!document.getElementById('linkReportBody');
+      },
+      description: 'The report modal and its buttons are in the page.',
+    },
+  ]);
+
   // --- Section 22: Sweet James fixture (async, must stay the LAST section) ---
   // Later partner-newsletter tasks insert their synthetic sections ABOVE this
   // one and push their fixture rows into the `fixtures` array below.
@@ -6046,6 +6411,55 @@ function renderTestHarness() {
             return rec('campaign-archive.com') && rec('forward-to-friend.com');
           },
           description: 'Every removed link is recorded for the link report.',
+        },
+        {
+          label: 'Fixture: every sweetjames.com href (email, outlook-only, VML) carries exactly one utm_source=kellerpostman_newsletter and utm_medium=email and a utm_campaign',
+          check() {
+            const hs = findPartnerHrefs(built.html).filter(h => h.where !== 'comment' && classifyPartnerHref(h.value) === 'rewrite');
+            const keys = (v) => v.slice(Math.max(0, v.indexOf('?') + 1)).split('#')[0].split(/&amp;|&/).filter(p => p !== '');
+            const get = (v, k) => keys(v).filter(p => p.toLowerCase().startsWith(k + '='));
+            return built.error === '' && hs.length > 0 && ['email', 'outlook-only', 'outlook-vml'].every(w => hs.some(h => h.where === w))
+              && hs.every(h => {
+                const s = get(h.value, 'utm_source'), m = get(h.value, 'utm_medium'), c = get(h.value, 'utm_campaign');
+                return s.length === 1 && s[0] === 'utm_source=kellerpostman_newsletter' && m.length === 1 && m[0] === 'utm_medium=email'
+                  && c.length === 1 && c[0].length > 'utm_campaign='.length;
+              });
+          },
+          description: 'All three placements of every allowlisted link are tagged once, and the partner utm_campaign survives where it existed.',
+        },
+        {
+          label: 'Fixture: every non-sweetjames.com href is byte-identical to the source',
+          check() {
+            const known = new Set(findPartnerHrefs(un.html).map(h => h.value));
+            const kp = new Set(findPartnerHrefs(getPartnerHeaderHtml().html).concat(findPartnerHrefs(getPartnerFooterHtml().html)).map(h => h.value));
+            const others = findPartnerHrefs(built.html).filter(h => h.where === 'comment' || classifyPartnerHref(h.value) !== 'rewrite');
+            return built.error === '' && others.length > 0 && others.every(h => known.has(h.value) || kp.has(h.value));
+          },
+          description: 'Social, phone, mailto, third-party and comment hrefs in the output occur verbatim in the source (or in the KP header and footer).',
+        },
+        {
+          label: 'Fixture: report has one record per href in the output plus the removed items',
+          check() {
+            const hs = findPartnerHrefs(built.html);
+            const removed = built.links.filter(l => l.status.startsWith('removed'));
+            const kept = built.links.filter(l => !l.status.startsWith('removed'));
+            return removed.length > 0 && kept.length === hs.length && kept.every((l, i) => l.after === hs[i].value && l.where === hs[i].where)
+              && built.links.length === hs.length + removed.length;
+          },
+          description: 'The link report lists every href occurrence in document order, each with its final value, plus the Mailchimp items that were removed.',
+        },
+        {
+          label: 'Fixture: params other than utm_* are preserved on every rewritten link',
+          check() {
+            const rw = built.links.filter(l => l.status === 'rewritten');
+            const split = (v) => { const h = v.indexOf('#'); const b = h === -1 ? v : v.slice(0, h); const q = b.indexOf('?'); return { path: q === -1 ? b : b.slice(0, q), frag: h === -1 ? '' : v.slice(h), pairs: (q === -1 ? '' : b.slice(q + 1)).split(/&amp;|&/).filter(p => p !== '') }; };
+            const other = (ps) => ps.filter(p => !/^utm_(source|medium|campaign|content)=/i.test(p));
+            return rw.length > 0 && rw.every(l => {
+              const a = split(l.before), b = split(l.after);
+              return a.path === b.path && a.frag === b.frag && other(a.pairs).join('\n') === other(b.pairs).join('\n');
+            });
+          },
+          description: 'Path, fragment and every non-utm parameter (such as cpc=y) match the source in value and order.',
         },
       ];
       renderPredicateFixtures(partnerFixtureSection, fixtures);
@@ -6872,6 +7286,8 @@ function setPartnerMode(on) {
   els.partnerSeg.hidden = !partnerMode;
   if (partnerMode) els.preview.setAttribute('sandbox', PARTNER_SANDBOX_FLAGS);
   else els.preview.removeAttribute('sandbox');
+  if (partnerMode) els.copyBtn.setAttribute('title', 'Review links, then copy');
+  else els.copyBtn.removeAttribute('title');
   clearAllInvalid();
   render();
 }
@@ -7297,6 +7713,8 @@ function showCopyError(msg) {
 }
 
 els.copyBtn.addEventListener('click', async () => {
+  // Partner mode: the report gates the copy; only its own Copy button writes to the clipboard.
+  if (partnerMode) { openLinkReport(); return; }
   const result = await runCopyAction();
   if (result === 'copied') flashCopyButton(els.copyBtn, 'Copied', 'copied');
   else if (result === 'copy-failed') flashCopyButton(els.copyBtn, 'Copy failed', null);
@@ -7478,6 +7896,47 @@ function openHtmlModal() {
 function closeHtmlModal() {
   htmlModal.classList.remove('visible');
 }
+// --- Link report (partner mode) ---
+// Copy HTML in partner mode opens this instead of copying; #linkReportCopy is
+// the only control that calls runCopyAction() for a partner newsletter.
+const linkReportModal = document.getElementById('linkReportModal');
+const linkReportBody = document.getElementById('linkReportBody');
+const linkReportMeta = document.getElementById('linkReportMeta');
+const linkReportCopy = document.getElementById('linkReportCopy');
+
+function openLinkReport() {
+  clearAllInvalid();
+  if (!els.partnerSource.value.trim()) {
+    markInvalid(els.partnerSource);
+    showCopyError('Paste or upload the partner newsletter');
+    return;
+  }
+  render();
+  if (!lastHtml || !lastPartnerResult) {
+    showCopyError('Can\u2019t copy yet \u2014 see the message above the preview');
+    return;
+  }
+  const rep = buildLinkReportHtml(lastPartnerResult.links);
+  linkReportBody.innerHTML = rep.html;
+  linkReportMeta.textContent = rep.summary;
+  linkReportModal.classList.add('visible');
+  setTimeout(() => linkReportCopy.focus(), 50);
+}
+function closeLinkReport() {
+  linkReportModal.classList.remove('visible');
+}
+document.getElementById('linkReportClose').addEventListener('click', closeLinkReport);
+document.getElementById('linkReportCancel').addEventListener('click', closeLinkReport);
+linkReportModal.addEventListener('click', (e) => {
+  if (e.target === linkReportModal) closeLinkReport();
+});
+linkReportCopy.addEventListener('click', async () => {
+  const result = await runCopyAction();
+  if (result === 'copied') flashCopyButton(linkReportCopy, 'Copied', 'copied');
+  else if (result === 'copy-failed') flashCopyButton(linkReportCopy, 'Copy failed', null);
+  else closeLinkReport();
+});
+
 viewHtmlBtn.addEventListener('click', openHtmlModal);
 htmlModalClose.addEventListener('click', closeHtmlModal);
 htmlModal.addEventListener('click', (e) => {
@@ -7504,6 +7963,7 @@ document.addEventListener('keydown', (e) => {
   }
   if (e.key === 'Escape') {
     if (linkModal.classList.contains('visible')) { closeLinkModal(); }
+    else if (linkReportModal.classList.contains('visible')) { closeLinkReport(); }
     else if (htmlModal.classList.contains('visible')) { closeHtmlModal(); }
     // #testHarness is a dev-only overlay (Ctrl+Shift+T) that never stacks with
     // linkModal/htmlModal, so handling it last in this else chain is intentional.
@@ -7521,6 +7981,7 @@ testHarnessEl.addEventListener('click', (e) => {
   if (e.target === testHarnessEl) testHarnessEl.classList.remove('visible');
 });
 copyFromModal.addEventListener('click', async () => {
+  if (partnerMode) { closeHtmlModal(); openLinkReport(); return; }
   const result = await runCopyAction();
   if (result === 'copied') flashCopyButton(copyFromModal, 'Copied', 'copied');
   else if (result === 'copy-failed') flashCopyButton(copyFromModal, 'Copy failed', null);

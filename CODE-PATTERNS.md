@@ -36,6 +36,15 @@ to a canonical example — read those for the actual implementation.
 - **Disclaimer choice:** `pnFooterDisclaimerHits(s, comments, ranges)` collects every disclaimer match inside the footer removal ranges (so a body line such as "This is attorney advertising." cannot displace the footer's full disclaimer, and a short heading or sentence earlier in the footer cannot hide it). Hits that resolve to the same element are deduplicated and hits nested inside another hit's element are dropped; the rest are carried in document order, each sliced verbatim, with no added bytes. With no match in the footer, `pnFindDisclaimer` returns the first match, which stays in place.
 - **Gotcha:** substituting partner-derived text into a template string with `String.replace` must use a function replacer (`() => text`). A string replacement turns `$&`, `$1` or `$$` in the partner's text into something else; the disclaimer slot fill is guarded by the harness row "a '$&' inside the disclaimer survives the slot replacement".
 
+### `rewritePartnerUtm`
+
+- **Location:** `index.html` — grep `function rewritePartnerUtm`.
+- **Use it for:** Setting the `utm_*` tags on one partner href. Callers: `rewritePartnerLinks` (grep `function rewritePartnerLinks`), which applies it to every allowlisted href in the document, and `classifyPartnerHref` decides which hrefs qualify.
+- **Signature:** `rewritePartnerUtm(href, contentLabel)` returns the new href string. `contentLabel` is the heading slug (empty means no `utm_content`).
+- **Never use `URL` or `URLSearchParams` to rebuild a partner href.** They re-encode values (spaces, `+`, `%`), normalize `&amp;` and can reorder params, and the HTML, Outlook-only and VML copies of one button could then diverge. The function splits the fragment at the first `#` and the query at the first `?`, edits the `utm_*` pairs as text and rejoins; `new URL` is used only to read a hostname.
+- **Separator rule:** the separator is `&amp;` if the href contains it, else a raw `&` if it contains one, else `&amp;`. Pairs from the original keep their text and order; missing tags are appended as source, medium, campaign, content.
+- **Overwrite vs fill:** `utm_source` and `utm_medium` are overwritten (first occurrence in place, later duplicates dropped). `utm_campaign` and `utm_content` are fill-only: the first non-empty value is kept, an empty or missing one is set. Keys compare case-insensitively.
+
 ### `stripQuillEmptyParagraphs`
 
 - **Location:** `index.html` — grep `function stripQuillEmptyParagraphs`.
