@@ -19,9 +19,10 @@
       "idea": "SPRINT-009-proposal"
     },
     "TASK-047": {
-      "status": "pending",
+      "status": "blocked",
       "depends_on": [],
-      "idea": "IDEA-010"
+      "idea": "IDEA-010",
+      "verdict_at": "2026-10-03T00:54:37.726Z"
     },
     "TASK-048": {
       "status": "pending",
