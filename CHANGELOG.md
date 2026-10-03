@@ -1,5 +1,65 @@
 # Changelog
 
+## 2026-10-03 — Added: source lint for partner newsletters
+
+### Added
+- Non-blocking lint of the partner file. `lintPartnerSource()` flags an image on a dev/staging host, a generic `tiktok.com` link, a `utm_campaign` month that differs from the issue month, a double slash in a link path, and `{{`/`}}` in the source (SendGrid would read them as merge fields). Each warning says whether its URL is still in the Keller Postman version. Warnings never block Copy and never change the output.
+- The issue month comes from `partnerIssueDate()`: MMDDYY in the uploaded file name (`SJ-Newsletter-100126.html` is October 2026), else the current month, and the message names which. The uploaded file name is session state (`partnerFileName`), not persisted.
+- Partner mode shows one count line in `#warn`; the link report lists the warnings under a "Source warnings" heading above the table (`buildLinkReportHtml(links, lint)`) and the summary gains a warning count. `buildPartnerNewsletter(source, parts, opts)` returns `lint` and accepts `opts.issue`.
+- Harness section "Partner newsletter — source lint" (12 rows) and 1 fixture row (351 rows total). The Mac snapshot (`EmailBuilder-Mac/index.html`) is refreshed from root.
+
+## 2026-10-03 — Added: UTM rewriting and link report for partner newsletters
+
+### Added
+- Every `sweetjames.com` link in a partner newsletter (plain HTML, the Outlook-only copy inside a conditional comment, and the VML button copy) now gets `utm_source=kellerpostman_newsletter` and `utm_medium=email` set (overwriting the partner's values, never duplicated). The partner's `utm_campaign` is kept; when it is missing or empty it is filled with `kellerpostman_newsletter` (provisional, from a tentative answer). `utm_content` is filled with a slug of the nearest preceding heading when the link has none. Other parameters, the `&amp;` vs `&` separator style, the path and the fragment are left alone. `rewritePartnerLinks()` / `rewritePartnerUtm()` / `classifyPartnerHref()` do this by string surgery (never `URL`/`URLSearchParams`), and only href values change.
+- Social, `tel:`, `mailto:`, third-party, `{{{unsubscribe}}}`, `#anchor` and commented-out links are skipped byte for byte; lookalike hosts such as `sweetjames.com.evil.test` are not allowlisted.
+- **Link report.** In partner mode, Copy HTML (the main button and the View HTML modal's button) opens `#linkReportModal` ("Check links before copying"): one row per link (Where, Status, Before, After) including the removed Mailchimp items, with a summary line. Only the report's own Copy HTML button writes to the clipboard. Template mode is unchanged.
+- `SWEET_JAMES_PARTNER` gains `domains` and `utm`. Harness section "Partner newsletter — UTM rewriting and link report" (24 rows) and 4 fixture rows.
+- The Mac snapshot (`EmailBuilder-Mac/index.html`) is refreshed from root.
+
+## 2026-10-03 — Added: Mailchimp cleanup and KP footer on partner newsletters
+
+### Added
+- Partner newsletters now lose their Mailchimp-only artifacts: the campaign-archive "View in browser" link, the forward-to-friend "Refer a Friend" link (HTML and VML copies), every list-manage link and the `MCE_TRACKING_PIXEL` placeholder. `removeMailchimpArtifacts()` removes each link's element plus wrappers left visually empty; a table cell that still shares a row keeps its shape, and removal never cuts through an Outlook comment.
+- The Mailchimp footer (`mceFooterSection`, with its CSS rules) is replaced by a compiled KP footer inserted after the last `</center>` by `swapPartnerFooter()`: Keller Postman LLC, the Chicago address, "Our partner firm: Sweet James Accident Attorneys" and `{{{unsubscribe}}}`. The SJ attorney-advertising disclaimer is kept verbatim exactly once (compliance decision: SJ disclaimer only).
+- Pure scanners `findHtmlCommentRanges`, `findElementRange`, `findEnclosingElement` and `findPartnerHrefs` (reused by the link report). `SWEET_JAMES_PARTNER` gains `disclaimerMatcher` and `footerLinesHtml`.
+- Humanized errors `footer-missing`, `disclaimer-missing`, `mailchimp-link-left` and `footer-compile-failed` block Copy; leftover `*|MERGE|*` tags add a non-blocking notice. Removed links are recorded in `result.links` with status `removed: Mailchimp`.
+- Harness section "Partner newsletter — Mailchimp cleanup and KP footer" (21 rows) and 5 fixture rows.
+
+### Fixed
+- When the newsletter body mentions "attorney advertising" before the footer, the footer's full disclaimer is still carried into the KP footer: a disclaimer match inside the removed footer wins over an earlier body match (deviation from plan step 6, which took the first match anywhere and could silently drop the full disclaimer). With no match in the footer, the first match stays in place.
+- When the Mailchimp footer itself contains a shorter "attorney advertising" mention (a heading or a sentence) before the full disclaimer, the full disclaimer is no longer dropped: every matching element inside the removed footer is carried into the KP footer in document order, each verbatim; elements that resolve to the same element are deduplicated and an element nested inside another match is not duplicated.
+
+### Changed
+- `buildPartnerNewsletter(source, parts)`: `parts` also carries `footerHtml` / `footerError` (default: the memoized footer). The already-processed guard also refuses `kp-partner-footer`.
+- Mac snapshot (`EmailBuilder-Mac/index.html`) refreshed from root `index.html`.
+
+## 2026-10-03 — Added: KP header on partner newsletters
+
+### Added
+- Partner newsletters now get the Keller Postman co-branded header (KP logo | divider | "In partnership with" + Sweet James logo) and one sharing sentence (`SWEET_JAMES_PARTNER.headerSentence`, marketer-editable copy). It is compiled standalone at 660px by `buildPartnerHeaderMjml()` / `getPartnerHeaderHtml()` (memoized), reduced to its body fragment by `extractMjmlBodyFragment()`, and spliced by `injectPartnerHeader()` immediately before the first `<center` after `<body>`, with no other byte changed.
+- Humanized errors `header-anchor-missing`, `already-processed` and `header-compile-failed`; a missing anchor or an already-processed file blocks Copy.
+- Harness section "Partner newsletter — KP header" (8 rows) and 2 fixture rows.
+
+### Changed
+- The referral header row moved out of `buildReferralMjml` into the shared pure `buildReferralHeaderTable(tpl, opts)`. NDC and KP referral output byte-identical (View HTML hashes compared before and after).
+- `buildReferralHeaderTable` takes an optional `opts` `{ labelFontSize, labelLetterSpacing }` (defaults `13px` / `2px`, so referral output is unchanged). The partner header passes `11px` / `1px` (`PARTNER_HEADER_LABEL_STYLE`) because its body-only fragment drops the `.ref-partner-label` phone-width media query; without it "PARTNERSHIP" broke mid-word below ~403px (FIND-SPRINT-014-5). One more harness row covers it.
+- `buildPartnerNewsletter(source, parts)` takes the precompiled header as a second argument (default: the memoized one).
+- Mac snapshot (`EmailBuilder-Mac/index.html`) refreshed from root `index.html`. This also brings in earlier unrefreshed changes, including the TASK-047 partner newsletter mode (FIND-SPRINT-014-1).
+
+## 2026-10-02 — Added: Partner newsletter mode (Sweet James) — ingest, unwrap, preview
+
+### Added
+- A **Mode** control (Template / Partner newsletter) above the Template picker. Partner mode hides the template form and shows a card to upload (`#partnerFile`) or paste (`#partnerSource`) a full partner HTML file. Session-only; `localStorage` is unchanged.
+- `unwrapPartnerHtml()` removes an outer wrapper document (e.g. the Dreamweaver "Untitled Document" shell) as a byte-exact slice, never parsing or re-serializing, so Outlook conditional comments and VML survive. `buildPartnerNewsletter()` is the pure pipeline; `humanizePartnerError()` supplies plain-English `Partner newsletter:` messages shown in `#warn`; `SWEET_JAMES_PARTNER` is hardcoded outside the `templates` map.
+- `fixtures/SJ-Newsletter-100126.html` sample, and two harness sections: "Partner newsletter — ingest and unwrap" (synthetic) and "Partner newsletter — Sweet James fixture" (async, SKIPs when the fixture can't be fetched, e.g. in the Mac bundle).
+
+### Changed
+- `render()` forks to `renderPartnerNewsletter()` in partner mode; View HTML and Copy HTML use the partner output. `runCopyAction()` delegates to the new `runPartnerCopyAction()` in partner mode, and the clipboard write moved into the shared `copyTextToClipboard()` (template behavior unchanged).
+- The preview iframe is sandboxed (`allow-scripts allow-popups allow-popups-to-escape-sandbox`, no `allow-same-origin`) in partner mode only.
+- Docs: ARCHITECTURE.md, README.md, CODE-PATTERNS.md and CLAUDE.md updated (new bullets, `fixtures/` layout entries, "never re-serialized" and no-literal-comment-delimiter patterns).
+- The `EmailBuilder-Mac/` snapshot copy was already out of date with the root `index.html` and was NOT refreshed in this change; it must be refreshed manually before zipping.
+
 ## 2026-10-02 — Fixed: app no longer dies when browser storage throws
 
 ### Changed

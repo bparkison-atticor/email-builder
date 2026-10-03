@@ -125,6 +125,23 @@ The switch and the selected client **reset on reload**, unlike the Test data tog
 
 **View HTML** opens a modal showing the compiled HTML in a read-only textarea, with size / char count / line count in the footer. The modal's **Copy HTML** button runs the same validation as the main one. `Esc` or click-outside closes it.
 
+### Partner newsletter mode (Sweet James)
+
+Use **Mode > Partner newsletter** (above the Template picker) to prepare a finished partner newsletter instead of building one from a template. The template form is hidden; only the Mode switch, the partner card and the Test data card remain.
+
+- **Load the file.** Upload the exported `.html` file, or paste the whole file into the text box. The status line names the file and says when an outer wrapper was removed.
+- **Wrapper removal.** Some exports wrap the real newsletter in an outer "Untitled Document" page. The app cuts the real newsletter out exactly as it was written.
+- **Keller Postman header.** The app adds a co-branded header (Keller Postman logo, divider, "In partnership with" and the Sweet James logo) above the newsletter, followed by one sentence saying Keller Postman is sharing its partner firm's newsletter. It goes right after the hidden preview text and before the newsletter's own layout. If the file doesn't have that layout, you get a message starting "Partner newsletter:" explaining the header couldn't be placed, and Copy is blocked. A file that already has the header (output copied back from this tool) is refused too.
+- **Mailchimp clean-up.** The app removes the "View this email in your browser" link, the "Refer a Friend" (forward to a friend) link, every other Mailchimp link (preferences, unsubscribe) and Mailchimp's hidden tracking placeholder, along with any space they would leave empty. Table cells that still share a row with other content are kept so the layout doesn't shift.
+- **Keller Postman footer.** Mailchimp's own footer (Sweet James copyright, opt-in text, address and unsubscribe links) is replaced by a Keller Postman footer after the newsletter: Keller Postman LLC, the Chicago address, "Our partner firm: Sweet James Accident Attorneys", the Sweet James attorney-advertising disclaimer and an Unsubscribe link that SendGrid fills in. Compliance decision: **SJ disclaimer only** (copied verbatim, exactly once) plus the KP address and partner line; nothing else from Sweet James's footer is kept.
+- **What blocks Copy.** A file with no Mailchimp footer section, a file without the Sweet James attorney-advertising disclaimer, or one where a Mailchimp link could not be removed safely gives a "Partner newsletter:" message and Copy is blocked. Leftover Mailchimp merge tags (such as `*|MC:SUBJECT|*`) only show a notice, because they would appear as literal text in SendGrid.
+- **UTM tags.** Every link to `sweetjames.com` (including the Outlook-only and button copies that Outlook uses) is tagged `utm_source=kellerpostman_newsletter` and `utm_medium=email`, replacing any existing values. Sweet James's own `utm_campaign` is kept; if a link has none it gets `kellerpostman_newsletter` (provisional, not yet confirmed with the team). A `utm_content` is added from the heading above the link (for example "Safe Roads, Bright Futures Scholarship" becomes `safe_roads_bright_futures_scholarship`) unless the link already has one. Everything else in the link is left alone. Social, phone, email, other-website, unsubscribe and in-page links are not changed.
+- **Link report.** Clicking **Copy HTML** (or Copy HTML inside View HTML) opens "Check links before copying" and does not copy yet. It lists every link with where it appears (Email, Outlook-only copy, Outlook button, or inside a comment), its status (Rewritten, Skipped with a reason, or Removed: Mailchimp), and its link before and after. Muted rows were not changed. Read the summary line, then click **Copy HTML** in the report to copy; Cancel, Esc or clicking outside closes it without copying.
+- **Source warnings.** The app also checks Sweet James's file for five likely mistakes and lists them at the top of the link report (with whether each is still in the Keller Postman version), plus one line above the preview: an image hosted on a development or staging server, a TikTok link that goes to tiktok.com's home page, a `utm_campaign` whose month does not match the issue month, a double slash (`//`) in a link's address, and `{{` or `}}` in the file (SendGrid would treat them as merge fields). The issue month is read from the uploaded file name (for example `SJ-Newsletter-100126.html` is October 2026); if you paste instead, or the name has no date, the current month is used and the warning says so. These checks never block copying. Ask Sweet James to fix the file if one is flagged.
+- **The file is never rebuilt.** The HTML is kept as-is, never parsed and re-written, so Outlook-only code (conditional comments, VML buttons) survives.
+- **Copy and View HTML** use the partner output, and the preview runs in a sandboxed frame. A file that isn't a complete document is refused with a plain-English message and Copy is blocked.
+- The mode is not saved: reloading the page returns to Template mode. A sample file lives in `fixtures/` for the test harness.
+
 ## Templates
 
 Brands are configured in the `templates` map in `index.html` — grep `const templates`. The map's keys are the authoritative brand list; each entry's `name` is the label shown in the template dropdown. Scroll to the `TEMPLATE CONFIGS` block (grep `TEMPLATE CONFIGS`) in the `<script>` to edit them. Each brand has:
@@ -170,7 +187,7 @@ Two entries use `layout: 'referral'`. **NDC WK - ENG - Referral** (`ndcWkReferra
 
 ## Scope
 
-**In:** single CTA with optional supporting microcopy, two rich-text body sections (bold / italics / lists / links), multiple brand templates, live preview with desktop/mobile viewport toggle, dark-mode preview simulation (Gmail / Outlook / Apple Mail), raw HTML inspector modal, one-click copy with validation + invalid-field highlighting, plaintext phone auto-linking, preview-only Handlebars test data (full SendGrid helper dialect — `#if` / `#each` / `#equals` / `#notEquals` / `#greaterThan` / `#lessThan` / `insert` / `formatDate`) with missing-data chips, humanized syntax-error banner, and `localStorage` persistence.
+**In:** single CTA with optional supporting microcopy, two rich-text body sections (bold / italics / lists / links), multiple brand templates, live preview with desktop/mobile viewport toggle, dark-mode preview simulation (Gmail / Outlook / Apple Mail), raw HTML inspector modal, one-click copy with validation + invalid-field highlighting, plaintext phone auto-linking, preview-only Handlebars test data (full SendGrid helper dialect — `#if` / `#each` / `#equals` / `#notEquals` / `#greaterThan` / `#lessThan` / `insert` / `formatDate`) with missing-data chips, humanized syntax-error banner, `localStorage` persistence, and Partner newsletter mode (paste or upload a finished Sweet James file, unwrap, sandboxed preview, copy).
 
 **Out:** multiple CTAs, image uploads, A/B variants, subject line injection, persistence of email content (only the test-data JSON and toggle state persist).
 
@@ -179,4 +196,5 @@ Two entries use `layout: 'referral'`. **NDC WK - ENG - Referral** (`ndcWkReferra
 - `Email Builder.bat` — double-click launcher (Windows)
 - `EmailBuilder-Mac/` — zip-and-go Mac bundle: `Email Builder.command` launcher, snapshot of `index.html`, first-run `README.txt`
 - `index.html` — the app. Templates and all logic inline.
+- `fixtures/` — sample partner newsletter files used by the Ctrl+Shift+T test harness (not shipped in the Mac bundle).
 - `README.md` — this file.

@@ -1,9 +1,9 @@
 ---
-pending_count: 7
+pending_count: 8
 buckets:
   decisions: 1
   actions: 0
-  testing: 6
+  testing: 7
   deferred_visual: 0
 items: []
 ---
@@ -94,6 +94,23 @@ _No items._
   action: "Check that persistence still works normally (plan Verification steps 4-5). With the app served over http://: (a) turn the CTA toggle off and reload; it should stay off. (b) Turn Dark mode on and reload; it should come back off (persist: false). (c) Type into the test-data JSON textarea and reload; the edit should survive. This shows that routing through readStoredValue/writeStoredValue did not break normal persistence."
   blocked_checks:
     - "Happy path intact: toggle states and test-data edits survive a reload"
+  level: goal_backward
+  severity: medium
+
+- task: TASK-048
+  type: action_required
+  bucket: testing
+  plan_ref: .soloflow/active/plans/partner-newsletter/TASK-048-plan.md
+  action: "Send the partner output (Partner newsletter mode, upload fixtures/SJ-Newsletter-100126.html, Copy HTML) as a SendGrid test to an Outlook desktop (Windows) inbox and an iPhone (390px-wide) mail app. Confirm (a) no visible seam or gap between the white KP header and the Sweet James layout in Outlook, and (b) how the In partnership with label wraps on the phone (after the 11px/1px fix, headless Chrome wraps cleanly at 360-414px; only 320px still splits mid-word, FIND-SPRINT-014-7). Extended by TASK-049 (plan_ref .soloflow/active/plans/partner-newsletter/TASK-049-plan.md), in the same test send: (c) the KP footer sits after the last </center>, outside the Sweet James wrapper, so it renders as a white full-width band. Confirm in both clients that the change from SJ's gray gutters to the white footer reads as intended and leaves no stray gap or colored band between them. (d) The SJ attorney-advertising disclaimer is carried verbatim at its original 8px size. Confirm it is legible on the iPhone and in Outlook, or flag it for a compliance or legal decision on size. (e) In Outlook, confirm the Refer-a-Friend removal (the HTML link and its VML roundrect copy) and the Mailchimp footer removal leave no empty bordered box, orphan button outline, or black padding bar. (f) Confirm the footer's Unsubscribe link is a working SendGrid unsubscribe. Extended by TASK-050 (plan_ref .soloflow/active/plans/partner-newsletter/TASK-050-plan.md), in the same test send: Copy HTML now opens the \"Check links before copying\" report first; copy with the report's own Copy HTML button. (g) In Outlook desktop click the Outlook-only and VML button copies, and on the iPhone click the plain HTML copies, of several sweetjames.com links (header logo, Free Case Review, the scholarship Apply Today! button, Careers). Confirm that after SendGrid click tracking the landing URL still carries exactly one utm_source=kellerpostman_newsletter, utm_medium=email, a utm_campaign (Sep26, or kellerpostman_newsletter on Apply Today!) and a utm_content, and that cpc=y survives. (h) Confirm with Sweet James (or in their analytics) that these visits land under source kellerpostman_newsletter / medium email, and that mixing campaign values (Sep26 from the partner vs the provisional kellerpostman_newsletter fallback) in one send is acceptable for KP attribution. Extended by TASK-051 (plan_ref .soloflow/active/plans/partner-newsletter/TASK-051-plan.md), in the same test send: (i) the Sweet James logo near the bottom of the newsletter (image block b17, linked to sweetjames.com) is hosted on a development bucket (sawa-dev-2-storage-bucket.storage.googleapis.com). It is NOT removed with the Mailchimp footer, so it ships to KP subscribers; source lint flags it in the link report but does not block. Confirm it loads in both clients, and decide whether to send before Sweet James re-hosts it (FIND-SPRINT-014-21)."
+  blocked_checks:
+    - "Plan Lowest Confidence: Outlook desktop seam between the 660px header and the partner layout"
+    - Real-client rendering of the KP header label on phones
+    - "TASK-049: KP footer placement after </center> (white full-width vs SJ gray gutters) in Outlook and iPhone"
+    - "TASK-049: legibility of the verbatim 8px SJ disclaimer in real clients"
+    - "TASK-049: Outlook render of the Refer-a-Friend (HTML + VML) and mceFooterSection removals"
+    - "TASK-050: UTM-tagged hrefs survive SendGrid click tracking in real clients (HTML, Outlook-only and VML copies)"
+    - "TASK-050: KP-sourced visits are attributed in partner analytics (utm_source=kellerpostman_newsletter)"
+    - "TASK-051: dev-bucket-hosted SJ logo (flagged by source lint, survives into the KP version) loads in real clients"
   level: goal_backward
   severity: medium
 

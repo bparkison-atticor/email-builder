@@ -20,6 +20,7 @@ Email Builder is a single-file browser app (`index.html`) that compiles MJML tem
 - `index.html` — the entire application (HTML structure + inline CSS + `<script type="module">`)
 - `Email Builder.bat` — Windows launcher: starts the local HTTP server and opens the browser
 - `EmailBuilder-Mac/` — zip-and-go Mac bundle (`Email Builder.command` launcher + snapshot copy of `index.html`); the snapshot must be manually refreshed from the root `index.html` before zipping
+- `fixtures/` — sample partner newsletter files fetched by the Ctrl+Shift+T harness (not shipped in the Mac bundle)
 - `README.md` — user-facing workflow documentation
 - `CHANGELOG.md` — change history
 - `Claude Design Handoff - UI ENH-001/` — mid-fidelity React/JSX design references (not production code)

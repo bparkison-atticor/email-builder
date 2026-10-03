@@ -311,6 +311,15 @@
   }
   .step-inputs { display: flex; flex-direction: column; gap: 6px; }
   .seg.seg-meta { background: transparent; border: none; padding: 0; margin-bottom: 18px; }
+  .seg.seg-mode { background: transparent; border: none; padding: 0; margin-bottom: 12px; }
+  .seg.seg-partner { background: #f7f8fb; border-color: #e0e3ea; }
+  #partnerSource { max-height: 260px; overflow: auto; }
+  .seg-partner textarea.invalid,
+  .seg-partner textarea.invalid:focus {
+    border-color: var(--danger);
+    box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.12);
+  }
+  .form-panel.partner-mode > .seg:not(.seg-mode):not(.seg-partner):not(.seg-test) { display: none; }
   .seg-promo .seg-head .module-toggle { margin-left: auto; }
   .seg-referral .seg-head .module-toggle { margin-left: auto; }
   .seg-head {
@@ -568,6 +577,18 @@
     color: var(--muted);
   }
 
+  /* Link report modal (partner mode) */
+  #linkReportModal .modal-body { flex-direction: column; overflow-y: auto; }
+  #linkReportModal .modal-actions { display: flex; gap: 8px; }
+  #linkReportModal .btn-secondary { background: #eef0f3; color: var(--text); }
+  #linkReportModal .btn-secondary:hover { background: #e2e5ea; }
+  .lr-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .lr-table th { text-align: left; font-weight: 600; padding: 6px 8px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: white; }
+  .lr-table td { padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  .lr-table .lr-url { word-break: break-all; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 11px; }
+  .lr-pill { display: inline-block; padding: 1px 8px; border-radius: 10px; background: #eef0f3; white-space: nowrap; }
+  .lr-table tr.lr-skipped td { color: var(--muted); }
+
   /* Link insert modal overrides */
   #linkModal .modal {
     max-width: 440px;
@@ -627,6 +648,8 @@
     </div>
     <div class="app-subtitle">Email Template Builder</div>
 
+    <div class="seg seg-mode"><div class="field"><label>Mode</label><div class="seg-control" role="group" aria-label="Builder mode"><button type="button" class="active" data-mode="template" aria-pressed="true">Template</button><button type="button" data-mode="partner" aria-pressed="false">Partner newsletter</button></div></div></div>
+
     <div class="seg seg-meta">
       <div class="field">
         <label for="template">Template</label>
@@ -636,6 +659,22 @@
         <label for="preheader">Preheader</label>
         <input type="text" id="preheader" maxlength="150" placeholder="e.g. See if you qualify for benefits today" />
         <div class="hint">Appears next to the subject in the inbox. <span id="preheaderCount">0</span> chars · aim for under 90. Subject line is set in SendGrid, not here.</div>
+      </div>
+    </div>
+
+    <div class="seg seg-partner" id="partnerSeg" hidden>
+      <div class="seg-head">
+        <span class="seg-title">Partner newsletter</span>
+        <span class="seg-tag">Sweet James</span>
+      </div>
+      <div class="field">
+        <label for="partnerFile">Upload the exported HTML file</label>
+        <input type="file" id="partnerFile" accept=".html,.htm,text/html" />
+      </div>
+      <div class="field">
+        <label for="partnerSource">…or paste the whole file</label>
+        <textarea id="partnerSource" class="mono-textarea" spellcheck="false" rows="8"></textarea>
+        <div class="hint" id="partnerStatus">Paste or upload the full file. It is kept exactly as sent and never rebuilt, so Outlook-only code survives.</div>
       </div>
     </div>
 
@@ -867,6 +906,23 @@
     <div class="modal-footer">
       <span class="modal-meta" id="htmlMeta"></span>
       <button class="btn-primary" id="copyFromModal">Copy HTML</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="linkReportModal" role="dialog" aria-modal="true" aria-labelledby="linkReportTitle">
+  <div class="modal">
+    <div class="modal-header">
+      <h2 id="linkReportTitle">Check links before copying</h2>
+      <button class="modal-close" id="linkReportClose" aria-label="Close" title="Close (Esc)">×</button>
+    </div>
+    <div class="modal-body" id="linkReportBody"></div>
+    <div class="modal-footer">
+      <span class="modal-meta" id="linkReportMeta"></span>
+      <span class="modal-actions">
+        <button class="btn-secondary" id="linkReportCancel">Cancel</button>
+        <button class="btn-primary" id="linkReportCopy">Copy HTML</button>
+      </span>
     </div>
   </div>
 </div>
@@ -1407,6 +1463,964 @@ const templates = {
 };
 // ============================================================
 
+// Partner newsletter mode (IDEA-010). The one supported partner is hardcoded
+// by decision (IDEA-010 Q3: refactor into a partner map when a second partner
+// appears). Kept outside the `templates` map on purpose: a partner file is
+// not an MJML template and must never reach the template picker or form.
+// Later tasks add fields (footer, disclaimer, link rules) to this object.
+const SWEET_JAMES_PARTNER = {
+  name: 'Sweet James Accident Attorneys',
+  // The KP co-branded header is built from this template's referral config.
+  headerTemplateKey: 'kpSweetJamesReferral',
+  // Marketer-editable copy: the sentence shown under the co-branded header.
+  headerSentence: 'Keller Postman is sharing this newsletter from our partner firm, Sweet James Accident Attorneys.',
+  // Width (px) the standalone header is compiled at; matches the partner's layout table.
+  contentWidth: 660,
+  // Marks the SJ attorney-advertising disclaimer in their file. Confirmed against
+  // the Sep26 export (fixtures/SJ-Newsletter-100126.html): the text begins
+  // "Attorney Advertising. SweetJames.com ...".
+  disclaimerMatcher: /attorney advertising/i,
+  // The three footer lines, styled like kpSweetJamesReferral.disclosureHtml
+  // (without its per-recipient "sent to" line, which the partner flow lacks).
+  footerLinesHtml: `<p style="font-size:14px;color:#0A1D40;margin:0 0 2px 0;"><strong>Keller Postman LLC</strong></p><p style="margin:0 0 12px 0;">150 North Riverside Plaza, Suite 4100, Chicago, IL 60606</p><p style="margin:0;">Our partner firm: Sweet James Accident Attorneys</p>`,
+  // Hosts whose links get UTM tags (an exact host or any subdomain of it).
+  domains: ['sweetjames.com'],
+  // utm_source and utm_medium always overwrite; utm_campaign is kept when the
+  // partner set one. The fallback value came from a tentative answer (IDEA-010
+  // Q2) and lives only here.
+  utm: { source: 'kellerpostman_newsletter', medium: 'email', campaignFallback: 'kellerpostman_newsletter' }
+};
+
+// Partner-mode error messages. Same rule as humanizeTemplateError: never show
+// a raw exception message; every message here is plain English, starts with
+// "Partner newsletter: " and contains no angle brackets.
+const PARTNER_ERROR_MESSAGES = {
+  'not-a-document': 'Partner newsletter: this doesn\'t look like a complete newsletter file. Paste the whole exported file, or use Upload.',
+  'file-read-failed': 'Partner newsletter: couldn\'t read that file. Save it again and re-upload, or paste its contents instead.',
+  'file-not-html': 'Partner newsletter: that file isn\'t an .html file. Export the newsletter as HTML and upload that.',
+  'header-anchor-missing': 'Partner newsletter: couldn\'t find where the Keller Postman header goes. This file doesn\'t have the usual Sweet James layout (the newsletter should sit in a centered block right after the hidden preview text). Re-export it from Mailchimp, or ask Sweet James for the original file.',
+  'already-processed': 'Partner newsletter: this file already has the Keller Postman header. It looks like output copied from this tool. Paste the original Sweet James file instead.',
+  'header-compile-failed': 'Partner newsletter: the Keller Postman header couldn\'t be built. This is a problem in the app, not in your file. Tell the Email Builder maintainer.',
+  'footer-missing': 'Partner newsletter: couldn\'t find Mailchimp\'s footer section, so Sweet James\'s unsubscribe links can\'t be removed safely. Re-export the newsletter from Mailchimp, or ask Sweet James for the original file.',
+  'disclaimer-missing': 'Partner newsletter: couldn\'t find Sweet James\'s attorney-advertising disclaimer. It must be included when Keller Postman sends this. Ask Sweet James to confirm it is in this month\'s file.',
+  'mailchimp-link-left': 'Partner newsletter: a Mailchimp link is still in the email after cleanup. Don\'t send it; tell the Email Builder maintainer.',
+  'footer-compile-failed': 'Partner newsletter: the Keller Postman footer couldn\'t be built. This is a problem in the app, not in your file. Tell the Email Builder maintainer.',
+  'internal': 'Partner newsletter: something went wrong while preparing this newsletter. Reload the page and try again; if it keeps happening, tell the Email Builder maintainer.'
+};
+function humanizePartnerError(code) {
+  return Object.prototype.hasOwnProperty.call(PARTNER_ERROR_MESSAGES, code)
+    ? PARTNER_ERROR_MESSAGES[code]
+    : 'Partner newsletter: something unexpected happened with this file. Paste the whole exported file again, or reload the page.';
+}
+
+// unwrapPartnerHtml(source) -> { html, unwrapped }
+// Some exports (e.g. a Dreamweaver "Untitled Document" shell) wrap the real
+// newsletter document inside an outer document's <body>. This finds the inner
+// document and returns it as a byte-exact slice of the input. It never trims,
+// normalizes, parses or re-serializes anything: partner HTML is only ever cut
+// at known offsets, because re-serializing would rewrite Outlook conditional
+// comments and VML. Anything that does not look wrapped passes through as-is.
+function unwrapPartnerHtml(source) {
+  const s = String(source ?? '');
+  const passthrough = { html: s, unwrapped: false };
+  const bodyOpen = /<body\b[^>]*>/i.exec(s);
+  if (!bodyOpen) return passthrough;
+  const afterBody = bodyOpen.index + bodyOpen[0].length;
+  const innerRel = s.slice(afterBody).search(/<!doctype\b|<html\b/i);
+  if (innerRel === -1) return passthrough;
+  const innerStart = afterBody + innerRel;
+  const closeRel = s.slice(innerStart).search(/<\/html>/i);
+  if (closeRel === -1) return passthrough;
+  const innerEnd = innerStart + closeRel + 7;
+  // The outer document must close after the inner one, otherwise this is just
+  // a document with a stray doctype, not a wrapper.
+  if (s.slice(innerEnd).search(/<\/html>/i) === -1) return passthrough;
+  return { html: s.slice(innerStart, innerEnd), unwrapped: true };
+}
+
+// Pure. Standalone MJML document for the Keller Postman header that sits above
+// a partner newsletter: the shared co-branded referral header row, then one
+// plain sentence. Compiled on its own (see getPartnerHeaderHtml) at the
+// partner's content width so it lines up with their layout table.
+// Inline label sizing for the partner header (matches the referral phone-width
+// .ref-partner-label rule, which the body-only fragment cannot carry).
+const PARTNER_HEADER_LABEL_STYLE = { labelFontSize: '11px', labelLetterSpacing: '1px' };
+
+function buildPartnerHeaderMjml(tpl, sentence, width) {
+  return `<mjml>
+  <mj-head>
+    <mj-attributes><mj-all font-family="${REFERRAL_SANS}" /></mj-attributes>
+  </mj-head>
+  <mj-body width="${width}px" background-color="#ffffff">
+    <mj-section css-class="kp-partner-header" padding="24px 40px 8px 40px" background-color="#ffffff">
+      <mj-column>
+        ${buildReferralHeaderTable(tpl, PARTNER_HEADER_LABEL_STYLE)}
+      </mj-column>
+    </mj-section>
+    <mj-section padding="4px 40px 20px 40px" background-color="#ffffff" border-bottom="1px solid #C9D0DC">
+      <mj-column>
+        <mj-text padding="0" font-size="15px" line-height="1.5" color="${tpl.referral.colors.ink}">${escapeHtml(sentence)}</mj-text>
+      </mj-column>
+    </mj-section>
+  </mj-body>
+</mjml>`;
+}
+
+// Pure. Inner content of the first <body ...>...</body>, or '' when there is
+// none. Only the body is spliced into partner HTML: MJML's head <style> (body
+// reset, p { margin:13px 0 }) would restyle the partner's own content.
+function extractMjmlBodyFragment(html) {
+  const s = String(html ?? '');
+  const open = /<body\b[^>]*>/i.exec(s);
+  if (!open) return '';
+  const start = open.index + open[0].length;
+  const close = s.toLowerCase().indexOf('</body>', start);
+  if (close === -1) return '';
+  return s.slice(start, close);
+}
+
+// The header never changes within a page load, so it is compiled once and
+// cached. render() must not call mjml2html per keystroke in partner mode.
+let partnerHeaderCache = null;
+function getPartnerHeaderHtml() {
+  if (partnerHeaderCache) return partnerHeaderCache;
+  try {
+    const out = mjml2html(
+      buildPartnerHeaderMjml(templates[SWEET_JAMES_PARTNER.headerTemplateKey], SWEET_JAMES_PARTNER.headerSentence, SWEET_JAMES_PARTNER.contentWidth),
+      { validationLevel: 'soft' }
+    );
+    const html = extractMjmlBodyFragment(out.html);
+    partnerHeaderCache = html
+      ? { html, error: '' }
+      : { html: '', error: humanizePartnerError('header-compile-failed') };
+  } catch (e) {
+    // Never surface the MJML exception text.
+    partnerHeaderCache = { html: '', error: humanizePartnerError('header-compile-failed') };
+  }
+  return partnerHeaderCache;
+}
+
+// injectPartnerHeader(html, headerHtml) -> { html, error }
+// Splices headerHtml immediately before the first <center that follows <body>.
+// In Mailchimp exports that is the outer layout wrapper, and the hidden
+// preheader divs precede it, so the header lands after the preheader. Slice
+// concatenation only (no .replace): headerHtml may contain $ sequences.
+function injectPartnerHeader(html, headerHtml) {
+  const s = String(html ?? '');
+  if (/\bkp-partner-(header|footer)\b/.test(s)) return { html: s, error: humanizePartnerError('already-processed') };
+  const bodyOpen = /<body\b[^>]*>/i.exec(s);
+  if (!bodyOpen) return { html: s, error: humanizePartnerError('not-a-document') };
+  const centerRe = /<center\b/gi;
+  centerRe.lastIndex = bodyOpen.index + bodyOpen[0].length;
+  const m = centerRe.exec(s);
+  if (!m) return { html: s, error: humanizePartnerError('header-anchor-missing') };
+  return { html: s.slice(0, m.index) + headerHtml + s.slice(m.index), error: '' };
+}
+
+// ---- Mailchimp cleanup and KP footer (TASK-049) ----
+// Everything below is string-level on purpose: partner HTML is only ever cut
+// and joined at computed offsets, never parsed and re-serialized, because that
+// would rewrite Outlook conditional comments and VML. The delimiters are built
+// from parts so this script never contains a literal comment opener or closer.
+const PN_COMMENT_OPEN = '<!' + '--';
+const PN_COMMENT_CLOSE = '--' + '>';
+const PN_VOID_TAGS = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr']);
+const PN_TAG_SRC = '<(\\/?)([a-zA-Z][\\w:.-]*)((?:"[^"]*"|\'[^\']*\'|[^\'">])*)>';
+
+// findHtmlCommentRanges(html) returns [{ start, end, conditional }].
+// Each range runs from an opener to the first closer after it. `conditional`
+// is true for an Outlook/IE conditional (body starts with "[if"). A
+// downlevel-revealed opener closes immediately, so the content it reveals is in
+// no range.
+function findHtmlCommentRanges(html) {
+  const s = String(html ?? '');
+  const out = [];
+  let i = 0;
+  for (;;) {
+    const a = s.indexOf(PN_COMMENT_OPEN, i);
+    if (a === -1) break;
+    let end;
+    if (s[a + 4] === '>') {
+      end = a + 5; // an empty comment closes right after its opener
+    } else if (s.startsWith('->', a + 4)) {
+      end = a + 6;
+    } else {
+      const b = s.indexOf(PN_COMMENT_CLOSE, a + 4);
+      end = b === -1 ? s.length : b + PN_COMMENT_CLOSE.length;
+    }
+    out.push({ start: a, end, conditional: s.startsWith('[if', a + 4) });
+    i = end;
+  }
+  return out;
+}
+
+// Index of the comment range containing `pos`, or -1. `comments` is sorted.
+function pnCommentAt(comments, pos) {
+  let lo = 0, hi = comments.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    const c = comments[mid];
+    if (pos < c.start) hi = mid - 1;
+    else if (pos >= c.end) lo = mid + 1;
+    else return mid;
+  }
+  return -1;
+}
+
+// Calls cb(match) for every tag token in [from, to) that is not inside one of
+// `comments`; cb returns true to stop.
+function pnForEachTag(s, from, to, comments, cb) {
+  const re = new RegExp(PN_TAG_SRC, 'g');
+  re.lastIndex = from;
+  let m;
+  while ((m = re.exec(s)) !== null) {
+    if (m.index >= to) break;
+    const ci = comments.length ? pnCommentAt(comments, m.index) : -1;
+    if (ci !== -1) { re.lastIndex = comments[ci].end; continue; }
+    if (cb(m)) return;
+  }
+}
+
+function pnIsSelfClosing(m) {
+  return PN_VOID_TAGS.has(m[2].toLowerCase()) || /\/\s*$/.test(m[3]);
+}
+
+// findElementRange(html, openIndex, comments?) returns { start, end, tag } or null.
+// `openIndex` must be the position of an opening tag. Void and self-closed tags
+// end at their own `>`. Otherwise same-name opens and closes are counted to
+// depth 0, skipping comments (their tags are not part of the document). When
+// the open tag itself sits inside a comment (a VML copy), the scan stays inside
+// that comment, with no comment skipping. Unbalanced input returns null.
+function findElementRange(html, openIndex, comments) {
+  const s = String(html ?? '');
+  const open = new RegExp(PN_TAG_SRC, 'y');
+  open.lastIndex = openIndex;
+  const m = open.exec(s);
+  if (!m || m[1]) return null;
+  const tag = m[2].toLowerCase();
+  const openEnd = openIndex + m[0].length;
+  if (pnIsSelfClosing(m)) return { start: openIndex, end: openEnd, tag };
+  const cs = comments || findHtmlCommentRanges(s);
+  const ci = pnCommentAt(cs, openIndex);
+  const limit = ci === -1 ? s.length : cs[ci].end;
+  const scanComments = ci === -1 ? cs : [];
+  let depth = 1;
+  let end = -1;
+  pnForEachTag(s, openEnd, limit, scanComments, (t) => {
+    if (t[2].toLowerCase() !== tag || t.index + t[0].length > limit) return false;
+    if (t[1]) {
+      depth--;
+      if (depth === 0) { end = t.index + t[0].length; return true; }
+    } else if (!pnIsSelfClosing(t)) {
+      depth++;
+    }
+    return false;
+  });
+  return end === -1 ? null : { start: openIndex, end, tag };
+}
+
+// findEnclosingElement(html, start, end, comments?) returns the nearest element
+// whose range strictly contains [start, end), or null. One forward pass keeps
+// a stack of the tags still open before `start`; the stack is then walked from
+// the top, each candidate confirmed with findElementRange.
+function findEnclosingElement(html, start, end, comments) {
+  const s = String(html ?? '');
+  const cs = comments || findHtmlCommentRanges(s);
+  const stack = [];
+  pnForEachTag(s, 0, start, cs, (m) => {
+    if (m.index + m[0].length > start) return true;
+    const name = m[2].toLowerCase();
+    if (m[1]) {
+      const k = stack.map(e => e.tag).lastIndexOf(name);
+      if (k !== -1) stack.length = k;
+    } else if (!pnIsSelfClosing(m)) {
+      stack.push({ start: m.index, tag: name });
+    }
+    return false;
+  });
+  for (let k = stack.length - 1; k >= 0; k--) {
+    const r = findElementRange(s, stack[k].start, cs);
+    if (r && r.start <= start && r.end >= end && (r.start < start || r.end > end)) return r;
+  }
+  return null;
+}
+
+// findPartnerHrefs(html) returns [{ attrStart, valueStart, valueEnd, value, tag, where }].
+// `where` is 'comment' (plain comment), 'outlook-vml' (a v: tag inside a
+// conditional comment), 'outlook-only' (any other tag inside a conditional
+// comment) or 'email'. <link> and <base> owners are skipped.
+function findPartnerHrefs(html, comments) {
+  const s = String(html ?? '');
+  const cs = comments || findHtmlCommentRanges(s);
+  const re = /(?<![\w:-])href\s*=\s*(["'])([\s\S]*?)\1/gi;
+  const out = [];
+  let m;
+  while ((m = re.exec(s)) !== null) {
+    const lt = s.lastIndexOf('<', m.index);
+    const nm = lt === -1 ? null : /^<([a-zA-Z][\w:.-]*)/.exec(s.slice(lt, lt + 40));
+    if (!nm) continue;
+    const tag = nm[1].toLowerCase();
+    if (tag === 'link' || tag === 'base') continue;
+    const valueEnd = m.index + m[0].length - 1;
+    const valueStart = valueEnd - m[2].length;
+    const ci = pnCommentAt(cs, m.index);
+    let where = 'email';
+    if (ci !== -1) where = !cs[ci].conditional ? 'comment' : (tag.startsWith('v:') ? 'outlook-vml' : 'outlook-only');
+    out.push({ attrStart: m.index, valueStart, valueEnd, value: m[2], tag, where });
+  }
+  return out;
+}
+
+const MAILCHIMP_ARTIFACT_HOSTS = ['campaign-archive.com', 'forward-to-friend.com', 'list-manage.com'];
+function isMailchimpArtifactHref(value) {
+  let host;
+  try {
+    host = new URL(String(value).split('&amp;').join('&').trim()).hostname.toLowerCase();
+  } catch (e) {
+    return false;
+  }
+  return MAILCHIMP_ARTIFACT_HOSTS.some(h => host === h || host.endsWith('.' + h));
+}
+
+const REMOVABLE_WRAPPER_TAGS = new Set(['a', 'span', 'strong', 'em', 'b', 'i', 'u', 'font', 'p', 'div', 'table', 'tbody', 'tr', 'td', 'th']);
+
+// True when markup shows nothing a reader can see: no text, no image. Comments
+// and tags are dropped first; spaces, nbsp and zero-width fillers count as empty.
+function pnIsVisuallyEmpty(fragment) {
+  let f = String(fragment);
+  const cs = findHtmlCommentRanges(f);
+  for (let k = cs.length - 1; k >= 0; k--) f = f.slice(0, cs[k].start) + f.slice(cs[k].end);
+  if (/<(img|hr|video|iframe|svg|input|button)\b/i.test(f)) return false;
+  const text = f.replace(/<[^>]*>/g, '')
+    .replace(/&(nbsp|zwnj|zwj|shy);|&#(160|847|8204|8205|173|xA0|x34F|x200C);/gi, '')
+    .replace(/[\s ­͏​-‍﻿]/g, '');
+  return text === '';
+}
+
+// Outlook table scaffolding inside conditional comments must stay paired. A
+// candidate range is refused when the conditional comments inside it open more
+// (or fewer) table/tr/td tags than they close.
+function pnConditionalsBalanced(s, start, end, comments) {
+  const counts = {};
+  for (const c of comments) {
+    if (!c.conditional || c.end <= start || c.start >= end) continue;
+    const body = s.slice(c.start, c.end);
+    const re = /<(\/?)(table|tr|td|th)\b/gi;
+    let m;
+    while ((m = re.exec(body)) !== null) {
+      const k = m[2].toLowerCase();
+      counts[k] = (counts[k] || 0) + (m[1] ? -1 : 1);
+    }
+  }
+  return Object.values(counts).every(v => v === 0);
+}
+
+function pnPartialCommentOverlap(start, end, comments) {
+  return comments.some(c => {
+    if (c.start >= end || c.end <= start) return false;
+    const inside = c.start >= start && c.end <= end;
+    const contains = c.start <= start && c.end >= end;
+    return !inside && !contains;
+  });
+}
+
+// Climbs from a removed element outward through wrappers that would be left
+// visually empty, never into <body>, <center>, the KP header or a wrapper whose
+// conditional comments would be left unpaired. Returns the final range; a
+// td/th result is flagged `cell` and only its inner content is removed, so a
+// row that still has other cells keeps its shape.
+function pnExpandRemovalRange(s, range, comments) {
+  let cur = range;
+  for (let n = 0; n < 60; n++) {
+    const enc = findEnclosingElement(s, cur.start, cur.end, comments);
+    if (!enc || !REMOVABLE_WRAPPER_TAGS.has(enc.tag)) break;
+    const outside = s.slice(enc.start, cur.start) + s.slice(cur.end, enc.end);
+    if (!pnIsVisuallyEmpty(outside)) break;
+    if (/\bkp-partner-(header|footer)\b/.test(s.slice(enc.start, enc.end))) break;
+    if (pnPartialCommentOverlap(enc.start, enc.end, comments)) break;
+    if (!pnConditionalsBalanced(s, enc.start, enc.end, comments)) break;
+    cur = enc;
+  }
+  if (cur.tag === 'td' || cur.tag === 'th') {
+    const open = new RegExp(PN_TAG_SRC, 'y');
+    open.lastIndex = cur.start;
+    const m = open.exec(s);
+    return { start: cur.start + m[0].length, end: s.lastIndexOf('<', cur.end - 1), tag: cur.tag, cell: true };
+  }
+  return { start: cur.start, end: cur.end, tag: cur.tag, cell: false };
+}
+
+// removeMailchimpArtifacts(html) returns { html, removed }.
+// Removes every Mailchimp-only link (view in browser, forward to a friend, any
+// list-manage link) with the wrappers it leaves empty, then the tracking pixel
+// placeholder. `removed` holds one link-report record per removed href.
+function removeMailchimpArtifacts(html) {
+  let s = String(html ?? '');
+  const removed = [];
+  let skip = 0;
+  for (let n = 0; n < 50; n++) {
+    const comments = findHtmlCommentRanges(s);
+    const hrefs = findPartnerHrefs(s, comments);
+    const hit = hrefs.filter(h => isMailchimpArtifactHref(h.value))[skip];
+    if (!hit) break;
+    const owner = findElementRange(s, s.lastIndexOf('<', hit.attrStart), comments);
+    let range = null;
+    if (owner) {
+      range = hit.where === 'email' ? pnExpandRemovalRange(s, owner, comments) : { start: owner.start, end: owner.end };
+      if (range.end < range.start || pnPartialCommentOverlap(range.start, range.end, comments)) range = null;
+    }
+    if (!range) { skip++; continue; }
+    hrefs.filter(h => isMailchimpArtifactHref(h.value) && h.attrStart >= range.start && h.attrStart < range.end)
+      .forEach(h => removed.push({ before: h.value, after: '', status: 'removed: Mailchimp', where: h.where }));
+    s = s.slice(0, range.start) + s.slice(range.end);
+  }
+  const pixelRe = new RegExp(PN_COMMENT_OPEN + '\\s*MCE_TRACKING_PIXEL\\s*' + PN_COMMENT_CLOSE, 'g');
+  s = s.replace(pixelRe, () => {
+    removed.push({ before: '(Mailchimp tracking pixel placeholder)', after: '', status: 'removed: Mailchimp', where: 'comment' });
+    return '';
+  });
+  return { html: s, removed };
+}
+
+// Pure. Standalone MJML document for the KP footer that follows a partner
+// newsletter. The disclaimer slot token is replaced after compiling (see
+// swapPartnerFooter) so MJML never touches the partner's disclaimer text.
+const PARTNER_DISCLAIMER_SLOT = 'EB_SJ_DISCLAIMER_SLOT';
+function buildPartnerFooterMjml(tpl, width) {
+  return `<mjml>
+  <mj-head>
+    <mj-attributes><mj-all font-family="${REFERRAL_SANS}" /></mj-attributes>
+  </mj-head>
+  <mj-body width="${width}px" background-color="#ffffff">
+    <mj-section css-class="kp-partner-footer" padding="24px 40px 32px 40px" background-color="#ffffff" border-top="1px solid #C9D0DC">
+      <mj-column>
+        <mj-text padding="0 0 12px 0" font-size="13px" line-height="1.6" color="${tpl.referral.colors.muted}">${SWEET_JAMES_PARTNER.footerLinesHtml}</mj-text>
+        <mj-text padding="0" font-size="12px" line-height="1.6" color="${tpl.referral.colors.muted}">${PARTNER_DISCLAIMER_SLOT}</mj-text>
+        <mj-text padding="12px 0 0 0" font-size="12px" color="#6b6b6b">${DEFAULT_UNSUBSCRIBE}</mj-text>
+      </mj-column>
+    </mj-section>
+  </mj-body>
+</mjml>`;
+}
+
+// Compiled once and cached, like the header.
+let partnerFooterCache = null;
+function getPartnerFooterHtml() {
+  if (partnerFooterCache) return partnerFooterCache;
+  try {
+    const out = mjml2html(
+      buildPartnerFooterMjml(templates[SWEET_JAMES_PARTNER.headerTemplateKey], SWEET_JAMES_PARTNER.contentWidth),
+      { validationLevel: 'soft' }
+    );
+    const html = extractMjmlBodyFragment(out.html);
+    partnerFooterCache = html.includes(PARTNER_DISCLAIMER_SLOT)
+      ? { html, error: '' }
+      : { html: '', error: humanizePartnerError('footer-compile-failed') };
+  } catch (e) {
+    // Never surface the MJML exception text.
+    partnerFooterCache = { html: '', error: humanizePartnerError('footer-compile-failed') };
+  }
+  return partnerFooterCache;
+}
+
+// Elements (outside comments) whose class list includes mceFooterSection,
+// outermost only, as ranges.
+function pnFindFooterRanges(s, comments) {
+  const found = [];
+  pnForEachTag(s, 0, s.length, comments, (m) => {
+    if (m[1]) return false;
+    const cm = /\bclass\s*=\s*(["'])([\s\S]*?)\1/i.exec(m[3]);
+    if (!cm || !cm[2].split(/\s+/).includes('mceFooterSection')) return false;
+    if (found.some(f => m.index >= f.start && m.index < f.end)) return false;
+    const r = findElementRange(s, m.index, comments);
+    if (r) found.push(r);
+    return false;
+  });
+  return found;
+}
+
+// Every disclaimerMatcher hit outside comments and tags, with the innermost
+// p/div/td around it: [{ index, el }] in document order.
+function pnCollectDisclaimerHits(s, comments) {
+  const base = SWEET_JAMES_PARTNER.disclaimerMatcher;
+  const re = new RegExp(base.source, base.flags.includes('g') ? base.flags : base.flags + 'g');
+  const hits = [];
+  let m;
+  while ((m = re.exec(s)) !== null) {
+    if (m[0] === '') { re.lastIndex++; continue; }
+    if (pnCommentAt(comments, m.index) !== -1) continue;
+    if (s.lastIndexOf('<', m.index) > s.lastIndexOf('>', m.index)) continue;
+    let r = { start: m.index, end: m.index + m[0].length };
+    for (let n = 0; n < 40; n++) {
+      const enc = findEnclosingElement(s, r.start, r.end, comments);
+      if (!enc) break;
+      if (enc.tag === 'p' || enc.tag === 'div' || enc.tag === 'td') { hits.push({ index: m.index, el: enc }); break; }
+      r = enc;
+    }
+  }
+  return hits;
+}
+
+// First disclaimerMatcher hit anywhere: { index, el } or null.
+function pnFindDisclaimer(s, comments) {
+  return pnCollectDisclaimerHits(s, comments)[0] || null;
+}
+
+// Hits inside the footer removal ranges, deduplicated by element, with any
+// element nested inside another hit's element dropped: [{ index, el }].
+function pnFooterDisclaimerHits(s, comments, ranges) {
+  const inside = pnCollectDisclaimerHits(s, comments)
+    .filter(h => ranges.some(x => h.index >= x.start && h.index < x.end));
+  const uniq = [];
+  for (const h of inside) if (!uniq.some(u => u.el.start === h.el.start && u.el.end === h.el.end)) uniq.push(h);
+  return uniq
+    .filter(h => !uniq.some(o => o !== h && o.el.start <= h.el.start && h.el.end <= o.el.end))
+    .sort((x, y) => x.el.start - y.el.start);
+}
+
+// Drops the Mailchimp footer's own CSS rules from <style> blocks (the class
+// name must not linger in the output). Selectors that do not mention it stay.
+function pnStripFooterCss(s) {
+  const styleRe = /(<style\b[^>]*>)([\s\S]*?)(<\/style\s*>)/gi;
+  const pieces = [];
+  let last = 0;
+  let m;
+  while ((m = styleRe.exec(s)) !== null) {
+    const css = m[2];
+    if (!css.includes('mceFooterSection')) continue;
+    const ruleRe = /([^{}]*\bmceFooterSection\b[^{}]*)\{[^{}]*\}/g;
+    let out = '';
+    let at = 0;
+    let r;
+    while ((r = ruleRe.exec(css)) !== null) {
+      const keep = r[1].split(',').filter(x => !/\bmceFooterSection\b/.test(x));
+      out += css.slice(at, r.index);
+      if (keep.length) out += keep.join(',') + r[0].slice(r[1].length);
+      at = r.index + r[0].length;
+    }
+    out += css.slice(at);
+    const bodyStart = m.index + m[1].length;
+    pieces.push(s.slice(last, bodyStart), out);
+    last = bodyStart + css.length;
+  }
+  pieces.push(s.slice(last));
+  return pieces.join('');
+}
+
+// swapPartnerFooter(html, footerHtml) returns { html, removed, disclaimerHtml, error }.
+// Removes the Mailchimp footer (and the wrappers it leaves empty), keeps the
+// attorney-advertising disclaimer exactly once, and inserts the KP footer after
+// the last </center>. Every disclaimer element inside the removed
+// footer is carried verbatim, in document order, into the footer's slot (they
+// win over body mentions); one outside stays where it is only when none lies
+// inside the footer.
+function swapPartnerFooter(html, footerHtml) {
+  const s0 = String(html ?? '');
+  const fail = (code) => ({ html: s0, removed: [], disclaimerHtml: '', error: humanizePartnerError(code) });
+  const comments = findHtmlCommentRanges(s0);
+  const footers = pnFindFooterRanges(s0, comments);
+  if (!footers.length) return fail('footer-missing');
+  const ranges = footers.map(f => pnExpandRemovalRange(s0, f, comments)).sort((a, b) => a.start - b.start);
+  const merged = [];
+  for (const r of ranges) {
+    const prev = merged[merged.length - 1];
+    if (prev && r.start < prev.end) prev.end = Math.max(prev.end, r.end);
+    else merged.push({ start: r.start, end: r.end });
+  }
+  const footHits = pnFooterDisclaimerHits(s0, comments, merged);
+  const outside = footHits.length ? null : pnFindDisclaimer(s0, comments);
+  if (!footHits.length && !outside) return fail('disclaimer-missing');
+  if (merged.some(r => pnPartialCommentOverlap(r.start, r.end, comments))) return fail('footer-missing');
+  let disclaimerHtml;
+  let slotContent = '';
+  if (footHits.length) {
+    disclaimerHtml = footHits.map(d => {
+      const holder = merged.find(r => d.index >= r.start && d.index < r.end);
+      const el = d.el;
+      let a = el.start;
+      let b = el.end;
+      if (el.tag === 'td') {
+        const open = new RegExp(PN_TAG_SRC, 'y');
+        open.lastIndex = el.start;
+        a = el.start + open.exec(s0)[0].length;
+        b = s0.lastIndexOf('<', el.end - 1);
+      }
+      return s0.slice(Math.max(a, holder.start), Math.min(b, holder.end));
+    }).join('');
+    slotContent = disclaimerHtml;
+  } else {
+    disclaimerHtml = s0.slice(outside.el.start, outside.el.end);
+  }
+  const removed = [];
+  findPartnerHrefs(s0, comments)
+    .filter(h => merged.some(r => h.attrStart >= r.start && h.attrStart < r.end))
+    .forEach(h => removed.push({ before: h.value, after: '', status: 'removed: Mailchimp', where: h.where }));
+  let s = s0;
+  for (let k = merged.length - 1; k >= 0; k--) s = s.slice(0, merged[k].start) + s.slice(merged[k].end);
+  s = pnStripFooterCss(s);
+  // Function replacer: a "$&" or "$1" inside the partner's text must stay literal.
+  const kpFooter = String(footerHtml).replace(PARTNER_DISCLAIMER_SLOT, () => slotContent);
+  const cs = findHtmlCommentRanges(s);
+  let bodyClose = -1;
+  const bodyRe = /<\/body\s*>/gi;
+  let m;
+  while ((m = bodyRe.exec(s)) !== null) if (pnCommentAt(cs, m.index) === -1) bodyClose = m.index;
+  if (bodyClose === -1) bodyClose = s.length;
+  let at = bodyClose;
+  const centerRe = /<\/center\s*>/gi;
+  while ((m = centerRe.exec(s)) !== null) {
+    if (m.index < bodyClose && pnCommentAt(cs, m.index) === -1) at = m.index + m[0].length;
+  }
+  return { html: s.slice(0, at) + kpFooter + s.slice(at), removed, disclaimerHtml, error: '' };
+}
+
+// Anything Mailchimp-hosted still linked after cleanup.
+function findMailchimpLeftovers(html) {
+  return findPartnerHrefs(html).filter(h => isMailchimpArtifactHref(h.value));
+}
+
+// Leftover Mailchimp merge tags outside comments: a notice string, or ''.
+function partnerMergeTagNotice(html) {
+  const s = String(html ?? '');
+  const cs = findHtmlCommentRanges(s);
+  const hits = [];
+  const re = /\*\|[A-Z0-9_:]{1,60}\|\*|\[UNIQID\]/gi;
+  let m;
+  while ((m = re.exec(s)) !== null) {
+    if (pnCommentAt(cs, m.index) === -1) hits.push(m[0]);
+  }
+  if (!hits.length) return '';
+  const examples = [...new Set(hits)].slice(0, 3).join(', ');
+  const n = hits.length;
+  return 'Partner newsletter: ' + n + ' leftover Mailchimp merge tag' + (n === 1 ? '' : 's') + ' (' + examples + ') will show as literal text in SendGrid.';
+}
+
+// --- UTM rewriting and link report (IDEA-010, TASK-050) ---
+// Social hosts are skipped with their own reason instead of "third-party".
+const PARTNER_SOCIAL_DOMAINS = ['instagram.com', 'facebook.com', 'fb.com', 'youtube.com', 'youtu.be', 'x.com', 'twitter.com', 'linkedin.com', 'tiktok.com'];
+
+function pnHostMatches(host, domains) {
+  return domains.some(d => host === d || host.endsWith('.' + d));
+}
+
+// classifyPartnerHref(value) -> 'rewrite' or a 'skipped: ...' reason. `new URL`
+// is used only to read the hostname; it never rebuilds the href.
+function classifyPartnerHref(value) {
+  const v = String(value ?? '').trim();
+  if (v.includes('{{')) return /unsubscribe/i.test(v) ? 'skipped: unsubscribe' : 'skipped: merge field';
+  if (v.startsWith('#')) return 'skipped: anchor';
+  if (/^tel:/i.test(v)) return 'skipped: phone';
+  if (/^mailto:/i.test(v)) return 'skipped: mailto';
+  let host;
+  try {
+    const u = new URL(v.split('&amp;').join('&'));
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return 'skipped: unreadable URL';
+    host = u.hostname.toLowerCase();
+  } catch (e) {
+    return 'skipped: unreadable URL';
+  }
+  if (pnHostMatches(host, SWEET_JAMES_PARTNER.domains)) return 'rewrite';
+  if (pnHostMatches(host, PARTNER_SOCIAL_DOMAINS)) return 'skipped: social';
+  return 'skipped: third-party';
+}
+
+// rewritePartnerUtm(href, contentLabel) -> the href with utm_* set. String
+// surgery only: URL/URLSearchParams would re-encode values, normalize &amp;
+// and reorder params. utm_source/utm_medium are overwritten (first occurrence
+// in place, later duplicates dropped); utm_campaign and utm_content are fill-only.
+function rewritePartnerUtm(href, contentLabel) {
+  const h = String(href ?? '');
+  const utm = SWEET_JAMES_PARTNER.utm;
+  const sep = h.includes('&amp;') ? '&amp;' : (h.includes('&') ? '&' : '&amp;');
+  const hash = h.indexOf('#');
+  const fragment = hash === -1 ? '' : h.slice(hash);
+  const beforeFrag = hash === -1 ? h : h.slice(0, hash);
+  const q = beforeFrag.indexOf('?');
+  const path = q === -1 ? beforeFrag : beforeFrag.slice(0, q);
+  const query = q === -1 ? '' : beforeFrag.slice(q + 1);
+  const pairs = query.split(/&amp;|&/).filter(p => p !== '');
+  const keyOf = (p) => { const i = p.indexOf('='); return (i === -1 ? p : p.slice(0, i)).toLowerCase(); };
+  const valOf = (p) => { const i = p.indexOf('='); return i === -1 ? '' : p.slice(i + 1); };
+  const indexesOf = (name) => pairs.reduce((a, p, i) => (p !== null && keyOf(p) === name ? a.concat(i) : a), []);
+  const overwrite = (name, value) => {
+    const idx = indexesOf(name);
+    if (!idx.length) { pairs.push(name + '=' + value); return; }
+    pairs[idx[0]] = name + '=' + value;
+    idx.slice(1).forEach(i => { pairs[i] = null; });
+  };
+  const fill = (name, value) => {
+    const idx = indexesOf(name);
+    if (!idx.length) { if (value) pairs.push(name + '=' + value); return; }
+    const keep = idx.find(i => valOf(pairs[i]) !== '');
+    if (keep !== undefined) {
+      idx.forEach(i => { if (i !== keep) pairs[i] = null; });
+      return;
+    }
+    if (!value) return;
+    pairs[idx[0]] = name + '=' + value;
+    idx.slice(1).forEach(i => { pairs[i] = null; });
+  };
+  overwrite('utm_source', utm.source);
+  overwrite('utm_medium', utm.medium);
+  fill('utm_campaign', utm.campaignFallback);
+  if (contentLabel) fill('utm_content', contentLabel);
+  const kept = pairs.filter(p => p !== null);
+  return path + (kept.length ? '?' + kept.join(sep) : '') + fragment;
+}
+
+// Section headings: <h1>-<h6> (the Sep26 export titles every block with h1/h2).
+// A fresh RegExp per call because the pattern is global (lastIndex state).
+function pnHeadingRegex() { return /<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1\s*>/gi; }
+
+function pnCollectHeadings(html) {
+  const re = pnHeadingRegex();
+  const out = [];
+  let m;
+  while ((m = re.exec(html)) !== null) out.push({ start: m.index, inner: m[2], text: null });
+  return out;
+}
+
+// Reads text only: DOMParser never serializes anything into the output.
+function pnHeadingText(h) {
+  if (h.text === null) {
+    const t = new DOMParser().parseFromString(h.inner, 'text/html').body.textContent;
+    h.text = String(t || '').replace(/\s+/g, ' ').trim();
+  }
+  return h.text;
+}
+
+function pnNearestHeadingIn(headings, offset) {
+  let found = null;
+  for (const h of headings) { if (h.start < offset) found = h; else break; }
+  return found ? pnHeadingText(found) : '';
+}
+
+// findNearestHeading(html, offset) -> text of the last heading starting before offset, or ''.
+function findNearestHeading(html, offset) {
+  return pnNearestHeadingIn(pnCollectHeadings(String(html ?? '')), offset);
+}
+
+function slugifyPartnerLabel(text) {
+  const s = String(text ?? '').toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+  return s.slice(0, 50).replace(/_+$/, '');
+}
+
+// rewritePartnerLinks(html) -> { html, links }. Only href values change; every
+// other byte is a verbatim slice. links: { before, after, status, where, label }
+// in document order, one per href occurrence (email, Outlook-only, VML, comment).
+function rewritePartnerLinks(html) {
+  const s = String(html ?? '');
+  const hrefs = findPartnerHrefs(s);
+  const headings = pnCollectHeadings(s);
+  const links = [];
+  let out = '';
+  let pos = 0;
+  for (const h of hrefs) {
+    let after = h.value;
+    let status;
+    let label = '';
+    if (h.where === 'comment') {
+      status = 'skipped: inside comment';
+    } else {
+      const c = classifyPartnerHref(h.value);
+      if (c === 'rewrite') {
+        label = slugifyPartnerLabel(pnNearestHeadingIn(headings, h.attrStart));
+        after = rewritePartnerUtm(h.value, label);
+        status = after === h.value ? 'unchanged (already tagged)' : 'rewritten';
+      } else {
+        status = c;
+      }
+    }
+    out += s.slice(pos, h.valueStart) + after;
+    pos = h.valueEnd;
+    links.push({ before: h.value, after, status, where: h.where, label });
+  }
+  out += s.slice(pos);
+  return { html: out, links };
+}
+
+const PARTNER_WHERE_LABELS = { 'email': 'Email', 'outlook-only': 'Outlook-only copy', 'outlook-vml': 'Outlook button (VML)', 'comment': 'Inside a comment' };
+
+// buildLinkReportHtml(links, lint) -> { html, summary }. Every cell and lint
+// message goes through escapeHtml. A non-empty lint list is rendered first.
+function buildLinkReportHtml(links, lint = []) {
+  const list = Array.isArray(links) ? links : [];
+  const warns = Array.isArray(lint) ? lint : [];
+  let rewritten = 0, skipped = 0, removed = 0, tagged = 0;
+  const rows = list.map((l, i) => {
+    const st = String(l.status || '');
+    let muted = false;
+    if (st === 'rewritten') rewritten++;
+    else if (st.startsWith('removed')) removed++;
+    else if (st.startsWith('skipped')) { skipped++; muted = true; }
+    else if (st.startsWith('unchanged')) tagged++;
+    const after = st.startsWith('removed') ? '(removed)' : (l.after === l.before ? '—' : l.after);
+    const where = PARTNER_WHERE_LABELS[l.where] || String(l.where || '');
+    const stLabel = st ? st.charAt(0).toUpperCase() + st.slice(1) : '';
+    return '<tr' + (muted ? ' class="lr-skipped"' : '') + '><td>' + (i + 1) + '</td><td>' + escapeHtml(where) + '</td>'
+      + '<td><span class="lr-pill">' + escapeHtml(stLabel) + '</span></td>'
+      + '<td class="lr-url">' + escapeHtml(l.before) + '</td><td class="lr-url">' + escapeHtml(after) + '</td></tr>';
+  });
+  const warnHtml = warns.length
+    ? '<h3>Source warnings</h3><ul>' + warns.map(w => '<li>' + escapeHtml(w.message) + '</li>').join('') + '</ul>'
+    : '';
+  const html = warnHtml + '<table class="lr-table"><thead><tr><th>#</th><th>Where</th><th>Status</th><th>Before</th><th>After</th></tr></thead><tbody>'
+    + rows.join('') + '</tbody></table>';
+  const summary = list.length + ' links · ' + rewritten + ' rewritten · ' + skipped + ' skipped · ' + removed + ' removed'
+    + (tagged ? ' · ' + tagged + ' already tagged' : '')
+    + (warns.length ? ' · ' + warns.length + ' source warning' + (warns.length === 1 ? '' : 's') : '');
+  return { html, summary };
+}
+
+// --- Source lint (IDEA-010, TASK-051) ---
+const PN_MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const PN_MONTH_ABBR = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const PN_DEV_HOST_TOKENS = ['dev', 'staging', 'stage', 'test', 'qa', 'sandbox'];
+
+// partnerIssueDate(fileName, now) -> { year, month, basis }. MMDDYY from the file
+// name when it is a real date, else now's year and month (labelled as such).
+function partnerIssueDate(fileName, now) {
+  const name = String(fileName ?? '');
+  const re = /(\d{2})(\d{2})(\d{2})(?!\d)/g;
+  let m;
+  while ((m = re.exec(name)) !== null) {
+    const mo = Number(m[1]);
+    const day = Number(m[2]);
+    if (mo >= 1 && mo <= 12 && day >= 1 && day <= 31) return { year: 2000 + Number(m[3]), month: mo, basis: 'file name ' + name };
+  }
+  const d = now instanceof Date ? now : new Date();
+  return { year: d.getFullYear(), month: d.getMonth() + 1, basis: 'current month (no date in a file name)' };
+}
+
+function pnQueryParam(value, name) {
+  const q = String(value).split('#')[0];
+  const i = q.indexOf('?');
+  if (i === -1) return '';
+  const pairs = q.slice(i + 1).split(/&amp;|&/);
+  for (const p of pairs) {
+    const e = p.indexOf('=');
+    if ((e === -1 ? p : p.slice(0, e)).toLowerCase() === name) return e === -1 ? '' : p.slice(e + 1);
+  }
+  return '';
+}
+
+// lintPartnerSource(sourceHtml, outputHtml, issue) -> [{ code, message, url, inOutput }].
+// Pure and non-blocking: reads strings only. inOutput says whether the URL
+// (compared without its query, since UTM rewriting changes the query) is still
+// in the final KP html.
+function lintPartnerSource(sourceHtml, outputHtml, issue) {
+  const src = String(sourceHtml ?? '');
+  const out = String(outputHtml ?? '');
+  const iss = issue || partnerIssueDate('', new Date());
+  const found = [];
+  const seen = new Set();
+  const add = (code, text, url, outKey) => {
+    const key = code + '|' + url;
+    if (seen.has(key)) return;
+    seen.add(key);
+    const inOutput = out.includes(outKey);
+    const note = inOutput ? '' : (code === 'dev-image' || code === 'generic-tiktok'
+      ? ' (Not in the Keller Postman version \u2014 removed with the Mailchimp footer.)'
+      : ' (Not in the Keller Postman version.)');
+    found.push({ code, message: 'Sweet James file: ' + text + note, url, inOutput });
+  };
+  const baseOf = (u) => { const i = u.search(/[?#]/); return i === -1 ? u : u.slice(0, i); };
+  const hostOf = (u) => { const m = /^https?:\/\/([^\/?#:@]+)/i.exec(u.trim()); return m ? m[1].toLowerCase() : ''; };
+  const imgRe = /(?<![\w:-])(?:src|background)\s*=\s*(["'])([\s\S]*?)\1/gi;
+  let m;
+  while ((m = imgRe.exec(src)) !== null) {
+    const host = hostOf(m[2]);
+    if (host && host.split(/[.-]/).some(t => PN_DEV_HOST_TOKENS.includes(t))) {
+      add('dev-image', 'an image is hosted on a development server (' + host + ') and may disappear. Ask Sweet James to host it on their live site.', m[2], baseOf(m[2]));
+    }
+  }
+  const hrefs = findPartnerHrefs(src).filter(h => h.where !== 'comment');
+  const monthRe = /(?:^|[^a-z])(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?![a-z])[-_ ]?(\d{2}(?:\d{2})?)?/i;
+  for (const h of hrefs) {
+    const v = h.value.trim();
+    const host = hostOf(v);
+    if (!host) continue;
+    if (host === 'tiktok.com' || host === 'www.tiktok.com') {
+      const rest = v.replace(/^https?:\/\/[^\/?#]*/i, '').split(/[?#]/)[0];
+      if (rest === '' || rest === '/') add('generic-tiktok', 'the TikTok link goes to tiktok.com\u2019s home page, not Sweet James\u2019s profile.', v, baseOf(v));
+    }
+    const path = v.replace(/^https?:\/\/[^\/?#]*/i, '').split(/[?#]/)[0];
+    if (path.includes('//')) add('double-slash', 'a link has a double slash in its address (' + v + '), which may break on Sweet James\u2019s site.', v, baseOf(v));
+    if (pnHostMatches(host, SWEET_JAMES_PARTNER.domains)) {
+      const camp = pnQueryParam(v, 'utm_campaign');
+      const mm = camp ? monthRe.exec(camp) : null;
+      if (mm) {
+        const month = PN_MONTH_ABBR.indexOf(mm[1].toLowerCase().slice(0, 3)) + 1;
+        const yr = mm[2] ? (mm[2].length === 4 ? Number(mm[2]) : 2000 + Number(mm[2])) : 0;
+        if (month !== iss.month || (yr && yr % 100 !== iss.year % 100)) {
+          add('campaign-month', 'campaign tag ' + camp + ' points to ' + PN_MONTH_NAMES[month - 1] + (yr ? ' ' + yr : '') + ' but this issue is ' + PN_MONTH_NAMES[iss.month - 1] + ' ' + iss.year + ' (based on ' + iss.basis + ').', camp, baseOf(v));
+        }
+      }
+    }
+  }
+  const OPEN = '{' + '{';
+  const CLOSE = '}' + '}';
+  if (src.includes(OPEN) || src.includes(CLOSE)) {
+    // The KP footer always carries the unsubscribe token; ignore it when asking if the partner's braces survive.
+    const outLeft = out.split(OPEN + '{unsubscribe}}}').join('');
+    const survives = outLeft.includes(OPEN) || outLeft.includes(CLOSE);
+    found.push({ code: 'handlebars-braces', message: 'Sweet James file: the file contains ' + OPEN + ' or ' + CLOSE + ', which SendGrid will try to treat as a merge field. Ask Sweet James to remove them.' + (survives ? '' : ' (Not in the Keller Postman version.)'), url: '', inOutput: survives });
+  }
+  return found;
+}
+
+function defaultPartnerParts() {
+  const h = getPartnerHeaderHtml();
+  const f = getPartnerFooterHtml();
+  return { headerHtml: h.html, headerError: h.error, footerHtml: f.html, footerError: f.error };
+}
+
+// buildPartnerNewsletter(source, parts) -> {
+//   empty,      // true when the input is blank (not an error)
+//   html,       // the string that Copy HTML / View HTML export
+//   sourceHtml, // the unwrapped partner string, before the header splice and any later transforms
+//   unwrapped,  // true when an outer wrapper document was removed
+//   links,      // removed-link records { before, after: '', status: 'removed: Mailchimp', where } followed by one
+//               { before, after, status, where, label } per remaining href (rewritePartnerLinks), in document order
+//   notices,    // non-fatal warnings (strings), e.g. leftover Mailchimp merge tags
+//   lint,       // lintPartnerSource findings { code, message, url, inOutput } ([] on error); never blocks
+//   error       // '' or a humanizePartnerError message
+// }
+// Pure and string-only. `parts` = { headerHtml, headerError, footerHtml, footerError }
+// carries the precompiled KP header and footer (default: the memoized ones);
+// tests pass stubs. A parts object without footer keys gets the real footer.
+// Order: unwrap, body check, header splice, Mailchimp cleanup, footer swap,
+// UTM rewrite, leftover guards, source lint. opts.issue = { year, month, basis }
+// sets the issue month for the campaign check (default: the current month).
+// Later tasks extend this shape and add parameters.
+function buildPartnerNewsletter(source, parts = defaultPartnerParts(), opts = {}) {
+  const raw = String(source ?? '');
+  const result = { empty: false, html: '', sourceHtml: '', unwrapped: false, links: [], notices: [], lint: [], error: '' };
+  if (!raw.trim()) { result.empty = true; return result; }
+  const un = unwrapPartnerHtml(raw);
+  result.unwrapped = un.unwrapped;
+  result.sourceHtml = un.html;
+  result.html = un.html;
+  if (!/<body\b/i.test(un.html)) { result.error = humanizePartnerError('not-a-document'); return result; }
+  if (parts.headerError) { result.error = parts.headerError; return result; }
+  const inj = injectPartnerHeader(un.html, parts.headerHtml);
+  if (inj.error) { result.error = inj.error; return result; }
+  const footerError = 'footerError' in parts ? parts.footerError : getPartnerFooterHtml().error;
+  const footerHtml = 'footerHtml' in parts ? parts.footerHtml : getPartnerFooterHtml().html;
+  if (footerError) { result.error = footerError; return result; }
+  const cleaned = removeMailchimpArtifacts(inj.html);
+  const swapped = swapPartnerFooter(cleaned.html, footerHtml);
+  if (swapped.error) { result.error = swapped.error; return result; }
+  const tagged = rewritePartnerLinks(swapped.html);
+  if (findMailchimpLeftovers(tagged.html).length) { result.error = humanizePartnerError('mailchimp-link-left'); return result; }
+  result.links = cleaned.removed.concat(swapped.removed, tagged.links);
+  const mergeNotice = partnerMergeTagNotice(tagged.html);
+  if (mergeNotice) result.notices.push(mergeNotice);
+  result.html = tagged.html;
+  result.lint = lintPartnerSource(un.html, tagged.html, opts.issue || partnerIssueDate('', new Date()));
+  return result;
+}
+
 const DEFAULT_FONT = "Arial, Helvetica, sans-serif";
 
 // Populate template dropdown, alphabetically by label. Sorting here rather than
@@ -1454,7 +2468,12 @@ const els = {
   calloutHeadline: document.getElementById('calloutHeadline'),
   calloutBody: document.getElementById('calloutBody'),
   calloutNote: document.getElementById('calloutNote'),
-  referralSteps: [1, 2, 3, 4].map(n => document.getElementById(`referralStep${n}`))
+  referralSteps: [1, 2, 3, 4].map(n => document.getElementById(`referralStep${n}`)),
+  partnerSeg: document.getElementById('partnerSeg'),
+  partnerSource: document.getElementById('partnerSource'),
+  partnerFile: document.getElementById('partnerFile'),
+  partnerStatus: document.getElementById('partnerStatus'),
+  formPanel: document.querySelector('.form-panel')
 };
 
 els.preheader.addEventListener('input', () => {
@@ -2270,6 +3289,46 @@ function referralImage(url, alt, width, height, fluid = false) {
   return `<img src="${escapeHtml(url)}" alt="${escapeHtml(alt)}" width="${width}" height="${height}" style="display:block;${sizeCss}border:0;" />`;
 }
 
+// Pure. The co-branded referral header row (logo | accent divider | partner
+// label + partner logo) as an <mj-table>. Shared by buildReferralMjml and the
+// partner newsletter header (buildPartnerHeaderMjml). The first line is
+// returned unindented and every following line carries its absolute
+// indentation, so interpolating it at a 10-space position reproduces the
+// original template byte for byte (same contract as buildMjmlHeadPreamble).
+// Optional opts { labelFontSize, labelLetterSpacing } override the partner
+// label's inline style (defaults 13px / 2px, which referral output relies on
+// for byte parity). The partner header passes 11px / 1px because it drops the
+// .ref-partner-label mobile media query.
+function buildReferralHeaderTable(tpl, opts = {}) {
+  const labelFontSize = (opts && opts.labelFontSize) || '13px';
+  const labelLetterSpacing = (opts && opts.labelLetterSpacing) || '2px';
+  const r = tpl.referral;
+  const c = r.colors;
+  // Both header logos are fluid: at desktop width they sit at 260 and 198
+  // wide, with per-config heights (r.logoHeight / r.partnerLogoHeight,
+  // defaulting to 83 and 49) — together they fill the 502px content row, less the 43px of
+  // divider and gutters — and on a phone the 56% / 44% cells shrink them
+  // together. Both slots assume artwork cropped tight to its edges; a file
+  // with built-in whitespace renders visibly smaller than its slot.
+  const logoH = r.logoHeight || 83;
+  const partnerLogoH = r.partnerLogoHeight || 49;
+  const logo = isPlaceholderAsset(r.logoUrl)
+    ? referralPlaceholder(r.logoPlaceholder || 'Logo', 260, logoH, { border: `2px dashed ${c.ink}`, round: false, color: c.ink, fluid: true })
+    : referralImage(r.logoUrl, r.logoAlt, 260, logoH, true);
+  const partnerLogo = isPlaceholderAsset(r.partnerLogoUrl)
+    ? referralPlaceholder(r.partnerLogoPlaceholder || 'Partner logo', 198, partnerLogoH, { border: `2px dashed ${c.ink}`, round: false, color: c.ink, fluid: true })
+    : referralImage(r.partnerLogoUrl, r.partnerLogoAlt, 198, partnerLogoH, true);
+  return `<mj-table padding="0" cellpadding="0" cellspacing="0">
+            <tr>
+              <td width="56%" style="width:56%;padding:0 20px 0 0;vertical-align:middle;">${logo}</td>
+              <td width="44%" style="width:44%;border-left:3px solid ${c.accent};padding:4px 0 4px 20px;vertical-align:middle;">
+                <div class="ref-partner-label" style="font-family:${REFERRAL_SANS};font-size:${labelFontSize};font-weight:700;letter-spacing:${labelLetterSpacing};text-transform:uppercase;color:${c.muted};margin:0 0 10px 0;">${escapeHtml(r.partnerLabel)}</div>
+                ${partnerLogo}
+              </td>
+            </tr>
+          </mj-table>`;
+}
+
 // Pure. `content` is the shape readReferralContent() returns.
 // content.showCallout / content.showSteps are optional booleans; undefined
 // means on. A section renders only if its config is present and its flag is
@@ -2286,21 +3345,6 @@ function buildReferralMjml(tpl, content) {
   const sidePad = '40px';
   const innerPad = '37px'; // sidePad less the 3px gold rule
   const bodyOpts = { fontSize: '17px', color: c.ink, padding: '0 0 18px 0', blockMargin: 18 };
-
-  // Both header logos are fluid: at desktop width they sit at 260 and 198
-  // wide, with per-config heights (r.logoHeight / r.partnerLogoHeight,
-  // defaulting to 83 and 49) — together they fill the 502px content row, less the 43px of
-  // divider and gutters — and on a phone the 56% / 44% cells shrink them
-  // together. Both slots assume artwork cropped tight to its edges; a file
-  // with built-in whitespace renders visibly smaller than its slot.
-  const logoH = r.logoHeight || 83;
-  const partnerLogoH = r.partnerLogoHeight || 49;
-  const logo = isPlaceholderAsset(r.logoUrl)
-    ? referralPlaceholder(r.logoPlaceholder || 'Logo', 260, logoH, { border: `2px dashed ${c.ink}`, round: false, color: c.ink, fluid: true })
-    : referralImage(r.logoUrl, r.logoAlt, 260, logoH, true);
-  const partnerLogo = isPlaceholderAsset(r.partnerLogoUrl)
-    ? referralPlaceholder(r.partnerLogoPlaceholder || 'Partner logo', 198, partnerLogoH, { border: `2px dashed ${c.ink}`, round: false, color: c.ink, fluid: true })
-    : referralImage(r.partnerLogoUrl, r.partnerLogoAlt, 198, partnerLogoH, true);
 
   const sigLines = Array.isArray(r.signatureLines) ? r.signatureLines : [];
   const signatureLines = sigLines.map((line, i) => richTextToMjText(`<p>${escapeHtml(line)}</p>`, tpl, {
@@ -2375,15 +3419,7 @@ ${stepRows}
     <mj-wrapper padding="0 0 0 4px" background-color="#ffffff" border-left="14px solid ${c.ink}">
       <mj-section padding="40px ${sidePad} 16px ${innerPad}" ${stripe}>
         <mj-column>
-          <mj-table padding="0" cellpadding="0" cellspacing="0">
-            <tr>
-              <td width="56%" style="width:56%;padding:0 20px 0 0;vertical-align:middle;">${logo}</td>
-              <td width="44%" style="width:44%;border-left:3px solid ${c.accent};padding:4px 0 4px 20px;vertical-align:middle;">
-                <div class="ref-partner-label" style="font-family:${REFERRAL_SANS};font-size:13px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:${c.muted};margin:0 0 10px 0;">${escapeHtml(r.partnerLabel)}</div>
-                ${partnerLogo}
-              </td>
-            </tr>
-          </mj-table>
+          ${buildReferralHeaderTable(tpl)}
         </mj-column>
       </mj-section>
       <mj-section padding="28px ${sidePad} 0 ${innerPad}" ${stripe}>
@@ -2412,6 +3448,14 @@ ${signatureLines}
 }
 
 let lastHtml = '';
+// Partner newsletter mode state. Session-only: never read from or written to
+// localStorage (email content is deliberately not persisted).
+let partnerMode = false;
+let partnerLoadNote = '';
+let partnerFileName = ''; // uploaded file's name; feeds the issue month for lint; session-only
+let lastPartnerResult = null;
+const PARTNER_STATUS_DEFAULT = els.partnerStatus.textContent;
+const PARTNER_SANDBOX_FLAGS = 'allow-scripts allow-popups allow-popups-to-escape-sandbox';
 let promoJsonError = ''; // staged by buildPromoJsonLd's catch; folded into render()'s warnings
 
 // --- Gmail Promotions tab annotation helpers (TASK-018) ---
@@ -4794,6 +5838,904 @@ function renderTestHarness() {
       description: 'Pure builder check, no live state. With signatureLines the name sits tight above them and only the final line carries the bottom gap.',
     },
   ]);
+
+  // --- Section 21: Partner newsletter mode (IDEA-010) ---
+  harnessSection(body, 'Partner newsletter — ingest and unwrap');
+  const PN_C = '<!' + '--';
+  const PN_E = '--' + '>';
+  const PN_INNER = '<!DOCTYPE html><html xmlns:v="urn:schemas-microsoft-com:vml"><head><title>Inner</title></head><body><div style="display:none">Pre</div><center>' + PN_C + '[if mso]><v:roundrect href="https://sweetjames.com/x?a=1&amp;b=2"></v:roundrect><![endif]' + PN_E + '<a href="https://sweetjames.com/x?a=1&amp;b=2">Go</a></center></body></html>';
+  const PN_WRAPPED = '<!doctype html><html><head><title>Untitled Document</title></head><body>\n' + PN_INNER + '\n</body></html>';
+  renderPredicateFixtures(body, [
+    {
+      label: 'Partner: wrapped document unwraps to the inner document byte-for-byte',
+      check() {
+        const r = unwrapPartnerHtml(PN_WRAPPED);
+        return r.unwrapped === true && r.html === PN_INNER;
+      },
+      description: 'The inner document is returned as an exact slice, with no trimming or normalizing.',
+    },
+    {
+      label: 'Partner: an unwrapped document passes through unchanged (unwrapped false)',
+      check() {
+        const r = unwrapPartnerHtml(PN_INNER);
+        return r.unwrapped === false && r.html === PN_INNER;
+      },
+      description: 'A document with no wrapper must come back identical.',
+    },
+    {
+      label: 'Partner: Outlook conditional comments and VML survive unwrapping untouched',
+      check() {
+        const out = unwrapPartnerHtml(PN_WRAPPED).html;
+        return out.includes(PN_C + '[if mso]><v:roundrect') && out.split('&amp;b=2').length - 1 === 2;
+      },
+      description: 'Conditional comments, VML and entity-encoded query strings must not be rewritten.',
+    },
+    {
+      label: 'Partner: a fragment with no <body> is refused with a Partner newsletter: message',
+      check() {
+        const r = buildPartnerNewsletter('<p>hello</p>');
+        return !r.empty && r.error.startsWith('Partner newsletter:') && !/[<>]/.test(r.error);
+      },
+      description: 'A non-document gets a humanized, bracket-free error.',
+    },
+    {
+      label: 'Partner: empty input is empty, not an error',
+      check() {
+        const r = buildPartnerNewsletter('  \n ');
+        return r.empty === true && r.error === '';
+      },
+      description: 'Whitespace-only input is the idle state, not a failure.',
+    },
+    {
+      label: 'Partner: humanizePartnerError covers every code and falls back for unknown codes',
+      check() {
+        return ['not-a-document', 'file-read-failed', 'file-not-html', 'header-anchor-missing', 'already-processed', 'header-compile-failed', 'internal', 'no-such-code']
+          .every(c => { const m = humanizePartnerError(c); return m.startsWith('Partner newsletter: ') && !/[<>]/.test(m); });
+      },
+      description: 'Every message is prefixed, plain English and free of angle brackets.',
+    },
+    {
+      label: 'Partner: preview iframe sandbox matches the current mode',
+      check() {
+        const sb = els.preview.getAttribute('sandbox');
+        return partnerMode ? sb === 'allow-scripts allow-popups allow-popups-to-escape-sandbox' : !els.preview.hasAttribute('sandbox');
+      },
+      description: 'The preview is sandboxed (no allow-same-origin) only while partner mode is on.',
+    },
+    {
+      label: 'Partner: mode control and partner inputs are in the DOM',
+      check() {
+        return !!document.getElementById('partnerSeg') && !!document.getElementById('partnerSource') && !!document.getElementById('partnerFile')
+          && !!document.querySelector('.seg-control button[data-mode="template"]') && !!document.querySelector('.seg-control button[data-mode="partner"]');
+      },
+      description: 'The Mode buttons, partner card, textarea and file input must exist.',
+    },
+  ]);
+
+  // --- Section 21b: KP header injection (IDEA-010, TASK-048) ---
+  harnessSection(body, 'Partner newsletter — KP header');
+  const PH_STUB = '<div class="kp-partner-header">HDR</div>';
+  const PH_CONTENT = {
+    preheader: '', promoJsonLd: '',
+    bodyAboveHtml: '<p>Dear {{Client.FirstName}},</p>', bodyBelowHtml: '',
+    calloutHeadline: 'Headline', calloutBody: 'Body copy.', calloutNote: '',
+    steps: ['One', 'Two', 'Three', 'Four'],
+  };
+  const phTpl = templates[SWEET_JAMES_PARTNER.headerTemplateKey];
+  renderPredicateFixtures(body, [
+    {
+      label: 'Partner header: buildReferralMjml embeds buildReferralHeaderTable verbatim (NDC and KP)',
+      check() {
+        return ['ndcWkReferral', 'kpSweetJamesReferral'].every(k => {
+          const tpl = templates[k];
+          const d = buildReferralHeaderTable(tpl);
+          return /class="ref-partner-label"[^>]*font-size:13px;[^>]*letter-spacing:2px/.test(d)
+            && buildReferralMjml(tpl, PH_CONTENT).includes(d);
+        });
+      },
+      description: 'The referral header row comes from one shared helper; the referral MJML must contain its output unchanged, and the default label style (13px / 2px) is pinned so a helper change cannot silently alter referral output.',
+    },
+    {
+      label: 'Partner header: label carries the 11px / 1px inline override; referral default stays 13px / 2px',
+      check() {
+        const h = getPartnerHeaderHtml().html;
+        const d = buildReferralHeaderTable(phTpl);
+        return /class="ref-partner-label"[^>]*font-size:11px;[^>]*letter-spacing:1px/.test(h)
+          && /class="ref-partner-label"[^>]*font-size:13px;[^>]*letter-spacing:2px/.test(d)
+          && !/class="ref-partner-label"[^>]*font-size:13px/.test(h);
+      },
+      description: 'The partner header drops the referral mobile media query, so its label must be sized inline; the shared default must stay unchanged for byte parity.',
+    },
+    {
+      label: 'Partner header: standalone header compiles with zero MJML warnings at 660px',
+      check() {
+        const mjml = buildPartnerHeaderMjml(phTpl, SWEET_JAMES_PARTNER.headerSentence, SWEET_JAMES_PARTNER.contentWidth);
+        return mjml2html(mjml, { validationLevel: 'soft' }).errors.length === 0 && mjml.includes('width="660px"');
+      },
+      description: 'The header is its own MJML document at the partner layout width; a new soft-validation warning turns this red.',
+    },
+    {
+      label: 'Partner header: fragment is body-only and carries both logos, the sentence and the kp-partner-header marker',
+      check() {
+        const h = getPartnerHeaderHtml();
+        const r = phTpl.referral;
+        return h.error === '' && !/<(html|head|body|style)\b/i.test(h.html)
+          && h.html.includes(r.logoUrl) && h.html.includes(r.partnerLogoUrl)
+          && h.html.includes(escapeHtml(SWEET_JAMES_PARTNER.headerSentence))
+          && h.html.includes('class="kp-partner-header"');
+      },
+      description: 'Only the MJML body is spliced into partner HTML; its head styles would restyle the partner content.',
+    },
+    {
+      label: 'Partner header: inserted after the hidden preheader and immediately before <center>',
+      check() {
+        const out = injectPartnerHeader(PN_INNER, PH_STUB);
+        const i = out.html.indexOf(PH_STUB);
+        const pre = out.html.indexOf('display:none');
+        return out.error === '' && pre >= 0 && i > pre && out.html.slice(i + PH_STUB.length).startsWith('<center');
+      },
+      description: 'The splice point is the first center element after the body open tag.',
+    },
+    {
+      label: 'Partner header: everything outside the insertion point is byte-identical',
+      check() {
+        const out = injectPartnerHeader(PN_INNER, PH_STUB);
+        return out.error === '' && out.html.replace(PH_STUB, '') === PN_INNER;
+      },
+      description: 'Removing the inserted header must give back the input exactly.',
+    },
+    {
+      label: 'Partner header: missing <center> blocks with a plain-English error',
+      check() {
+        const out = injectPartnerHeader(PN_INNER.split('<center').join('<section'), PH_STUB);
+        return out.error.startsWith('Partner newsletter:') && !/[<>]/.test(out.error);
+      },
+      description: 'No anchor means no guess: the error is humanized and Copy stays blocked.',
+    },
+    {
+      label: 'Partner header: already-processed input is refused',
+      check() {
+        const first = injectPartnerHeader(PN_INNER, PH_STUB).html;
+        const again = injectPartnerHeader(first, PH_STUB);
+        const piped = buildPartnerNewsletter(first, { headerHtml: PH_STUB, headerError: '' });
+        return again.error.startsWith('Partner newsletter:') && piped.error === again.error;
+      },
+      description: 'Output copied back into the tool must not get a second header.',
+    },
+  ]);
+
+  // --- Section 21c: Mailchimp cleanup and KP footer (IDEA-010, TASK-049) ---
+  harnessSection(body, 'Partner newsletter — Mailchimp cleanup and KP footer');
+  // Synthetic docs are single-line and built from these pieces.
+  const PC_DOC = (inner) => '<!DOCTYPE html><html><head><title>T</title></head><body><center>' + inner + '</center></body></html>';
+  const PC_FOOT = (inner) => '<table class="x mceFooterSection"><tbody><tr><td>' + inner + '</td></tr></tbody></table>';
+  const PC_DISC = 'Attorney Advertising. Offices in Phoenix &amp; Atlanta.';
+  const PC_LINK = (host, text) => '<a href="https://us1.' + host + '/go?e=[UNIQID]&amp;u=1">' + text + '</a>';
+  const PC_FOOTER_STUB = '<div class="kp-partner-footer">F|' + PARTNER_DISCLAIMER_SLOT + '|</div>';
+  const PC_PARTS = { headerHtml: PH_STUB, headerError: '', footerHtml: PC_FOOTER_STUB, footerError: '' };
+  const pcMso = (inner) => PN_C + '[if mso]>' + inner + '<![endif]' + PN_E;
+  renderPredicateFixtures(body, [
+    {
+      label: 'Partner scan: findElementRange handles nesting, void tags and unbalanced input',
+      check() {
+        const nest = '<div><div>x</div></div>';
+        const r1 = findElementRange(nest, 0);
+        const br = findElementRange('<br>z', 0);
+        const selfClosed = findElementRange('<img src="a" />z', 0);
+        const unbalanced = findElementRange('<p>y', 0);
+        const cm = '<div>' + PN_C + ' </div> ' + PN_E + 'x</div>';
+        const r2 = findElementRange(cm, 0);
+        const inner = findEnclosingElement(nest, 10, 11);
+        const outer = findEnclosingElement(nest, 5, 17);
+        return !!r1 && r1.end === nest.length && r1.tag === 'div'
+          && !!br && br.end === 4 && !!selfClosed && selfClosed.end === 15 && unbalanced === null
+          && !!r2 && r2.end === cm.length
+          && !!inner && inner.start === 5 && inner.end === 17 && !!outer && outer.start === 0 && outer.end === nest.length;
+      },
+      description: 'Elements are found by counting same-name opens and closes; void and self-closed tags end at their own bracket; tags inside comments are ignored; unbalanced input returns null; the enclosing element strictly contains the range.',
+    },
+    {
+      label: 'Partner scan: comment ranges classify mso conditionals and downlevel-revealed blocks correctly',
+      check() {
+        const doc = pcMso('<td>') + 'A' + PN_C + ' note ' + PN_E + PN_C + '[if !mso]><!' + PN_E + '<b>real</b>' + PN_C + '<![endif]' + PN_E + PN_C + PN_E + 'Z';
+        const rs = findHtmlCommentRanges(doc);
+        const real = doc.indexOf('<b>real</b>');
+        return rs.length === 5
+          && rs.map(r => r.conditional).join() === 'true,false,true,false,false'
+          && rs.every(r => !(real >= r.start && real < r.end));
+      },
+      description: 'The revealed opener closes immediately so content after it is not inside a comment; only bodies starting with [if count as conditional.',
+    },
+    {
+      label: 'Partner scan: findPartnerHrefs reports where (email / outlook-only / outlook-vml / comment) and skips <link>',
+      check() {
+        const doc = '<link href="x.css"><a href="https://e.com/a">A</a>' + PN_C + '[if mso]><a href="https://e.com/o">O</a><v:roundrect href=\'https://e.com/v\'></v:roundrect><![endif]' + PN_E + PN_C + ' <a href="https://e.com/c">C</a> ' + PN_E;
+        const hs = findPartnerHrefs(doc);
+        return hs.length === 4
+          && hs.map(h => h.where).join() === 'email,outlook-only,outlook-vml,comment'
+          && hs.map(h => h.tag).join() === 'a,a,v:roundrect,a'
+          && hs.every(h => doc.slice(h.valueStart, h.valueEnd) === h.value);
+      },
+      description: 'Both quote styles are read, the owning tag and its comment context are classified, and offsets slice back to the value.',
+    },
+    {
+      label: 'Partner cleanup: view-in-browser link and its now-empty paragraph are removed',
+      check() {
+        const r = removeMailchimpArtifacts(PC_DOC('<p>' + PC_LINK('campaign-archive.com', 'View') + '</p><p>Keep</p>'));
+        return r.html === PC_DOC('<p>Keep</p>') && r.removed.length === 1 && r.removed[0].status === 'removed: Mailchimp';
+      },
+      description: 'The paragraph holding only the link goes with it; neighbouring content is untouched.',
+    },
+    {
+      label: 'Partner cleanup: forward-to-friend removed from both the HTML and the VML copy',
+      check() {
+        const vml = pcMso('<v:roundrect href="https://us1.forward-to-friend.com/f?u=1"><v:textbox>Refer</v:textbox></v:roundrect>');
+        const r = removeMailchimpArtifacts(PC_DOC('<p>Hi</p>' + vml + '<p>' + PC_LINK('forward-to-friend.com', 'Refer') + '</p>'));
+        return r.html === PC_DOC('<p>Hi</p>' + pcMso('') + '') && r.removed.length === 2
+          && r.removed.map(x => x.where).sort().join() === 'email,outlook-vml';
+      },
+      description: 'The VML copy inside the conditional comment is cut out without touching the comment itself; the HTML copy goes with its empty paragraph.',
+    },
+    {
+      label: 'Partner cleanup: a link alone in a table cell empties the cell but keeps it',
+      check() {
+        const tbl = (a) => '<table><tbody><tr><td>' + a + '</td><td>Keep</td></tr></tbody></table>';
+        const r = removeMailchimpArtifacts(PC_DOC(tbl(PC_LINK('list-manage.com', 'Prefs'))));
+        return r.html === PC_DOC(tbl('')) && r.removed.length === 1;
+      },
+      description: 'A td whose row still has other cells keeps its shape: only its content is removed.',
+    },
+    {
+      label: 'Partner cleanup: removal never crosses a comment boundary',
+      check() {
+        const half = '<div>' + pcMso('<table><tr><td>') + '<p>' + PC_LINK('campaign-archive.com', 'View') + '</p></div>' + pcMso('</td></tr></table>');
+        const r1 = removeMailchimpArtifacts(PC_DOC(half));
+        const kept = PC_DOC('<div>' + pcMso('<table><tr><td>') + '</div>' + pcMso('</td></tr></table>'));
+        const straddle = '<a href="https://us1.list-manage.com/x">x' + pcMso('</a>');
+        const r2 = removeMailchimpArtifacts(PC_DOC(straddle));
+        const piped = buildPartnerNewsletter(PC_DOC(PC_FOOT('<p>' + PC_DISC + '</p>') + straddle), PC_PARTS);
+        return r1.html === kept
+          && r2.html === PC_DOC(straddle) && r2.removed.length === 0
+          && piped.error === humanizePartnerError('mailchimp-link-left');
+      },
+      description: 'A wrapper that holds only half of an Outlook table pair is not removed; a link whose element straddles a comment is left alone, and the leftover guard then blocks the output.',
+    },
+    {
+      label: 'Partner cleanup: list-manage link outside the footer is removed',
+      check() {
+        const r = removeMailchimpArtifacts(PC_DOC('<p>Update ' + PC_LINK('list-manage.com', 'prefs') + '</p>'));
+        return r.html === PC_DOC('<p>Update </p>') && r.removed.length === 1;
+      },
+      description: 'Any list-manage host, including subdomains, is an artifact wherever it sits.',
+    },
+    {
+      label: 'Partner cleanup: tracking pixel comment removed',
+      check() {
+        const r = removeMailchimpArtifacts(PC_DOC('<p>A</p>' + PN_C + 'MCE_TRACKING_PIXEL' + PN_E));
+        return r.html === PC_DOC('<p>A</p>') && r.removed.length === 1 && r.removed[0].status === 'removed: Mailchimp';
+      },
+      description: 'The placeholder comment goes and is recorded.',
+    },
+    {
+      label: 'Partner cleanup: leftover *|MERGE|* tags raise a notice, not an error',
+      check() {
+        const src = PC_DOC('<p>*|MC:SUBJECT|* hi *|FNAME|*</p>' + PN_C + ' *|IGNORED|* ' + PN_E + PC_FOOT('<p>' + PC_DISC + '</p>'));
+        const r = buildPartnerNewsletter(src, PC_PARTS);
+        return r.error === '' && r.notices.length === 1
+          && r.notices[0].startsWith('Partner newsletter:') && !/[<>]/.test(r.notices[0])
+          && r.notices[0].includes('*|MC:SUBJECT|*') && !r.notices[0].includes('IGNORED')
+          && r.html.includes('*|MC:SUBJECT|*');
+      },
+      description: 'Merge tags are listed (outside comments only) and left in place; they never block Copy.',
+    },
+    {
+      label: 'Partner footer: KP footer after the last </center> with address, partner line and {{{unsubscribe}}}',
+      check() {
+        const r = buildPartnerNewsletter(PC_DOC('<p>Body</p>' + PC_FOOT('<p>' + PC_DISC + '</p>')));
+        const i = r.html.indexOf('kp-partner-footer');
+        return r.error === '' && i > r.html.lastIndexOf('</center>') && i < r.html.lastIndexOf('</body>')
+          && r.html.includes('Keller Postman LLC')
+          && r.html.includes('150 North Riverside Plaza, Suite 4100, Chicago, IL 60606')
+          && r.html.includes('Our partner firm: Sweet James Accident Attorneys')
+          && r.html.includes('href="{{{unsubscribe}}}"');
+      },
+      description: 'Uses the real compiled footer: it follows the partner layout and carries the unsubscribe token.',
+    },
+    {
+      label: 'Partner footer: disclaimer inside the Mailchimp footer is carried verbatim',
+      check() {
+        const p = '<p style="font-size: 8px">' + PC_DISC + ' "q"</p>';
+        const r = buildPartnerNewsletter(PC_DOC('<p>Body</p>' + PC_FOOT('<p>Address</p>' + p)), PC_PARTS);
+        return r.error === '' && r.html.split(p).length - 1 === 1
+          && r.html.indexOf(p) > r.html.lastIndexOf('</center>')
+          && !r.html.includes('mceFooterSection') && !r.html.includes('Address');
+      },
+      description: 'The disclaimer element is lifted out of the removed footer byte for byte and lands in the KP footer slot, exactly once.',
+    },
+    {
+      label: 'Partner footer: disclaimer outside the footer stays in place and is not duplicated',
+      check() {
+        const p = '<p>' + PC_DISC + '</p>';
+        const r = buildPartnerNewsletter(PC_DOC(p + PC_FOOT('<p>Address</p>')), PC_PARTS);
+        return r.error === '' && r.html.split(p).length - 1 === 1
+          && r.html.indexOf(p) < r.html.lastIndexOf('</center>')
+          && r.html.includes('F||') && !r.html.includes('Address');
+      },
+      description: 'When the disclaimer is not part of the removed footer it is left where it is and the footer slot stays empty.',
+    },
+    {
+      label: 'Partner footer: a body mention of attorney advertising does not displace the footer disclaimer',
+      check() {
+        const body = '<p>This is attorney advertising.</p>';
+        const p = '<p>' + PC_DISC + '</p>';
+        const r = buildPartnerNewsletter(PC_DOC(body + PC_FOOT('<p>Address</p>' + p)), PC_PARTS);
+        return r.error === '' && r.html.split(p).length - 1 === 1
+          && r.html.indexOf(p) > r.html.lastIndexOf('</center>')
+          && r.html.includes(body) && !r.html.includes('Address');
+      },
+      description: 'A disclaimer-like sentence in the body does not stop the full footer disclaimer from being carried into the KP footer.',
+    },
+    {
+      label: 'Partner footer: a second attorney-advertising mention in the footer does not drop the full disclaimer',
+      check() {
+        const h = '<p>Attorney Advertising</p>';
+        const p = '<p>' + PC_DISC + '</p>';
+        const r = buildPartnerNewsletter(PC_DOC('<p>Body</p>' + PC_FOOT('<p>Address</p>' + h + p)), PC_PARTS);
+        const tail = r.html.slice(r.html.lastIndexOf('</center>'));
+        return r.error === '' && r.html.split(p).length - 1 === 1 && r.html.split(h).length - 1 === 1
+          && tail.includes(h + p) && !r.html.includes('Address');
+      },
+      description: 'Every disclaimer-matching element inside the removed footer is carried, in order, so an earlier heading cannot hide the full disclaimer.',
+    },
+    {
+      label: 'Partner footer: a matching cell containing a matching paragraph is carried once',
+      check() {
+        const p = '<p>' + PC_DISC + '</p>';
+        const r = buildPartnerNewsletter(PC_DOC(PC_FOOT('<table><tbody><tr><td>Attorney Advertising ' + p + '</td></tr></tbody></table>')), PC_PARTS);
+        const tail = r.html.slice(r.html.lastIndexOf('</center>'));
+        return r.error === '' && r.html.split(p).length - 1 === 1 && tail.includes(p);
+      },
+      description: 'A hit nested inside another hit element is not duplicated in the KP footer.',
+    },
+    {
+      label: "Partner footer: a '$&' inside the disclaimer survives the slot replacement",
+      check() {
+        const p = '<p>Attorney Advertising. Save $& and $1 and $$ and $`.</p>';
+        const r = buildPartnerNewsletter(PC_DOC(PC_FOOT(p)), PC_PARTS);
+        return r.error === '' && r.html.split(p).length - 1 === 1;
+      },
+      description: 'Replacement patterns in partner text are literal because the slot is filled with a function replacer.',
+    },
+    {
+      label: 'Partner footer: standalone footer compiles with zero MJML warnings at 660px',
+      check() {
+        const mjml = buildPartnerFooterMjml(phTpl, SWEET_JAMES_PARTNER.contentWidth);
+        const f = getPartnerFooterHtml();
+        return mjml2html(mjml, { validationLevel: 'soft' }).errors.length === 0 && mjml.includes('width="660px"')
+          && f.error === '' && !/<(html|head|body|style)\b/i.test(f.html)
+          && f.html.includes(PARTNER_DISCLAIMER_SLOT) && f.html.includes('class="kp-partner-footer"');
+      },
+      description: 'The footer is its own MJML document at the partner layout width and its fragment is body-only with the slot token intact.',
+    },
+    {
+      label: 'Partner footer: missing mceFooterSection blocks',
+      check() {
+        const r = buildPartnerNewsletter(PC_DOC('<p>' + PC_DISC + '</p>'), PC_PARTS);
+        return r.error === humanizePartnerError('footer-missing') && r.error.startsWith('Partner newsletter:') && !/[<>]/.test(r.error);
+      },
+      description: 'Without the Mailchimp footer there is no safe way to remove its unsubscribe links, so Copy is blocked with a plain-English error.',
+    },
+    {
+      label: 'Partner footer: attorney-advertising text inside a comment or an attribute is not a disclaimer',
+      check() {
+        const sneaky = PN_C + ' Attorney Advertising ' + PN_E + '<img alt="Attorney Advertising" src="a.png">';
+        const r = buildPartnerNewsletter(PC_DOC(sneaky + PC_FOOT('<p>Address</p>')), PC_PARTS);
+        return r.error === humanizePartnerError('disclaimer-missing');
+      },
+      description: 'Only visible text counts: a comment or an alt attribute that mentions attorney advertising must not satisfy the compliance check.',
+    },
+    {
+      label: 'Partner footer: missing disclaimer blocks',
+      check() {
+        const r = buildPartnerNewsletter(PC_DOC(PC_FOOT('<p>Address</p>')), PC_PARTS);
+        return r.error === humanizePartnerError('disclaimer-missing') && r.error.startsWith('Partner newsletter:') && !/[<>]/.test(r.error);
+      },
+      description: 'The SJ attorney-advertising disclaimer is a compliance requirement, so its absence blocks.',
+    },
+  ]);
+
+  // --- Section 21d: UTM rewriting and link report (IDEA-010, TASK-050) ---
+  harnessSection(body, 'Partner newsletter — UTM rewriting and link report');
+  const UT_K = 'kellerpostman_newsletter';
+  const UT_TAGS = 'utm_source=' + UT_K + '&utm_medium=email&utm_campaign=' + UT_K;
+  const UT_TAGS_AMP = UT_TAGS.split('&').join('&amp;');
+  const UT_ROWS = [
+    { label: 'UTM: untagged link gets all four tags', input: 'https://sweetjames.com/a', content: 'apply_today',
+      expected: 'https://sweetjames.com/a?' + UT_TAGS_AMP + '&amp;utm_content=apply_today' },
+    { label: 'UTM: existing utm_source overwritten, never duplicated', input: 'https://sweetjames.com/a?utm_source=newsletter&utm_medium=email',
+      expected: 'https://sweetjames.com/a?utm_source=' + UT_K + '&utm_medium=email&utm_campaign=' + UT_K },
+    { label: 'UTM: duplicate utm_source collapsed to one', input: 'https://sweetjames.com/a?utm_source=a&x=1&utm_source=b',
+      expected: 'https://sweetjames.com/a?utm_source=' + UT_K + '&x=1&utm_medium=email&utm_campaign=' + UT_K },
+    { label: 'UTM: partner utm_campaign kept', input: 'https://sweetjames.com/a?utm_campaign=Sep26',
+      expected: 'https://sweetjames.com/a?utm_campaign=Sep26&amp;utm_source=' + UT_K + '&amp;utm_medium=email' },
+    { label: 'UTM: empty utm_campaign filled with kellerpostman_newsletter', input: 'https://sweetjames.com/a?utm_campaign=&utm_source=x',
+      expected: 'https://sweetjames.com/a?utm_campaign=' + UT_K + '&utm_source=' + UT_K + '&utm_medium=email' },
+    { label: 'UTM: existing utm_content kept', input: 'https://sweetjames.com/a?utm_content=mine', content: 'heading',
+      expected: 'https://sweetjames.com/a?utm_content=mine&amp;utm_source=' + UT_K + '&amp;utm_medium=email&amp;utm_campaign=' + UT_K },
+    { label: 'UTM: other params (cpc=y) untouched and in place', input: 'https://sweetjames.com/a?x=1&cpc=y&utm_source=newsletter&utm_medium=email&utm_campaign=Sep26&z=%20q+r',
+      expected: 'https://sweetjames.com/a?x=1&cpc=y&utm_source=' + UT_K + '&utm_medium=email&utm_campaign=Sep26&z=%20q+r' },
+    { label: 'UTM: &amp; separators preserved', input: 'https://sweetjames.com/a?x=1&amp;utm_source=n',
+      expected: 'https://sweetjames.com/a?x=1&amp;utm_source=' + UT_K + '&amp;utm_medium=email&amp;utm_campaign=' + UT_K },
+    { label: 'UTM: raw & separators preserved', input: 'https://sweetjames.com/a?x=1&y=2',
+      expected: 'https://sweetjames.com/a?x=1&y=2&utm_source=' + UT_K + '&utm_medium=email&utm_campaign=' + UT_K },
+    { label: 'UTM: #fragment stays after the query', input: 'https://sweetjames.com/a?x=1#sec',
+      expected: 'https://sweetjames.com/a?x=1&amp;' + UT_TAGS_AMP + '#sec' },
+    { label: 'UTM: double slash in path preserved', input: 'https://sweetjames.com/2026//?utm_source=n',
+      expected: 'https://sweetjames.com/2026//?utm_source=' + UT_K + '&amp;utm_medium=email&amp;utm_campaign=' + UT_K },
+  ];
+  renderHarnessRows(body, UT_ROWS, (f) => {
+    const actual = rewritePartnerUtm(f.input, f.content || '');
+    return { actual, pass: actual === f.expected, fields: [['Content label', f.content || '']] };
+  }, { json: true });
+
+  const UT_STRIP = (h) => { let o = '', p = 0; findPartnerHrefs(h).forEach(x => { o += h.slice(p, x.valueStart); p = x.valueEnd; }); return o + h.slice(p); };
+  const UT_DOC = (inner) => '<!DOCTYPE html><html><head><title>T</title></head><body><center>' + inner + '</center></body></html>';
+  const UT_LINK = 'https://sweetjames.com/x?a=1&amp;b=2';
+  renderPredicateFixtures(body, [
+    {
+      label: 'UTM: allowlist accepts sweetjames.com and www.sweetjames.com',
+      check() {
+        return ['https://sweetjames.com/', 'https://www.sweetjames.com/x?a=1', 'HTTPS://SweetJames.com/', 'http://blog.sweetjames.com/p']
+          .every(u => classifyPartnerHref(u) === 'rewrite');
+      },
+      description: 'The apex domain, www and other subdomains are rewritten, case-insensitively.',
+    },
+    {
+      label: 'UTM: lookalike domains are not allowlisted',
+      check() {
+        return ['https://sweetjames.com.evil.test/', 'https://notsweetjames.com/', 'https://evil-sweetjames.com/', 'https://sweetjames.com@evil.test/', 'https://evil.test/?u=sweetjames.com']
+          .every(u => classifyPartnerHref(u) === 'skipped: third-party');
+      },
+      description: 'Only the hostname decides; suffix tricks, userinfo and query mentions do not match.',
+    },
+    {
+      label: 'UTM: host edge cases (port, encoded dot, javascript: tail) classify safely',
+      check() {
+        return classifyPartnerHref('https://WWW.SweetJames.com:8443/x') === 'rewrite'
+          && classifyPartnerHref('https://sweetjames.com%2eevil.test/') !== 'rewrite'
+          && classifyPartnerHref('javascript:alert(1)//sweetjames.com') === 'skipped: unreadable URL';
+      },
+      description: 'A port and uppercase still match, while an encoded-dot lookalike and a javascript: URL never reach the rewrite path.',
+    },
+    {
+      label: 'UTM: rewriting an already-rewritten href is a no-op',
+      check() {
+        const inputs = ['https://sweetjames.com/a', 'https://sweetjames.com/a?x=1&utm_source=n#f', 'https://sweetjames.com/a?x=1&amp;y=2'];
+        return inputs.every(u => { const once = rewritePartnerUtm(u, 'apply_today'); return rewritePartnerUtm(once, 'apply_today') === once; });
+      },
+      description: 'Running the rewrite twice (for example a second Copy) yields the same href, so tags never pile up.',
+    },
+    {
+      label: 'UTM: skip statuses for social, tel:, mailto:, third-party, {{{unsubscribe}}} and #anchor',
+      check() {
+        const cases = [
+          ['https://www.instagram.com/sj', 'skipped: social'], ['https://youtu.be/abc', 'skipped: social'],
+          ['tel:+18005551212', 'skipped: phone'], ['mailto:a@b.co', 'skipped: mailto'],
+          ['https://example.com/x?utm_source=n', 'skipped: third-party'], ['{{{unsubscribe}}}', 'skipped: unsubscribe'],
+          ['{{{other}}}', 'skipped: merge field'], ['#top', 'skipped: anchor'], ['not a url', 'skipped: unreadable URL'], ['', 'skipped: unreadable URL'],
+          ['sms:+18005551212', 'skipped: unreadable URL'],
+        ];
+        const doc = UT_DOC(cases.map(c => '<a href="' + c[0] + '">x</a>').join(''));
+        const r = rewritePartnerLinks(doc);
+        return cases.every(c => classifyPartnerHref(c[0]) === c[1])
+          && r.html === doc && r.links.length === cases.length && r.links.every((l, i) => l.status === cases[i][1] && l.after === l.before);
+      },
+      description: 'Each non-allowlisted href gets its own reason and the document comes back byte for byte.',
+    },
+    {
+      label: 'UTM: mso-comment and VML hrefs rewritten exactly like the HTML copy',
+      check() {
+        const doc = UT_DOC('<h2>Go now</h2>' + PN_C + '[if mso]><a href="' + UT_LINK + '">o</a><v:roundrect href="' + UT_LINK + '"></v:roundrect><![endif]' + PN_E
+          + '<a href="' + UT_LINK + '">h</a>');
+        const r = rewritePartnerLinks(doc);
+        const afters = r.links.map(l => l.after);
+        return r.links.length === 3 && afters[0] === afters[1] && afters[1] === afters[2] && afters[0] !== UT_LINK
+          && r.links.map(l => l.where).join() === 'outlook-only,outlook-vml,email'
+          && afters[0].includes('utm_content=go_now') && r.links.every(l => l.status === 'rewritten');
+      },
+      description: 'The Outlook-only copy, the VML button and the plain HTML link of one button end up with identical hrefs.',
+    },
+    {
+      label: 'UTM: hrefs inside a plain comment are skipped',
+      check() {
+        const doc = UT_DOC(PN_C + ' <a href="' + UT_LINK + '">x</a> ' + PN_E + '<p>t</p>');
+        const r = rewritePartnerLinks(doc);
+        return r.html === doc && r.links.length === 1 && r.links[0].status === 'skipped: inside comment' && r.links[0].where === 'comment';
+      },
+      description: 'Commented-out markup is reported but never rewritten.',
+    },
+    {
+      label: 'UTM: <link href> in the head is not reported',
+      check() {
+        const doc = '<!DOCTYPE html><html><head><link href="https://sweetjames.com/s.css" rel="stylesheet"></head><body><center><p>t</p></center></body></html>';
+        const r = rewritePartnerLinks(doc);
+        return r.html === doc && r.links.length === 0;
+      },
+      description: 'Stylesheet links are not clickable links, so they are neither rewritten nor listed.',
+    },
+    {
+      label: 'UTM: utm_content slug from the nearest preceding heading',
+      check() {
+        const doc = UT_DOC('<h1>First</h1><a href="https://sweetjames.com/a">1</a><h2 style="x">Apply <b>Today</b>, it\'s free!</h2><a href="https://sweetjames.com/b">2</a>');
+        const r = rewritePartnerLinks(doc);
+        return r.links[0].label === 'first' && r.links[0].after.includes('utm_content=first')
+          && r.links[1].label === 'apply_today_its_free' && r.links[1].after.includes('utm_content=apply_today_its_free')
+          && slugifyPartnerLabel('A'.repeat(60)).length === 50 && slugifyPartnerLabel('  --Hi!! There--  ') === 'hi_there';
+      },
+      description: 'Each link takes the slug of the last heading above it: lowercase, apostrophes dropped, other runs become underscores, 50 characters at most.',
+    },
+    {
+      label: 'UTM: no heading before the link means no utm_content',
+      check() {
+        const doc = UT_DOC('<a href="https://sweetjames.com/a">1</a><h2>Later</h2>');
+        const r = rewritePartnerLinks(doc);
+        return r.links[0].label === '' && !r.links[0].after.includes('utm_content');
+      },
+      description: 'A heading that comes after the link does not label it.',
+    },
+    {
+      label: 'UTM: bytes outside href values are unchanged',
+      check() {
+        const doc = UT_DOC('<h2>H</h2><p style="a:b">t &amp; u</p><a  class="c" href=\'' + UT_LINK + '\'  >x</a>' + PN_C + '[if mso]><v:roundrect href="' + UT_LINK + '" arcsize="10%"></v:roundrect><![endif]' + PN_E + '<a href="tel:1">p</a>');
+        const r = rewritePartnerLinks(doc);
+        return r.html !== doc && UT_STRIP(r.html) === UT_STRIP(doc);
+      },
+      description: 'Cutting every href value out of the input and the output leaves identical strings.',
+    },
+    {
+      label: 'Report: URLs are HTML-escaped and counts are correct',
+      check() {
+        const bad = 'https://sweetjames.com/?a=<b>"x"&amp;y';
+        const rep = buildLinkReportHtml([
+          { before: bad, after: bad + '&amp;utm_source=k', status: 'rewritten', where: 'email' },
+          { before: 'https://example.com/', after: 'https://example.com/', status: 'skipped: third-party', where: 'outlook-only' },
+          { before: 'https://x.list-manage.com/<i>', after: '', status: 'removed: Mailchimp', where: 'comment' },
+        ]);
+        return !rep.html.includes('<b>') && !rep.html.includes('<i>') && rep.html.includes('&lt;b&gt;&quot;x&quot;&amp;amp;y')
+          && rep.html.includes('(removed)') && rep.html.includes('Outlook-only copy')
+          && rep.summary === '3 links · 1 rewritten · 1 skipped · 1 removed'
+          && (rep.html.match(/<tr/g) || []).length === 4;
+      },
+      description: 'Every URL cell is escaped (so markup in a URL cannot inject), removed items show (removed), and the summary counts match.',
+    },
+    {
+      label: 'Report: #linkReportModal, #linkReportCopy and #linkReportCancel exist',
+      check() {
+        return !!document.getElementById('linkReportModal') && !!document.getElementById('linkReportCopy')
+          && !!document.getElementById('linkReportCancel') && !!document.getElementById('linkReportBody');
+      },
+      description: 'The report modal and its buttons are in the page.',
+    },
+  ]);
+
+  // --- Section 21e: source lint (IDEA-010, TASK-051) ---
+  harnessSection(body, 'Partner newsletter — source lint');
+  const LT_ISSUE = { year: 2026, month: 10, basis: 'test' };
+  const LT_DOC = (inner) => '<!DOCTYPE html><html><head><title>T</title></head><body><center>' + inner + '</center></body></html>';
+  const LT_LINT = (inner, out) => lintPartnerSource(LT_DOC(inner), out === undefined ? LT_DOC(inner) : out, LT_ISSUE);
+  const LT_CODES = (list) => list.map(l => l.code).join();
+  const LT_OPEN = '{' + '{';
+  renderPredicateFixtures(body, [
+    {
+      label: 'Lint: dev storage host flagged; production host not',
+      check() {
+        const bad = LT_LINT('<img src="https://sawa-dev-2-storage-bucket.storage.googleapis.com/p.png">');
+        const good = LT_LINT('<img src="https://storage.googleapis.com/sweetjames-prod/p.png"><img src="https://cdn.sweetjames.com/a.png">');
+        return LT_CODES(bad) === 'dev-image' && bad[0].message.startsWith('Sweet James file: ') && bad[0].message.includes('sawa-dev-2-storage-bucket.storage.googleapis.com')
+          && !good.some(l => l.code === 'dev-image');
+      },
+      description: 'A host label such as dev or staging flags an image src; ordinary hosts do not.',
+    },
+    {
+      label: 'Lint: tiktok.com home flagged; a profile URL not',
+      check() {
+        const bad = LT_LINT('<a href="https://tiktok.com/">t</a><a href="https://www.tiktok.com">u</a>');
+        const good = LT_LINT('<a href="https://www.tiktok.com/@sweetjames">t</a>');
+        return bad.filter(l => l.code === 'generic-tiktok').length === 2 && !good.some(l => l.code === 'generic-tiktok');
+      },
+      description: 'A TikTok link with no path is flagged; one with a profile path is not.',
+    },
+    {
+      label: 'Lint: campaign month mismatch flagged; matching month not',
+      check() {
+        const bad = LT_LINT('<a href="https://sweetjames.com/a?utm_campaign=Sep26">x</a><a href="https://sweetjames.com/b?utm_campaign=Sep26">y</a>');
+        const good = LT_LINT('<a href="https://sweetjames.com/a?utm_campaign=Oct26">x</a><a href="https://sweetjames.com/a?utm_campaign=October2026">y</a><a href="https://sweetjames.com/a?utm_campaign=kellerpostman_newsletter">z</a><a href="https://sweetjames.com/a?utm_campaign=decision_time">w</a>');
+        const yr = LT_LINT('<a href="https://sweetjames.com/a?utm_campaign=Oct25">x</a>');
+        return bad.length === 1 && bad[0].code === 'campaign-month' && bad[0].message.includes('September 2026') && bad[0].message.includes('October 2026') && bad[0].message.includes('test')
+          && good.length === 0 && yr.length === 1;
+      },
+      description: 'Sep26 in an October 2026 issue is flagged once per distinct value; Oct26, October2026, no month token and words that merely contain a month abbreviation are not; a wrong year alone is flagged.',
+    },
+    {
+      label: 'Lint: double slash in path flagged; https:// not',
+      check() {
+        const bad = LT_LINT('<a href="https://sweetjames.com/blog/x//?a=1">x</a>');
+        const good = LT_LINT('<a href="https://sweetjames.com/blog/x/?a=1&amp;u=https://e.com//y">x</a>');
+        return LT_CODES(bad) === 'double-slash' && !good.some(l => l.code === 'double-slash');
+      },
+      description: 'A // after the host and before the query is flagged; the scheme and a // inside the query are not.',
+    },
+    {
+      label: 'Lint: {{ in the source flagged',
+      check() {
+        const bad = LT_LINT('<p>Hi ' + LT_OPEN + 'name}}</p>');
+        const good = LT_LINT('<p>Hi there</p>');
+        return LT_CODES(bad) === 'handlebars-braces' && bad[0].message.includes('merge field') && LT_CODES(good) === '';
+      },
+      description: 'Handlebars-style braces in the partner file are flagged; plain text is not.',
+    },
+    {
+      label: 'Lint: inOutput false when the URL was removed from the output',
+      check() {
+        const inner = '<a href="https://tiktok.com/">t</a><img src="https://dev.example.com/a.png">';
+        const kept = LT_LINT(inner);
+        const gone = LT_LINT(inner, LT_DOC('<p>nothing</p>'));
+        return kept.length === 2 && kept.every(l => l.inOutput && !l.message.includes('Not in the Keller Postman'))
+          && gone.length === 2 && gone.every(l => !l.inOutput && l.message.includes('Not in the Keller Postman version'))
+          && gone.find(l => l.code === 'dev-image').message.includes('removed with the Mailchimp footer');
+      },
+      description: 'A warning for a URL missing from the final html says so; one still present does not.',
+    },
+    {
+      label: 'Lint: inOutput survives UTM rewriting of the query',
+      check() {
+        const link = 'https://sweetjames.com/x//?utm_campaign=Sep26';
+        const r = lintPartnerSource(LT_DOC('<a href="' + link + '">x</a>'), LT_DOC('<a href="' + rewritePartnerUtm(link, 'h') + '">x</a>'), LT_ISSUE);
+        return r.length === 2 && r.every(l => l.inOutput);
+      },
+      description: 'URLs are matched in the output without their query, because the rewrite changes the query.',
+    },
+    {
+      label: 'Lint: mso/VML duplicates of one href produce one warning',
+      check() {
+        const link = 'https://sweetjames.com/x//?utm_campaign=Sep26';
+        const r = LT_LINT(PN_C + '[if mso]><a href="' + link + '">o</a><v:roundrect href="' + link + '"></v:roundrect><![endif]' + PN_E + '<a href="' + link + '">h</a>');
+        return r.filter(l => l.code === 'double-slash').length === 1 && r.filter(l => l.code === 'campaign-month').length === 1;
+      },
+      description: 'Warnings are deduplicated by code and URL.',
+    },
+    {
+      label: 'Lint: hrefs inside a plain comment are not linted',
+      check() {
+        return LT_LINT(PN_C + ' <a href="https://tiktok.com/">t</a> ' + PN_E + '<p>t</p>').length === 0;
+      },
+      description: 'Commented-out links are not shipped, so they raise no warning.',
+    },
+    {
+      label: 'Lint: issue month from MMDDYY file name, else current month',
+      check() {
+        const now = new Date(2026, 0, 15);
+        const a = partnerIssueDate('SJ-Newsletter-100126.html', now);
+        const b = partnerIssueDate('', now);
+        const c = partnerIssueDate('x-139926.html', now);
+        const d = partnerIssueDate('x-103226.html', now);
+        return a.month === 10 && a.year === 2026 && a.basis.includes('SJ-Newsletter-100126.html')
+          && b.month === 1 && b.year === 2026 && b.basis.includes('current month')
+          && c.month === 1 && d.month === 1;
+      },
+      description: 'A valid MMDDYY in the file name sets the issue month; an invalid month or day, or no name, falls back to the supplied date.',
+    },
+    {
+      label: 'Report: source warnings list rendered only when lint is non-empty',
+      check() {
+        const links = [{ before: 'https://sweetjames.com/', after: 'https://sweetjames.com/', status: 'unchanged (already tagged)', where: 'email' }];
+        const none = buildLinkReportHtml(links, []);
+        const dflt = buildLinkReportHtml(links);
+        const some = buildLinkReportHtml(links, [{ code: 'x', message: 'Sweet James file: <b>bad</b> thing', url: '', inOutput: true }]);
+        return !none.html.includes('Source warnings') && !dflt.html.includes('Source warnings') && !none.summary.includes('warning')
+          && some.html.startsWith('<h3>Source warnings</h3><ul><li>') && !some.html.includes('<b>') && some.html.includes('&lt;b&gt;')
+          && some.html.indexOf('Source warnings') < some.html.indexOf('<table') && some.summary.endsWith('1 source warning');
+      },
+      description: 'The list sits above the table, escapes its text, adds to the summary, and is absent for an empty list.',
+    },
+    {
+      label: 'Lint: never sets error or changes the html',
+      check() {
+        const doc = PC_DOC('<p>' + LT_OPEN + 'x}}</p><a href="https://tiktok.com/">t</a>' + PC_FOOT(PC_DISC));
+        const withLint = buildPartnerNewsletter(doc, PC_PARTS, { issue: LT_ISSUE });
+        return withLint.error === '' && withLint.lint.length > 0 && withLint.html.includes('https://tiktok.com/') && buildPartnerNewsletter('', PC_PARTS).lint.length === 0;
+      },
+      description: 'A source with warnings still builds, and the output keeps the flagged content.',
+    },
+  ]);
+
+  // --- Section 22: Sweet James fixture (async, must stay the LAST section) ---
+  // Later partner-newsletter tasks insert their synthetic sections ABOVE this
+  // one and push their fixture rows into the `fixtures` array below.
+  harnessSection(body, 'Partner newsletter — Sweet James fixture');
+  const partnerFixtureSection = document.createElement('div');
+  body.appendChild(partnerFixtureSection);
+  (async () => {
+    const PARTNER_FIXTURE_PATH = 'fixtures/SJ-Newsletter-100126.html';
+    let src;
+    try {
+      const res = await fetch(PARTNER_FIXTURE_PATH, { cache: 'no-store' });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      src = await res.text();
+    } catch {
+      renderPredicateFixtures(partnerFixtureSection, [{
+        label: 'Read the Sweet James fixture over HTTP',
+        check() { return false; },
+        description: 'Serve the app from the repo root over http:// and make sure ' + PARTNER_FIXTURE_PATH + ' is committed. The Mac bundle ships without fixtures, so this section SKIPs there by design.',
+      }], 'SKIPPED — fixture not available');
+      return;
+    }
+    try {
+      const un = unwrapPartnerHtml(src);
+      const built = buildPartnerNewsletter(src);
+      const fixtures = [
+        {
+          label: 'Fixture: outer wrapper detected and removed',
+          check() { return un.unwrapped === true && !un.html.includes('Untitled Document'); },
+          description: 'The Dreamweaver shell must be detected and its title must not survive.',
+        },
+        {
+          label: 'Fixture: unwrapped document is a byte-exact slice of the file',
+          check() { return un.html.length > 0 && src.includes(un.html); },
+          description: 'The result must occur verbatim inside the original file.',
+        },
+        {
+          label: 'Fixture: exactly one <html> open tag remains and a <center> is present',
+          check() { return (un.html.match(/<html\b/gi) || []).length === 1 && /<center\b/i.test(un.html); },
+          description: 'One inner document, with the center wrapper intact.',
+        },
+        {
+          label: 'Fixture: pipeline reports no error',
+          check() { return built.error === '' && !built.empty; },
+          description: 'buildPartnerNewsletter accepts the real fixture.',
+        },
+        {
+          label: 'Fixture: KP header inserted once, after the preheader, before the first <center>',
+          check() {
+            const h = getPartnerHeaderHtml().html;
+            const out = injectPartnerHeader(un.html, h);
+            const i = un.html.search(/<center/i);
+            const afterBody = un.html.search(/<body/i);
+            const pre = un.html.indexOf('display:none', afterBody);
+            return h !== '' && out.error === ''
+              && out.html.split('class="kp-partner-header"').length - 1 === 1
+              && i === out.html.indexOf(h)
+              && pre >= 0 && i > pre;
+          },
+          description: 'The header lands exactly where the first center begins, behind the hidden preheader, and only once.',
+        },
+        {
+          label: 'Fixture: header splice changes nothing else',
+          check() {
+            const h = getPartnerHeaderHtml().html;
+            const out = injectPartnerHeader(un.html, h);
+            const i = out.html.indexOf(h);
+            return out.error === '' && i > 0 && out.html.slice(0, i) + out.html.slice(i + h.length) === un.html;
+          },
+          description: 'Cutting the header back out must restore the unwrapped fixture byte for byte.',
+        },
+        {
+          label: 'Fixture: no Mailchimp artifacts or footer remain',
+          check() {
+            return built.error === ''
+              && ['campaign-archive.com', 'forward-to-friend.com', 'list-manage.com', 'MCE_TRACKING_PIXEL', '[UNIQID]', 'mceFooterSection']
+                .every(k => !built.html.includes(k));
+          },
+          description: 'None of the six Mailchimp markers survives anywhere in the output, including the footer CSS rule.',
+        },
+        {
+          label: 'Fixture: KP footer present with address, partner line and {{{unsubscribe}}}',
+          check() {
+            const i = built.html.indexOf('class="kp-partner-footer"');
+            return built.error === '' && i > built.html.lastIndexOf('</center>')
+              && built.html.includes('Keller Postman LLC')
+              && built.html.includes('150 North Riverside Plaza, Suite 4100, Chicago, IL 60606')
+              && built.html.includes('Our partner firm: Sweet James Accident Attorneys')
+              && built.html.includes('href="{{{unsubscribe}}}"');
+          },
+          description: 'The KP footer follows the partner layout and carries the unsubscribe token.',
+        },
+        {
+          label: 'Fixture: SJ disclaimer present verbatim exactly once',
+          check() {
+            const d = pnFindDisclaimer(un.html, findHtmlCommentRanges(un.html));
+            if (!d) return false;
+            const el = un.html.slice(d.el.start, d.el.end);
+            return el.length > 100 && built.html.split(el).length - 1 === 1;
+          },
+          description: 'The disclaimer element sliced from the source (same matcher and enclosing-element logic) occurs exactly once in the output.',
+        },
+        {
+          label: 'Fixture: conditional comment openers and closers stay balanced',
+          check() {
+            const opens = built.html.split(PN_C + '[if').length - 1;
+            const closes = built.html.split('<![endif]' + PN_E).length - 1;
+            return opens > 0 && opens === closes;
+          },
+          description: 'Removal never leaves an Outlook conditional comment half cut.',
+        },
+        {
+          label: 'Fixture: removed Mailchimp links are recorded',
+          check() {
+            const rec = (host) => built.links.some(l => l.status === 'removed: Mailchimp' && l.before.includes(host));
+            return rec('campaign-archive.com') && rec('forward-to-friend.com');
+          },
+          description: 'Every removed link is recorded for the link report.',
+        },
+        {
+          label: 'Fixture: every sweetjames.com href (email, outlook-only, VML) carries exactly one utm_source=kellerpostman_newsletter and utm_medium=email and a utm_campaign',
+          check() {
+            const hs = findPartnerHrefs(built.html).filter(h => h.where !== 'comment' && classifyPartnerHref(h.value) === 'rewrite');
+            const keys = (v) => v.slice(Math.max(0, v.indexOf('?') + 1)).split('#')[0].split(/&amp;|&/).filter(p => p !== '');
+            const get = (v, k) => keys(v).filter(p => p.toLowerCase().startsWith(k + '='));
+            return built.error === '' && hs.length > 0 && ['email', 'outlook-only', 'outlook-vml'].every(w => hs.some(h => h.where === w))
+              && hs.every(h => {
+                const s = get(h.value, 'utm_source'), m = get(h.value, 'utm_medium'), c = get(h.value, 'utm_campaign');
+                return s.length === 1 && s[0] === 'utm_source=kellerpostman_newsletter' && m.length === 1 && m[0] === 'utm_medium=email'
+                  && c.length === 1 && c[0].length > 'utm_campaign='.length;
+              });
+          },
+          description: 'All three placements of every allowlisted link are tagged once, and the partner utm_campaign survives where it existed.',
+        },
+        {
+          label: 'Fixture: every non-sweetjames.com href is byte-identical to the source',
+          check() {
+            const known = new Set(findPartnerHrefs(un.html).map(h => h.value));
+            const kp = new Set(findPartnerHrefs(getPartnerHeaderHtml().html).concat(findPartnerHrefs(getPartnerFooterHtml().html)).map(h => h.value));
+            const others = findPartnerHrefs(built.html).filter(h => h.where === 'comment' || classifyPartnerHref(h.value) !== 'rewrite');
+            return built.error === '' && others.length > 0 && others.every(h => known.has(h.value) || kp.has(h.value));
+          },
+          description: 'Social, phone, mailto, third-party and comment hrefs in the output occur verbatim in the source (or in the KP header and footer).',
+        },
+        {
+          label: 'Fixture: report has one record per href in the output plus the removed items',
+          check() {
+            const hs = findPartnerHrefs(built.html);
+            const removed = built.links.filter(l => l.status.startsWith('removed'));
+            const kept = built.links.filter(l => !l.status.startsWith('removed'));
+            return removed.length > 0 && kept.length === hs.length && kept.every((l, i) => l.after === hs[i].value && l.where === hs[i].where)
+              && built.links.length === hs.length + removed.length;
+          },
+          description: 'The link report lists every href occurrence in document order, each with its final value, plus the Mailchimp items that were removed.',
+        },
+        {
+          label: 'Fixture: params other than utm_* are preserved on every rewritten link',
+          check() {
+            const rw = built.links.filter(l => l.status === 'rewritten');
+            const split = (v) => { const h = v.indexOf('#'); const b = h === -1 ? v : v.slice(0, h); const q = b.indexOf('?'); return { path: q === -1 ? b : b.slice(0, q), frag: h === -1 ? '' : v.slice(h), pairs: (q === -1 ? '' : b.slice(q + 1)).split(/&amp;|&/).filter(p => p !== '') }; };
+            const other = (ps) => ps.filter(p => !/^utm_(source|medium|campaign|content)=/i.test(p));
+            return rw.length > 0 && rw.every(l => {
+              const a = split(l.before), b = split(l.after);
+              return a.path === b.path && a.frag === b.frag && other(a.pairs).join('\n') === other(b.pairs).join('\n');
+            });
+          },
+          description: 'Path, fragment and every non-utm parameter (such as cpc=y) match the source in value and order.',
+        },
+        {
+          label: 'Fixture: lint flags the dev-bucket image, the generic tiktok.com link, the Sep26 campaign in an October 2026 issue, and the double slash',
+          check() {
+            const b = buildPartnerNewsletter(src, undefined, { issue: { year: 2026, month: 10, basis: 'test' } });
+            const codes = b.lint.map(l => l.code);
+            return b.error === '' && ['dev-image', 'generic-tiktok', 'campaign-month', 'double-slash'].every(c => codes.includes(c))
+              && !codes.includes('handlebars-braces') && b.html === built.html;
+          },
+          description: 'The four problems named in the idea are found in the real file; the issue date is fixed so the row does not depend on today.',
+        },
+      ];
+      renderPredicateFixtures(partnerFixtureSection, fixtures);
+    } catch {
+      renderPredicateFixtures(partnerFixtureSection, [{
+        label: 'FAIL — fixture rows crashed',
+        check() { return false; },
+        description: 'An exception was thrown while building the fixture rows.',
+      }]);
+    }
+  })();
 }
 
 // resolveTokenPath(path, data) — walk a dot-separated path through `data`.
@@ -5516,6 +7458,7 @@ function showWarn(msg) {
 }
 
 function render() {
+  if (partnerMode) { renderPartnerNewsletter(); return; }
   const mjml = buildMjml();
   try {
     const result = mjml2html(mjml, { validationLevel: 'soft' });
@@ -5568,6 +7511,83 @@ function render() {
     showWarn('MJML compilation failed. See preview.');
   }
 }
+
+function renderPartnerNewsletter() {
+  try {
+    const result = buildPartnerNewsletter(els.partnerSource.value, undefined, { issue: partnerIssueDate(partnerFileName, new Date()) });
+    lastPartnerResult = result;
+    if (result.empty) {
+      lastHtml = '';
+      els.preview.srcdoc = '<p style="font-family:Arial,sans-serif;color:#6b7280;padding:24px;">Paste or upload the Sweet James newsletter to preview it here.</p>';
+      showWarn('');
+    } else if (result.error) {
+      lastHtml = '';
+      els.preview.srcdoc = withPreviewLinkHandler(result.sourceHtml);
+      showWarn(result.error);
+    } else {
+      lastHtml = result.html;
+      els.preview.srcdoc = withPreviewLinkHandler(applyDarkMode(applyTestData(result.html)));
+      const warnings = [];
+      if (templateError) warnings.unshift(templateError);
+      warnings.push(...result.notices);
+      if (result.lint.length) warnings.push('Partner newsletter: ' + result.lint.length + ' thing' + (result.lint.length === 1 ? '' : 's') + ' in Sweet James\u2019s file look wrong. They\u2019re listed at the top of the link report (Copy HTML) and don\u2019t block copying.');
+      if (darkModeError) warnings.push(darkModeError);
+      showWarn(warnings.join(' · '));
+    }
+    const note = partnerLoadNote + (result.unwrapped ? ' Outer wrapper document removed.' : '');
+    els.partnerStatus.textContent = note.trim() ? note.trim() : PARTNER_STATUS_DEFAULT;
+  } catch (e) {
+    lastHtml = '';
+    showWarn(humanizePartnerError('internal'));
+  }
+}
+
+// Mode switch. Session-only; render() runs last on purpose: sandbox flags only
+// take effect on the next navigation, which the srcdoc assignment inside
+// render() triggers. The template form is hidden by a CSS class (not the
+// hidden attribute) so syncTemplateFormLayout()'s own hidden state survives.
+function setPartnerMode(on) {
+  partnerMode = !!on;
+  els.formPanel.classList.toggle('partner-mode', partnerMode);
+  els.partnerSeg.hidden = !partnerMode;
+  if (partnerMode) els.preview.setAttribute('sandbox', PARTNER_SANDBOX_FLAGS);
+  else els.preview.removeAttribute('sandbox');
+  if (partnerMode) els.copyBtn.setAttribute('title', 'Review links, then copy');
+  else els.copyBtn.removeAttribute('title');
+  clearAllInvalid();
+  render();
+}
+wireSegControl(document.querySelectorAll('.seg-control button[data-mode]'), btn => setPartnerMode(btn.dataset.mode === 'partner'));
+
+els.partnerSource.addEventListener('input', () => {
+  partnerLoadNote = '';
+  partnerFileName = '';
+  els.partnerSource.classList.remove('invalid');
+  invalidEls.delete(els.partnerSource);
+  scheduleRender();
+});
+els.partnerFile.addEventListener('change', () => {
+  const input = els.partnerFile;
+  const file = input.files && input.files[0];
+  if (!file) return;
+  if (!/\.html?$/i.test(file.name) && file.type !== 'text/html') {
+    els.partnerStatus.textContent = humanizePartnerError('file-not-html');
+    input.value = '';
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = () => {
+    els.partnerSource.value = String(reader.result ?? '');
+    partnerFileName = file.name;
+    partnerLoadNote = 'Loaded ' + file.name + ' (' + (file.size / 1024).toFixed(1) + ' KB).';
+    render();
+  };
+  reader.onerror = () => {
+    els.partnerStatus.textContent = humanizePartnerError('file-read-failed');
+  };
+  reader.readAsText(file);
+  input.value = '';
+});
 
 let renderTimer;
 function scheduleRender() {
@@ -5961,6 +7981,8 @@ function showCopyError(msg) {
 }
 
 els.copyBtn.addEventListener('click', async () => {
+  // Partner mode: the report gates the copy; only its own Copy button writes to the clipboard.
+  if (partnerMode) { openLinkReport(); return; }
   const result = await runCopyAction();
   if (result === 'copied') flashCopyButton(els.copyBtn, 'Copied', 'copied');
   else if (result === 'copy-failed') flashCopyButton(els.copyBtn, 'Copy failed', null);
@@ -5971,6 +7993,7 @@ els.copyBtn.addEventListener('click', async () => {
 // Shared by the main Copy HTML button and the modal's Copy button.
 async function runCopyAction() {
   clearAllInvalid();
+  if (partnerMode) return runPartnerCopyAction();
   const missing = [];
   if (!hasRichContent(bodyAboveQuill)) {
     missing.push('body copy');
@@ -6067,13 +8090,18 @@ async function runCopyAction() {
 
   if (!lastHtml) { render(); if (!lastHtml) return 'no-html'; }
 
+  return copyTextToClipboard(lastHtml);
+}
+
+// Returns: 'copied' | 'copy-failed'. Shared by the template and partner copy paths.
+async function copyTextToClipboard(text) {
   try {
-    await navigator.clipboard.writeText(lastHtml);
+    await navigator.clipboard.writeText(text);
     return 'copied';
   } catch {
     // Fallback for non-secure contexts (e.g. file:// in some browsers)
     const ta = document.createElement('textarea');
-    ta.value = lastHtml;
+    ta.value = text;
     ta.style.position = 'fixed';
     ta.style.opacity = '0';
     document.body.appendChild(ta);
@@ -6083,6 +8111,21 @@ async function runCopyAction() {
     document.body.removeChild(ta);
     return ok ? 'copied' : 'copy-failed';
   }
+}
+
+// Partner-mode copy: exports exactly lastHtml (the partner output), no template validation.
+async function runPartnerCopyAction() {
+  if (!els.partnerSource.value.trim()) {
+    markInvalid(els.partnerSource);
+    showCopyError('Paste or upload the partner newsletter');
+    return 'validation-failed';
+  }
+  render();
+  if (!lastHtml) {
+    showCopyError('Can\u2019t copy yet \u2014 see the message above the preview');
+    return 'validation-failed';
+  }
+  return copyTextToClipboard(lastHtml);
 }
 
 function flashCopyButton(btn, label, cls) {
@@ -6121,6 +8164,47 @@ function openHtmlModal() {
 function closeHtmlModal() {
   htmlModal.classList.remove('visible');
 }
+// --- Link report (partner mode) ---
+// Copy HTML in partner mode opens this instead of copying; #linkReportCopy is
+// the only control that calls runCopyAction() for a partner newsletter.
+const linkReportModal = document.getElementById('linkReportModal');
+const linkReportBody = document.getElementById('linkReportBody');
+const linkReportMeta = document.getElementById('linkReportMeta');
+const linkReportCopy = document.getElementById('linkReportCopy');
+
+function openLinkReport() {
+  clearAllInvalid();
+  if (!els.partnerSource.value.trim()) {
+    markInvalid(els.partnerSource);
+    showCopyError('Paste or upload the partner newsletter');
+    return;
+  }
+  render();
+  if (!lastHtml || !lastPartnerResult) {
+    showCopyError('Can\u2019t copy yet \u2014 see the message above the preview');
+    return;
+  }
+  const rep = buildLinkReportHtml(lastPartnerResult.links, lastPartnerResult.lint);
+  linkReportBody.innerHTML = rep.html;
+  linkReportMeta.textContent = rep.summary;
+  linkReportModal.classList.add('visible');
+  setTimeout(() => linkReportCopy.focus(), 50);
+}
+function closeLinkReport() {
+  linkReportModal.classList.remove('visible');
+}
+document.getElementById('linkReportClose').addEventListener('click', closeLinkReport);
+document.getElementById('linkReportCancel').addEventListener('click', closeLinkReport);
+linkReportModal.addEventListener('click', (e) => {
+  if (e.target === linkReportModal) closeLinkReport();
+});
+linkReportCopy.addEventListener('click', async () => {
+  const result = await runCopyAction();
+  if (result === 'copied') flashCopyButton(linkReportCopy, 'Copied', 'copied');
+  else if (result === 'copy-failed') flashCopyButton(linkReportCopy, 'Copy failed', null);
+  else closeLinkReport();
+});
+
 viewHtmlBtn.addEventListener('click', openHtmlModal);
 htmlModalClose.addEventListener('click', closeHtmlModal);
 htmlModal.addEventListener('click', (e) => {
@@ -6147,6 +8231,7 @@ document.addEventListener('keydown', (e) => {
   }
   if (e.key === 'Escape') {
     if (linkModal.classList.contains('visible')) { closeLinkModal(); }
+    else if (linkReportModal.classList.contains('visible')) { closeLinkReport(); }
     else if (htmlModal.classList.contains('visible')) { closeHtmlModal(); }
     // #testHarness is a dev-only overlay (Ctrl+Shift+T) that never stacks with
     // linkModal/htmlModal, so handling it last in this else chain is intentional.
@@ -6164,6 +8249,7 @@ testHarnessEl.addEventListener('click', (e) => {
   if (e.target === testHarnessEl) testHarnessEl.classList.remove('visible');
 });
 copyFromModal.addEventListener('click', async () => {
+  if (partnerMode) { closeHtmlModal(); openLinkReport(); return; }
   const result = await runCopyAction();
   if (result === 'copied') flashCopyButton(copyFromModal, 'Copied', 'copied');
   else if (result === 'copy-failed') flashCopyButton(copyFromModal, 'Copy failed', null);
