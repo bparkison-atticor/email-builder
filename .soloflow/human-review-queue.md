@@ -2,8 +2,8 @@
 pending_count: 8
 buckets:
   decisions: 1
-  actions: 1
-  testing: 6
+  actions: 0
+  testing: 7
   deferred_visual: 0
 items: []
 ---
@@ -27,15 +27,7 @@ items: []
 
 ## Actions
 
-- task: TASK-047
-  type: action_required
-  bucket: actions
-  plan_ref: .soloflow/active/plans/partner-newsletter/TASK-047-plan.md
-  action: "Refresh the Mac snapshot deliberately: copy root index.html over EmailBuilder-Mac/index.html (it was already behind root before TASK-047, about 121 lines, so this also ships the earlier unrefreshed changes), then re-run the hash check. Plan step 15 forbade the executor from overwriting a pre-diverged snapshot."
-  blocked_checks:
-    - "AC10: The Mac snapshot is byte-identical to root (Get-FileHash parity)"
-  level: requirements
-  severity: low
+_No items._
 
 ## Testing
 
@@ -102,6 +94,17 @@ items: []
   action: "Check that persistence still works normally (plan Verification steps 4-5). With the app served over http://: (a) turn the CTA toggle off and reload; it should stay off. (b) Turn Dark mode on and reload; it should come back off (persist: false). (c) Type into the test-data JSON textarea and reload; the edit should survive. This shows that routing through readStoredValue/writeStoredValue did not break normal persistence."
   blocked_checks:
     - "Happy path intact: toggle states and test-data edits survive a reload"
+  level: goal_backward
+  severity: medium
+
+- task: TASK-048
+  type: action_required
+  bucket: testing
+  plan_ref: .soloflow/active/plans/partner-newsletter/TASK-048-plan.md
+  action: "Send the partner output (Partner newsletter mode, upload fixtures/SJ-Newsletter-100126.html, Copy HTML) as a SendGrid test to an Outlook desktop (Windows) inbox and an iPhone (390px-wide) mail app. Confirm (a) no visible seam or gap between the white KP header and the Sweet James layout in Outlook, and (b) how the In partnership with label wraps on the phone (after the 11px/1px fix, headless Chrome wraps cleanly at 360-414px; only 320px still splits mid-word, FIND-SPRINT-014-7)."
+  blocked_checks:
+    - "Plan Lowest Confidence: Outlook desktop seam between the 660px header and the partner layout"
+    - Real-client rendering of the KP header label on phones
   level: goal_backward
   severity: medium
 
