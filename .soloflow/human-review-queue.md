@@ -1,8 +1,8 @@
 ---
-pending_count: 8
+pending_count: 7
 buckets:
   decisions: 1
-  actions: 1
+  actions: 0
   testing: 6
   deferred_visual: 0
 items: []
@@ -27,14 +27,7 @@ items: []
 
 ## Actions
 
-- task: TASK-047
-  type: action_required
-  bucket: actions
-  action: "Save the Sweet James sample as fixtures/SJ-Newsletter-100126.html, then: git add fixtures/SJ-Newsletter-100126.html && git commit -m 'chore: add Sweet James newsletter fixture (IDEA-010)'"
-  blocked_checks:
-    - "prerequisite: Every partner-newsletter task grounds its anchors (wrapper, <center>, mceFooterSection, disclaimer, links) in this file, and the harness fetches it. It must be tracked so run branches and worktrees contain it."
-  level: ground_truth
-  severity: high
+_No items._
 
 ## Testing
 
