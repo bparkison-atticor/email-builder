@@ -1473,9 +1473,13 @@ const SWEET_JAMES_PARTNER = {
   // The KP co-branded header is built from this template's referral config.
   headerTemplateKey: 'kpSweetJamesReferral',
   // Marketer-editable copy: the sentence shown under the co-branded header.
+  // Plain text; the partner name inside it is bolded when rendered (partnerSentenceHtml).
   headerSentence: 'Keller Postman is sharing this newsletter from our partner firm, Sweet James Accident Attorneys.',
   // Width (px) the standalone header is compiled at; matches the partner's layout table.
   contentWidth: 660,
+  // Background outside the 660px column of the KP header and footer. Matches the
+  // gray Sweet James paints around its own sections (the mceSection cells).
+  gutterColor: '#f1f1f1',
   // Marks the SJ attorney-advertising disclaimer in their file. Confirmed against
   // the Sep26 export (fixtures/SJ-Newsletter-100126.html): the text begins
   // "Attorney Advertising. SweetJames.com ...".
@@ -1539,27 +1543,47 @@ function unwrapPartnerHtml(source) {
 }
 
 // Pure. Standalone MJML document for the Keller Postman header that sits above
-// a partner newsletter: the shared co-branded referral header row, then one
-// plain sentence. Compiled on its own (see getPartnerHeaderHtml) at the
-// partner's content width so it lines up with their layout table.
+// a partner newsletter: the shared co-branded referral header row, then the
+// sharing sentence in a tinted note panel with the partner name bolded. Both
+// sections are white at the content width on the gutterColor gutter. Compiled
+// on its own (see getPartnerHeaderHtml) at the partner's content width so it
+// lines up with their layout table.
 // Inline label sizing for the partner header (matches the referral phone-width
 // .ref-partner-label rule, which the body-only fragment cannot carry).
 const PARTNER_HEADER_LABEL_STYLE = { labelFontSize: '11px', labelLetterSpacing: '1px' };
 
+// Pure. The header sentence as HTML: the whole sentence is escaped first,
+// then the first occurrence of the escaped partner name is wrapped in a
+// strong element. No match, or an empty name, returns the escaped sentence
+// unchanged. Slice concatenation, not .replace, so $ sequences stay literal.
+function partnerSentenceHtml(sentence, name) {
+  const s = escapeHtml(sentence);
+  const n = escapeHtml(name);
+  if (!n) return s;
+  const i = s.indexOf(n);
+  if (i === -1) return s;
+  return s.slice(0, i) + '<strong>' + n + '</strong>' + s.slice(i + n.length);
+}
+
 function buildPartnerHeaderMjml(tpl, sentence, width) {
+  const c = tpl.referral.colors;
   return `<mjml>
   <mj-head>
     <mj-attributes><mj-all font-family="${REFERRAL_SANS}" /></mj-attributes>
   </mj-head>
-  <mj-body width="${width}px" background-color="#ffffff">
+  <mj-body width="${width}px" background-color="${SWEET_JAMES_PARTNER.gutterColor}">
     <mj-section css-class="kp-partner-header" padding="24px 40px 8px 40px" background-color="#ffffff">
       <mj-column>
         ${buildReferralHeaderTable(tpl, PARTNER_HEADER_LABEL_STYLE)}
       </mj-column>
     </mj-section>
-    <mj-section padding="4px 40px 20px 40px" background-color="#ffffff" border-bottom="1px solid #C9D0DC">
+    <mj-section padding="4px 40px 20px 40px" background-color="#ffffff">
       <mj-column>
-        <mj-text padding="0" font-size="15px" line-height="1.5" color="${tpl.referral.colors.ink}">${escapeHtml(sentence)}</mj-text>
+        <mj-table padding="0" cellpadding="0" cellspacing="0" width="100%">
+          <tr>
+            <td bgcolor="#EEF2F7" style="background-color:#EEF2F7;border-left:3px solid ${c.accent};padding:14px 18px;font-family:${REFERRAL_SANS};font-size:14px;line-height:21px;color:${c.ink};">${partnerSentenceHtml(sentence, SWEET_JAMES_PARTNER.name)}</td>
+          </tr>
+        </mj-table>
       </mj-column>
     </mj-section>
   </mj-body>
@@ -1891,8 +1915,8 @@ function buildPartnerFooterMjml(tpl, width) {
   <mj-head>
     <mj-attributes><mj-all font-family="${REFERRAL_SANS}" /></mj-attributes>
   </mj-head>
-  <mj-body width="${width}px" background-color="#ffffff">
-    <mj-section css-class="kp-partner-footer" padding="24px 40px 32px 40px" background-color="#ffffff" border-top="1px solid #C9D0DC">
+  <mj-body width="${width}px" background-color="${SWEET_JAMES_PARTNER.gutterColor}">
+    <mj-section css-class="kp-partner-footer" padding="24px 40px 32px 40px" background-color="#ffffff">
       <mj-column>
         <mj-text padding="0 0 12px 0" font-size="13px" line-height="1.6" color="${tpl.referral.colors.muted}">${SWEET_JAMES_PARTNER.footerLinesHtml}</mj-text>
         <mj-text padding="0" font-size="12px" line-height="1.6" color="${tpl.referral.colors.muted}">${PARTNER_DISCLAIMER_SLOT}</mj-text>
@@ -5961,10 +5985,50 @@ function renderTestHarness() {
         const r = phTpl.referral;
         return h.error === '' && !/<(html|head|body|style)\b/i.test(h.html)
           && h.html.includes(r.logoUrl) && h.html.includes(r.partnerLogoUrl)
-          && h.html.includes(escapeHtml(SWEET_JAMES_PARTNER.headerSentence))
+          && h.html.includes(partnerSentenceHtml(SWEET_JAMES_PARTNER.headerSentence, SWEET_JAMES_PARTNER.name))
+          && h.html.includes('<strong>' + escapeHtml(SWEET_JAMES_PARTNER.name) + '</strong>')
           && h.html.includes('class="kp-partner-header"');
       },
-      description: 'Only the MJML body is spliced into partner HTML; its head styles would restyle the partner content.',
+      description: 'Only the MJML body is spliced into partner HTML; its head styles would restyle the partner content. The partner name is bolded inside the escaped sentence.',
+    },
+    {
+      label: 'Partner header: partnerSentenceHtml bolds the escaped name once and keeps the rest escaped',
+      check() {
+        return partnerSentenceHtml('Shared by Tom & Co <x>.', 'Tom & Co') === 'Shared by <strong>Tom &amp; Co</strong> &lt;x&gt;.'
+          && partnerSentenceHtml('No name & here', 'Sweet James') === escapeHtml('No name & here')
+          && partnerSentenceHtml('A b', '') === 'A b'
+          && partnerSentenceHtml('X and X', 'X') === '<strong>X</strong> and X'
+          && partnerSentenceHtml('Pay $& now', '$&') === 'Pay <strong>$&amp;</strong> now';
+      },
+      description: 'Escape first, bold the first match only, no-op when absent, replacement patterns literal.',
+    },
+    {
+      label: 'Partner header: gray gutter from SWEET_JAMES_PARTNER.gutterColor, white 660px sections, no divider rule',
+      check() {
+        const h = getPartnerHeaderHtml().html;
+        return SWEET_JAMES_PARTNER.gutterColor === '#f1f1f1'
+          && /^\s*<div\b[^>]*background-color:#f1f1f1/i.test(h)
+          && h.includes('max-width:660px')
+          && h.includes('background-color:#ffffff')
+          && !h.includes('#C9D0DC')
+          && !buildPartnerHeaderMjml(phTpl, SWEET_JAMES_PARTNER.headerSentence, SWEET_JAMES_PARTNER.contentWidth).includes('border-bottom');
+      },
+      description: 'The body fragment outer wrapper div paints edge to edge, so it carries the gutter, and the sections stay white.',
+    },
+    {
+      label: 'Partner header: note panel is one inline-styled table cell holding the bolded sentence',
+      check() {
+        const h = getPartnerHeaderHtml().html;
+        const tds = h.match(/<td\b[^>]*background-color:#EEF2F7[^>]*>/gi) || [];
+        return tds.length === 1
+          && tds[0].includes('bgcolor="#EEF2F7"')
+          && tds[0].includes('border-left:3px solid #20CE9C')
+          && tds[0].includes('font-size:14px')
+          && tds[0].includes('color:#0A1D40')
+          && h.slice(h.indexOf(tds[0]) + tds[0].length).startsWith(partnerSentenceHtml(SWEET_JAMES_PARTNER.headerSentence, SWEET_JAMES_PARTNER.name))
+          && !/<style\b/i.test(h);
+      },
+      description: 'Outlook-safe left rule on the cell; all styles inline because head styles are never spliced.',
     },
     {
       label: 'Partner header: inserted after the hidden preheader and immediately before <center>',
@@ -6216,6 +6280,19 @@ function renderTestHarness() {
           && f.html.includes(PARTNER_DISCLAIMER_SLOT) && f.html.includes('class="kp-partner-footer"');
       },
       description: 'The footer is its own MJML document at the partner layout width and its fragment is body-only with the slot token intact.',
+    },
+    {
+      label: 'Partner footer: gray gutter, white 660px section, no top rule',
+      check() {
+        const f = getPartnerFooterHtml().html;
+        return /^\s*<div\b[^>]*background-color:#f1f1f1/i.test(f)
+          && f.includes('max-width:660px')
+          && f.includes('background-color:#ffffff')
+          && !f.includes('#C9D0DC')
+          && !buildPartnerFooterMjml(phTpl, SWEET_JAMES_PARTNER.contentWidth).includes('border-top')
+          && f.includes(PARTNER_DISCLAIMER_SLOT);
+      },
+      description: 'The footer wrapper div carries the gutter, the section stays white, and the top rule is gone.',
     },
     {
       label: 'Partner footer: missing mceFooterSection blocks',

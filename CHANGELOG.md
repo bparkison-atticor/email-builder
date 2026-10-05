@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-10-05 — Changed: partner header/footer blend into the Sweet James layout
+
+### Changed
+
+- `SWEET_JAMES_PARTNER` gains `gutterColor` (`#f1f1f1`). `buildPartnerHeaderMjml` and `buildPartnerFooterMjml` use it as the mj-body background, so the area outside the 660px column is gray like Sweet James's. The sections stay white at 660px and there is no extra vertical gray. Both signatures are unchanged.
+- The header sentence is now a tinted note panel: a table cell with `#EEF2F7` background, a 3px `#20CE9C` left border on the cell and 14px `#0A1D40` text. The partner name is bolded by the new pure `partnerSentenceHtml(sentence, name)` (escape first, then wrap the first escaped match, no-op when absent). It replaces the 15px sentence and its 1px `#C9D0DC` bottom rule (header bottom border removed).
+- The footer's 1px `#C9D0DC` top border is removed.
+- Harness: the body-only header row now asserts the bolded sentence, plus four new rows (sentence helper, header gutter, note panel, footer gutter). The harness now has 356 rows.
+- Docs: ARCHITECTURE.md, CODE-PATTERNS.md and README.md corrected.
+- The Mac snapshot (`EmailBuilder-Mac/index.html`) is refreshed from root.
+
 ## 2026-10-03 — Added: source lint for partner newsletters
 
 ### Added
