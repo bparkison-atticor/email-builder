@@ -1,9 +1,9 @@
 ---
-pending_count: 8
+pending_count: 9
 buckets:
   decisions: 1
   actions: 0
-  testing: 7
+  testing: 8
   deferred_visual: 0
 items: []
 ---
@@ -111,6 +111,17 @@ _No items._
     - "TASK-050: UTM-tagged hrefs survive SendGrid click tracking in real clients (HTML, Outlook-only and VML copies)"
     - "TASK-050: KP-sourced visits are attributed in partner analytics (utm_source=kellerpostman_newsletter)"
     - "TASK-051: dev-bucket-hosted SJ logo (flagged by source lint, survives into the KP version) loads in real clients"
+  level: goal_backward
+  severity: medium
+
+- task: TASK-052
+  type: action_required
+  bucket: testing
+  plan_ref: .soloflow/active/plans/TASK-052-plan.md
+  action: "In the same SendGrid test send as the TASK-048 item (Partner newsletter mode, upload fixtures/SJ-Newsletter-100126.html, copy via the link report), open the email in Outlook desktop (Windows) and on an iPhone. Confirm (a) the area left and right of the KP header and KP footer is light gray (#f1f1f1) and continuous with the Sweet James gray, with the 660px header/footer columns white; if Outlook drops the div background the gutter falls back to white (pre-TASK-052 look; switch to the plan Rejected Alternative of a 100%-width bgcolor table if that is not acceptable). (b) The sharing-sentence note panel renders with its pale blue-gray tint, the 3px green left rule and Sweet James Accident Attorneys in bold. (c) The stacked green rules (header divider plus panel left rule) read acceptably. Note: TASK-048 item part (c) (white full-width footer band) is stale after this task."
+  blocked_checks:
+    - "Plan Lowest Confidence: Outlook desktop rendering of the spliced wrapper-div gray gutter"
+    - Real-client rendering of the note panel (bgcolor + border-left on td) in Outlook and iPhone
   level: goal_backward
   severity: medium
 
