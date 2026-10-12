@@ -1,5 +1,46 @@
 # Changelog
 
+## 2026-10-08 — Changed: larger contact text in the letterhead header
+
+### Changed
+- Both letterhead templates: the header's "Call Now" label goes from 13px to 16px and the phone link from 16px to 19px bold (about 20% larger), in `buildLetterheadHeaderTable()`. Nothing else in the layout moves; the Mac snapshot (`EmailBuilder-Mac/index.html`) is refreshed from root.
+
+## 2026-10-08 — Changed: letterhead sign-off line is an editable field
+
+### Changed
+- Both letterhead templates (Sweeney Merrigan, Lerner & Rowe v2) now take the "Sincerely," line from a new **Sign-off** form segment (`#signoffSeg`, input `#signoff`) shown only while a letterhead template is selected, below the second Body field. Picking the template fills the field with `letterhead.signoff` only when it is empty (`seedLetterheadDefaults()`, same policy as the referral defaults); the email renders whatever the field holds, and an empty field drops the line while the signature block keeps its gap. Not persisted.
+- `readLetterheadContent()` gains `signoff`; `buildLetterheadMjml()` reads `content.signoff` and never the config key. `templateFormLayout()` returns a new `signoffSegHidden` flag (true for every non-letterhead template).
+- Harness: two new rows (sign-off from content / omitted when empty; seeding policy) and three widened rows (form layout, content reader, DOM), plus one more doc-anchor row for `seedLetterheadDefaults`. The harness now has 378 rows.
+- Docs: README (Workflow step 4, Templates schema and layout paragraphs), ARCHITECTURE.md (Template configs, Data Model). The Mac snapshot (`EmailBuilder-Mac/index.html`) is refreshed from root.
+
+## 2026-10-08 — New template: Lerner & Rowe (LR) - ENG - Promotional v2 (letterhead layout)
+
+### Added
+- `lernerRoweV2` ("Lerner & Rowe (LR) - ENG - Promotional v2"), a second `layout: 'letterhead'` entry cloned from the Sweeney Merrigan format with Lerner & Rowe's assets: the standard LR logo file (536×193, rendered 200×72, linked to lernerandrowe.com), "Call Now" + 844-977-1900 (`tel:` link) in the header, a 2px black + 1px yellow double rule, Georgia headline and body, the brand's yellow CTA button with black text (same as the standard LR entry), and a "Sincerely," / **The Lerner & Rowe Team** / Lerner & Rowe Injury Attorneys / 844-977-1900 sign-off with no logo.
+- Palette from the logo file: ink `#000000`, accent `#FFF200`; muted and canvas as Sweeney Merrigan. Footer is the standard `lernerRowe` disclosure, byte for byte (Phoenix address, `{{CaseType.FriendlyName}}`). The original banner entry is untouched.
+- Harness: new section "Letterhead template — Lerner & Rowe (LR) v2" (4 rows: picker entry, compile + header + sign-off, palette + CTA, footer parity / no cross-brand leakage). The harness now has 375 rows.
+- Dropdown is now seventeen entries; it sorts between Keller Postman (KP) - ENG - Transactional and Lerner and Rowe (LR) - ENG - Promotional.
+- Docs: README (Templates layout paragraphs), ARCHITECTURE.md (Template configs). The Mac snapshot (`EmailBuilder-Mac/index.html`) is refreshed from root.
+
+## 2026-10-08 — New template: Sweeney Merrigan (SM) - ENG - Promotional (letterhead layout)
+
+### Added
+- `sweeneyMerrigan` ("Sweeney Merrigan (SM) - ENG - Promotional"), the first `layout: 'letterhead'` entry. The upper half follows a firm-letterhead format instead of a banner image: a white card with a 5px black top border, the logo (200×71, linked to sweeneymerrigan.com) on the left and "Call Now" + 617-391-9001 (`tel:` link) on the right, a 2px black + 1px red double rule, then an optional Georgia headline (30px) above the body. No reference number or send date line. The lower half keeps the standard CTA module (black fill) between the two body fields, followed by a fixed sign-off — "Sincerely," / **The Sweeney Merrigan Team** / Sweeney Merrigan Law, LLP / 617-391-9001 (auto-linked) — with no logo. The unsubscribe and disclosure blocks sit below the card on a `#F4F2EE` canvas.
+- Palette sampled from the logo PNG: ink `#1A1818`, accent `#EB150D`, muted `#6b6b6b`. Body copy is Georgia 17px; labels, button, signature lines and footer are the Arial stack. No web fonts.
+- The logo URL supplied as `http://` is stored as `https://` (same SendGrid CDN host as every other brand) so it is not blocked as mixed content.
+- Footer (editable assumptions): lead-stage `{{CaseType.FriendlyName}}` disclosure in the Postman Law shape, sent-to line, "Sweeney Merrigan Law, LLP", 268 Summer Street, LL, Boston, MA 02210 (address from the firm's public listings — confirm). Phone is (617) 391-9001, the firm's published Boston number (the brief's 613 area code was a typo, corrected the same day).
+- New **Headline** form segment (`#headlineSeg`, input `#headline`), shown only while a letterhead template is selected. Optional: a blank field drops the block. Live-rendered like the other inputs; not persisted.
+- New pure builders `buildLetterheadMjml(tpl, content)` (fed by `readLetterheadContent()`), `buildLetterheadHeaderTable(tpl)` and `isLetterheadLayout(tpl)`; the `letterhead` config object (`colors`, `logoUrl` / `logoAlt` / `logoWidth` / `logoHeight` / `logoPlaceholder` / `logoHref`, `contactLabel`, `phone`, `signoff`, `signature`, `signatureLines`) is documented in README's Templates section. A `REPLACE_` logo renders the dashed placeholder and raises a `#warn` notice.
+- `richTextToMjText` gains an optional `fontFamily` option (null = inherit; emitted last, after `align`), used for the sans signature lines under the layout's serif `mj-all`.
+- Harness: new section "Letterhead layout — buildLetterheadMjml (Sweeney Merrigan)" (13 rows: picker entry, zero MJML warnings, header, double rule, headline, CTA on/off, sign-off without logo, footer on the canvas, placeholder, `templateFormLayout`, `buildCtaBlock`, content reader, DOM). The harness now has 369 rows.
+- Dropdown is now sixteen entries; it sorts last, after Postman Law (PL) - ENG - Promotional.
+
+### Changed
+- The CTA button block moved out of `buildMjml()` into the pure `buildCtaBlock(cta, tpl)`, fed by the new `readCtaContent()`, so the letterhead layout can share it. Standard-layout output is unchanged (same attribute order, same padding rules); the harness pins both.
+- `templateFormLayout()` returns a new `headlineSegHidden` flag (true for every non-letterhead template); `syncTemplateFormLayout()` applies it.
+- Docs: README (Workflow step 4, Templates schema, layout paragraphs), ARCHITECTURE.md (Template configs, MJML build pipeline, Data Model), CODE-PATTERNS.md (`buildCtaBlock` entry, `richTextToMjText` options).
+- The Mac snapshot (`EmailBuilder-Mac/index.html`) is refreshed from root.
+
 ## 2026-10-05 — Changed: partner header/footer blend into the Sweet James layout
 
 ### Changed

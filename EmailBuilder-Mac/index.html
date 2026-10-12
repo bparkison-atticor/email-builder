@@ -715,6 +715,19 @@
       </div>
     </div>
 
+    <!-- Headline is shown only for letterhead-layout templates; templateFormLayout decides -->
+    <div class="seg seg-letterhead" id="headlineSeg" hidden>
+      <div class="seg-head">
+        <span class="seg-title">Headline</span>
+        <span class="seg-tag">letterhead</span>
+        <span class="seg-desc">optional</span>
+      </div>
+      <div class="field">
+        <input type="text" id="headline" aria-label="Headline" placeholder="e.g. Your free case review is one call away" />
+        <div class="hint">Large serif heading under the letterhead, above the body. Leave it empty to skip it.</div>
+      </div>
+    </div>
+
     <div class="seg">
       <div class="seg-head">
         <span class="seg-title" id="bodyAboveLabel">Body</span>
@@ -822,6 +835,20 @@
       </div>
       <div class="rich-editor-wrap">
         <div id="bodyBelow"></div>
+      </div>
+    </div>
+
+    <!-- Sign-off is shown only for letterhead-layout templates; templateFormLayout decides.
+         applyTemplateLayout seeds it from letterhead.signoff when the field is empty. -->
+    <div class="seg seg-letterhead" id="signoffSeg" hidden>
+      <div class="seg-head">
+        <span class="seg-title">Sign-off</span>
+        <span class="seg-tag">letterhead</span>
+        <span class="seg-desc">optional</span>
+      </div>
+      <div class="field">
+        <input type="text" id="signoff" aria-label="Sign-off" placeholder="e.g. Sincerely," />
+        <div class="hint">The closing line above the signature block. Filled in with the template's default when you pick the template; leave it empty to skip the line.</div>
       </div>
     </div>
 
@@ -1459,6 +1486,91 @@ const templates = {
       <p style="margin:0 0 4px 0;">Este mensaje fue enviado por: Lerner and Rowe</p>
       <p style="margin:0;">11811 N. Tatum Blvd., Suite 1030, Phoenix, AZ 85028</p>
     `
+  },
+  lernerRoweV2: {
+    name: "Lerner & Rowe (LR) - ENG - Promotional v2",
+    layout: 'letterhead',
+    // Letterhead-format clone (same layout as sweeneyMerrigan) with Lerner
+    // & Rowe's assets. The CTA keeps the brand's yellow button, black text.
+    ctaBackgroundColor: "#FFF200",
+    ctaTextColor: "#000000",
+    ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
+    ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
+    unsubscribeHtml: DEFAULT_UNSUBSCRIBE,
+    // Same disclosure as the standard lernerRowe entry.
+    disclosureHtml: `
+      <p style="margin:0 0 10px 0;">You have received this email because you contacted Lerner and Rowe to represent you in a potential {{CaseType.FriendlyName}} claim. If you no longer wish to receive these messages, please contact us immediately.</p>
+      <p style="margin:0 0 4px 0;">This message was sent to: {{Client.Email}}</p>
+      <p style="margin:0 0 4px 0;">This message was sent by: Lerner and Rowe</p>
+      <p style="margin:0;">11811 N. Tatum Blvd., Suite 1030, Phoenix, AZ 85028</p>
+    `,
+    letterhead: {
+      colors: {
+        ink: "#000000",     // logo black — card top border, 2px rule, headline, body, phone
+        accent: "#FFF200",  // logo yellow (also the CTA fill) — 1px rule under the 2px one
+        muted: "#6b6b6b",   // "Call Now" label, signature lines, footer
+        canvas: "#F4F2EE"   // page background outside the white card
+      },
+      // Same 536x193 file as the standard LR banner, cropped tight; rendered
+      // at 200x72 (its own aspect ratio) so Outlook desktop doesn't stretch it.
+      logoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/699e1bba-1db6-4852-9378-b6664f350b89/536x193.png",
+      logoAlt: "Lerner and Rowe Injury Attorneys",
+      logoWidth: 200,
+      logoHeight: 72,
+      logoPlaceholder: "LR logo",
+      logoHref: "https://lernerandrowe.com",
+      contactLabel: "Call Now",
+      phone: "844-977-1900",
+      signoff: "Sincerely,",
+      signature: "The Lerner & Rowe Team",
+      // Lines under the signature; phone numbers auto-link. No logo here by design.
+      signatureLines: [
+        "Lerner & Rowe Injury Attorneys",
+        "844-977-1900"
+      ]
+    }
+  },
+  sweeneyMerrigan: {
+    name: "Sweeney Merrigan (SM) - ENG - Promotional",
+    layout: 'letterhead',
+    // Letterhead layout: no banner image — the logo sits in the header row
+    // (letterhead.logoUrl) beside a "Call Now" phone. The CTA module stays.
+    ctaBackgroundColor: "#1A1818",
+    ctaTextColor: "#ffffff",
+    ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
+    ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
+    unsubscribeHtml: DEFAULT_UNSUBSCRIBE,
+    disclosureHtml: `
+      <p style="margin:0 0 10px 0;">You have received this email because you contacted Sweeney Merrigan to represent you in a potential {{CaseType.FriendlyName}} claim. If you no longer wish to receive these messages, please contact us immediately.</p>
+      <p style="margin:0 0 4px 0;">This message was sent to: {{Client.Email}}</p>
+      <p style="margin:0 0 4px 0;">This message was sent by: Sweeney Merrigan Law, LLP</p>
+      <p style="margin:0;">268 Summer Street, LL, Boston, MA 02210</p>
+    `,
+    letterhead: {
+      colors: {
+        ink: "#1A1818",     // logo black — card top border, 2px rule, headline, body, phone
+        accent: "#EB150D",  // logo red — 1px rule under the 2px one
+        muted: "#6b6b6b",   // "Call Now" label, signature lines, footer
+        canvas: "#F4F2EE"   // page background outside the white card
+      },
+      // 1561x552 file, cropped tight to the artwork; rendered at 200x71
+      // (its own aspect ratio) so Outlook desktop doesn't stretch it.
+      logoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/b23e9e7c-2d32-42dc-8e32-84fbabb697d6/1561x552.png",
+      logoAlt: "Sweeney Merrigan",
+      logoWidth: 200,
+      logoHeight: 71,
+      logoPlaceholder: "SM logo",
+      logoHref: "https://www.sweeneymerrigan.com",
+      contactLabel: "Call Now",
+      phone: "617-391-9001",
+      signoff: "Sincerely,",
+      signature: "The Sweeney Merrigan Team",
+      // Lines under the signature; phone numbers auto-link. No logo here by design.
+      signatureLines: [
+        "Sweeney Merrigan Law, LLP",
+        "617-391-9001"
+      ]
+    }
   }
 };
 // ============================================================
@@ -2489,6 +2601,10 @@ const els = {
   calloutSegBody: document.getElementById('calloutSegBody'),
   stepsSegBody: document.getElementById('stepsSegBody'),
   bodyBelowSeg: document.getElementById('bodyBelowSeg'),
+  headlineSeg: document.getElementById('headlineSeg'),
+  headline: document.getElementById('headline'),
+  signoffSeg: document.getElementById('signoffSeg'),
+  signoff: document.getElementById('signoff'),
   calloutHeadline: document.getElementById('calloutHeadline'),
   calloutBody: document.getElementById('calloutBody'),
   calloutNote: document.getElementById('calloutNote'),
@@ -2924,6 +3040,7 @@ function richTextToMjText(html, tpl, opts = {}) {
     blockMargin = 14,       // p/ul/ol bottom margin in px
     convertTypedBullets = true,
     align = null,           // mj-text align attribute; null = inherit MJML's left default
+    fontFamily = null,      // mj-text font-family attribute; null = inherit mj-attributes' mj-all
   } = opts;
   // Strip Quill's armed-but-unused artifacts (double-Enter empty paragraphs,
   // and the cursor span + U+FEFF left behind by clicking a format button on
@@ -3096,6 +3213,7 @@ function richTextToMjText(html, tpl, opts = {}) {
     fontSize ? `font-size="${escapeHtml(fontSize)}"` : '',
     color ? `color="${escapeHtml(color)}"` : '',
     align ? `align="${escapeHtml(align)}"` : '',
+    fontFamily ? `font-family="${escapeHtml(fontFamily)}"` : '',
   ].filter(Boolean).join(' ');
   return `        <mj-text ${attrs}>\n          ${div.innerHTML}\n        </mj-text>`;
 }
@@ -3162,22 +3280,43 @@ function buildMjmlHeadPreamble(preheader, promoJsonLd) {
     </mj-style>`;
 }
 
+// Snapshot of the CTA module's form state — the shape buildCtaBlock renders.
+// The only DOM read on the CTA path, so the block builder stays pure.
+function readCtaContent() {
+  const on = ctaToggle.isOn();
+  return {
+    on,
+    text: (els.ctaText.value || '').trim() || 'Click Here',
+    href: buildCtaHref(),
+    isPhone: getCtaType() === 'phone',
+    microcopyHtml: on ? ctaMicrocopyQuill.root.innerHTML : '',
+  };
+}
+
+// Pure. The CTA button plus its optional microcopy as MJML, or '' when the
+// module is off. Shared by the standard and letterhead layouts; the standard
+// layout's output is byte-identical to before the extraction.
+// tel: links must not open in a new tab — iOS Mail silently fails the
+// dial intent when target=_blank. Web URLs keep the default _blank with
+// rel=noopener noreferrer to prevent reverse-tabnabbing.
+function buildCtaBlock(cta, tpl) {
+  if (!cta.on) return '';
+  const target = cta.isPhone ? '_self' : '_blank';
+  const relAttr = cta.isPhone ? '' : ' rel="noopener noreferrer"';
+  const microcopyBlock = buildMicrocopyBlock(cta.microcopyHtml, tpl);
+  return `        <mj-button href="${escapeHtml(cta.href)}" target="${target}"${relAttr} background-color="${tpl.ctaBackgroundColor}" color="${tpl.ctaTextColor}" padding="${ctaButtonPadding(cta.microcopyHtml)}">
+          ${escapeHtml(cta.text)}
+        </mj-button>
+${microcopyBlock ? microcopyBlock + '\n' : ''}`;
+}
+
 function buildMjml() {
   const tpl = templates[els.template.value];
   if (!tpl) return '';
   if (isReferralLayout(tpl)) return buildReferralMjml(tpl, readReferralContent());
+  if (isLetterheadLayout(tpl)) return buildLetterheadMjml(tpl, readLetterheadContent());
   const promoJsonLd = buildPromoJsonLd();
-  const ctaText = (els.ctaText.value || '').trim() || 'Click Here';
-  const ctaHref = buildCtaHref();
-  // tel: links must not open in a new tab — iOS Mail silently fails the
-  // dial intent when target=_blank. Web URLs keep the default _blank with
-  // rel=noopener noreferrer to prevent reverse-tabnabbing.
-  const isPhone = getCtaType() === 'phone';
-  const ctaTarget = isPhone ? '_self' : '_blank';
-  const ctaRelAttr = isPhone ? '' : ' rel="noopener noreferrer"';
-  const microcopyHtml = ctaToggle.isOn() ? ctaMicrocopyQuill.root.innerHTML : '';
-  const microcopyBlock = buildMicrocopyBlock(microcopyHtml, tpl);
-  const ctaPadding = ctaButtonPadding(microcopyHtml);
+  const ctaBlock = buildCtaBlock(readCtaContent(), tpl);
   const bannerHrefAttr = tpl.bannerHref
     ? ` href="${escapeHtml(tpl.bannerHref)}"`
     : '';
@@ -3187,10 +3326,6 @@ function buildMjml() {
   const bannerBlock = tpl.bannerHtml
     ? `<mj-text padding="0" align="center">${tpl.bannerHtml}</mj-text>`
     : `<mj-image src="${escapeHtml(tpl.bannerImageUrl)}" alt="${escapeHtml(tpl.bannerAlt)}" width="${escapeHtml(tpl.bannerWidth)}" padding="0"${bannerHrefAttr} />`;
-  const ctaBlock = ctaToggle.isOn() ? `        <mj-button href="${escapeHtml(ctaHref)}" target="${ctaTarget}"${ctaRelAttr} background-color="${tpl.ctaBackgroundColor}" color="${tpl.ctaTextColor}" padding="${ctaPadding}">
-          ${escapeHtml(ctaText)}
-        </mj-button>
-${microcopyBlock ? microcopyBlock + '\n' : ''}` : '';
 
   return `<mjml>
   <mj-head>
@@ -3467,6 +3602,148 @@ ${signatureLines}
         </mj-column>
       </mj-section>
     </mj-wrapper>
+  </mj-body>
+</mjml>`;
+}
+
+// --- Letterhead layout (templates with layout: 'letterhead') ---
+// A firm-letterhead promo: a white card with a thick ink top border holding
+// the logo and a "Call Now" phone side by side over a double rule (2px ink,
+// 1px accent), an optional serif headline, the marketer's body copy, the
+// standard CTA module, closing copy and a fixed sign-off (name, firm line,
+// phone — no logo). The unsubscribe and disclosure blocks sit on the page
+// canvas below the card. No banner image, no reference / date line.
+const LETTERHEAD_SERIF = "Georgia, 'Times New Roman', Times, serif";
+
+function isLetterheadLayout(tpl) {
+  return !!tpl && tpl.layout === 'letterhead';
+}
+
+// Snapshot of the form state buildLetterheadMjml renders — the only DOM read
+// in the letterhead path, so the builder itself stays pure for the harness.
+function readLetterheadContent() {
+  return {
+    preheader: (els.preheader.value || '').trim(),
+    promoJsonLd: buildPromoJsonLd(),
+    headline: (els.headline.value || '').trim(),
+    signoff: (els.signoff.value || '').trim(),
+    bodyAboveHtml: bodyAboveQuill.root.innerHTML,
+    bodyBelowHtml: bodyBelowQuill.root.innerHTML,
+    cta: readCtaContent(),
+  };
+}
+
+// Pure. The letterhead header row (logo | contact label + phone) as an
+// <mj-table>. Contact label 16px, phone 19px bold (sized up ~20% from the
+// reference design's 13 / 16 at the marketer's request). Same indentation contract as buildReferralHeaderTable: first
+// line unindented, the rest at their absolute indentation. The logo slot
+// reuses the referral image / placeholder helpers (they are layout-agnostic).
+function buildLetterheadHeaderTable(tpl) {
+  const l = tpl.letterhead;
+  const c = l.colors;
+  const w = l.logoWidth || 200;
+  const h = l.logoHeight || Math.round(w / 3);
+  const placeholder = isPlaceholderAsset(l.logoUrl);
+  const img = placeholder
+    ? referralPlaceholder(l.logoPlaceholder || 'Logo', w, h, { border: `2px dashed ${c.ink}`, round: false, color: c.ink, fluid: true })
+    : referralImage(l.logoUrl, l.logoAlt, w, h, true);
+  const logo = l.logoHref && !placeholder
+    ? `<a href="${escapeHtml(l.logoHref)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">${img}</a>`
+    : img;
+  const phone = l.phone
+    ? `<a href="tel:${phoneDigits(l.phone)}" style="font-family:${DEFAULT_FONT};font-size:19px;font-weight:700;line-height:1.3;color:${c.ink};text-decoration:none;">${escapeHtml(l.phone)}</a>`
+    : '';
+  const label = l.contactLabel
+    ? `<div style="font-family:${DEFAULT_FONT};font-size:16px;line-height:1.3;color:${c.muted};margin:0 0 4px 0;">${escapeHtml(l.contactLabel)}</div>`
+    : '';
+  return `<mj-table padding="0" cellpadding="0" cellspacing="0">
+            <tr>
+              <td width="55%" style="width:55%;padding:0 16px 0 0;vertical-align:middle;">${logo}</td>
+              <td width="45%" align="right" style="width:45%;padding:0;vertical-align:middle;text-align:right;">
+                ${label}
+                ${phone}
+              </td>
+            </tr>
+          </mj-table>`;
+}
+
+// Pure. `content` is the shape readLetterheadContent() returns; content.cta
+// is the shape readCtaContent() returns. An empty headline emits no headline
+// block; an empty signoff emits no sign-off line (the signature block still
+// renders, taking over the line's top gap). letterhead.signoff is only the
+// default the form is seeded with, never read here.
+function buildLetterheadMjml(tpl, content) {
+  const l = tpl.letterhead;
+  const c = l.colors;
+  // lh-pad narrows the side padding under MJML's 480px breakpoint (mj-style below).
+  const sidePad = '32px';
+  const bodyOpts = { fontSize: '17px', color: c.ink, padding: '0 0 16px 0', blockMargin: 16 };
+
+  const headline = content.headline
+    ? `          <mj-text padding="0 0 20px 0" font-family="${LETTERHEAD_SERIF}" font-size="30px" font-weight="400" line-height="1.25" color="${c.ink}">${escapeHtml(content.headline)}</mj-text>\n`
+    : '';
+
+  const signoffLine = content.signoff
+    ? `          <mj-text padding="8px 0 4px 0">${escapeHtml(content.signoff)}</mj-text>\n`
+    : '';
+  const sigLines = Array.isArray(l.signatureLines) ? l.signatureLines : [];
+  const signaturePad = `${content.signoff ? '0' : '8px'} 0 ${sigLines.length ? '4px' : '0'} 0`;
+  const signatureLines = sigLines.map((line, i) => richTextToMjText(`<p>${escapeHtml(line)}</p>`, tpl, {
+    fontSize: '14px', color: c.muted, linkColor: c.muted, fontFamily: DEFAULT_FONT,
+    padding: i === sigLines.length - 1 ? '0' : '0 0 2px 0',
+    blockMargin: 0, convertTypedBullets: false,
+  })).join('\n');
+
+  return `<mjml>
+  <mj-head>
+    ${buildMjmlHeadPreamble(content.preheader, content.promoJsonLd)}
+    <mj-style>
+      @media only screen and (max-width:480px) {
+        .lh-pad > table > tbody > tr > td { padding-left: 20px !important; padding-right: 20px !important; }
+      }
+    </mj-style>
+    <mj-attributes>
+      <mj-all font-family="${LETTERHEAD_SERIF}" />
+      <mj-text font-size="17px" line-height="1.55" color="${c.ink}" />
+      <mj-button font-family="${DEFAULT_FONT}" font-size="16px" font-weight="600" border-radius="4px" inner-padding="14px 28px" />
+    </mj-attributes>
+  </mj-head>
+  <mj-body background-color="${c.canvas}">
+    <mj-wrapper padding="0" background-color="#ffffff" border-top="5px solid ${c.ink}">
+      <mj-section padding="28px ${sidePad} 0 ${sidePad}" css-class="lh-pad">
+        <mj-column>
+          ${buildLetterheadHeaderTable(tpl)}
+        </mj-column>
+      </mj-section>
+      <mj-section padding="20px ${sidePad} 0 ${sidePad}" css-class="lh-pad">
+        <mj-column>
+          <mj-divider padding="0" border-width="2px" border-color="${c.ink}" />
+          <mj-divider padding="2px 0 0 0" border-width="1px" border-color="${c.accent}" />
+        </mj-column>
+      </mj-section>
+      <mj-section padding="28px ${sidePad} 36px ${sidePad}" css-class="lh-pad">
+        <mj-column>
+${headline}${richTextToMjText(content.bodyAboveHtml, tpl, bodyOpts)}
+${buildCtaBlock(content.cta, tpl)}${richTextToMjText(content.bodyBelowHtml, tpl, bodyOpts)}
+${signoffLine}          <mj-text padding="${signaturePad}" font-size="20px" font-weight="700" line-height="1.3" color="${c.ink}">${escapeHtml(l.signature)}</mj-text>
+${signatureLines}
+        </mj-column>
+      </mj-section>
+    </mj-wrapper>
+    <mj-section padding="16px 24px 4px 24px">
+      <mj-column>
+        <mj-text font-family="${DEFAULT_FONT}" font-size="12px" color="#6b6b6b" align="center" padding="12px 0">
+          ${tpl.unsubscribeHtml}
+        </mj-text>
+      </mj-column>
+    </mj-section>
+    <mj-section padding="0 24px 24px 24px">
+      <mj-column>
+        <mj-text font-family="${DEFAULT_FONT}" font-size="11px" color="#6b6b6b" align="center" line-height="1.6">
+          ${tpl.disclosureHtml}
+        </mj-text>
+      </mj-column>
+    </mj-section>
   </mj-body>
 </mjml>`;
 }
@@ -5863,6 +6140,245 @@ function renderTestHarness() {
     },
   ]);
 
+  // --- Section 20b: letterhead layout — buildLetterheadMjml (Sweeney Merrigan) ---
+  // buildLetterheadMjml is pure (form state arrives via the content object),
+  // so these fixtures compile it against fixed content, never live form state.
+  harnessSection(body, 'Letterhead layout — buildLetterheadMjml (Sweeney Merrigan)');
+  const lhTpl = templates.sweeneyMerrigan;
+  const lhCtaOn = { on: true, text: 'Call <Now>', href: 'tel:6173919001', isPhone: true, microcopyHtml: '' };
+  const lhContent = {
+    preheader: '', promoJsonLd: '', headline: 'Headline <probe>', signoff: 'Sincerely,',
+    bodyAboveHtml: '<p>Dear {{Client.FirstName}},</p><p>LhAboveProbe</p>', bodyBelowHtml: '<p>LhBelowProbe</p>',
+    cta: lhCtaOn,
+  };
+  const lhMjml = (tpl = lhTpl, content = lhContent) => buildLetterheadMjml(tpl, content);
+  const compileLh = (tpl = lhTpl, content = lhContent) => mjml2html(lhMjml(tpl, content), { validationLevel: 'soft' });
+  const lhPhoneLink = /<a [^>]*href="tel:6173919001"[^>]*>617-391-9001<\/a>/g;
+  renderPredicateFixtures(body, [
+    {
+      label: 'sweeneyMerrigan is in the template picker as Sweeney Merrigan (SM) - ENG - Promotional, layout letterhead',
+      check() {
+        return isLetterheadLayout(lhTpl) && !isReferralLayout(lhTpl)
+          && [...templateSelect.options].some(o => o.value === 'sweeneyMerrigan' && o.textContent === 'Sweeney Merrigan (SM) - ENG - Promotional');
+      },
+      description: 'The picker is built from the templates map, so the entry must exist with exactly this display name and the letterhead layout flag.',
+    },
+    {
+      label: 'Compiles with zero MJML warnings; no banner image, no referral stripe, no reference / date line',
+      check() {
+        const m = lhMjml();
+        return compileLh().errors.length === 0 && !m.includes('<mj-image') && !m.includes('ref-pad')
+          && !m.includes('Ref.') && !m.includes('border-left="14px');
+      },
+      description: 'The letterhead header replaces the banner image; the promo has no case reference or send date line (dropped from the reference design on purpose).',
+    },
+    {
+      label: 'Header: logo <img> over https at 200x71 linked to the firm site; "Call Now" label and a tel: link to 617-391-9001',
+      check() {
+        const m = lhMjml();
+        const header = m.slice(0, m.indexOf('<mj-divider'));
+        return header.includes('<img src="https://cdn.mcauto-images-production.sendgrid.net/') && header.includes('width="200" height="71"')
+          && header.includes('href="https://www.sweeneymerrigan.com"') && header.includes('>Call Now</div>')
+          && (header.match(lhPhoneLink) || []).length === 1;
+      },
+      description: 'The supplied logo URL was http://; it is stored as https:// so it is not blocked as mixed content. The phone is the firm\'s Boston number (617 area code; the brief\'s 613 was a typo).',
+    },
+    {
+      label: 'Double rule under the header: 2px ink then 1px accent; the card carries a 5px ink top border',
+      check() {
+        const m = lhMjml();
+        const c = lhTpl.letterhead.colors;
+        return c.ink === '#1A1818' && c.accent === '#EB150D'
+          && m.includes(`border-top="5px solid ${c.ink}"`)
+          && m.indexOf(`border-width="2px" border-color="${c.ink}"`) < m.indexOf(`border-width="1px" border-color="${c.accent}"`);
+      },
+      description: 'Palette sampled from the logo file (black wordmark, red bar). The rule order mirrors the reference design: heavy ink line, thin accent line.',
+    },
+    {
+      label: 'Headline renders escaped in the serif at 30px; an empty headline emits no headline block',
+      check() {
+        const withH = lhMjml();
+        const noH = lhMjml(lhTpl, { ...lhContent, headline: '' });
+        return withH.includes('font-size="30px"') && withH.includes('Headline &lt;probe&gt;')
+          && !noH.includes('font-size="30px"') && noH.includes('LhAboveProbe') && compileLh(lhTpl, { ...lhContent, headline: '' }).errors.length === 0;
+      },
+      description: 'The Headline field is optional: a blank field drops the block entirely instead of leaving an empty mj-text.',
+    },
+    {
+      label: 'CTA on: one mj-button with the brand fill and escaped text; CTA off: no mj-button, both body fields still render',
+      check() {
+        const on = lhMjml();
+        const off = lhMjml(lhTpl, { ...lhContent, cta: { ...lhCtaOn, on: false } });
+        // `<mj-button href=` — the mj-attributes default in <mj-head> is also an <mj-button> tag.
+        return (on.match(/<mj-button href=/g) || []).length === 1 && on.includes('background-color="#1A1818"') && on.includes('Call &lt;Now&gt;')
+          && on.indexOf('LhAboveProbe') < on.indexOf('<mj-button href=') && on.indexOf('<mj-button href=') < on.indexOf('LhBelowProbe')
+          && !off.includes('<mj-button href=') && off.includes('LhAboveProbe') && off.includes('LhBelowProbe');
+      },
+      description: 'The letterhead keeps the standard CTA module between the two body fields, through the shared buildCtaBlock.',
+    },
+    {
+      label: 'Sign-off: Sincerely, / The Sweeney Merrigan Team / Sweeney Merrigan Law, LLP / auto-linked phone — and the header logo is the only <img> in the email',
+      check() {
+        const m = lhMjml();
+        const sig = m.slice(m.indexOf('Sincerely,'));
+        return m.includes('Sincerely,') && sig.includes('The Sweeney Merrigan Team') && sig.includes('Sweeney Merrigan Law, LLP')
+          && (sig.match(lhPhoneLink) || []).length === 1 && (m.match(/<img /g) || []).length === 1
+          && m.indexOf('<img ') < m.indexOf('Sincerely,');
+      },
+      description: 'The reference design carried a small logo beside the sign-off; this template deliberately omits it.',
+    },
+    {
+      label: 'Sign-off line comes from the form: custom text renders escaped above the signature; empty omits the line and the signature takes over the top gap',
+      check() {
+        const custom = lhMjml(lhTpl, { ...lhContent, signoff: 'Warm <regards>,' });
+        const none = lhMjml(lhTpl, { ...lhContent, signoff: '' });
+        return custom.includes('Warm &lt;regards&gt;,') && !custom.includes('Sincerely,')
+          && custom.indexOf('Warm &lt;regards&gt;,') < custom.indexOf('The Sweeney Merrigan Team')
+          && custom.includes('padding="0 0 4px 0" font-size="20px"')
+          && !none.includes('Sincerely,') && none.includes('The Sweeney Merrigan Team')
+          && none.includes('padding="8px 0 4px 0" font-size="20px"')
+          && compileLh(lhTpl, { ...lhContent, signoff: '' }).errors.length === 0;
+      },
+      description: 'letterhead.signoff is only the default seeded into the Sign-off field when the template is picked; the builder renders whatever the field holds and never reads the config key.',
+    },
+    {
+      label: 'seedLetterheadDefaults fills an empty Sign-off field with the template default and leaves a typed value alone',
+      check() {
+        const before = els.signoff.value;
+        try {
+          els.signoff.value = '';
+          seedLetterheadDefaults(lhTpl.letterhead);
+          const seeded = els.signoff.value;
+          els.signoff.value = 'Kind regards,';
+          seedLetterheadDefaults(templates.lernerRoweV2.letterhead);
+          const kept = els.signoff.value;
+          return seeded === 'Sincerely,' && kept === 'Kind regards,';
+        } finally {
+          els.signoff.value = before;
+        }
+      },
+      description: 'Same only-when-empty policy as the referral defaults. The live field is restored afterwards; no input event fires, so nothing re-renders.',
+    },
+    {
+      label: 'Footer: lead-stage disclosure with {{CaseType.FriendlyName}}, {{Client.Email}}, {{{unsubscribe}}} and the Boston address, below the card on the canvas',
+      check() {
+        const m = lhMjml();
+        const afterCard = m.slice(m.indexOf('</mj-wrapper>'));
+        return afterCard.includes('{{CaseType.FriendlyName}}') && afterCard.includes('{{Client.Email}}') && afterCard.includes('{{{unsubscribe}}}')
+          && afterCard.includes('268 Summer Street, LL, Boston, MA 02210') && afterCard.includes('Sweeney Merrigan Law, LLP')
+          && m.includes('<mj-body background-color="#F4F2EE">') && !afterCard.includes('background-color="#f1f1f1"');
+      },
+      description: 'Promotional disclosure pattern (same shape as Postman Law). The two footer blocks sit outside the white card, on the page canvas, not on the standard layout\'s gray band.',
+    },
+    {
+      label: 'REPLACE_ logo renders the "SM logo" placeholder with no <img> and no logo link; render() would warn',
+      check() {
+        const forced = { ...lhTpl, letterhead: { ...lhTpl.letterhead, logoUrl: 'REPLACE_PROBE' } };
+        const m = lhMjml(forced);
+        return m.includes('>SM logo</td>') && !m.includes('<img ') && !m.includes('href="https://www.sweeneymerrigan.com"')
+          && isPlaceholderAsset(forced.letterhead.logoUrl);
+      },
+      description: 'Self-contained: forces the slot so it survives a logo swap. The placeholder is never wrapped in the logo link.',
+    },
+    {
+      label: 'templateFormLayout: letterhead shows the Headline, Sign-off and CTA segments with the CTA body tags; standard and referral templates hide Headline and Sign-off',
+      check() {
+        const lh = templateFormLayout(lhTpl, true, true);
+        const std = templateFormLayout(templates.postmanLaw, true, true);
+        const ref = templateFormLayout(templates.ndcWkReferral, true, true);
+        return lh.headlineSegHidden === false && lh.signoffSegHidden === false && lh.ctaSegHidden === false && lh.calloutSegHidden && lh.stepsSegHidden
+          && lh.bodyBelowSegHidden === false && lh.bodyAboveTag === 'above CTA' && lh.bodyBelowTag === 'below CTA'
+          && std.headlineSegHidden === true && std.signoffSegHidden === true && ref.headlineSegHidden === true && ref.signoffSegHidden === true;
+      },
+      description: 'The letterhead form is the standard form plus a Headline segment and a Sign-off segment; nothing else moves.',
+    },
+    {
+      label: 'buildCtaBlock: off emits \'\'; phone CTA targets _self with no rel; URL CTA targets _blank with rel=noopener; microcopy tightens the button padding',
+      check() {
+        const tpl = { ctaBackgroundColor: '#ED1C24', ctaTextColor: '#ffffff', ctaMicrocopyFontSize: '13px', ctaMicrocopyColor: '#6b6b6b' };
+        const off = buildCtaBlock({ on: false, text: 'x', href: '#', isPhone: false, microcopyHtml: '' }, tpl);
+        const phone = buildCtaBlock({ on: true, text: 'Call <us>', href: 'tel:5551234567', isPhone: true, microcopyHtml: '' }, tpl);
+        const url = buildCtaBlock({ on: true, text: 'Go', href: '{{link}}', isPhone: false, microcopyHtml: '<p>No obligation.</p>' }, tpl);
+        return off === ''
+          && phone.startsWith('        <mj-button href="tel:5551234567" target="_self" background-color="#ED1C24" color="#ffffff" padding="14px 0 18px 0">')
+          && phone.includes('Call &lt;us&gt;') && !phone.includes('rel=')
+          && url.startsWith('        <mj-button href="{{link}}" target="_blank" rel="noopener noreferrer" background-color="#ED1C24" color="#ffffff" padding="14px 0 6px 0">')
+          && url.includes('No obligation.');
+      },
+      description: 'The CTA block was extracted out of buildMjml so the letterhead layout can share it; this pins the exact attribute order and padding the standard layout shipped with.',
+    },
+    {
+      label: 'readLetterheadContent() / readCtaContent() mirror the live Headline and Sign-off fields and the CTA toggle state',
+      check() {
+        const c = readLetterheadContent();
+        return c.headline === (els.headline.value || '').trim() && c.signoff === (els.signoff.value || '').trim() && c.cta.on === ctaToggle.isOn()
+          && typeof c.bodyAboveHtml === 'string' && typeof c.bodyBelowHtml === 'string';
+      },
+      description: 'Form state reaches the pure builder only through the content object.',
+    },
+    {
+      label: 'DOM: #headlineSeg holds #headline, #signoffSeg holds #signoff; both are hidden unless a letterhead template is selected',
+      check() {
+        const letterhead = isLetterheadLayout(templates[els.template.value]);
+        return document.getElementById('headlineSeg').contains(els.headline) && document.getElementById('signoffSeg').contains(els.signoff)
+          && els.headlineSeg.hidden === !letterhead && els.signoffSeg.hidden === !letterhead;
+      },
+      description: 'Read-only DOM row; the selected template is never changed here.',
+    },
+  ]);
+
+  // --- Section 20c: Lerner & Rowe (LR) v2 — second letterhead entry ---
+  harnessSection(body, 'Letterhead template — Lerner & Rowe (LR) v2');
+  const lrV2 = templates.lernerRoweV2;
+  const lrV2Mjml = () => buildLetterheadMjml(lrV2, lhContent);
+  const lrPhoneLink = /<a [^>]*href="tel:8449771900"[^>]*>844-977-1900<\/a>/g;
+  renderPredicateFixtures(body, [
+    {
+      label: 'lernerRoweV2 is in the template picker as Lerner & Rowe (LR) - ENG - Promotional v2, layout letterhead',
+      check() {
+        return isLetterheadLayout(lrV2)
+          && [...templateSelect.options].some(o => o.value === 'lernerRoweV2' && o.textContent === 'Lerner & Rowe (LR) - ENG - Promotional v2');
+      },
+      description: 'The picker is built from the templates map, so the entry must exist with exactly this display name and the letterhead layout flag.',
+    },
+    {
+      label: 'LR v2 compiles with zero MJML warnings; header has the LR logo (200x72, linked to lernerandrowe.com), "Call Now" and a tel: link to 844-977-1900; sign-off repeats the number; the logo is the only <img>',
+      check() {
+        const m = lrV2Mjml();
+        const header = m.slice(0, m.indexOf('<mj-divider'));
+        const sig = m.slice(m.indexOf('Sincerely,'));
+        return mjml2html(m, { validationLevel: 'soft' }).errors.length === 0
+          && header.includes('699e1bba-1db6-4852-9378-b6664f350b89/536x193.png') && header.includes('width="200" height="72"')
+          && header.includes('href="https://lernerandrowe.com"') && header.includes('>Call Now</div>')
+          && (header.match(lrPhoneLink) || []).length === 1 && (sig.match(lrPhoneLink) || []).length === 1
+          && sig.includes('The Lerner &amp; Rowe Team') && sig.includes('Lerner &amp; Rowe Injury Attorneys')
+          && (m.match(/<img /g) || []).length === 1;
+      },
+      description: 'Same letterhead format as Sweeney Merrigan with the Lerner & Rowe logo file the standard LR banner already uses. Ampersands in the sign-off are HTML-escaped by the builder.',
+    },
+    {
+      label: 'LR v2 palette: ink #000000 and accent #FFF200 from the logo; CTA keeps the yellow fill with black text',
+      check() {
+        const m = lrV2Mjml();
+        const c = lrV2.letterhead.colors;
+        return c.ink === '#000000' && c.accent === '#FFF200'
+          && m.includes('border-top="5px solid #000000"') && m.includes('border-width="1px" border-color="#FFF200"')
+          && m.includes('background-color="#FFF200" color="#000000"');
+      },
+      description: 'Black wordmark, yellow mark. The button matches the standard LR entry (ctaBackgroundColor #FFF200, ctaTextColor #000000).',
+    },
+    {
+      label: 'LR v2 footer is byte-identical to the standard lernerRowe disclosure (Phoenix address, {{CaseType.FriendlyName}}); nothing from the Sweeney Merrigan entry leaks in',
+      check() {
+        const m = lrV2Mjml();
+        return lrV2.disclosureHtml === templates.lernerRowe.disclosureHtml && lrV2.unsubscribeHtml === templates.lernerRowe.unsubscribeHtml
+          && m.includes('11811 N. Tatum Blvd., Suite 1030, Phoenix, AZ 85028') && m.includes('{{CaseType.FriendlyName}}') && m.includes('{{{unsubscribe}}}')
+          && !m.includes('Sweeney') && !m.includes('617-391-9001') && !m.includes('Boston');
+      },
+      description: 'A clone must carry its own brand everywhere: footer, sign-off, header phone.',
+    },
+  ]);
+
   // --- Section 21: Partner newsletter mode (IDEA-010) ---
   harnessSection(body, 'Partner newsletter — ingest and unwrap');
   const PN_C = '<!' + '--';
@@ -7553,6 +8069,9 @@ function render() {
     if (tpl.bannerImageUrl && tpl.bannerImageUrl.startsWith('REPLACE_')) {
       warnings.push('Banner image URL is a placeholder — edit templates in index.html.');
     }
+    if (isLetterheadLayout(tpl) && isPlaceholderAsset(tpl.letterhead.logoUrl)) {
+      warnings.push('Header logo image is a placeholder — add a hosted image URL to this template in index.html.');
+    }
     if (isReferralLayout(tpl)) {
       const pending = referralAssetUrls(tpl.referral, stepsEnabled).filter(isPlaceholderAsset).length;
       if (pending) warnings.push(`${pending} header logo / step icon image${pending === 1 ? ' is a' : 's are'} placeholder${pending === 1 ? '' : 's'} — add hosted image URLs to this template in index.html.`);
@@ -7672,7 +8191,7 @@ function scheduleRender() {
   renderTimer = setTimeout(render, 150);
 }
 
-['template', 'preheader', 'ctaText', 'ctaDestination', 'calloutHeadline', 'calloutBody', 'calloutNote',
+['template', 'preheader', 'headline', 'signoff', 'ctaText', 'ctaDestination', 'calloutHeadline', 'calloutBody', 'calloutNote',
  'referralStep1', 'referralStep2', 'referralStep3', 'referralStep4'].forEach(id => {
   const el = document.getElementById(id);
   el.addEventListener('input', scheduleRender);
@@ -7867,13 +8386,18 @@ els.template.addEventListener('change', updateCtaPreview);
 // for a template and the two referral toggle states.
 function templateFormLayout(tpl, calloutOn, stepsOn) {
   if (!isReferralLayout(tpl)) {
+    // The Headline and Sign-off segments exist only for the letterhead
+    // layout; standard templates otherwise share its form.
     return { ctaSegHidden: false, calloutSegHidden: true, stepsSegHidden: true,
+             headlineSegHidden: !isLetterheadLayout(tpl), signoffSegHidden: !isLetterheadLayout(tpl),
              bodyBelowSegHidden: false, bodyAboveTag: 'above CTA', bodyBelowTag: 'below CTA' };
   }
   const avail = referralModuleAvailability(tpl.referral);
   const shown = referralSectionsShown(tpl.referral, calloutOn, stepsOn);
   return {
     ctaSegHidden: true,
+    headlineSegHidden: true,
+    signoffSegHidden: true,
     calloutSegHidden: !avail.callout,
     stepsSegHidden: !avail.steps,
     bodyBelowSegHidden: !shown.callout && !shown.steps,
@@ -7887,6 +8411,8 @@ function templateFormLayout(tpl, calloutOn, stepsOn) {
 function syncTemplateFormLayout() {
   const layout = templateFormLayout(templates[els.template.value], calloutEnabled, stepsEnabled);
   els.ctaSeg.hidden = layout.ctaSegHidden;
+  els.headlineSeg.hidden = layout.headlineSegHidden;
+  els.signoffSeg.hidden = layout.signoffSegHidden;
   els.calloutSeg.hidden = layout.calloutSegHidden;
   els.stepsSeg.hidden = layout.stepsSegHidden;
   els.bodyBelowSeg.hidden = layout.bodyBelowSegHidden;
@@ -7903,6 +8429,14 @@ function applyTemplateLayout() {
   const tpl = templates[els.template.value];
   syncTemplateFormLayout();
   if (isReferralLayout(tpl) && tpl.referral.defaults) seedReferralDefaults(tpl.referral.defaults);
+  if (isLetterheadLayout(tpl)) seedLetterheadDefaults(tpl.letterhead);
+}
+
+// Seeds the Sign-off field from the template's default, only when the field
+// is empty — same policy as seedReferralDefaults, so switching templates
+// never overwrites a line the marketer has already typed.
+function seedLetterheadDefaults(l) {
+  if (!els.signoff.value.trim()) els.signoff.value = l.signoff || '';
 }
 
 // Fills only the fields that are empty, so switching templates never
