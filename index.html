@@ -3979,6 +3979,36 @@ const NEWSLETTER_BLOCK_TYPES = {
     ],
     build: buildNlIntroLetter,
   },
+  statStrip: {
+    label: 'Stat strip',
+    defaults: () => ({ stat1Number: '', stat1Label: '', stat2Number: '', stat2Label: '', stat3Number: '', stat3Label: '' }),
+    textFields: ['stat1Number', 'stat1Label', 'stat2Number', 'stat2Label', 'stat3Number', 'stat3Label'],
+    fields: [
+      { key: 'stat1Number', label: 'Stat 1 number', kind: 'text', placeholder: 'e.g. $1.1M', hint: 'Keep numbers short (e.g. $1.1M) — all three stay on one row on phones.' },
+      { key: 'stat1Label', label: 'Stat 1 label', kind: 'text', placeholder: 'e.g. Raised in one day' },
+      { key: 'stat2Number', label: 'Stat 2 number', kind: 'text' },
+      { key: 'stat2Label', label: 'Stat 2 label', kind: 'text' },
+      { key: 'stat3Number', label: 'Stat 3 number', kind: 'text' },
+      { key: 'stat3Label', label: 'Stat 3 label', kind: 'text' },
+    ],
+    build: buildNlStatStrip,
+  },
+  promoBand: {
+    label: 'Promo band',
+    defaults: () => ({ imageMode: 'image', imageUrl: '', imageAlt: '', headline: '', line: '', buttonLabel: '', buttonUrl: '' }),
+    textFields: ['headline', 'line', 'buttonLabel'],
+    imageUrls: p => p.imageMode === 'image' ? [p.imageUrl] : [],
+    fields: [
+      { key: 'imageMode', label: 'Image', kind: 'select', options: [['image', 'With image (600×200)'], ['none', 'No image']] },
+      { key: 'imageUrl', label: 'Image URL', kind: 'url', showWhen: p => p.imageMode === 'image', placeholder: 'https://…', hint: 'Paste a hosted https:// image. Empty shows a placeholder.' },
+      { key: 'imageAlt', label: 'Image alt text', kind: 'text', showWhen: p => p.imageMode === 'image' },
+      { key: 'headline', label: 'Headline', kind: 'text' },
+      { key: 'line', label: 'Line', kind: 'text' },
+      { key: 'buttonLabel', label: 'Button label', kind: 'text', placeholder: 'e.g. Learn more' },
+      { key: 'buttonUrl', label: 'Button URL', kind: 'url', placeholder: 'https://…', hint: 'https://…, a phone number, or a Moosend *|TAG|*. Needs a label too.' },
+    ],
+    build: buildNlPromoBand,
+  },
 };
 
 // Pure. Image for a card slot: a real URL gives a fluid escaped img, an empty
@@ -4101,6 +4131,56 @@ ${text}      </mj-column>
 `;
 }
 
+// Pure. One to three number + label cards in an mj-group so they stay on one
+// row on phones. A pair with both parts empty is dropped and the rest share
+// the width. Positional column padding makes the ~10px gaps while the outer
+// edges stay flush with the full-width cards; inner-border/inner-background
+// draw the card inside that padding.
+function buildNlStatStrip(tpl, props) {
+  const c = tpl.newsletter.colors;
+  const stats = [1, 2, 3].map(i => ({ n: String(props['stat' + i + 'Number'] ?? '').trim(), l: String(props['stat' + i + 'Label'] ?? '').trim() })).filter(x => x.n || x.l);
+  const k = stats.length;
+  if (!k) return '';
+  const w = k === 3 ? '33.33%' : k === 2 ? '50%' : '100%';
+  const pads = k === 3 ? ['0 7px 0 0', '0 3px', '0 0 0 7px'] : k === 2 ? ['0 5px 0 0', '0 0 0 5px'] : ['0'];
+  const cols = stats.map((x, i) => {
+    const num = x.n ? `          <mj-text css-class="nl-stat-num" align="center" padding="20px 10px 4px 10px" font-size="30px" font-weight="700" line-height="1.2" color="${c.ink}">${escapeHtml(x.n)}</mj-text>
+` : '';
+    const lab = x.l ? `          <mj-text css-class="nl-stat-label" align="center" padding="0 10px 20px 10px" font-size="11px" letter-spacing="1.5px" text-transform="uppercase" line-height="1.5" color="${c.muted}">${escapeHtml(x.l)}</mj-text>
+` : '';
+    return `        <mj-column width="${w}" padding="${pads[i]}" inner-background-color="${c.card}" inner-border-top="4px solid ${c.accent}" inner-border-left="1px solid ${c.cardBorder}" inner-border-right="1px solid ${c.cardBorder}" inner-border-bottom="1px solid ${c.cardBorder}" vertical-align="top">
+${num}${lab}        </mj-column>
+`;
+  }).join('');
+  return `    <mj-section padding="0">
+      <mj-group>
+${cols}      </mj-group>
+    </mj-section>
+`;
+}
+
+// Pure. White card with a 4px yellow top border: optional 600x200 image
+// (placeholder when the URL is empty), headline, one line and a button.
+function buildNlPromoBand(tpl, props) {
+  const c = tpl.newsletter.colors;
+  const img = props.imageMode === 'image' ? `    <mj-section padding="0">
+      <mj-column>${nlSlot(nlImage(props.imageUrl, props.imageAlt || props.headline, 600, 200, 'Promo image 600&times;200'))}</mj-column>
+    </mj-section>
+` : '';
+  const headline = String(props.headline ?? '').trim();
+  const line = String(props.line ?? '').trim();
+  const text = (headline ? `        <mj-text padding="0 0 10px 0" font-size="24px" font-weight="700" line-height="1.25" color="${c.ink}">${escapeHtml(headline)}</mj-text>
+` : '') + (line ? `        <mj-text padding="0 0 6px 0" font-size="16px" color="${c.ink}">${escapeHtml(line)}</mj-text>
+` : '') + nlButton(props.buttonLabel, props.buttonUrl, tpl, { align: 'left' });
+  return `    <mj-wrapper padding="0" border-top="4px solid ${c.accent}" border-left="1px solid ${c.cardBorder}" border-right="1px solid ${c.cardBorder}" border-bottom="1px solid ${c.cardBorder}" background-color="${c.card}">
+${img}    <mj-section padding="26px 30px 26px 30px" css-class="nl-pad">
+      <mj-column>
+${text}      </mj-column>
+    </mj-section>
+    </mj-wrapper>
+`;
+}
+
 // Pure. Yellow 12x22 rectangle beside a letter-spaced caps label.
 function buildNlSectionHeader(tpl, props) {
   const c = tpl.newsletter.colors;
@@ -4199,7 +4279,7 @@ function buildNewsletterMjml(tpl, content) {
   <mj-head>
     ${buildMjmlHeadPreamble(content.preheader, content.promoJsonLd)}
     <mj-style>
-      @media only screen and (max-width:480px) { .nl-pad > table > tbody > tr > td { padding-left: 20px !important; padding-right: 20px !important; } }
+      @media only screen and (max-width:480px) { .nl-pad > table > tbody > tr > td { padding-left: 20px !important; padding-right: 20px !important; } .nl-stat-num div { font-size: 20px !important; } .nl-stat-label div { font-size: 9px !important; letter-spacing: 1px !important; } }
     </mj-style>
     <mj-attributes>
       <mj-all font-family="${DEFAULT_FONT}" />
@@ -7396,7 +7476,9 @@ function renderTestHarness() {
     nlcBlock('article', { layout: 'imageRight', headline: 'NlcRight', imageUrl: '' }, 'c5'),
     nlcBlock('article', { layout: 'compact', headline: 'NlcCompact', linkStyle: 'link', linkLabel: 'NlcLink', linkUrl: '*|ARCHIVE|*' }, 'c6'),
     nlcBlock('sectionHeader', { label: 'NlcHdrB' }, 'c7'),
-    // TASK-057 / TASK-058: append one block of each new type here
+    nlcBlock('statStrip', { stat1Number: 'NlcS1', stat1Label: 'one', stat2Number: 'NlcS2', stat2Label: 'two', stat3Number: 'NlcS3', stat3Label: 'three' }, 'k1'),
+    nlcBlock('promoBand', { imageMode: 'image', imageUrl: '', headline: 'NlcPromo', line: 'x', buttonLabel: 'Go', buttonUrl: 'https://x.test' }, 'k2'),
+    // TASK-058: append one block of the new type here
   ];
   const nlcContent = (blocks = nlcIssue(), extra = {}) => ({ preheader: 'NlcPre', promoJsonLd: '', issueLabel: 'NlcIssue', spanishUrl: 'https://example.com/es', year: 2026, blocks, ...extra });
   const nlcMjml = (c = nlcContent()) => buildNewsletterMjml(nlcTpl, c);
@@ -7407,7 +7489,7 @@ function renderTestHarness() {
     {
       label: 'Contract: ordering — a mixed issue renders blocks in array order, and reversing the array reverses the output',
       check() {
-        const names = ['NlcHdrA', 'NlcIntro', 'NlcTop', 'NlcLeft', 'NlcRight', 'NlcCompact', 'NlcHdrB'];
+        const names = ['NlcHdrA', 'NlcIntro', 'NlcTop', 'NlcLeft', 'NlcRight', 'NlcCompact', 'NlcHdrB', 'NlcS1', 'NlcPromo'];
         const fwd = nlcMjml();
         const rev = nlcMjml(nlcContent(nlcIssue().reverse()));
         return nlcOrder(fwd, names) && nlcOrder(rev, names.slice().reverse());
@@ -7494,10 +7576,10 @@ function renderTestHarness() {
         const accent = nlcCount(h, '2px dashed ' + nlcTpl.newsletter.colors.accent);
         const m = nlcMjml(c);
         const w = newsletterWarnings(nlcTpl, c).find(x => x.includes('no image')) || '';
-        return dashed === 3 && accent === mast && w.startsWith('3 blocks have no image')
-          && nlcCount(m, 'width="600" style="width:100%;max-width:600px;') === 1 && nlcCount(m, 'width="268" style="width:100%;max-width:268px;') === 2;
+        return dashed === 4 && accent === mast && w.startsWith('4 blocks have no image')
+          && nlcCount(m, 'width="600" style="width:100%;max-width:600px;') === 2 && nlcCount(m, 'width="268" style="width:100%;max-width:268px;') === 2;
       },
-      description: 'Intro letter, image-left and image-right with no URL each render a dashed placeholder (the https image-top block does not), and the warning count equals the placeholder count.',
+      description: 'Intro letter, promo band, image-left and image-right with no URL each render a dashed placeholder (the https image-top block does not), and the warning count equals the placeholder count.',
     },
     {
       label: 'Contract: purity — buildNewsletterMjml does not mutate content and is deterministic',
@@ -7533,6 +7615,112 @@ function renderTestHarness() {
         return Object.values(NEWSLETTER_BLOCK_TYPES).every(def => def.fields.every(f => f.kind !== 'rich' || !f.showWhen));
       },
       description: 'Rich fields are sanitized when their editor mounts, so a showWhen-hidden rich field would keep unsanitized HTML. No registry entry may put showWhen on a rich field.',
+    },
+  ]);
+
+  // --- Section 20h: Newsletter layout — stat strip and promo band ---
+  harnessSection(body, 'Newsletter layout — stat strip and promo band');
+  const nlsStat = (props) => buildNewsletterBlock(nlcTpl, nlcBlock('statStrip', props, 's'));
+  const nlsPromo = (props) => buildNewsletterBlock(nlcTpl, nlcBlock('promoBand', props, 'p'));
+  const nlsFull = { stat1Number: 'S1num', stat1Label: 'S1lab', stat2Number: 'S2num', stat2Label: 'S2lab', stat3Number: 'S3num', stat3Label: 'S3lab' };
+  renderPredicateFixtures(body, [
+    {
+      label: 'Newsletter stat strip: three filled stats render three mj-columns at 33.33% inside one mj-group, escaped',
+      check() {
+        const m = nlsStat({ ...nlsFull, stat2Number: '<b>&' });
+        return nlcCount(m, '<mj-group>') === 1 && nlcCount(m, '<mj-column ') === 3 && nlcCount(m, 'width="33.33%"') === 3
+          && m.includes('&lt;b&gt;&amp;') && !m.includes('<b>') && nlcOrder(m, ['S1num', 'S1lab', '&lt;b&gt;&amp;', 'S2lab', 'S3num', 'S3lab'])
+          && m.includes('padding="0 7px 0 0"') && m.includes('padding="0 3px"') && m.includes('padding="0 0 0 7px"');
+      },
+      description: 'Three stats share one mj-group at a third of the width each, with positional padding for the gaps; text is escaped.',
+    },
+    {
+      label: 'Newsletter stat strip: an all-empty pair is dropped and the rest share the width (2 → 50%, 1 → 100%)',
+      check() {
+        const two = nlsStat({ ...nlsFull, stat2Number: '  ', stat2Label: '' });
+        const one = nlsStat({ stat3Number: 'Only', stat3Label: '' });
+        const half = nlsStat({ stat1Number: 'A', stat1Label: '', stat2Number: '', stat2Label: 'B' });
+        return nlcCount(two, '<mj-column ') === 2 && nlcCount(two, 'width="50%"') === 2 && !two.includes('S2num') && two.includes('S3num')
+          && nlcCount(one, '<mj-column ') === 1 && nlcCount(one, 'width="100%"') === 1 && one.includes('Only') && !one.includes('nl-stat-label')
+          && nlcCount(half, 'nl-stat-num') === 1 && nlcCount(half, 'nl-stat-label') === 1;
+      },
+      description: 'A pair with both parts empty disappears; a pair with one part keeps only that part.',
+    },
+    {
+      label: 'Newsletter stat strip: an all-empty strip is omitted',
+      check() {
+        return nlsStat({}) === '' && nlsStat({ stat1Number: ' ', stat2Label: '  ' }) === ''
+          && !nlcMjml(nlcContent([nlcBlock('statStrip', {}, 'z')])).includes('<mj-group>');
+      },
+      description: 'No stat text means no card, no mj-group and no spacer.',
+    },
+    {
+      label: 'Newsletter stat strip: cards carry the white fill, 1px #E5E5E5 sides and 4px #FFF200 top',
+      check() {
+        const m = nlsStat(nlsFull);
+        return nlcCount(m, 'inner-background-color="#ffffff"') === 3 && nlcCount(m, 'inner-border-top="4px solid #FFF200"') === 3
+          && nlcCount(m, 'inner-border-left="1px solid #E5E5E5"') === 3 && nlcCount(m, 'inner-border-right="1px solid #E5E5E5"') === 3
+          && nlcCount(m, 'inner-border-bottom="1px solid #E5E5E5"') === 3;
+      },
+      description: 'Each stat column draws its own card through inner-* attributes.',
+    },
+    {
+      label: 'Newsletter stat strip: mj-group keeps the stat columns at their inline percentage width on mobile and compiles with zero MJML warnings',
+      check() {
+        const r = compileNl(nlcContent([nlcBlock('statStrip', nlsFull, 'g')]));
+        const h = r.html;
+        const cols = h.match(/class="mj-column-per-33-33 mj-outlook-group-fix" style="[^"]*width:33\.33%;"/g) || [];
+        const at = h.indexOf('class="mj-column-per-33-33');
+        const grp = /class="mj-column-per-100 mj-outlook-group-fix" style="[^"]*display:inline-block;width:100%;/.test(h.slice(Math.max(0, at - 400), at));
+        return Array.isArray(r.errors) && r.errors.length === 0 && cols.length === 3 && grp && h.includes('.mj-outlook-group-fix { width:100% !important; }')
+          && h.includes('@media only screen and (min-width:480px)') && h.includes('border-top:4px solid #FFF200');
+      },
+      description: 'Compiled columns carry an inline width:33.33% inside a group wrapper, and the stacking rule only applies from 480px up, so they do not stack on phones. A FAIL means MJML changed its group markup.',
+    },
+    {
+      label: 'Newsletter stat strip: the 480px media rule steps .nl-stat-num down to 20px',
+      check() {
+        const m = nlcMjml(nlcContent([nlcBlock('statStrip', nlsFull, 'm')]));
+        const rule = (m.match(/@media only screen and \(max-width:480px\) \{[^\n]*\}/) || [''])[0];
+        return /\.nl-stat-num div \{ font-size: 20px !important; \}/.test(rule) && /\.nl-stat-label div \{ font-size: 9px !important;/.test(rule)
+          && m.includes('css-class="nl-stat-num"') && m.includes('font-size="30px"');
+      },
+      description: 'Desktop keeps 30px; the mobile rule steps the number down by class.',
+    },
+    {
+      label: 'Newsletter promo band: with image renders the 600x200 slot under the yellow top border; empty URL renders the placeholder',
+      check() {
+        const real = nlsPromo({ imageUrl: 'https://cdn.example.com/p.png', headline: 'PromoH' });
+        const empty = nlsPromo({ imageUrl: '', headline: 'PromoH' });
+        return real.includes('border-top="4px solid #FFF200"') && real.includes('width="600" height="200"') && real.includes('cdn.example.com/p.png') && !real.includes('2px dashed')
+          && nlcOrder(real, ['border-top="4px solid #FFF200"', '<img', '>PromoH<'])
+          && empty.includes('2px dashed #9A968E') && empty.includes('Promo image 600&times;200') && nlcOrder(empty, ['border-top', 'Promo image', '>PromoH<']);
+      },
+      description: 'The image sits first inside the top-bordered wrapper; an empty URL shows the labelled dashed placeholder at the same size.',
+    },
+    {
+      label: 'Newsletter promo band: no-image mode renders no slot and is not counted by the image warning',
+      check() {
+        const none = nlsPromo({ imageMode: 'none', headline: 'PromoH', imageUrl: '' });
+        const wOf = (mode) => newsletterWarnings(nlcTpl, nlcContent([{ id: 'w', type: 'promoBand', props: { imageMode: mode, imageUrl: '', headline: 'H' } }])).filter(x => x.includes('no image'));
+        return !none.includes('<img') && !none.includes('dashed') && !none.includes('Promo image') && none.includes('>PromoH<') && none.includes('border-top="4px solid #FFF200"')
+          && wOf('none').length === 0 && wOf('image').length === 1 && wOf('image')[0].startsWith('1 block has no image');
+      },
+      description: 'With the image setting off nothing image-related renders and the warning stays quiet; with it on and an empty URL the block is counted.',
+    },
+    {
+      label: 'Newsletter promo band: empty headline, line or button drop out; button needs label and URL; all-empty band omitted',
+      check() {
+        const only = nlsPromo({ imageMode: 'none', line: 'OnlyLine' });
+        const lbl = nlsPromo({ imageMode: 'none', headline: 'H', buttonLabel: 'Go', buttonUrl: '' });
+        const url = nlsPromo({ imageMode: 'none', headline: 'H', buttonLabel: '', buttonUrl: 'https://x.test' });
+        const both = nlsPromo({ imageMode: 'none', headline: 'H', buttonLabel: 'Go', buttonUrl: 'https://x.test' });
+        return only.includes('OnlyLine') && !only.includes('font-size="24px"') && !only.includes('mj-button')
+          && !lbl.includes('mj-button') && !lbl.includes('>Go<') && !url.includes('mj-button') && !url.includes('x.test')
+          && both.includes('mj-button') && both.includes('href="https://x.test"')
+          && nlsPromo({}) === '' && nlsPromo({ imageMode: 'none' }) === '' && nlsPromo({ imageMode: 'image', imageUrl: 'https://cdn.example.com/p.png' }) === '';
+      },
+      description: 'Only filled parts render; the button needs both label and URL; a band with no text (even with an image URL) is left out.',
     },
   ]);
 

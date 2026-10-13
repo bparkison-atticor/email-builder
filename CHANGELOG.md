@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-10-13 — Added: newsletter Stat strip and Promo band blocks
+
+Two new Section types for the Lerner Rowe newsletter. Other templates are unchanged.
+
+### Added
+- **Stat strip** (`statStrip`, `buildNlStatStrip`): one to three number and label cards (white, 1px border, 4px yellow top rule) wrapped in `mj-group`, so the cards stay on one row on phones. A 480px media rule steps the number from 30px to 20px (`.nl-stat-num`) and the label to 9px. A pair with both parts empty is dropped and the rest share the width (33.33% / 50% / 100%); an all-empty strip is left out.
+- **Promo band** (`promoBand`, `buildNlPromoBand`): white card with a 4px yellow top border, an `imageMode` setting (with image, 600x200, or no image), a headline, one line and an optional button (needs label and URL). With the image setting on and an empty URL it shows the dashed 600x200 placeholder, counted in the "N blocks have no image" notice.
+- The Section 20g builder-contract fixture now includes a stat strip and a promo band (placeholder, dashed and 600-wide counts updated).
+- Harness: new section "Newsletter layout — stat strip and promo band" (Section 20h) with 9 rows, including one that pins the compiled `mj-group` markup (inline `width:33.33%` columns, no stacking below 480px).
+- The harness now has 451 rows (441 + 9 new rows + 1 Section 16 doc-anchor row).
+
+### Changed
+- Docs: CODE-PATTERNS (mj-group pattern under `NEWSLETTER_BLOCK_TYPES`), ARCHITECTURE (Newsletter layout bullet) and README (newsletter steps) describe both blocks.
+- The Mac snapshot (`EmailBuilder-Mac/index.html`) is refreshed from root.
+
 ## 2026-10-13 — Tests: newsletter builder contract
 
 Harness-only change. Production output is unchanged for every template.
