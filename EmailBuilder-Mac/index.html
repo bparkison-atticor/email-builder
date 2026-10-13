@@ -7384,6 +7384,158 @@ function renderTestHarness() {
     },
   ]);
 
+  // --- Section 20g: Newsletter layout — builder contract ---
+  harnessSection(body, 'Newsletter layout — builder contract');
+  const nlcTpl = templates.lernerRoweNewsletter;
+  const nlcBlock = (type, props, id) => ({ id, type, props: { ...NEWSLETTER_BLOCK_TYPES[type].defaults(), ...props } });
+  const nlcIssue = () => [
+    nlcBlock('sectionHeader', { label: 'NlcHdrA' }, 'c1'),
+    nlcBlock('introLetter', { eyebrow: 'NlcEyebrow', headline: 'NlcIntro', para1Html: '<p>NlcP1 <a href="*|FNAME|*">tag link</a></p>', para2Html: '<p>NlcP2</p>', heroUrl: '' }, 'c2'),
+    nlcBlock('article', { layout: 'imageTop', headline: 'NlcTop', imageUrl: 'https://cdn.example.com/top.png' }, 'c3'),
+    nlcBlock('article', { layout: 'imageLeft', headline: 'NlcLeft', imageUrl: '' }, 'c4'),
+    nlcBlock('article', { layout: 'imageRight', headline: 'NlcRight', imageUrl: '' }, 'c5'),
+    nlcBlock('article', { layout: 'compact', headline: 'NlcCompact', linkStyle: 'link', linkLabel: 'NlcLink', linkUrl: '*|ARCHIVE|*' }, 'c6'),
+    nlcBlock('sectionHeader', { label: 'NlcHdrB' }, 'c7'),
+    // TASK-057 / TASK-058: append one block of each new type here
+  ];
+  const nlcContent = (blocks = nlcIssue(), extra = {}) => ({ preheader: 'NlcPre', promoJsonLd: '', issueLabel: 'NlcIssue', spanishUrl: 'https://example.com/es', year: 2026, blocks, ...extra });
+  const nlcMjml = (c = nlcContent()) => buildNewsletterMjml(nlcTpl, c);
+  const compileNl = (c = nlcContent()) => mjml2html(nlcMjml(c), { validationLevel: 'soft' });
+  const nlcOrder = (str, needles) => needles.every(n => str.includes(n)) && needles.every((n, i) => i === 0 || str.indexOf(needles[i - 1]) < str.indexOf(n));
+  const nlcCount = (str, needle) => str.split(needle).length - 1;
+  renderPredicateFixtures(body, [
+    {
+      label: 'Contract: ordering — a mixed issue renders blocks in array order, and reversing the array reverses the output',
+      check() {
+        const names = ['NlcHdrA', 'NlcIntro', 'NlcTop', 'NlcLeft', 'NlcRight', 'NlcCompact', 'NlcHdrB'];
+        const fwd = nlcMjml();
+        const rev = nlcMjml(nlcContent(nlcIssue().reverse()));
+        return nlcOrder(fwd, names) && nlcOrder(rev, names.slice().reverse());
+      },
+      description: 'Blocks render in array order; reversing the array reverses the MJML.',
+    },
+    {
+      label: 'Contract: empty-block omission — an all-empty block of every type leaves no card and no extra gap',
+      check() {
+        const base = nlcMjml();
+        const empties = Object.keys(NEWSLETTER_BLOCK_TYPES).map((t, i) => nlcBlock(t, {}, 'e' + i));
+        const blocks = nlcIssue();
+        blocks.splice(2, 0, ...empties);
+        blocks.push(...empties);
+        const withEmpties = nlcMjml(nlcContent(blocks));
+        return empties.length >= 3 && withEmpties === base && nlcCount(withEmpties, '<mj-spacer') === nlcCount(base, '<mj-spacer');
+      },
+      description: 'Empty blocks of every registered type produce byte-identical MJML, so no card and no spacer is left behind.',
+    },
+    {
+      label: 'Contract: empty-block omission — a block with only a headline keeps the card and drops kicker, body and link',
+      check() {
+        const m = nlcMjml(nlcContent([nlcBlock('article', { layout: 'compact', headline: 'NlcOnly' }, 'o1')]));
+        const full = nlcMjml(nlcContent([nlcBlock('article', { layout: 'compact', headline: 'NlcOnly', kicker: 'NlcKick', bodyHtml: '<p>NlcBody</p>', linkLabel: 'NlcBtn', linkUrl: 'https://example.com/b' }, 'o2')]));
+        return m.includes('NlcOnly') && m.includes('mj-wrapper') && !m.includes('NlcKick') && !m.includes('NlcBody') && !m.includes('NlcBtn') && !m.includes('example.com/b')
+          && full.includes('NlcKick') && full.includes('NlcBody') && full.includes('NlcBtn');
+      },
+      description: 'A partially filled block keeps its card and only the filled parts; the same block with every field filled shows them all.',
+    },
+    {
+      label: 'Contract: escaping — every plain-text field and the issue label are HTML-escaped',
+      check() {
+        const probe = '<x>"&' + "'";
+        const esc = '&lt;x&gt;&quot;&amp;&#39;';
+        const bad = [];
+        for (const [type, def] of Object.entries(NEWSLETTER_BLOCK_TYPES)) {
+          const urls = {};
+          for (const fld of def.fields) if (fld.kind === 'url') urls[fld.key] = 'https://example.com/u';
+          for (const key of def.textFields.filter(k => !k.endsWith('Html'))) {
+            const m = nlcMjml(nlcContent([nlcBlock(type, { ...urls, [key]: probe }, 'p')], { issueLabel: '', spanishUrl: '' }));
+            if (!m.includes(esc) || m.includes('<x>')) bad.push(type + '.' + key);
+          }
+        }
+        const lm = nlcMjml(nlcContent([], { issueLabel: probe }));
+        if (!lm.includes(esc) || lm.includes('<x>')) bad.push('issueLabel');
+        return bad.length === 0;
+      },
+      description: 'Each registered plain-text field (and the wrapper issue label) renders escaped and never as raw markup. A FAIL means a builder interpolates a text prop without escapeHtml.',
+    },
+    {
+      label: 'Contract: escaping — rich fields keep bold, italic, lists and links',
+      check() {
+        const rich = '<p><strong>NlcBold</strong> <em>NlcItal</em></p><ul><li>NlcItem</li></ul><p><a href="https://example.com/r">NlcRichLink</a></p>';
+        const m = nlcMjml(nlcContent([nlcBlock('article', { layout: 'compact', headline: 'H', bodyHtml: rich }, 'r1')]));
+        return m.includes('NlcBold') && /<(strong|b)\b/.test(m) && /<(em|i)\b/.test(m) && m.includes('<li') && m.includes('href="https://example.com/r"') && m.includes('NlcRichLink');
+      },
+      description: 'Rich body HTML is converted, not escaped: inline emphasis, list items and links survive.',
+    },
+    {
+      label: 'Contract: Moosend tags — *|ARCHIVE|*, *|UNSUB|* and a *|FNAME|* body link survive mjml2html unchanged',
+      check() {
+        const h = compileNl().html;
+        return nlcCount(h, 'href="*|ARCHIVE|*"') === 2 && nlcCount(h, 'href="*|UNSUB|*"') === 1 && nlcCount(h, 'href="*|FNAME|*"') === 1;
+      },
+      description: 'The utility-row and compact-link archive tags, the footer unsubscribe tag and a body-link merge tag all reach the compiled HTML as raw hrefs.',
+    },
+    {
+      label: 'Contract: Moosend tags — moosendPreviewLinks maps only the two wrapper tags; *|FNAME|* stays',
+      check() {
+        const h = compileNl().html;
+        const p = moosendPreviewLinks(h + ' *|ARCHIVE|* text');
+        return nlcCount(p, 'href="#moosend-preview"') === 3 && !p.includes('href="*|ARCHIVE|*"') && !p.includes('href="*|UNSUB|*"')
+          && nlcCount(p, 'href="*|FNAME|*"') === 1 && p.endsWith(' *|ARCHIVE|* text');
+      },
+      description: 'The preview mapping rewrites exact ARCHIVE and UNSUB hrefs only; other merge tags and non-href text are untouched.',
+    },
+    {
+      label: 'Contract: placeholders — each empty image slot renders its dashed placeholder at size and the count equals newsletterWarnings',
+      check() {
+        const c = nlcContent();
+        const h = compileNl(c).html;
+        const dashed = nlcCount(h, '2px dashed #9A968E');
+        const mast = isPlaceholderAsset(nlcTpl.newsletter.logoUrl) ? 1 : 0;
+        const accent = nlcCount(h, '2px dashed ' + nlcTpl.newsletter.colors.accent);
+        const m = nlcMjml(c);
+        const w = newsletterWarnings(nlcTpl, c).find(x => x.includes('no image')) || '';
+        return dashed === 3 && accent === mast && w.startsWith('3 blocks have no image')
+          && nlcCount(m, 'width="600" style="width:100%;max-width:600px;') === 1 && nlcCount(m, 'width="268" style="width:100%;max-width:268px;') === 2;
+      },
+      description: 'Intro letter, image-left and image-right with no URL each render a dashed placeholder (the https image-top block does not), and the warning count equals the placeholder count.',
+    },
+    {
+      label: 'Contract: purity — buildNewsletterMjml does not mutate content and is deterministic',
+      check() {
+        const deepFreeze = (o) => { Object.values(o).forEach(v => { if (v && typeof v === 'object') deepFreeze(v); }); return Object.freeze(o); };
+        const c = deepFreeze(nlcContent());
+        const snap = JSON.stringify(c);
+        let a, b;
+        try { a = nlcMjml(c); b = nlcMjml(c); } catch (e) { return false; }
+        return a === b && JSON.stringify(c) === snap && a === nlcMjml(nlcContent());
+      },
+      description: 'A deep-frozen content object builds twice to identical strings (a mutation would throw in strict module code) and matches a fresh equal content.',
+    },
+    {
+      label: 'Contract: full issue compiles with zero MJML errors',
+      check() {
+        const r = compileNl();
+        return Array.isArray(r.errors) && r.errors.length === 0 && r.html.length > 1000;
+      },
+      description: 'The mixed issue compiles under soft validation with an empty errors list.',
+    },
+    {
+      label: 'Contract: no SendGrid tokens — the compiled issue contains no {{ and no {{{unsubscribe}}}',
+      check() {
+        const h = compileNl().html;
+        return !h.includes('{{') && !h.includes('{{{unsubscribe}}}');
+      },
+      description: 'A Moosend issue must never carry a Handlebars token; SendGrid-only tokens belong to the other templates.',
+    },
+    {
+      label: 'Contract: registry — no rich field is conditionally shown (covers FIND-SPRINT-016-13)',
+      check() {
+        return Object.values(NEWSLETTER_BLOCK_TYPES).every(def => def.fields.every(f => f.kind !== 'rich' || !f.showWhen));
+      },
+      description: 'Rich fields are sanitized when their editor mounts, so a showWhen-hidden rich field would keep unsanitized HTML. No registry entry may put showWhen on a rich field.',
+    },
+  ]);
+
   // --- Section 21: Partner newsletter mode (IDEA-010) ---
   harnessSection(body, 'Partner newsletter — ingest and unwrap');
   const PN_C = '<!' + '--';
