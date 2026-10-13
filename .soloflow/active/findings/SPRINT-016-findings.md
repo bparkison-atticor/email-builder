@@ -1,7 +1,7 @@
 ---
 sprint: SPRINT-016
-pending_count: 7
-last_updated: 2026-10-13T17:30:00Z
+pending_count: 15
+last_updated: 2026-10-13T18:30:00Z
 ---
 
 # Findings Queue
@@ -75,4 +75,84 @@ SPRINT-016 started with missing infra: playwright; tests deferred.
 - **location:** index.html:6716
 - **description:** Two problems in harness row 8 ("nlHref sanitizes like the link allowlist..."), introduced in 96289b1. (1) The assertion `nlHref('	 {{x}}') === '#'` puts a literal tab byte inside the JS string literal, so in an editor it looks like plain spaces. It also does not exercise the new control-character strip, because `.trim()` already removes the leading tab before the guard runs. A case like `'{\t{x}}'` would cover the strip. (2) The row's description still reads "Marketer-typed link values go through the same scheme allowlist as the rich-text links." `nlHref` now deliberately departs from that allowlist for `{{` tokens, which `PassthroughLink.sanitize` passes through.
 - **suggested_action:** Replace the literal tab with `'\t {{x}}'`, or with `'{\t{x}}'` to exercise the strip. Append to the description: "except Handlebars tokens, which become # because Moosend never fills them."
+- **resolved_by:**
+
+## FIND-SPRINT-016-8
+- **source:** TASK-054 (verifier)
+- **type:** bug
+- **severity:** medium
+- **status:** open
+- **location:** index.html:9312
+- **description:** `addNewsletterBlock()` focuses `card.querySelector('input, select')`. For a block type whose first field is `kind: 'rich'`, that selector matches the hidden `<input>` inside Quill snow's `.ql-tooltip` (it is inside the host, before any later text/select field). `focus()` on that visibility:hidden input does nothing, so focus lands on `document.body`. Reproduced with an instrumented copy that registered a rich-only block type: after Add section, `document.activeElement` was BODY. Section header (text only) is not affected, but the next block types (TASK-055 onward) will hit this.
+- **suggested_action:** Pick the first field control explicitly, e.g. `card.querySelector('.field > input, .field > select, .ql-editor')`, or exclude `.ql-tooltip input`. Add a harness row that adds a rich-first block and asserts focus lands in its `.ql-editor`.
+- **resolved_by:**
+
+## FIND-SPRINT-016-9
+- **source:** TASK-054 (verifier)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** index.html:9296
+- **description:** Move keeps focus on the moved card's button, but Remove and Duplicate rebuild the cards without placing focus anywhere, so keyboard and screen-reader users are dropped to `document.body` (confirmed via CDP: activeElement BODY after Remove). The plan did not require focus handling for these two actions.
+- **suggested_action:** After Remove, focus the same action button on the card that now holds that index (or the previous card, or `#nlAddType` when the list is empty). After Duplicate, focus the new card's Duplicate button or first field.
+- **resolved_by:**
+
+## FIND-SPRINT-016-10
+- **source:** TASK-054 (verifier)
+- **type:** bug
+- **severity:** low
+- **status:** open
+- **location:** index.html:9193
+- **description:** `buildNewsletterBlockCard()` reads `def.label` and `def.fields` without checking that `NEWSLETTER_BLOCK_TYPES[block.type]` exists, so an unknown type throws a TypeError and aborts `renderNewsletterBlockForms()` partway through. The pure builder `buildNewsletterBlock()` deliberately tolerates unknown types. Nothing produces an unknown type today, but the draft load (TASK-059) will read block lists from outside the session.
+- **suggested_action:** Skip unknown types in `renderNewsletterBlockForms()` (or render a read-only "Unknown section" card with Remove only), and validate types on draft load.
+- **resolved_by:**
+
+## FIND-SPRINT-016-11
+- **source:** TASK-054 (verifier)
+- **type:** cleanup
+- **severity:** low
+- **status:** open
+- **location:** ARCHITECTURE.md:51
+- **description:** The Data Model list still says "Three Quill editor instances" and names only the fixed editors. TASK-054 updated the *Quill editors* component bullet for per-block `createRichEditor()` instances but not this Data Model line, where the `nlEditors` map (block id to Quill array, cleared by `teardownNewsletterEditors()`) is now also editor state.
+- **suggested_action:** Append to that bullet: plus per-block newsletter editors held in `nlEditors`, created on card mount and dropped on every re-render.
+- **resolved_by:**
+
+## FIND-SPRINT-016-12
+- **source:** TASK-054 (verifier)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** index.html:340
+- **description:** At the default sidebar width, the block card header is cramped. The title "1. Section header" wraps onto two lines, and so do the "Move up" and "Move down" button labels (seen in a 1400px headless screenshot). It works, but it will get worse once longer type labels arrive (e.g. "Featured story").
+- **suggested_action:** Put the actions on their own row below the title, or use compact icon buttons (arrows) that keep the existing aria-labels.
+- **resolved_by:**
+
+## FIND-SPRINT-016-13
+- **source:** TASK-054 (code-reviewer)
+- **type:** improvement
+- **severity:** medium
+- **status:** open
+- **location:** index.html:9214
+- **description:** Rich-field sanitization is a side effect of mounting the field: `buildNewsletterBlockCard()` writes `q.root.innerHTML` back into `block.props[key]` only for fields it renders, and the `if (f.showWhen && !f.showWhen(block.props)) return;` guard skips the mount for hidden fields. A `rich` field with a `showWhen` that is false therefore keeps whatever HTML it was given. No planned block type puts `showWhen` on a rich field (TASK-055 and TASK-057 use it only on imageUrl/imageAlt). But TASK-059 relies on "mount through createRichEditor" as the only sanitizer for restored draft HTML, so adding such a field later would let unsanitized draft HTML through whenever a builder emits the prop regardless of visibility.
+- **suggested_action:** Do one of these before TASK-059 lands. (a) In the CODE-PATTERNS `NEWSLETTER_BLOCK_TYPES` entry, state that `rich` fields must not use `showWhen`, and add a harness row that asserts no registry field is `kind: 'rich'` with a `showWhen`. Or (b) in `applyNewsletterDraft`, sanitize every `*Html` prop through a scratch `createRichEditor` whether or not it is visible.
+- **resolved_by:**
+
+## FIND-SPRINT-016-14
+- **source:** TASK-054 (code-reviewer)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** index.html:9244
+- **description:** The `select` field's `change` handler calls `renderNewsletterBlockForms()`, which rebuilds every card. The focused `<select>` is destroyed and focus falls to `<body>`. Keyboard and screen-reader users lose their place each time they change a layout or image mode. No select field exists yet; the first ones arrive in TASK-055 (article `layout`) and TASK-057 (`imageMode`). This is a different code path from FIND-9 (Remove/Duplicate focus).
+- **suggested_action:** After the re-render, refocus the element with the same id: `document.getElementById(id)?.focus()`. The ids `nl-${block.id}-${key}` are stable across re-renders.
+- **resolved_by:**
+
+## FIND-SPRINT-016-15
+- **source:** TASK-054 (code-reviewer)
+- **type:** cleanup
+- **severity:** low
+- **status:** open
+- **location:** index.html:354
+- **description:** `.nl-add .btn-secondary` and its `:hover` rule copy `#linkReportModal .btn-secondary` (index.html:611-612) exactly: `#eef0f3` / `var(--text)`, hover `#e2e5ea`. The same colors are hard-coded a third time in `.nl-block-actions button`. There is no global `.btn-secondary` rule, so each new use site has to copy the pair again.
+- **suggested_action:** Replace both scoped rules with one global `.btn-secondary` / `.btn-secondary:hover` rule, and let `.nl-block-actions button` reuse the same values (or a CSS custom property).
 - **resolved_by:**
