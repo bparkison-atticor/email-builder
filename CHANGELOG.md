@@ -1,5 +1,116 @@
 # Changelog
 
+## 2026-10-13 — Added: newsletter draft save/load (JSON file)
+
+The Newsletter card can now save an issue to a file and load it back, so a multi-section newsletter can be resumed or reused. Other templates are unchanged.
+
+### Added
+- **Draft schema, version 1:** `{ version, templateKey, preheader, wrapper: { issueLabel, spanishUrl }, blocks: [{ type, props }] }` (`NEWSLETTER_DRAFT_VERSION`, `serializeNewsletterDraft`). Block ids are not stored.
+- **Save draft / Load draft** controls and a status line (`#nlDraftSave`, `#nlDraftFile`, `#nlDraftStatus`). Save downloads `newsletter-draft-<template>-YYYY-MM-DD.json`.
+- **Replace semantics:** Load replaces the template, preheader, issue label, Spanish link and the whole block list (`applyNewsletterDraft`, fresh ids). A confirm appears only when the current list is non-empty; Cancel changes nothing.
+- **Validation and humanized errors:** `parseNewsletterDraft` checks the version, template, block types, prop types and select values; `humanizeDraftError` returns `Newsletter draft:` sentences and never the raw `JSON.parse` message. Files over 2 MB are refused. An unknown block type is rejected before any card is built.
+- **Sanitization on load:** restored rich text is cleaned by mounting it through `createRichEditor` before any render.
+- **No `localStorage`:** drafts are files only; nothing new is stored in the browser.
+- `nlResolveBlock()` is the shared defaults-merge-plus-empty helper (used by `buildNewsletterBlock` and the draft loader).
+
+### Changed
+- The harness now has 473 rows (461 + 10 new rows in the new section "Newsletter layout — draft save and load" + the Section 16 doc-anchor rows that grew with the new docs).
+- Docs: ARCHITECTURE (Newsletter layout bullet, Data Model draft bullet), CODE-PATTERNS (`parseNewsletterDraft`, sanitization contract) and README (Save draft / Load draft, Scope) updated.
+- The Mac bundle snapshot (`EmailBuilder-Mac/index.html`) is refreshed from the root `index.html`.
+
+## 2026-10-13 — Added: newsletter CTA band, Social row and Trust band blocks
+
+Three new Section types complete the Lerner Rowe newsletter block set, so a whole Direction C issue can be built. Other templates are unchanged.
+
+### Added
+- **CTA band** (`ctaBand`, `buildNlCtaBand`): a full-width `#FFF200` card with a centered headline, a line and a white button with black text (`nlButton` colour override). Empty parts drop out and the button needs a label and a URL.
+- **Social row** (`socialRow`, `buildNlSocialRow`): a white card with a headline and a line over seven fixed 40px round icon links (Facebook, YouTube, Instagram, TikTok, LinkedIn, X, Website). The icons and links come from the new `newsletter.social` config in the Lerner Rowe template. Every URL defaults to lernerandrowe.com until the profile URLs are supplied, and the icons are `REPLACE_` placeholders (round black with yellow letters) until hosted PNGs are added.
+- **Trust band** (`trustBand`, `buildNlTrustBand`): a `#000306` card with a white tagline, one or two proof points under short yellow dashes (they stack on phones), a yellow button and the fixed "Call 844-977-1900, 24 hours a day" line (from `newsletter.phone`, with a `tel:` link).
+- `newsletterWarnings()` adds "N social icons are placeholders" to the notice above the preview, only while a non-empty Social row is in the issue.
+- The Section 20g builder-contract fixture now includes one block of each new type (ordering needles extended).
+- Harness: new section "Newsletter layout — CTA band, social row and trust band" (Section 20i) with 9 rows, including a full-issue compile with every block type.
+- The harness now has 461 rows (451 + 9 new rows + 1 Section 16 doc-anchor row).
+- README, ARCHITECTURE.md and CODE-PATTERNS.md describe the three blocks and the social config. The Mac bundle snapshot (`EmailBuilder-Mac/index.html`) is refreshed.
+
+## 2026-10-13 — Added: newsletter Stat strip and Promo band blocks
+
+Two new Section types for the Lerner Rowe newsletter. Other templates are unchanged.
+
+### Added
+- **Stat strip** (`statStrip`, `buildNlStatStrip`): one to three number and label cards (white, 1px border, 4px yellow top rule) wrapped in `mj-group`, so the cards stay on one row on phones. A 480px media rule steps the number from 30px to 20px (`.nl-stat-num`) and the label to 9px. A pair with both parts empty is dropped and the rest share the width (33.33% / 50% / 100%); an all-empty strip is left out.
+- **Promo band** (`promoBand`, `buildNlPromoBand`): white card with a 4px yellow top border, an `imageMode` setting (with image, 600x200, or no image), a headline, one line and an optional button (needs label and URL). With the image setting on and an empty URL it shows the dashed 600x200 placeholder, counted in the "N blocks have no image" notice.
+- The Section 20g builder-contract fixture now includes a stat strip and a promo band (placeholder, dashed and 600-wide counts updated).
+- Harness: new section "Newsletter layout — stat strip and promo band" (Section 20h) with 9 rows, including one that pins the compiled `mj-group` markup (inline `width:33.33%` columns, no stacking below 480px).
+- The harness now has 451 rows (441 + 9 new rows + 1 Section 16 doc-anchor row).
+
+### Changed
+- Docs: CODE-PATTERNS (mj-group pattern under `NEWSLETTER_BLOCK_TYPES`), ARCHITECTURE (Newsletter layout bullet) and README (newsletter steps) describe both blocks.
+- The Mac snapshot (`EmailBuilder-Mac/index.html`) is refreshed from root.
+
+## 2026-10-13 — Tests: newsletter builder contract
+
+Harness-only change. Production output is unchanged for every template.
+
+### Added
+- Harness: new section "Newsletter layout — builder contract" (Section 20g) with 12 `Contract:` rows:
+  - ordering
+  - empty-block omission (2 rows)
+  - escaping (2 rows)
+  - Moosend tags (2 rows)
+  - placeholders
+  - purity
+  - full issue compiles
+  - no SendGrid tokens
+  - registry (FIND-SPRINT-016-13 guard: no rich field is conditionally shown)
+- The harness now has 441 rows (429 + 12; Section 16 unchanged).
+- The Mac snapshot (`EmailBuilder-Mac/index.html`) is refreshed from root.
+
+## 2026-10-13 — Added: newsletter Article and Intro letter blocks
+
+### Added
+- Article block (`article`, `buildNlArticle`) with four layouts: image on top (598x336), image left and image right (268x179), and compact (no image). Fields are kicker, headline, rich body and an optional button or bold underlined text link with an arrow. A link needs both label and URL.
+- Intro letter block (`introLetter`, `buildNlIntroLetter`): 600x338 hero, eyebrow, 30px headline and two rich paragraphs.
+- Helpers `nlImage` (dashed `#DAD7D0` placeholder at the block size when the URL is empty, escaped fluid img otherwise), `nlSlot`, `nlButton`, `nlTextLink` and `nlTextStack`. Every href goes through `nlHref`; every text prop is escaped.
+- Non-blocking `#warn` line "N blocks have no image" from `newsletterWarnings()`, counting non-empty, non-compact blocks that render a placeholder.
+- Harness: new section "Newsletter layout — article and intro letter blocks" (13 rows). The harness now has 429 rows (including 2 new Section 16 doc-anchor rows).
+- Docs: CODE-PATTERNS.md (`nlImage` / `nlButton`, `buildCtaBlock` entry), ARCHITECTURE.md (Newsletter layout, MJML build pipeline), README.md (Newsletter templates). The Mac snapshot (`EmailBuilder-Mac/index.html`) is refreshed from root.
+
+### Changed
+- `buildCtaBlock(cta, tpl, opts = {})` takes an optional `opts.align`, emitted after `padding` only when set. Default output is unchanged for every existing caller.
+- Adding a block focuses the first real input, select or editor (not Quill's hidden link input), and changing a select field in a block card returns focus to that select after the card re-renders.
+
+## 2026-10-13 — Added: newsletter block engine and section header block
+
+### Added
+- Block engine for the newsletter layout: pure list operations `nlCreateBlock`, `nlMoveBlock`, `nlRemoveBlock` and `nlDuplicateBlock` (new arrays, never mutating), `renderNewsletterBlockForms()` (rebuilds one card per block from `newsletterBlocks`) and the `nlEditors` map of per-block Quill instances, dropped on re-render and removal.
+- `createRichEditor(host, opts)`, a shared Quill factory (shared toolbar, format whitelist and link-modal handler; initial HTML is sanitized through `clipboard.convert`). The three existing editors are unchanged.
+- Section header block: the first `NEWSLETTER_BLOCK_TYPES` entry (`sectionHeader`, `buildNlSectionHeader`), a 12x22 yellow rectangle beside a letter-spaced caps label. An empty label is left out with a notice.
+- Add section control (`#nlAddType`, `#nlAddBtn`) in the Newsletter card, built from the registry, and per-block cards with Move up, Move down, Duplicate and Remove. Cards are always expanded; Remove has no undo. `newsletterBlocks` stays session-only.
+- Harness: new section "Newsletter layout — block engine and section header" (10 rows) plus 4 Section 16 doc-anchor rows for the new `grep` anchors. The harness now has 414 rows.
+- Docs: CODE-PATTERNS.md (`createRichEditor`, `NEWSLETTER_BLOCK_TYPES`), ARCHITECTURE.md (Quill editors, Newsletter layout, UI controls, Data Model), README.md (Newsletter templates). The Mac snapshot (`EmailBuilder-Mac/index.html`) is refreshed from root.
+
+## 2026-10-13 — Added: Lerner & Rowe newsletter layout (Moosend) — shell and fixed wrapper
+
+### Added
+- `lernerRoweNewsletter` ("Lerner & Rowe (LR) - ENG - Newsletter"), the first `layout: 'newsletter'` entry, with `destination: 'moosend'` and a `newsletter` config object: colors, masthead logo (`REPLACE_LR_NEWSLETTER_LOGO` placeholder, 180x54), 11 state links, 5 office links, disclaimer, firm name, site and phone. State and office URLs default to lernerandrowe.com; the disclaimer copy comes from the design and needs legal confirmation.
+- `isNewsletterLayout()`, the pure `buildNewsletterMjml(tpl, content)` and `readNewsletterContent()` (the only DOM read), dispatched from `buildMjml()` right after the letterhead branch. Supporting pure helpers: `nlHref()` (Handlebars tokens become `#`), `nlLinkList()`, `buildNewsletterBlock()`, `nlBlockIsEmpty()`, `newsletterWarnings()`. The block registry `NEWSLETTER_BLOCK_TYPES` is empty and the in-memory `newsletterBlocks` list is declared (never persisted); an issue with zero blocks compiles cleanly.
+- Fixed wrapper parts: a centered View in browser row (plus an optional Ver en Español link), the `#000306` masthead band with a dashed yellow logo placeholder, an optional letter-spaced issue label, the 11-state nav in a white bordered card, and the legal footer (bottom nav, disclaimer, 5 office links, Lawyer Advertising Material, Unsubscribe, and the copyright / site / phone line) on a `#F4F2EE` canvas.
+- Moosend tags as module constants `MOOSEND_ARCHIVE_TAG` (`*|ARCHIVE|*`) and `MOOSEND_UNSUB_TAG` (`*|UNSUB|*`). They stay raw in the copied HTML; the preview-only `moosendPreviewLinks()` maps their hrefs to an inert `#moosend-preview` anchor.
+- The optional per-template `destination` field (`'moosend'`; omitted means SendGrid), with `templateDestination()`, the `DESTINATION_UI` table and `syncDestinationUi()`. It drives the preheader hint (`#preheaderDestHint`, "Subject line is set in Moosend, not here."), the Copy button title, and hides the Test data card (`#testDataSeg`) and the preview-header toggle for Moosend templates.
+- New Newsletter form segment (`#newsletterSeg`) with the Issue label (`#nlIssueLabel`) and Ver en Español URL (`#nlSpanishUrl`) inputs, not persisted. New ids `#bodyAboveSeg` and `#testDataSeg`.
+- Harness: new section "Newsletter layout — wrapper and Moosend destination (Lerner & Rowe)" (17 rows). The harness now has 400 rows.
+
+### Fixed
+- `.module-toggle[hidden] { display: none; }` so the preview-header Test data toggle actually hides for Moosend templates (the `display: inline-flex` rule was overriding the `hidden` attribute). Harness row 17 now also checks the toggle and the computed display of the toggle and `#testDataSeg`.
+
+### Changed
+- `templateFormLayout()` returns two new flags in every branch, `newsletterSegHidden` and `bodyAboveSegHidden`; the newsletter branch hides the CTA and both Body segments and shows `#newsletterSeg`.
+- `render()` skips `applyTestData` for Moosend templates (mapping only the two tags through `moosendPreviewLinks`) and adds the newsletter warnings to `#warn`.
+- `runCopyAction()` skips the body-copy and CTA checks for the newsletter layout: Copy HTML never blocks on newsletter content.
+- `referralPlaceholder()` gains optional `fill` and `fontFamily` options; defaults keep every existing caller byte-identical.
+- `setPartnerMode()` now delegates the Copy button title to `syncDestinationUi()` when leaving Partner mode.
+- Docs: README (Newsletter templates (Moosend) workflow, Templates schema keys `destination` and `newsletter`, Test data panel, Output format, Scope), ARCHITECTURE.md (Template configs, Newsletter layout, MJML build pipeline, Test data substitution, Copy / output flow, Data Model), CODE-PATTERNS.md (Destination-aware templates, Validation before copy). The Mac snapshot (`EmailBuilder-Mac/index.html`) is refreshed from root.
+
 ## 2026-10-08 — Changed: larger contact text in the letterhead header
 
 ### Changed
