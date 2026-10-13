@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-10-13 — Added: newsletter CTA band, Social row and Trust band blocks
+
+Three new Section types complete the Lerner Rowe newsletter block set, so a whole Direction C issue can be built. Other templates are unchanged.
+
+### Added
+- **CTA band** (`ctaBand`, `buildNlCtaBand`): a full-width `#FFF200` card with a centered headline, a line and a white button with black text (`nlButton` colour override). Empty parts drop out and the button needs a label and a URL.
+- **Social row** (`socialRow`, `buildNlSocialRow`): a white card with a headline and a line over seven fixed 40px round icon links (Facebook, YouTube, Instagram, TikTok, LinkedIn, X, Website). The icons and links come from the new `newsletter.social` config in the Lerner Rowe template. Every URL defaults to lernerandrowe.com until the profile URLs are supplied, and the icons are `REPLACE_` placeholders (round black with yellow letters) until hosted PNGs are added.
+- **Trust band** (`trustBand`, `buildNlTrustBand`): a `#000306` card with a white tagline, one or two proof points under short yellow dashes (they stack on phones), a yellow button and the fixed "Call 844-977-1900, 24 hours a day" line (from `newsletter.phone`, with a `tel:` link).
+- `newsletterWarnings()` adds "N social icons are placeholders" to the notice above the preview, only while a non-empty Social row is in the issue.
+- The Section 20g builder-contract fixture now includes one block of each new type (ordering needles extended).
+- Harness: new section "Newsletter layout — CTA band, social row and trust band" (Section 20i) with 9 rows, including a full-issue compile with every block type.
+- The harness now has 461 rows (451 + 9 new rows + 1 Section 16 doc-anchor row).
+- README, ARCHITECTURE.md and CODE-PATTERNS.md describe the three blocks and the social config. The Mac bundle snapshot (`EmailBuilder-Mac/index.html`) is refreshed.
+
 ## 2026-10-13 — Added: newsletter Stat strip and Promo band blocks
 
 Two new Section types for the Lerner Rowe newsletter. Other templates are unchanged.

@@ -1593,6 +1593,19 @@ const templates = {
         ink: "#000000",        // body text, office links
         muted: "#6b6b6b"       // utility row, issue label, legal footer
       },
+      // Social row icons: fixed and in this order. Replace each url with the
+      // confirmed profile URL (the Website entry stays the site) and each
+      // iconUrl with a hosted round icon PNG; until then the row shows black
+      // round placeholders and the profile links land on lernerandrowe.com.
+      social: [
+        { label: "Facebook", url: "https://lernerandrowe.com", iconUrl: "REPLACE_LR_ICON_FACEBOOK", placeholder: "f" },
+        { label: "YouTube", url: "https://lernerandrowe.com", iconUrl: "REPLACE_LR_ICON_YOUTUBE", placeholder: "yt" },
+        { label: "Instagram", url: "https://lernerandrowe.com", iconUrl: "REPLACE_LR_ICON_INSTAGRAM", placeholder: "ig" },
+        { label: "TikTok", url: "https://lernerandrowe.com", iconUrl: "REPLACE_LR_ICON_TIKTOK", placeholder: "tt" },
+        { label: "LinkedIn", url: "https://lernerandrowe.com", iconUrl: "REPLACE_LR_ICON_LINKEDIN", placeholder: "in" },
+        { label: "X", url: "https://lernerandrowe.com", iconUrl: "REPLACE_LR_ICON_X", placeholder: "X" },
+        { label: "Website", url: "https://lernerandrowe.com", iconUrl: "REPLACE_LR_ICON_WEBSITE", placeholder: "www" }
+      ],
       // Needs the yellow-on-black artwork: the existing LR logo is dark
       // artwork made for white backgrounds.
       logoUrl: "REPLACE_LR_NEWSLETTER_LOGO",
@@ -4009,6 +4022,41 @@ const NEWSLETTER_BLOCK_TYPES = {
     ],
     build: buildNlPromoBand,
   },
+  ctaBand: {
+    label: 'CTA band (yellow)',
+    defaults: () => ({ headline: '', line: '', buttonLabel: '', buttonUrl: '' }),
+    textFields: ['headline', 'line', 'buttonLabel'],
+    fields: [
+      { key: 'headline', label: 'Headline', kind: 'text' },
+      { key: 'line', label: 'Line', kind: 'text' },
+      { key: 'buttonLabel', label: 'Button label', kind: 'text', placeholder: 'e.g. Get in touch' },
+      { key: 'buttonUrl', label: 'Button URL', kind: 'url', placeholder: 'https://…', hint: 'https://…, a phone number, or a Moosend *|TAG|*. Needs a label too.' },
+    ],
+    build: buildNlCtaBand,
+  },
+  socialRow: {
+    label: 'Social row',
+    defaults: () => ({ headline: '', line: '' }),
+    textFields: ['headline', 'line'],
+    fields: [
+      { key: 'headline', label: 'Headline', kind: 'text' },
+      { key: 'line', label: 'Line', kind: 'text', hint: 'The 7 icons and their links are fixed in the template config.' },
+    ],
+    build: buildNlSocialRow,
+  },
+  trustBand: {
+    label: 'Trust band (black)',
+    defaults: () => ({ tagline: '', proof1: '', proof2: '', buttonLabel: '', buttonUrl: '' }),
+    textFields: ['tagline', 'proof1', 'proof2', 'buttonLabel'],
+    fields: [
+      { key: 'tagline', label: 'Tagline', kind: 'text' },
+      { key: 'proof1', label: 'Proof point 1', kind: 'text' },
+      { key: 'proof2', label: 'Proof point 2', kind: 'text' },
+      { key: 'buttonLabel', label: 'Button label', kind: 'text', placeholder: 'e.g. Free consultation' },
+      { key: 'buttonUrl', label: 'Button URL', kind: 'url', placeholder: 'https://…', hint: 'https://…, a phone number, or a Moosend *|TAG|*. Needs a label too.' },
+    ],
+    build: buildNlTrustBand,
+  },
 };
 
 // Pure. Image for a card slot: a real URL gives a fluid escaped img, an empty
@@ -4181,6 +4229,84 @@ ${text}      </mj-column>
 `;
 }
 
+// Pure. Full-width yellow card: centered headline, line and a white button
+// with black text (nlButton color override; no align, so it centers).
+function buildNlCtaBand(tpl, props) {
+  const c = tpl.newsletter.colors;
+  const headline = String(props.headline ?? '').trim();
+  const line = String(props.line ?? '').trim();
+  const text = (headline ? `        <mj-text align="center" padding="0 0 10px 0" font-size="26px" font-weight="700" line-height="1.25" color="${c.ink}">${escapeHtml(headline)}</mj-text>
+` : '') + (line ? `        <mj-text align="center" padding="0 0 6px 0" font-size="17px" color="${c.ink}">${escapeHtml(line)}</mj-text>
+` : '') + nlButton(props.buttonLabel, props.buttonUrl, tpl, { bg: '#ffffff', color: c.ink });
+  return `    <mj-section padding="40px 30px" background-color="${c.accent}" css-class="nl-pad">
+      <mj-column>
+${text}      </mj-column>
+    </mj-section>
+`;
+}
+
+// Pure. White card: centered headline and line over the 7 fixed round icon
+// links from newsletter.social (placeholders while the iconUrl is REPLACE_).
+function buildNlSocialRow(tpl, props) {
+  const c = tpl.newsletter.colors;
+  const n = tpl.newsletter;
+  const headline = String(props.headline ?? '').trim();
+  const line = String(props.line ?? '').trim();
+  const cells = n.social.map(s => {
+    const icon = isPlaceholderAsset(s.iconUrl)
+      ? referralPlaceholder(escapeHtml(s.placeholder), 40, 40, { border: '2px solid #000000', round: true, color: c.accent, fill: '#000000', fontFamily: DEFAULT_FONT })
+      : referralImage(s.iconUrl, s.label, 40, 40);
+    return `<td style="padding:0 2px;"><a href="${escapeHtml(nlHref(s.url))}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">${icon}</a></td>`;
+  }).join('');
+  const text = (headline ? `        <mj-text align="center" padding="0 0 8px 0" font-size="24px" font-weight="700" line-height="1.25" color="${c.ink}">${escapeHtml(headline)}</mj-text>
+` : '') + (line ? `        <mj-text align="center" padding="0" font-size="16px" color="${c.muted}">${escapeHtml(line)}</mj-text>
+` : '');
+  return `    <mj-section padding="32px 30px" background-color="${c.card}" border="1px solid ${c.cardBorder}" css-class="nl-pad">
+      <mj-column>
+${text}        <mj-table padding="18px 0 0 0" cellpadding="0" cellspacing="0" width="${n.social.length * 44}px" align="center"><tr>${cells}</tr></mj-table>
+      </mj-column>
+    </mj-section>
+`;
+}
+
+// Pure. Black band: white tagline, up to two proof points each under a short
+// yellow dash (they stack on phones), a yellow button and the fixed phone line.
+function buildNlTrustBand(tpl, props) {
+  const c = tpl.newsletter.colors;
+  const n = tpl.newsletter;
+  const tagline = String(props.tagline ?? '').trim();
+  const proofs = [props.proof1, props.proof2].map(x => String(x ?? '').trim()).filter(Boolean);
+  const tag = tagline ? `    <mj-section padding="0">
+      <mj-column>
+        <mj-text align="center" padding="0" font-size="26px" font-weight="700" line-height="1.25" color="#ffffff">${escapeHtml(tagline)}</mj-text>
+      </mj-column>
+    </mj-section>
+` : '';
+  const dash = `<mj-table padding="0 0 10px 0" cellpadding="0" cellspacing="0" width="36px" align="center"><tr><td height="4" bgcolor="${c.accent}" style="height:4px;font-size:0;line-height:0;background-color:${c.accent};">&nbsp;</td></tr></mj-table>`;
+  const proofCols = proofs.map(x => `      <mj-column width="${proofs.length === 2 ? '50%' : '100%'}">
+        ${dash}
+        <mj-text align="center" padding="0 0 14px 0" font-size="16px" font-weight="700" line-height="1.4" color="#ffffff">${escapeHtml(x)}</mj-text>
+      </mj-column>
+`).join('');
+  const proofSection = proofs.length ? `    <mj-section padding="18px 0 4px 0">
+${proofCols}    </mj-section>
+` : '';
+  const button = nlButton(props.buttonLabel, props.buttonUrl, tpl);
+  const btn = button ? `    <mj-section padding="0">
+      <mj-column>
+${button}      </mj-column>
+    </mj-section>
+` : '';
+  return `    <mj-wrapper padding="36px 24px 32px 24px" background-color="${c.band}">
+${tag}${proofSection}${btn}    <mj-section padding="0">
+      <mj-column>
+        <mj-text align="center" padding="14px 0 0 0" font-size="14px" color="#cccccc">Call <a href="tel:${phoneDigits(n.phone)}" style="color:#ffffff;font-weight:700;text-decoration:none;">${escapeHtml(n.phone)}</a>, 24 hours a day</mj-text>
+      </mj-column>
+    </mj-section>
+    </mj-wrapper>
+`;
+}
+
 // Pure. Yellow 12x22 rectangle beside a letter-spaced caps label.
 function buildNlSectionHeader(tpl, props) {
   const c = tpl.newsletter.colors;
@@ -4332,6 +4458,14 @@ function newsletterWarnings(tpl, content) {
     return !nlBlockIsEmpty(def, props) && def.imageUrls(props).some(u => isPlaceholderAsset(String(u || '').trim()));
   }).length;
   if (m) out.push(`${m} block${m === 1 ? ' has' : 's have'} no image — ${m === 1 ? 'it shows' : 'they show'} a placeholder in the preview and the copied HTML.`);
+  const hasSocial = content.blocks.some(b => {
+    const def = NEWSLETTER_BLOCK_TYPES[b && b.type];
+    return b && b.type === 'socialRow' && def && !nlBlockIsEmpty(def, { ...def.defaults(), ...(b.props || {}) });
+  });
+  if (hasSocial) {
+    const p = (tpl.newsletter.social || []).filter(s => isPlaceholderAsset(s.iconUrl)).length;
+    if (p > 0) out.push(`${p} social icon${p === 1 ? ' is a placeholder' : 's are placeholders'} — add hosted icon URLs to this template in index.html.`);
+  }
   return out;
 }
 
@@ -7478,7 +7612,9 @@ function renderTestHarness() {
     nlcBlock('sectionHeader', { label: 'NlcHdrB' }, 'c7'),
     nlcBlock('statStrip', { stat1Number: 'NlcS1', stat1Label: 'one', stat2Number: 'NlcS2', stat2Label: 'two', stat3Number: 'NlcS3', stat3Label: 'three' }, 'k1'),
     nlcBlock('promoBand', { imageMode: 'image', imageUrl: '', headline: 'NlcPromo', line: 'x', buttonLabel: 'Go', buttonUrl: 'https://x.test' }, 'k2'),
-    // TASK-058: append one block of the new type here
+    nlcBlock('ctaBand', { headline: 'NlcCta', buttonLabel: 'Call', buttonUrl: '844-977-1900' }, 'k3'),
+    nlcBlock('socialRow', { headline: 'NlcSocial' }, 'k4'),
+    nlcBlock('trustBand', { tagline: 'NlcTrust', proof1: 'NlcProofA', proof2: 'NlcProofB', buttonLabel: 'NlcTrustBtn', buttonUrl: 'https://x.test/t' }, 'k5'),
   ];
   const nlcContent = (blocks = nlcIssue(), extra = {}) => ({ preheader: 'NlcPre', promoJsonLd: '', issueLabel: 'NlcIssue', spanishUrl: 'https://example.com/es', year: 2026, blocks, ...extra });
   const nlcMjml = (c = nlcContent()) => buildNewsletterMjml(nlcTpl, c);
@@ -7489,7 +7625,7 @@ function renderTestHarness() {
     {
       label: 'Contract: ordering — a mixed issue renders blocks in array order, and reversing the array reverses the output',
       check() {
-        const names = ['NlcHdrA', 'NlcIntro', 'NlcTop', 'NlcLeft', 'NlcRight', 'NlcCompact', 'NlcHdrB', 'NlcS1', 'NlcPromo'];
+        const names = ['NlcHdrA', 'NlcIntro', 'NlcTop', 'NlcLeft', 'NlcRight', 'NlcCompact', 'NlcHdrB', 'NlcS1', 'NlcPromo', 'NlcCta', 'NlcSocial', 'NlcTrust'];
         const fwd = nlcMjml();
         const rev = nlcMjml(nlcContent(nlcIssue().reverse()));
         return nlcOrder(fwd, names) && nlcOrder(rev, names.slice().reverse());
@@ -7721,6 +7857,116 @@ function renderTestHarness() {
           && nlsPromo({}) === '' && nlsPromo({ imageMode: 'none' }) === '' && nlsPromo({ imageMode: 'image', imageUrl: 'https://cdn.example.com/p.png' }) === '';
       },
       description: 'Only filled parts render; the button needs both label and URL; a band with no text (even with an image URL) is left out.',
+    },
+  ]);
+
+  // --- Section 20i: Newsletter layout — bands ---
+  harnessSection(body, 'Newsletter layout — CTA band, social row and trust band');
+  const nlbCta = (props) => buildNewsletterBlock(nlcTpl, nlcBlock('ctaBand', props, 'cta'));
+  const nlbSocial = (props, tpl = nlcTpl) => buildNewsletterBlock(tpl, nlcBlock('socialRow', props, 'soc'));
+  const nlbTrust = (props) => buildNewsletterBlock(nlcTpl, nlcBlock('trustBand', props, 'tr'));
+  const nlbRealIcons = { ...nlcTpl, newsletter: { ...nlcTpl.newsletter, social: nlcTpl.newsletter.social.map(s => ({ ...s, iconUrl: 'https://cdn.example.com/i-' + s.placeholder + '.png' })) } };
+  const nlbTrustFull = { tagline: 'TrustTag', proof1: 'ProofOne', proof2: 'ProofTwo', buttonLabel: 'TrustBtn', buttonUrl: 'https://x.test/t' };
+  renderPredicateFixtures(body, [
+    {
+      label: 'Newsletter bands: CTA band is a #FFF200 section with a centered white button and black text',
+      check() {
+        const m = nlbCta({ headline: 'CtaH', line: 'CtaL', buttonLabel: 'CtaBtn', buttonUrl: 'https://x.test/c' });
+        const btn = (m.match(/<mj-button[^>]*>/) || [''])[0];
+        return m.includes('<mj-section padding="40px 30px" background-color="#FFF200"') && btn.includes('background-color="#ffffff" color="#000000"') && !btn.includes('align=')
+          && nlcOrder(m, ['>CtaH<', '>CtaL<', '<mj-button', 'CtaBtn']) && nlcCount(m, 'align="center"') === 2;
+      },
+      description: 'The band fills with the accent yellow; the button overrides to white with black text and takes no align attribute so it centers.',
+    },
+    {
+      label: 'Newsletter bands: CTA band drops empty parts; a bare phone button URL becomes tel:',
+      check() {
+        const only = nlbCta({ headline: 'OnlyH' });
+        const lbl = nlbCta({ headline: 'H', buttonLabel: 'Go', buttonUrl: '' });
+        const phone = nlbCta({ headline: 'H', buttonLabel: 'Call', buttonUrl: '844-977-1900' });
+        return only.includes('OnlyH') && !only.includes('mj-button') && !only.includes('font-size="17px"')
+          && !lbl.includes('mj-button') && phone.includes('href="tel:8449771900"') && nlbCta({}) === '' && nlbCta({ buttonLabel: ' ' }) === '';
+      },
+      description: 'Only filled parts render; the button needs label and URL; a phone number turns into a tel: link; an empty band is omitted.',
+    },
+    {
+      label: 'Newsletter bands: social row renders 7 linked icons in config order with round placeholders while REPLACE_',
+      check() {
+        const m = nlbSocial({ headline: 'SocH', line: 'SocL' });
+        const labels = ['>f<', '>yt<', '>ig<', '>tt<', '>in<', '>X<', '>www<'];
+        return nlcCount(m, 'border-radius:50%') === 7 && nlcCount(m, '<td style="padding:0 2px;">') === 7 && nlcCount(m, 'href="https://lernerandrowe.com"') === 7
+          && nlcOrder(m, labels) && nlcCount(m, '2px solid #000000') === 7 && nlcCount(m, 'width="40"') === 7 && !m.includes('2px dashed') && m.includes('width="308px"')
+          && nlcTpl.newsletter.social.length === 7 && nlcTpl.newsletter.social.every(x => x.label && x.url && x.iconUrl.startsWith('REPLACE_') && x.placeholder);
+      },
+      description: 'Seven round black placeholders with yellow letters f, yt, ig, tt, in, X, www, each linked from config.',
+    },
+    {
+      label: 'Newsletter bands: a real icon URL renders an <img> 40x40 instead of the placeholder',
+      check() {
+        const m = nlbSocial({ headline: 'SocH' }, nlbRealIcons);
+        return nlcCount(m, '<img') === 7 && nlcCount(m, 'width="40" height="40"') === 7 && !m.includes('border-radius:50%') && m.includes('src="https://cdn.example.com/i-www.png"')
+          && m.includes('alt="Facebook"') && nlcOrder(m, ['i-f.png', 'i-yt.png', 'i-ig.png', 'i-tt.png', 'i-in.png', 'i-X.png', 'i-www.png']);
+      },
+      description: 'A hosted iconUrl renders the escaped img at 40x40 with the label as alt text.',
+    },
+    {
+      label: 'Newsletter bands: social headline and line are escaped; an all-empty social row is omitted',
+      check() {
+        const m = nlbSocial({ headline: '<b>&', line: '<i>"' });
+        return m.includes('&lt;b&gt;&amp;') && m.includes('&lt;i&gt;&quot;') && !m.includes('<b>') && !m.includes('<i>')
+          && nlbSocial({}) === '' && nlbSocial({ headline: '  ' }) === '' && !nlcMjml(nlcContent([nlcBlock('socialRow', {}, 'z')])).includes('border-radius:50%');
+      },
+      description: 'Marketer text is escaped; with no text the row (and its icons) is left out entirely.',
+    },
+    {
+      label: 'Newsletter bands: trust band is a #000306 wrapper with a white tagline, yellow dashes over each proof, a yellow button and the fixed tel: phone line',
+      check() {
+        const m = nlbTrust(nlbTrustFull);
+        return m.includes('<mj-wrapper padding="36px 24px 32px 24px" background-color="#000306"') && m.includes('color="#ffffff">TrustTag<')
+          && nlcCount(m, 'bgcolor="#FFF200"') === 2 && nlcOrder(m, ['TrustTag', 'bgcolor="#FFF200"', 'ProofOne', 'ProofTwo', '<mj-button', 'TrustBtn', 'Call '])
+          && m.includes('background-color="#FFF200" color="#000000"') && m.includes('href="tel:8449771900"')
+          && m.includes('color:#ffffff;font-weight:700;text-decoration:none;">844-977-1900</a>, 24 hours ' + 'a day') && nlcCount(m, 'width="50%"') === 2;
+      },
+      description: 'Black band, white tagline, two proofs each under a yellow dash, the yellow button and the fixed white bold phone line.',
+    },
+    {
+      label: 'Newsletter bands: trust band with one proof uses one full-width column; with none, no proof section',
+      check() {
+        const one = nlbTrust({ ...nlbTrustFull, proof1: '', proof2: 'OnlyProof' });
+        const none = nlbTrust({ tagline: 'T' });
+        return nlcCount(one, '<mj-column') === 4 && nlcCount(one, 'width="100%"') === 1 && !one.includes('width="50%"') && nlcCount(one, 'bgcolor="#FFF200"') === 1 && one.includes('OnlyProof')
+          && !none.includes('bgcolor="#FFF200"') && !none.includes('padding="18px 0 4px 0"') && !none.includes('mj-button') && none.includes('24 hours a day') && nlbTrust({}) === '';
+      },
+      description: 'One proof takes the full width; no proofs means no dash section; the phone line stays; an empty band is omitted.',
+    },
+    {
+      label: 'Newsletter bands: newsletterWarnings adds the social icon line only when a social row renders',
+      check() {
+        const w = (blocks, tpl = nlcTpl) => newsletterWarnings(tpl, nlcContent(blocks)).filter(x => x.includes('social icon'));
+        const withRow = w([nlcBlock('socialRow', { headline: 'H' }, 'w1')]);
+        const emptyRow = w([nlcBlock('socialRow', {}, 'w2')]);
+        const noRow = w([nlcBlock('ctaBand', { headline: 'H' }, 'w3')]);
+        const real = w([nlcBlock('socialRow', { headline: 'H' }, 'w4')], nlbRealIcons);
+        return withRow.length === 1 && withRow[0].startsWith('7 social icons are placeholders') && emptyRow.length === 0 && noRow.length === 0 && real.length === 0;
+      },
+      description: 'No line without a rendered social row or when every icon is real; a 7-icon line with one.',
+    },
+    {
+      label: 'Newsletter bands: the full Direction C issue (every block type) compiles with zero MJML warnings',
+      check() {
+        const types = ['introLetter', 'sectionHeader', 'article', 'statStrip', 'sectionHeader', 'article', 'article', 'article', 'article', 'promoBand', 'ctaBand', 'socialRow', 'trustBand'];
+        const layouts = { 2: 'imageTop', 5: 'imageTop', 6: 'imageLeft', 7: 'imageRight', 8: 'compact' };
+        const blocks = types.map((t, i) => {
+          const base = t === 'article' ? { layout: layouts[i], headline: 'Art' + i } : t === 'sectionHeader' ? { label: 'Hdr' + i } : t === 'statStrip' ? { stat1Number: '1', stat1Label: 'a', stat2Number: '2', stat2Label: 'b', stat3Number: '3', stat3Label: 'c' }
+            : t === 'introLetter' ? { headline: 'Intro', para1Html: '<p>x</p>' } : t === 'trustBand' ? nlbTrustFull : t === 'socialRow' ? { headline: 'Soc', line: 'l' } : { headline: 'H', line: 'l', buttonLabel: 'Go', buttonUrl: 'https://x.test' };
+          return nlcBlock(t, base, 'f' + i);
+        });
+        const r = compileNl(nlcContent(blocks));
+        const m = nlcMjml(nlcContent(blocks));
+        return Array.isArray(r.errors) && r.errors.length === 0 && Object.keys(NEWSLETTER_BLOCK_TYPES).every(t => types.includes(t))
+          && nlcOrder(m, ['Intro', 'Hdr1', 'Art2', 'Hdr4', 'Art5', 'Art6', 'Art7', 'Art8', '>H<', 'Soc', 'TrustTag']);
+      },
+      description: 'Every registered block type in the design order compiles under soft validation with an empty errors list.',
     },
   ]);
 
