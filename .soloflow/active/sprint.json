@@ -1,16 +1,64 @@
 {
   "version": 2,
   "sprint": {
-    "id": "SPRINT-015",
-    "status": "complete",
-    "started": "2026-10-05T15:29:33.416Z",
+    "id": "SPRINT-016",
+    "status": "active",
+    "started": "2026-10-13T13:07:57.448Z",
     "execution_mode": "serial"
   },
-  "run": {
-    "branch": "soloflow/run-20261005-112933-SPRINT-015",
-    "base_branch": "main",
-    "base_sha": "ae37e2d6eb050ae21647af84d6595285a6a6f15f",
-    "created_at": "2026-10-05T15:29:33.416Z"
+  "tasks": {
+    "TASK-053": {
+      "status": "pending",
+      "depends_on": [],
+      "idea": "IDEA-012"
+    },
+    "TASK-054": {
+      "status": "pending",
+      "depends_on": [
+        "TASK-053"
+      ],
+      "idea": "IDEA-012"
+    },
+    "TASK-055": {
+      "status": "pending",
+      "depends_on": [
+        "TASK-054"
+      ],
+      "idea": "IDEA-012"
+    },
+    "TASK-056": {
+      "status": "pending",
+      "depends_on": [
+        "TASK-055"
+      ],
+      "idea": "IDEA-012"
+    },
+    "TASK-057": {
+      "status": "pending",
+      "depends_on": [
+        "TASK-056"
+      ],
+      "idea": "IDEA-012"
+    },
+    "TASK-058": {
+      "status": "pending",
+      "depends_on": [
+        "TASK-057"
+      ],
+      "idea": "IDEA-012"
+    },
+    "TASK-059": {
+      "status": "pending",
+      "depends_on": [
+        "TASK-058"
+      ],
+      "idea": "IDEA-012"
+    }
   },
-  "tasks": {}
+  "run": {
+    "branch": "soloflow/run-20261013-090757-SPRINT-016",
+    "base_branch": "main",
+    "base_sha": "7028a6fee0b634f0a1360e394ed5b6d5ae5da39f",
+    "created_at": "2026-10-13T13:07:57.623Z"
+  }
 }
