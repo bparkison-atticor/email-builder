@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-10-13 — Tests: newsletter builder contract
+
+Harness-only change. Production output is unchanged for every template.
+
+### Added
+- Harness: new section "Newsletter layout — builder contract" (Section 20g) with 12 `Contract:` rows:
+  - ordering
+  - empty-block omission (2 rows)
+  - escaping (2 rows)
+  - Moosend tags (2 rows)
+  - placeholders
+  - purity
+  - full issue compiles
+  - no SendGrid tokens
+  - registry (FIND-SPRINT-016-13 guard: no rich field is conditionally shown)
+- The harness now has 441 rows (429 + 12; Section 16 unchanged).
+- The Mac snapshot (`EmailBuilder-Mac/index.html`) is refreshed from root.
+
 ## 2026-10-13 — Added: newsletter Article and Intro letter blocks
 
 ### Added
