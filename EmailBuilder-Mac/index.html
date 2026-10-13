@@ -3862,10 +3862,13 @@ function moosendPreviewLinks(html) {
 
 // Pure. Link value for a newsletter href: empty stays empty, a bare phone
 // number becomes tel:, everything else goes through the link allowlist
-// (javascript: becomes #; Moosend tags, https: and mailto: pass).
+// (javascript: becomes #; Moosend tags, https: and mailto: pass). Handlebars
+// tokens become # too: PassthroughLink lets them through for SendGrid, but a
+// Moosend template must never emit one.
 function nlHref(url) {
   const v = String(url ?? '').trim();
   if (!v) return '';
+  if (v.replace(/[\u0000-\u0020]/g, '').startsWith('{{')) return '#';
   const hasScheme = /^[a-z][a-z0-9+.\-]*:/i.test(v);
   if (!hasScheme && !v.startsWith('*|') && !v.startsWith('#') && isValidPhone(v)) return 'tel:' + phoneDigits(v);
   return PassthroughLink.sanitize(v);
@@ -6692,9 +6695,10 @@ function renderTestHarness() {
       label: 'Newsletter: *|ARCHIVE|* and *|UNSUB|* survive mjml2html untouched, once each, and no SendGrid token appears',
       check() {
         const html = nlCompile(nlTpl, nlContent).html;
-        return nlCount(html, 'href="*|ARCHIVE|*"') === 1 && nlCount(html, 'href="*|UNSUB|*"') === 1 && !html.includes('{{');
+        return nlCount(html, 'href="*|ARCHIVE|*"') === 1 && nlCount(html, 'href="*|UNSUB|*"') === 1 && !html.includes('{{')
+          && !nlCompile(nlTpl, { ...nlContent, spanishUrl: '{{x}}' }).html.includes('{{');
       },
-      description: 'Moosend replaces these tags at send time, so MJML must pass them through unchanged and the output must carry no Handlebars token.',
+      description: 'Moosend replaces these tags at send time, so MJML must pass them through unchanged and the output must carry no Handlebars token, even when a marketer types one into the Spanish URL.',
     },
     {
       label: 'Newsletter: moosendPreviewLinks maps both tags to #moosend-preview and leaves every other href alone',
@@ -6705,11 +6709,11 @@ function renderTestHarness() {
       description: 'Only the two tag hrefs change; a text occurrence of a tag and ordinary links are untouched.',
     },
     {
-      label: 'Newsletter: nlHref sanitizes like the link allowlist, keeps Moosend tags and turns a bare phone into tel:',
+      label: 'Newsletter: nlHref sanitizes like the link allowlist, keeps Moosend tags, turns a bare phone into tel: and turns a Handlebars token into #',
       check() {
         return nlHref('javascript:alert(1)') === '#' && nlHref('*|ARCHIVE|*') === '*|ARCHIVE|*'
           && nlHref('https://x.test/a?b=1') === 'https://x.test/a?b=1' && nlHref('844-977-1900') === 'tel:8449771900'
-          && nlHref('') === '' && nlHref('   ') === '';
+          && nlHref('') === '' && nlHref('   ') === '' && nlHref('{{spanish_url}}') === '#' && nlHref('	 {{x}}') === '#';
       },
       description: 'Marketer-typed link values go through the same scheme allowlist as the rich-text links.',
     },
