@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-10-13 — Added: newsletter block engine and section header block
+
+### Added
+- Block engine for the newsletter layout: pure list operations `nlCreateBlock`, `nlMoveBlock`, `nlRemoveBlock` and `nlDuplicateBlock` (new arrays, never mutating), `renderNewsletterBlockForms()` (rebuilds one card per block from `newsletterBlocks`) and the `nlEditors` map of per-block Quill instances, dropped on re-render and removal.
+- `createRichEditor(host, opts)`, a shared Quill factory (shared toolbar, format whitelist and link-modal handler; initial HTML is sanitized through `clipboard.convert`). The three existing editors are unchanged.
+- Section header block: the first `NEWSLETTER_BLOCK_TYPES` entry (`sectionHeader`, `buildNlSectionHeader`), a 12x22 yellow rectangle beside a letter-spaced caps label. An empty label is left out with a notice.
+- Add section control (`#nlAddType`, `#nlAddBtn`) in the Newsletter card, built from the registry, and per-block cards with Move up, Move down, Duplicate and Remove. Cards are always expanded; Remove has no undo. `newsletterBlocks` stays session-only.
+- Harness: new section "Newsletter layout — block engine and section header" (10 rows) plus 4 Section 16 doc-anchor rows for the new `grep` anchors. The harness now has 414 rows.
+- Docs: CODE-PATTERNS.md (`createRichEditor`, `NEWSLETTER_BLOCK_TYPES`), ARCHITECTURE.md (Quill editors, Newsletter layout, UI controls, Data Model), README.md (Newsletter templates). The Mac snapshot (`EmailBuilder-Mac/index.html`) is refreshed from root.
+
 ## 2026-10-13 — Added: Lerner & Rowe newsletter layout (Moosend) — shell and fixed wrapper
 
 ### Added

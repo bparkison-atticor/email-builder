@@ -116,6 +116,24 @@ to a canonical example — read those for the actual implementation.
 - **Gotcha — onChange fires during construction:** the callback runs once *inside* the factory, before the caller can insert `element` into the DOM. Anything the callback touches must already exist. The dark-mode caller handles this by inserting its client picker first, then `insertBefore`-ing the toggle ahead of it.
 - **Note:** the Test data toggle carries a one-time copy shim preserving its pre-TASK-014 `emailBuilder.testDataEnabled` value.
 
+### `createRichEditor`
+
+- **Location:** `index.html` — `createRichEditor()` (grep `function createRichEditor`), directly after the toolbar-override loop.
+- **Use it for:** every new rich-text field. `createRichEditor(host, { html, placeholder, labelledBy, toolbar, formats })` appends a mount node to `host`, builds a Quill with the shared toolbar and `allowedFormats`, wires the link button to `openLinkModal`, and returns the instance.
+- **Canonical example:** `buildNewsletterBlockCard()` for `kind: 'rich'` fields.
+- **Gotcha — read back the sanitized value:** the initial HTML is mounted through `clipboard.convert`, which runs the format whitelist and `PassthroughLink` (headings are dropped, `javascript:` becomes `#`). Store `q.root.innerHTML` after mount, not the HTML you passed in.
+- **Gotcha — teardown:** drop `host` from the DOM; the snow toolbar lives inside `host`. If `ownerEditor === q`, call `closeLinkModal()` first (see `teardownNewsletterEditors`).
+- **Gotcha — the original three editors are not migrated:** `bodyAboveQuill`, `bodyBelowQuill` and `ctaMicrocopyQuill` keep their own constructors because harness rows pin their configuration.
+
+### `NEWSLETTER_BLOCK_TYPES`
+
+- **Location:** `index.html` — grep `const NEWSLETTER_BLOCK_TYPES`.
+- **Entry shape:** `{ label, defaults(), textFields, fields, imageUrls?(props), build(tpl, props) }`, keyed by block type.
+- **Emptiness rule:** a block is omitted when every key in `textFields` is empty. Keys ending in `Html` are rich text and are tested with `hasRichHtml`; all other keys are trimmed strings. Omitted blocks add one line to the `#warn` count ("N empty sections are left out of the email.").
+- **Field kinds** (`fields[]`, rendered by `buildNewsletterBlockCard`): `text` and `url` (a text input), `rich` (a `createRichEditor` host), `select` (`options` as `[value, label]` pairs; a change re-renders the form), plus an optional `showWhen(props)` to hide a field and an optional `hint`.
+- **List operations:** `nlCreateBlock`, `nlMoveBlock`, `nlRemoveBlock` and `nlDuplicateBlock` are pure and return new arrays; assign the result to `newsletterBlocks`, then call `renderNewsletterBlockForms()` and `scheduleRender()`.
+- **Rule:** add a block type only as a registry entry plus a pure `buildNl…` builder (grep `function buildNlSectionHeader`). The Add section picker and the cards need no other change.
+
 ### `readStoredValue` / `writeStoredValue`
 
 - **Location:** `index.html` — grep `function readStoredValue` and `function writeStoredValue`.

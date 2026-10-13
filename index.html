@@ -328,6 +328,31 @@
     gap: 8px;
     margin-bottom: 14px;
   }
+  .nl-blocks-head { margin: 14px 0 4px; }
+  .hint[hidden] { display: none; }
+  .nl-block-card {
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 10px 12px;
+    margin: 10px 0;
+    background: #fff;
+  }
+  .nl-block-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .nl-block-title { font-size: 13px; font-weight: 600; color: var(--text); }
+  .nl-block-actions { display: flex; gap: 4px; }
+  .nl-block-actions button { font-size: 12px; padding: 4px 8px; background: #eef0f3; color: var(--text); }
+  .nl-block-actions button:hover:not(:disabled) { background: #e2e5ea; }
+  .nl-block-actions button:disabled { opacity: 0.4; cursor: not-allowed; }
+  .nl-add { display: flex; gap: 8px; margin-top: 10px; }
+  .nl-add select { flex: 1; }
+  .nl-add .btn-secondary { background: #eef0f3; color: var(--text); }
+  .nl-add .btn-secondary:hover { background: #e2e5ea; }
   .seg-title {
     font-size: 15px;
     font-weight: 600;
@@ -722,6 +747,10 @@
       <div class="seg-head"><span class="seg-title">Newsletter</span><span class="seg-tag">Moosend</span></div>
       <div class="field"><label for="nlIssueLabel">Issue label <span class="seg-tag">optional</span></label><input type="text" id="nlIssueLabel" placeholder="e.g. Community Update · October 2026" /><div class="hint">Small letter-spaced line under the masthead. Leave it empty to skip it.</div></div>
       <div class="field"><label for="nlSpanishUrl">Ver en Español link</label><input type="text" id="nlSpanishUrl" placeholder="https://…" /><div class="hint">Spanish edition URL, shown next to "View in browser". Leave it empty to drop the link.</div></div>
+      <div class="nl-blocks-head"><span class="seg-title">Sections</span></div>
+      <div class="hint" id="nlBlocksEmpty">No sections yet. Pick a type and press Add section.</div>
+      <div id="nlBlocks"></div>
+      <div class="nl-add"><select id="nlAddType" aria-label="Section type"></select><button type="button" class="btn-secondary" id="nlAddBtn">Add section</button></div>
     </div>
 
     <!-- Headline is shown only for letterhead-layout templates; templateFormLayout decides -->
@@ -2679,6 +2708,10 @@ const els = {
   newsletterSeg: document.getElementById('newsletterSeg'),
   nlIssueLabel: document.getElementById('nlIssueLabel'),
   nlSpanishUrl: document.getElementById('nlSpanishUrl'),
+  nlBlocks: document.getElementById('nlBlocks'),
+  nlBlocksEmpty: document.getElementById('nlBlocksEmpty'),
+  nlAddType: document.getElementById('nlAddType'),
+  nlAddBtn: document.getElementById('nlAddBtn'),
   headlineSeg: document.getElementById('headlineSeg'),
   headline: document.getElementById('headline'),
   signoffSeg: document.getElementById('signoffSeg'),
@@ -2881,6 +2914,26 @@ function closeLinkModal() {
 [bodyAboveQuill, bodyBelowQuill, ctaMicrocopyQuill].forEach(q => {
   q.getModule('toolbar').addHandler('link', () => openLinkModal(q));
 });
+
+// Shared factory for every new rich-text field. Mounting through
+// clipboard.convert runs the formats whitelist and PassthroughLink over the
+// initial HTML, so callers must read root.innerHTML back as the stored value.
+// Teardown is dropping `host` from the DOM, because the snow toolbar is
+// inserted inside `host`.
+function createRichEditor(host, opts = {}) {
+  const mount = document.createElement('div');
+  host.appendChild(mount);
+  const q = new Quill(mount, {
+    modules: { toolbar: [...(opts.toolbar || richToolbar)] },
+    formats: [...(opts.formats || allowedFormats)],
+    theme: 'snow',
+    placeholder: opts.placeholder || '',
+  });
+  if (opts.labelledBy) q.root.setAttribute('aria-labelledby', opts.labelledBy);
+  q.getModule('toolbar').addHandler('link', () => openLinkModal(q));
+  q.setContents(q.clipboard.convert({ html: String(opts.html || '') }), 'silent');
+  return q;
+}
 
 // Link modal close affordances
 document.getElementById('linkModalClose').addEventListener('click', closeLinkModal);
@@ -3887,7 +3940,23 @@ const NL_GAP = '    <mj-section padding="0"><mj-column><mj-spacer height="20px" 
 // Block registry. Entry shape: { label, defaults(), textFields, fields,
 // imageUrls?(props), build(tpl, props) }. Prop keys ending in Html hold rich
 // text. Later tasks add entries; an unknown type renders nothing.
-const NEWSLETTER_BLOCK_TYPES = {};
+const NEWSLETTER_BLOCK_TYPES = {
+  sectionHeader: { label: 'Section header', defaults: () => ({ label: '' }), textFields: ['label'], fields: [{ key: 'label', label: 'Label', kind: 'text', placeholder: 'e.g. Community' }], build: buildNlSectionHeader },
+};
+
+// Pure. Yellow 12x22 rectangle beside a letter-spaced caps label.
+function buildNlSectionHeader(tpl, props) {
+  const c = tpl.newsletter.colors;
+  return `    <mj-section padding="4px 0 0 0">
+      <mj-column>
+        <mj-table padding="0" cellpadding="0" cellspacing="0"><tr>
+          <td width="12" height="22" bgcolor="${c.accent}" style="width:12px;height:22px;background-color:${c.accent};font-size:0;line-height:0;">&nbsp;</td>
+          <td style="padding:0 0 0 14px;font-family:${DEFAULT_FONT};font-size:14px;font-weight:700;letter-spacing:3px;text-transform:uppercase;color:${c.ink};vertical-align:middle;">${escapeHtml(props.label)}</td>
+        </tr></mj-table>
+      </mj-column>
+    </mj-section>
+`;
+}
 
 // In-memory ordered block list of { id, type, props }. Session-only, never
 // written to localStorage.
@@ -3896,6 +3965,31 @@ let newsletterBlocks = [];
 // Pure. A block is empty when every text field is empty.
 function nlBlockIsEmpty(def, props) {
   return def.textFields.every(k => k.endsWith('Html') ? !hasRichHtml(props[k]) : !String(props[k] ?? '').trim());
+}
+
+// Pure list operations. Each returns a new array and never mutates its input.
+function nlCreateBlock(type, id) {
+  return { id, type, props: NEWSLETTER_BLOCK_TYPES[type].defaults() };
+}
+
+function nlMoveBlock(blocks, index, delta) {
+  const out = blocks.slice();
+  const to = index + delta;
+  if (index < 0 || index >= out.length || to < 0 || to >= out.length) return out;
+  [out[index], out[to]] = [out[to], out[index]];
+  return out;
+}
+
+function nlRemoveBlock(blocks, index) {
+  return blocks.filter((_, i) => i !== index);
+}
+
+function nlDuplicateBlock(blocks, index, newId) {
+  const out = blocks.slice();
+  if (index < 0 || index >= out.length) return out;
+  const src = out[index];
+  out.splice(index + 1, 0, { id: newId, type: src.type, props: { ...src.props } });
+  return out;
 }
 
 // Pure. Unknown types and empty blocks render nothing.
@@ -6835,6 +6929,130 @@ function renderTestHarness() {
     },
   ]);
 
+  // --- Section 20e: Newsletter layout — block engine ---
+  harnessSection(body, 'Newsletter layout — block engine and section header');
+  const nlHdr = (id, label) => ({ id, type: 'sectionHeader', props: { label } });
+  const nlHdrBlocks = [nlHdr('x1', 'A'), nlHdr('x2', 'B'), nlHdr('x3', 'C')];
+  const nlHdrContent = { ...nlContent, issueLabel: '', spanishUrl: '', blocks: nlHdrBlocks };
+  renderPredicateFixtures(body, [
+    {
+      label: 'Newsletter engine: nlCreateBlock gives the type\'s fresh defaults (two calls do not share props)',
+      check() {
+        const a = nlCreateBlock('sectionHeader', 'p1');
+        const b = nlCreateBlock('sectionHeader', 'p2');
+        a.props.label = 'changed';
+        return a.id === 'p1' && a.type === 'sectionHeader' && b.props.label === '' && a.props !== b.props;
+      },
+      description: 'A new block starts from the registry defaults and owns its props.',
+    },
+    {
+      label: 'Newsletter engine: nlMoveBlock / nlRemoveBlock / nlDuplicateBlock return new arrays, respect the edges and never mutate the input',
+      check() {
+        const src = Object.freeze([nlHdr('m1', 'A'), nlHdr('m2', 'B'), nlHdr('m3', 'C')]);
+        const ids = arr => arr.map(b => b.id).join(',');
+        const down = nlMoveBlock(src, 0, 1);
+        const up = nlMoveBlock(src, 2, -1);
+        const edgeUp = nlMoveBlock(src, 0, -1);
+        const edgeDown = nlMoveBlock(src, 2, 1);
+        const rem = nlRemoveBlock(src, 1);
+        const dup = nlDuplicateBlock(src, 1, 'm9');
+        return ids(down) === 'm2,m1,m3' && ids(up) === 'm1,m3,m2'
+          && ids(edgeUp) === 'm1,m2,m3' && edgeUp !== src && ids(edgeDown) === 'm1,m2,m3' && edgeDown !== src
+          && ids(rem) === 'm1,m3' && ids(dup) === 'm1,m2,m9,m3'
+          && dup[2].props.label === 'B' && dup[2].props !== src[1].props && dup[2].type === 'sectionHeader'
+          && ids(src) === 'm1,m2,m3' && src.length === 3;
+      },
+      description: 'Pure list operations: swaps stay inside the array, out-of-range moves return an equal copy, duplicate lands at index + 1 with a fresh id and copied props.',
+    },
+    {
+      label: 'Newsletter engine: section header renders the escaped label beside a 12x22 yellow rectangle',
+      check() {
+        const m = buildNewsletterBlock(nlTpl, nlHdr('h1', 'Tom & <Co>'));
+        return m.includes('Tom &amp; &lt;Co&gt;') && !m.includes('<Co>') && m.includes('bgcolor="#FFF200"')
+          && m.includes('width="12" height="22"') && m.includes('letter-spacing:3px');
+      },
+      description: 'The label is escaped and sits next to the 12px by 22px accent rectangle.',
+    },
+    {
+      label: 'Newsletter engine: an empty or whitespace-only section header is omitted',
+      check() {
+        const blank = nlHdr('e1', '   ');
+        const warns = newsletterWarnings(nlTpl, { ...nlContent, blocks: [blank, nlHdr('e2', 'Real')] });
+        return buildNewsletterBlock(nlTpl, blank) === '' && buildNewsletterBlock(nlTpl, nlHdr('e3', '')) === ''
+          && warns.includes('1 empty section is left out of the email.');
+      },
+      description: 'Empty headers drop out of the HTML and #warn says how many were left out.',
+    },
+    {
+      label: 'Newsletter engine: blocks render in array order and each is preceded by one 20px gap',
+      check() {
+        const mj = buildNewsletterMjml(nlTpl, nlHdrContent);
+        const a = mj.indexOf('>A</td>'), b = mj.indexOf('>B</td>'), c = mj.indexOf('>C</td>');
+        return a > 0 && b > a && c > b && nlCount(mj, 'mj-spacer height="20px"') === 5;
+      },
+      description: 'Order follows the array; three blocks add three gaps to the nav and footer gaps.',
+    },
+    {
+      label: 'Newsletter engine: a three-header issue compiles with zero MJML warnings',
+      check() {
+        const r = nlCompile(nlTpl, nlHdrContent);
+        return r.errors.length === 0 && r.html.includes('>A</td>') && r.html.includes('>C</td>');
+      },
+      description: 'The section header builder emits valid MJML.',
+    },
+    {
+      label: 'Newsletter engine: createRichEditor uses the shared toolbar and format whitelist and wires the link button to openLinkModal',
+      check() {
+        const q = createRichEditor(document.createElement('div'), {});
+        return JSON.stringify(q.options.formats) === JSON.stringify(allowedFormats)
+          && typeof q.getModule('toolbar').handlers.link === 'function';
+      },
+      description: 'Per-block editors share the toolbar, whitelist and link modal with the fixed editors.',
+    },
+    {
+      label: 'Newsletter engine: createRichEditor sanitizes its initial HTML',
+      check() {
+        const q = createRichEditor(document.createElement('div'), { html: '<h1>Hi</h1><p><a href="javascript:alert(1)">x</a></p>' });
+        const html = q.root.innerHTML;
+        const a = q.root.querySelector('a');
+        return !html.includes('<h1') && !html.includes('javascript:') && !!a && a.getAttribute('href') === '#';
+      },
+      description: 'Mounting through clipboard.convert drops headings and neutralises javascript: links.',
+    },
+    {
+      label: 'Newsletter engine: the Add section picker lists every NEWSLETTER_BLOCK_TYPES entry by label',
+      check() {
+        const opts = [...els.nlAddType.options].map(o => o.value + '|' + o.textContent).join(',');
+        const want = Object.entries(NEWSLETTER_BLOCK_TYPES).map(([k, d]) => k + '|' + d.label).join(',');
+        return opts === want && opts.length > 0;
+      },
+      description: 'The picker is built from the registry, so a new type needs no markup change.',
+    },
+    {
+      label: 'Newsletter engine: renderNewsletterBlockForms renders one card per block, numbered, with Move up disabled on the first and Move down on the last',
+      check() {
+        const savedBlocks = newsletterBlocks;
+        const savedSeq = nlIdSeq;
+        try {
+          newsletterBlocks = [nlHdr('r1', 'A'), nlHdr('r2', 'B')];
+          renderNewsletterBlockForms();
+          const cards = els.nlBlocks.querySelectorAll('.nl-block-card');
+          const t = i => cards[i].querySelector('.nl-block-title').textContent;
+          const act = (i, a) => cards[i].querySelector(`[data-nl-action="${a}"]`);
+          return cards.length === 2 && t(0) === '1. Section header' && t(1) === '2. Section header'
+            && act(0, 'up').disabled && !act(0, 'down').disabled
+            && !act(1, 'up').disabled && act(1, 'down').disabled
+            && cards[0].querySelector('input').value === 'A' && els.nlBlocksEmpty.hidden === true;
+        } finally {
+          newsletterBlocks = savedBlocks;
+          nlIdSeq = savedSeq;
+          renderNewsletterBlockForms();
+        }
+      },
+      description: 'Live: the cards mirror the array, numbering and edge buttons included; state is restored afterwards.',
+    },
+  ]);
+
   // --- Section 21: Partner newsletter mode (IDEA-010) ---
   harnessSection(body, 'Partner newsletter — ingest and unwrap');
   const PN_C = '<!' + '--';
@@ -8941,6 +9159,185 @@ function seedReferralDefaults(defaults) {
 }
 els.template.addEventListener('change', applyTemplateLayout);
 
+// Newsletter block editor. The form is a pure function of newsletterBlocks:
+// structural changes rebuild every card; text edits write props in place.
+const nlEditors = new Map();
+let nlIdSeq = 0;
+function nlNextId() { return 'b' + (++nlIdSeq); }
+
+function teardownNewsletterEditors() {
+  for (const list of nlEditors.values()) {
+    for (const q of list) { if (ownerEditor === q) closeLinkModal(); }
+  }
+  nlEditors.clear();
+}
+
+function renderNewsletterBlockForms() {
+  teardownNewsletterEditors();
+  els.nlBlocks.textContent = '';
+  newsletterBlocks.forEach((block, i) => {
+    els.nlBlocks.appendChild(buildNewsletterBlockCard(block, i, newsletterBlocks.length));
+  });
+  els.nlBlocksEmpty.hidden = newsletterBlocks.length > 0;
+}
+
+function buildNewsletterBlockCard(block, index, total) {
+  const def = NEWSLETTER_BLOCK_TYPES[block.type];
+  const card = document.createElement('div');
+  card.className = 'nl-block-card';
+  card.dataset.blockId = block.id;
+  const head = document.createElement('div');
+  head.className = 'nl-block-head';
+  const title = document.createElement('span');
+  title.className = 'nl-block-title';
+  title.textContent = `${index + 1}. ${def.label}`;
+  head.appendChild(title);
+  const actions = document.createElement('div');
+  actions.className = 'nl-block-actions';
+  const n = index + 1;
+  [
+    ['up', 'Move up', `Move section ${n} up`, index === 0],
+    ['down', 'Move down', `Move section ${n} down`, index === total - 1],
+    ['duplicate', 'Duplicate', `Duplicate section ${n}`, false],
+    ['remove', 'Remove', `Remove section ${n}`, false],
+  ].forEach(([action, text, aria, disabled]) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.dataset.nlAction = action;
+    b.textContent = text;
+    b.setAttribute('aria-label', aria);
+    b.disabled = disabled;
+    actions.appendChild(b);
+  });
+  head.appendChild(actions);
+  card.appendChild(head);
+
+  const editors = [];
+  def.fields.forEach(f => {
+    if (f.showWhen && !f.showWhen(block.props)) return;
+    const id = `nl-${block.id}-${f.key}`;
+    const field = document.createElement('div');
+    field.className = 'field';
+    const label = document.createElement('label');
+    label.id = id + '-label';
+    label.textContent = f.label;
+    field.appendChild(label);
+    if (f.kind === 'rich') {
+      const host = document.createElement('div');
+      host.className = 'rich-editor-wrap';
+      field.appendChild(host);
+      const q = createRichEditor(host, { html: block.props[f.key], placeholder: f.placeholder, labelledBy: label.id });
+      block.props[f.key] = q.root.innerHTML;
+      q.on('text-change', () => { block.props[f.key] = q.root.innerHTML; scheduleRender(); });
+      editors.push(q);
+    } else if (f.kind === 'select') {
+      label.htmlFor = id;
+      const sel = document.createElement('select');
+      sel.id = id;
+      (f.options || []).forEach(([value, text]) => {
+        const o = document.createElement('option');
+        o.value = value;
+        o.textContent = text;
+        sel.appendChild(o);
+      });
+      sel.value = block.props[f.key];
+      sel.addEventListener('change', () => {
+        block.props[f.key] = sel.value;
+        renderNewsletterBlockForms();
+        scheduleRender();
+      });
+      field.appendChild(sel);
+    } else {
+      label.htmlFor = id;
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.id = id;
+      input.value = block.props[f.key] ?? '';
+      if (f.placeholder) input.placeholder = f.placeholder;
+      input.addEventListener('input', () => { block.props[f.key] = input.value; scheduleRender(); });
+      field.appendChild(input);
+    }
+    if (f.hint) {
+      const h = document.createElement('div');
+      h.className = 'hint';
+      h.textContent = f.hint;
+      field.appendChild(h);
+    }
+    card.appendChild(field);
+  });
+  if (editors.length) nlEditors.set(block.id, editors);
+  return card;
+}
+
+function nlFindIndex(id) { return newsletterBlocks.findIndex(b => b.id === id); }
+
+function moveNewsletterBlock(id, delta) {
+  const i = nlFindIndex(id);
+  if (i < 0) return;
+  newsletterBlocks = nlMoveBlock(newsletterBlocks, i, delta);
+  renderNewsletterBlockForms();
+  scheduleRender();
+  const card = els.nlBlocks.querySelector(`[data-block-id="${id}"]`);
+  if (!card) return;
+  const same = card.querySelector(`[data-nl-action="${delta < 0 ? 'up' : 'down'}"]`);
+  const other = card.querySelector(`[data-nl-action="${delta < 0 ? 'down' : 'up'}"]`);
+  const target = same && !same.disabled ? same : other;
+  if (target) target.focus();
+}
+
+function duplicateNewsletterBlock(id) {
+  const i = nlFindIndex(id);
+  if (i < 0) return;
+  newsletterBlocks = nlDuplicateBlock(newsletterBlocks, i, nlNextId());
+  renderNewsletterBlockForms();
+  scheduleRender();
+}
+
+function removeNewsletterBlock(id) {
+  const i = nlFindIndex(id);
+  if (i < 0) return;
+  newsletterBlocks = nlRemoveBlock(newsletterBlocks, i);
+  renderNewsletterBlockForms();
+  scheduleRender();
+}
+
+function addNewsletterBlock(type) {
+  if (!NEWSLETTER_BLOCK_TYPES[type]) return;
+  const block = nlCreateBlock(type, nlNextId());
+  newsletterBlocks = newsletterBlocks.concat([block]);
+  renderNewsletterBlockForms();
+  const card = els.nlBlocks.querySelector(`[data-block-id="${block.id}"]`);
+  if (card) {
+    card.scrollIntoView({ block: 'nearest' });
+    const first = card.querySelector('input, select');
+    if (first) first.focus();
+  }
+  scheduleRender();
+}
+
+function populateNewsletterAddPicker() {
+  els.nlAddType.textContent = '';
+  Object.entries(NEWSLETTER_BLOCK_TYPES).forEach(([key, def]) => {
+    const o = document.createElement('option');
+    o.value = key;
+    o.textContent = def.label;
+    els.nlAddType.appendChild(o);
+  });
+}
+
+els.nlBlocks.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-nl-action]');
+  const card = btn && btn.closest('[data-block-id]');
+  if (!btn || !card || btn.disabled) return;
+  const id = card.dataset.blockId;
+  const action = btn.dataset.nlAction;
+  if (action === 'up') moveNewsletterBlock(id, -1);
+  else if (action === 'down') moveNewsletterBlock(id, 1);
+  else if (action === 'duplicate') duplicateNewsletterBlock(id);
+  else if (action === 'remove') removeNewsletterBlock(id);
+});
+els.nlAddBtn.addEventListener('click', () => addNewsletterBlock(els.nlAddType.value));
+
 // CTA module toggle — collapses the CTA fields and omits mj-button when OFF.
 // Module-scope so buildMjml() can read ctaToggle.isOn().
 function onCtaToggle(isOn) {
@@ -9362,6 +9759,7 @@ copyFromModal.addEventListener('click', async () => {
 loadTestData();
 autoSizeTestData();
 updateCtaPreview();
+populateNewsletterAddPicker();
 applyTemplateLayout();
 updateMicrocopyCount();
 clearPromoFields();

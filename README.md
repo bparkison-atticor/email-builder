@@ -48,6 +48,7 @@ The server binds to `127.0.0.1` (localhost only) so nothing on your Wi-Fi can re
 3. Hit **Copy HTML**, then paste it into Moosend's HTML editor.
 4. **View in browser** and **Unsubscribe** are Moosend merge tags (`*|ARCHIVE|*` and `*|UNSUB|*`). They stay raw in the copied HTML and are inert in the preview.
 5. Placeholders (the masthead logo) and empty parts only add a notice above the preview. They never block Copy HTML.
+6. Build the issue under **Sections**: pick a type (for now **Section header**, a small yellow rectangle with a letter-spaced caps label) and press **Add section**. Each section is a card, always expanded, with **Move up**, **Move down**, **Duplicate** and **Remove** buttons. Remove has no undo. A section with nothing filled in is left out of the email, with a notice above the preview.
 
 ### Body copy editor notes
 
