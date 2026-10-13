@@ -48,7 +48,10 @@ The server binds to `127.0.0.1` (localhost only) so nothing on your Wi-Fi can re
 3. Hit **Copy HTML**, then paste it into Moosend's HTML editor.
 4. **View in browser** and **Unsubscribe** are Moosend merge tags (`*|ARCHIVE|*` and `*|UNSUB|*`). They stay raw in the copied HTML and are inert in the preview.
 5. Placeholders (the masthead logo) and empty parts only add a notice above the preview. They never block Copy HTML.
-6. Build the issue under **Sections**: pick a type (for now **Section header**, a small yellow rectangle with a letter-spaced caps label) and press **Add section**. Each section is a card, always expanded, with **Move up**, **Move down**, **Duplicate** and **Remove** buttons. Remove has no undo. A section with nothing filled in is left out of the email, with a notice above the preview.
+6. Build the issue under **Sections**: pick a type and press **Add section**. The types are **Section header** (a small yellow rectangle with a letter-spaced caps label), **Article** and **Intro letter**. Each section is a card, always expanded, with **Move up**, **Move down**, **Duplicate** and **Remove** buttons. Remove has no undo. A section with nothing filled in is left out of the email, with a notice above the preview.
+7. **Article** has four layouts: image on top (598x336), image left or image right (268x179), and compact (no image). Fill a kicker, a headline, a body (bold, links and lists work as in the main editor) and an optional link. **Intro letter** has a 600x338 hero image, an eyebrow, a headline and two paragraphs. Each part you leave empty is left out.
+8. Images are pasted URLs: paste a hosted `https://` image address. With no URL the card shows a gray dashed placeholder labelled with its size, in the preview and in the copied HTML, and a notice above the preview counts the blocks that still have one.
+9. An Article link is either a **Button** (yellow with black text, left-aligned) or a **Text link** (bold, underlined, with an arrow). It needs both a label and a URL, otherwise it is left out. The URL can be `https://…`, a phone number or a Moosend tag such as `*|TAG|*`.
 
 ### Body copy editor notes
 

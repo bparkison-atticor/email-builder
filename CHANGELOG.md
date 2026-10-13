@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-10-13 — Added: newsletter Article and Intro letter blocks
+
+### Added
+- Article block (`article`, `buildNlArticle`) with four layouts: image on top (598x336), image left and image right (268x179), and compact (no image). Fields are kicker, headline, rich body and an optional button or bold underlined text link with an arrow. A link needs both label and URL.
+- Intro letter block (`introLetter`, `buildNlIntroLetter`): 600x338 hero, eyebrow, 30px headline and two rich paragraphs.
+- Helpers `nlImage` (dashed `#DAD7D0` placeholder at the block size when the URL is empty, escaped fluid img otherwise), `nlSlot`, `nlButton`, `nlTextLink` and `nlTextStack`. Every href goes through `nlHref`; every text prop is escaped.
+- Non-blocking `#warn` line "N blocks have no image" from `newsletterWarnings()`, counting non-empty, non-compact blocks that render a placeholder.
+- Harness: new section "Newsletter layout — article and intro letter blocks" (13 rows). The harness now has 427 rows.
+- Docs: CODE-PATTERNS.md (`nlImage` / `nlButton`, `buildCtaBlock` entry), ARCHITECTURE.md (Newsletter layout, MJML build pipeline), README.md (Newsletter templates). The Mac snapshot (`EmailBuilder-Mac/index.html`) is refreshed from root.
+
+### Changed
+- `buildCtaBlock(cta, tpl, opts = {})` takes an optional `opts.align`, emitted after `padding` only when set. Default output is unchanged for every existing caller.
+- Adding a block focuses the first real input, select or editor (not Quill's hidden link input), and changing a select field in a block card returns focus to that select after the card re-renders.
+
 ## 2026-10-13 — Added: newsletter block engine and section header block
 
 ### Added

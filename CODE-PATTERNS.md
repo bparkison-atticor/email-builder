@@ -22,9 +22,9 @@ to a canonical example — read those for the actual implementation.
 
 - **Location:** `index.html` — grep `function buildCtaBlock`.
 - **Use it for:** The CTA button plus its optional microcopy as an MJML string, for any layout that renders the CTA module. Returns `''` when the module is off.
-- **Signature:** `buildCtaBlock(cta, tpl)`. `cta` is the shape `readCtaContent()` returns (`{ on, text, href, isPhone, microcopyHtml }`); `tpl` supplies `ctaBackgroundColor` / `ctaTextColor` and the microcopy keys.
+- **Signature:** `buildCtaBlock(cta, tpl, opts = {})`. `cta` is the shape `readCtaContent()` returns (`{ on, text, href, isPhone, microcopyHtml }`); `tpl` supplies `ctaBackgroundColor` / `ctaTextColor` and the microcopy keys. `opts.align` (`'left'` | `'right'` | `'center'`) is emitted as ` align="…"` right after the `padding` attribute only when set, so two-argument callers stay byte-identical (MJML centers a button by default).
 - **Contract:** Pure. A phone CTA targets `_self` with no `rel`; a URL CTA targets `_blank` with `rel="noopener noreferrer"`. Button padding comes from `ctaButtonPadding` (tighter when microcopy follows). The standard layout's output is byte-identical to before the extraction; the harness row "buildCtaBlock: off emits ''…" pins the attribute order.
-- **Callers:** `buildMjml` (standard layout) and `buildLetterheadMjml` (letterhead layout). Only `readCtaContent()` reads the CTA form state; builders never touch the DOM.
+- **Callers:** `buildMjml` (standard layout), `buildLetterheadMjml` (letterhead layout) and `nlButton` (newsletter blocks, with `opts.align`). Only `readCtaContent()` reads the CTA form state; builders never touch the DOM.
 
 ### `buildReferralHeaderTable`
 
@@ -132,7 +132,15 @@ to a canonical example — read those for the actual implementation.
 - **Emptiness rule:** a block is omitted when every key in `textFields` is empty. Keys ending in `Html` are rich text and are tested with `hasRichHtml`; all other keys are trimmed strings. Omitted blocks add one line to the `#warn` count ("N empty sections are left out of the email.").
 - **Field kinds** (`fields[]`, rendered by `buildNewsletterBlockCard`): `text` and `url` (a text input), `rich` (a `createRichEditor` host), `select` (`options` as `[value, label]` pairs; a change re-renders the form), plus an optional `showWhen(props)` to hide a field and an optional `hint`.
 - **List operations:** `nlCreateBlock`, `nlMoveBlock`, `nlRemoveBlock` and `nlDuplicateBlock` are pure and return new arrays; assign the result to `newsletterBlocks`, then call `renderNewsletterBlockForms()` and `scheduleRender()`.
-- **Rule:** add a block type only as a registry entry plus a pure `buildNl…` builder (grep `function buildNlSectionHeader`). The Add section picker and the cards need no other change.
+- **Rule:** add a block type only as a registry entry plus a pure `buildNl…` builder (grep `function buildNlSectionHeader`; the `article` and `introLetter` entries are the rich-field examples). Do not put `showWhen` on a `rich` field. The Add section picker and the cards need no other change.
+
+### `nlImage` / `nlButton`
+
+- **Location:** `index.html` — grep `function nlImage`, grep `function nlButton` (with `nlSlot`, `nlTextLink` and `nlTextStack` beside them).
+- **Use it for:** the image and the button inside newsletter block builders (`buildNlArticle`, `buildNlIntroLetter`).
+- **`nlImage(url, alt, width, height, label)`:** an empty or `REPLACE_` URL gives `referralPlaceholder` at the block's size (fill `#DAD7D0`, `2px dashed #9A968E` border, `#6b6b6b` text, fluid, `DEFAULT_FONT`); any other URL gives a fluid `referralImage`, escaped. `label` is trusted code-built HTML such as `Photo 598&times;336`. Never pass marketer text as `label`. Sizes in use: 598x336 (article image top), 268x179 (image left / right), 600x338 (intro letter hero).
+- **`nlButton(label, url, tpl, opts = {})`:** returns `''` unless both label and URL are non-empty; the href goes through `nlHref` (`javascript:` becomes `#`, a bare phone becomes `tel:` and targets `_self`). It calls `buildCtaBlock` with a shallow `tpl` copy so `opts.bg` / `opts.color` can override the button colors, and passes `opts.align`.
+- **Rule:** wrap an image in `nlSlot` to place it in a column; use `nlTextLink` for the bold underlined text-link style. Escape every marketer string and route every href through `nlHref`.
 
 ### `readStoredValue` / `writeStoredValue`
 

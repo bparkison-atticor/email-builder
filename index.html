@@ -3430,12 +3430,16 @@ function readCtaContent() {
 // tel: links must not open in a new tab — iOS Mail silently fails the
 // dial intent when target=_blank. Web URLs keep the default _blank with
 // rel=noopener noreferrer to prevent reverse-tabnabbing.
-function buildCtaBlock(cta, tpl) {
+// Optional opts.align ('left' | 'right' | 'center') is appended after the
+// padding attribute only when set, so two-argument callers stay byte-identical
+// (MJML centers a button by default).
+function buildCtaBlock(cta, tpl, opts = {}) {
   if (!cta.on) return '';
+  const alignAttr = opts && opts.align ? ` align="${opts.align}"` : '';
   const target = cta.isPhone ? '_self' : '_blank';
   const relAttr = cta.isPhone ? '' : ' rel="noopener noreferrer"';
   const microcopyBlock = buildMicrocopyBlock(cta.microcopyHtml, tpl);
-  return `        <mj-button href="${escapeHtml(cta.href)}" target="${target}"${relAttr} background-color="${tpl.ctaBackgroundColor}" color="${tpl.ctaTextColor}" padding="${ctaButtonPadding(cta.microcopyHtml)}">
+  return `        <mj-button href="${escapeHtml(cta.href)}" target="${target}"${relAttr} background-color="${tpl.ctaBackgroundColor}" color="${tpl.ctaTextColor}" padding="${ctaButtonPadding(cta.microcopyHtml)}"${alignAttr}>
           ${escapeHtml(cta.text)}
         </mj-button>
 ${microcopyBlock ? microcopyBlock + '\n' : ''}`;
@@ -3942,7 +3946,160 @@ const NL_GAP = '    <mj-section padding="0"><mj-column><mj-spacer height="20px" 
 // text. Later tasks add entries; an unknown type renders nothing.
 const NEWSLETTER_BLOCK_TYPES = {
   sectionHeader: { label: 'Section header', defaults: () => ({ label: '' }), textFields: ['label'], fields: [{ key: 'label', label: 'Label', kind: 'text', placeholder: 'e.g. Community' }], build: buildNlSectionHeader },
+  article: {
+    label: 'Article',
+    defaults: () => ({ layout: 'imageTop', imageUrl: '', imageAlt: '', kicker: '', headline: '', bodyHtml: '', linkStyle: 'button', linkLabel: '', linkUrl: '' }),
+    textFields: ['kicker', 'headline', 'bodyHtml', 'linkLabel'],
+    imageUrls: p => p.layout === 'compact' ? [] : [p.imageUrl],
+    fields: [
+      { key: 'layout', label: 'Layout', kind: 'select', options: [['imageTop', 'Image on top (598×336)'], ['imageLeft', 'Image left (268×179)'], ['imageRight', 'Image right (268×179)'], ['compact', 'Compact (no image)']] },
+      { key: 'imageUrl', label: 'Image URL', kind: 'url', showWhen: p => p.layout !== 'compact', placeholder: 'https://…', hint: 'Paste a hosted https:// image. Empty shows a placeholder.' },
+      { key: 'imageAlt', label: 'Image alt text', kind: 'text', showWhen: p => p.layout !== 'compact' },
+      { key: 'kicker', label: 'Kicker', kind: 'text', placeholder: 'e.g. Community' },
+      { key: 'headline', label: 'Headline', kind: 'text' },
+      { key: 'bodyHtml', label: 'Body', kind: 'rich' },
+      { key: 'linkStyle', label: 'Link style', kind: 'select', options: [['button', 'Button'], ['link', 'Text link']] },
+      { key: 'linkLabel', label: 'Link label', kind: 'text', placeholder: 'e.g. Read more' },
+      { key: 'linkUrl', label: 'Link URL', kind: 'url', placeholder: 'https://…', hint: 'https://…, a phone number, or a Moosend *|TAG|*. Needs a label too.' },
+    ],
+    build: buildNlArticle,
+  },
+  introLetter: {
+    label: 'Intro letter',
+    defaults: () => ({ heroUrl: '', heroAlt: '', eyebrow: '', headline: '', para1Html: '', para2Html: '' }),
+    textFields: ['eyebrow', 'headline', 'para1Html', 'para2Html'],
+    imageUrls: p => [p.heroUrl],
+    fields: [
+      { key: 'heroUrl', label: 'Hero image URL', kind: 'url', placeholder: 'https://…', hint: 'Paste a hosted https:// image. Empty shows a placeholder.' },
+      { key: 'heroAlt', label: 'Hero alt text', kind: 'text' },
+      { key: 'eyebrow', label: 'Eyebrow', kind: 'text' },
+      { key: 'headline', label: 'Headline', kind: 'text' },
+      { key: 'para1Html', label: 'Paragraph 1', kind: 'rich' },
+      { key: 'para2Html', label: 'Paragraph 2', kind: 'rich' },
+    ],
+    build: buildNlIntroLetter,
+  },
 };
+
+// Pure. Image for a card slot: a real URL gives a fluid escaped img, an empty
+// or REPLACE_ URL gives the dashed placeholder at the same size. `label` is
+// trusted code-built HTML (for example `Photo 598&times;336`). Never pass
+// marketer text as `label`.
+function nlImage(url, alt, width, height, label) {
+  const u = String(url || '').trim();
+  if (isPlaceholderAsset(u)) {
+    return referralPlaceholder(label, width, height, { border: '2px dashed #9A968E', round: false, color: '#6b6b6b', fluid: true, fill: '#DAD7D0', fontFamily: DEFAULT_FONT });
+  }
+  return referralImage(u, alt, width, height, true);
+}
+
+// Pure. Wraps raw HTML in a zero-padding mj-table so it can sit in a column.
+function nlSlot(html) {
+  return `<mj-table padding="0" cellpadding="0" cellspacing="0"><tr><td>${html}</td></tr></mj-table>`;
+}
+
+// Pure. A button through buildCtaBlock, or '' unless both label and URL are
+// set. The href goes through nlHref. opts { align, bg, color } override the
+// alignment and the button colors for this one button.
+function nlButton(label, url, tpl, opts = {}) {
+  const text = String(label ?? '').trim();
+  const raw = String(url ?? '').trim();
+  if (!text || !raw) return '';
+  const href = nlHref(raw);
+  return buildCtaBlock(
+    { on: true, text, href, isPhone: /^tel:/i.test(href), microcopyHtml: '' },
+    { ...tpl, ctaBackgroundColor: opts.bg || tpl.ctaBackgroundColor, ctaTextColor: opts.color || tpl.ctaTextColor },
+    { align: opts.align || null }
+  );
+}
+
+// Pure. Bold underlined text link with an arrow, or '' unless both are set.
+function nlTextLink(label, url, c) {
+  const text = String(label ?? '').trim();
+  const raw = String(url ?? '').trim();
+  if (!text || !raw) return '';
+  const href = nlHref(raw);
+  const attrs = /^tel:/i.test(href) ? '' : ' target="_blank" rel="noopener noreferrer"';
+  return `        <mj-text padding="4px 0 0 0"><a href="${escapeHtml(href)}"${attrs} style="color:${c.ink};font-weight:700;text-decoration:underline;">${escapeHtml(text)}&nbsp;&rarr;</a></mj-text>
+`;
+}
+
+// Pure. Kicker/eyebrow, headline and rich body paragraphs, each only when
+// non-empty. s = { eyebrowKey, headlineKey, headlineSize, bodyKeys, bodySize }.
+function nlTextStack(tpl, p, s) {
+  const c = tpl.newsletter.colors;
+  let out = '';
+  const eyebrow = String(p[s.eyebrowKey] ?? '').trim();
+  if (eyebrow) out += `        <mj-text padding="0 0 8px 0" font-size="12px" letter-spacing="2px" text-transform="uppercase" color="${c.muted}">${escapeHtml(eyebrow)}</mj-text>
+`;
+  const headline = String(p[s.headlineKey] ?? '').trim();
+  if (headline) out += `        <mj-text padding="0 0 12px 0" font-size="${s.headlineSize}" font-weight="700" line-height="1.25" color="${c.ink}">${escapeHtml(headline)}</mj-text>
+`;
+  s.bodyKeys.forEach(k => {
+    if (!hasRichHtml(p[k])) return;
+    out += richTextToMjText(p[k], tpl, { fontSize: s.bodySize, color: c.ink, linkColor: c.ink, padding: '0 0 14px 0', blockMargin: 14 }) + '\n';
+  });
+  return out;
+}
+
+// Pure. Article card in one of four layouts.
+function buildNlArticle(tpl, props) {
+  const c = tpl.newsletter.colors;
+  const alt = props.imageAlt || props.headline;
+  const link = props.linkStyle === 'link'
+    ? nlTextLink(props.linkLabel, props.linkUrl, c)
+    : nlButton(props.linkLabel, props.linkUrl, tpl, { align: 'left' });
+  const text = nlTextStack(tpl, props, { eyebrowKey: 'kicker', headlineKey: 'headline', headlineSize: '22px', bodyKeys: ['bodyHtml'], bodySize: '16px' }) + link;
+  const textSection = `    <mj-section padding="26px 30px 24px 30px" css-class="nl-pad">
+      <mj-column>
+${text}      </mj-column>
+    </mj-section>
+`;
+  const img = nlSlot(nlImage(props.imageUrl, alt, 268, 179, '268&times;179'));
+  let inner;
+  if (props.layout === 'imageLeft') {
+    inner = `    <mj-section padding="20px" css-class="nl-pad">
+      <mj-column width="50%" padding="0 10px 0 0">${img}</mj-column>
+      <mj-column width="50%" padding="0 0 0 10px">
+${text}      </mj-column>
+    </mj-section>
+`;
+  } else if (props.layout === 'imageRight') {
+    inner = `    <mj-section padding="20px" css-class="nl-pad">
+      <mj-column width="50%" padding="0 10px 0 0">
+${text}      </mj-column>
+      <mj-column width="50%" padding="0 0 0 10px">${img}</mj-column>
+    </mj-section>
+`;
+  } else if (props.layout === 'compact') {
+    inner = textSection;
+  } else {
+    inner = `    <mj-section padding="0">
+      <mj-column>${nlSlot(nlImage(props.imageUrl, alt, 598, 336, 'Photo 598&times;336'))}</mj-column>
+    </mj-section>
+` + textSection;
+  }
+  return `    <mj-wrapper padding="0" border="1px solid ${c.cardBorder}" background-color="${c.card}">
+${inner}    </mj-wrapper>
+`;
+}
+
+// Pure. Intro letter: 600x338 hero, eyebrow, 30px headline, two paragraphs.
+function buildNlIntroLetter(tpl, props) {
+  const c = tpl.newsletter.colors;
+  const alt = props.heroAlt || props.headline;
+  const text = nlTextStack(tpl, props, { eyebrowKey: 'eyebrow', headlineKey: 'headline', headlineSize: '30px', bodyKeys: ['para1Html', 'para2Html'], bodySize: '17px' });
+  return `    <mj-wrapper padding="0" border="1px solid ${c.cardBorder}" background-color="${c.card}">
+    <mj-section padding="0">
+      <mj-column>${nlSlot(nlImage(props.heroUrl, alt, 600, 338, 'Hero photo 600&times;338'))}</mj-column>
+    </mj-section>
+    <mj-section padding="28px 30px 26px 30px" css-class="nl-pad">
+      <mj-column>
+${text}      </mj-column>
+    </mj-section>
+    </mj-wrapper>
+`;
+}
 
 // Pure. Yellow 12x22 rectangle beside a letter-spaced caps label.
 function buildNlSectionHeader(tpl, props) {
@@ -4088,6 +4245,13 @@ function newsletterWarnings(tpl, content) {
     return def && nlBlockIsEmpty(def, { ...def.defaults(), ...(b.props || {}) });
   }).length;
   if (k) out.push(`${k} empty section${k === 1 ? ' is' : 's are'} left out of the email.`);
+  const m = content.blocks.filter(b => {
+    const def = NEWSLETTER_BLOCK_TYPES[b && b.type];
+    if (!def || !def.imageUrls) return false;
+    const props = { ...def.defaults(), ...(b.props || {}) };
+    return !nlBlockIsEmpty(def, props) && def.imageUrls(props).some(u => isPlaceholderAsset(String(u || '').trim()));
+  }).length;
+  if (m) out.push(`${m} block${m === 1 ? ' has' : 's have'} no image — ${m === 1 ? 'it shows' : 'they show'} a placeholder in the preview and the copied HTML.`);
   return out;
 }
 
@@ -7053,6 +7217,173 @@ function renderTestHarness() {
     },
   ]);
 
+  // --- Section 20f: Newsletter layout — article and intro letter ---
+  harnessSection(body, 'Newsletter layout — article and intro letter blocks');
+  const nlArtProps = (over) => ({ layout: 'imageTop', imageUrl: 'https://cdn.example.com/a.png?x=1&y=2', imageAlt: 'Alt', kicker: 'Kick', headline: 'Head', bodyHtml: '<p>Body <strong>bold</strong></p>', linkStyle: 'button', linkLabel: 'Read', linkUrl: 'https://example.com/r', ...over });
+  const nlArt = (over) => buildNewsletterBlock(nlTpl, { id: 'a', type: 'article', props: nlArtProps(over) });
+  const nlWarnOf = (blocks) => newsletterWarnings(nlTpl, { ...nlContent, blocks });
+  renderPredicateFixtures(body, [
+    {
+      label: 'Newsletter blocks: image-top article uses a 598x336 image above the text',
+      check() {
+        const m = nlArt({});
+        return m.includes('width="598" height="336"') && m.includes('&amp;y=2') && !m.includes('x=1&y=2')
+          && m.indexOf('<img') > 0 && m.indexOf('<img') < m.indexOf('>Head<');
+      },
+      description: 'The image fills the card width at 598 by 336 with an escaped src, ahead of the headline.',
+    },
+    {
+      label: 'Newsletter blocks: image-left article puts the 268x179 image column first; image-right puts it second',
+      check() {
+        const l = nlArt({ layout: 'imageLeft' });
+        const r = nlArt({ layout: 'imageRight' });
+        return l.includes('width="268" height="179"') && r.includes('width="268" height="179"')
+          && l.indexOf('<img') < l.indexOf('>Head<') && r.indexOf('<img') > r.indexOf('>Head<');
+      },
+      description: 'Column order flips with the layout; both use the 268 by 179 image.',
+    },
+    {
+      label: 'Newsletter blocks: compact article emits no image and no placeholder',
+      check() {
+        const m = nlArt({ layout: 'compact' });
+        return !m.includes('<img') && !m.includes('dashed') && !m.includes('&times;') && m.includes('>Head<');
+      },
+      description: 'Compact is text only, even when an image URL is still set.',
+    },
+    {
+      label: 'Newsletter blocks: an empty image URL renders the dashed placeholder at the block\'s size (598x336, 268x179, 600x338)',
+      check() {
+        const top = nlArt({ imageUrl: '' });
+        const left = nlArt({ layout: 'imageLeft', imageUrl: '' });
+        const intro = buildNewsletterBlock(nlTpl, { id: 'i', type: 'introLetter', props: { headline: 'H' } });
+        return top.includes('width="598"') && top.includes('height:332px') && top.includes('2px dashed #9A968E')
+          && top.includes('#DAD7D0') && !top.includes('<img')
+          && left.includes('width="268"') && left.includes('height:175px') && !left.includes('<img')
+          && intro.includes('width="600"') && intro.includes('height:334px') && !intro.includes('<img');
+      },
+      description: 'No URL gives a gray dashed box sized like the real image (height minus the 4px border).',
+    },
+    {
+      label: 'Newsletter blocks: empty kicker, headline and body each drop out; the block stays while any text field is set',
+      check() {
+        const noKick = nlArt({ kicker: '' });
+        const noHead = nlArt({ headline: '' });
+        const noBody = nlArt({ bodyHtml: '<p><br></p>' });
+        const onlyKick = nlArt({ headline: '', bodyHtml: '', linkLabel: '', kicker: 'K' });
+        const none = nlArt({ kicker: '', headline: '', bodyHtml: '', linkLabel: '' });
+        return !noKick.includes('letter-spacing="2px"') && noKick.includes('>Head<')
+          && !noHead.includes('font-size="22px"') && noHead.includes('>Kick<')
+          && !noBody.includes('bold') && noBody.includes('>Head<')
+          && onlyKick.includes('>K<') && none === '';
+      },
+      description: 'Each text part is optional; the block disappears only when every text field is empty.',
+    },
+    {
+      label: 'Newsletter blocks: a button renders only with both label and URL, left-aligned, yellow with black text',
+      check() {
+        const labelOnly = nlArt({ linkUrl: '' });
+        const urlOnly = nlArt({ linkLabel: '' });
+        const both = nlArt({});
+        return !labelOnly.includes('<mj-button') && !urlOnly.includes('<mj-button')
+          && both.includes('<mj-button') && both.includes('align="left"')
+          && both.includes('background-color="#FFF200" color="#000000"')
+          && both.includes('Read');
+      },
+      description: 'A button needs both fields; it is left-aligned with the template\'s yellow and black.',
+    },
+    {
+      label: 'Newsletter blocks: text-link style renders a bold underlined link with an arrow instead of a button',
+      check() {
+        const m = nlArt({ linkStyle: 'link' });
+        return !m.includes('<mj-button') && m.includes('font-weight:700;text-decoration:underline;')
+          && m.includes('Read&nbsp;&rarr;') && m.includes('href="https://example.com/r"')
+          && nlArt({ linkStyle: 'link', linkUrl: '' }).includes('&rarr;') === false;
+      },
+      description: 'The link style swaps the button for an inline bold underlined link with an arrow.',
+    },
+    {
+      label: 'Newsletter blocks: link URLs are sanitized (javascript: becomes #), Moosend tags and bare phones pass (tel:)',
+      check() {
+        const js = nlArt({ linkUrl: 'javascript:alert(1)' });
+        const tag = nlArt({ linkUrl: '*|ARCHIVE|*' });
+        const tel = nlArt({ linkUrl: '555-123-4567' });
+        const telLink = nlArt({ linkStyle: 'link', linkUrl: '555-123-4567' });
+        return js.includes('href="#"') && !js.includes('javascript:')
+          && tag.includes('href="*|ARCHIVE|*"')
+          && tel.includes('href="tel:5551234567"') && tel.includes('target="_self"')
+          && telLink.includes('href="tel:5551234567"') && !telLink.includes('target="_blank"');
+      },
+      description: 'Every link goes through nlHref; phones become tel: and open in the same tab.',
+    },
+    {
+      label: 'Newsletter blocks: intro letter renders the 600x338 hero, eyebrow, 30px headline and both paragraphs in order',
+      check() {
+        const m = buildNewsletterBlock(nlTpl, { id: 'i', type: 'introLetter', props: { heroUrl: 'https://cdn.example.com/h.png', eyebrow: 'Eyebrow', headline: 'Headline', para1Html: '<p>First para</p>', para2Html: '<p>Second para</p>' } });
+        const at = t => m.indexOf(t);
+        return m.includes('width="600" height="338"') && m.includes('font-size="30px"')
+          && at('<img') > 0 && at('<img') < at('>Eyebrow<') && at('>Eyebrow<') < at('>Headline<')
+          && at('>Headline<') < at('First para') && at('First para') < at('Second para');
+      },
+      description: 'Hero first, then eyebrow, headline and the two paragraphs.',
+    },
+    {
+      label: 'Newsletter blocks: all text is escaped and rich bodies go through richTextToMjText with ink links',
+      check() {
+        const probe = '<b>"Tom & \'Co\'</b>';
+        const m = nlArt({ kicker: probe, headline: probe, bodyHtml: '<p><a href="https://x.test">x</a></p>' });
+        return !m.includes('<b>"Tom') && m.includes('&lt;b&gt;') && m.includes('&amp;') && m.includes('&quot;')
+          && m.includes('color:#000000');
+      },
+      description: 'Marketer text is escaped; rich-body links take the ink color.',
+    },
+    {
+      label: 'Newsletter blocks: buildCtaBlock emits align after padding only when opts.align is set',
+      check() {
+        const cta = { on: true, text: 'Go', href: 'https://example.com', isPhone: false, microcopyHtml: '' };
+        const def = buildCtaBlock(cta, nlTpl);
+        const two = buildCtaBlock(cta, nlTpl, {});
+        const al = buildCtaBlock(cta, nlTpl, { align: 'left' });
+        return !def.includes('align=') && def === two && /padding="[^"]*" align="left">/.test(al);
+      },
+      description: 'Two-argument callers are unchanged; align appears right after padding when requested.',
+    },
+    {
+      label: 'Newsletter blocks: newsletterWarnings counts blocks with no image (1 vs 2, singular and plural) and skips compact and empty blocks',
+      check() {
+        const mk = (type, props) => ({ id: 'w', type, props });
+        const noImg = mk('article', nlArtProps({ imageUrl: '' }));
+        const one = nlWarnOf([noImg]);
+        const two = nlWarnOf([noImg, mk('introLetter', { headline: 'H' })]);
+        const skip = nlWarnOf([mk('article', nlArtProps({ layout: 'compact', imageUrl: '' })), mk('article', nlArtProps({ imageUrl: '', kicker: '', headline: '', bodyHtml: '', linkLabel: '' })), mk('article', nlArtProps({}))]);
+        return one.includes('1 block has no image — it shows a placeholder in the preview and the copied HTML.')
+          && two.includes('2 blocks have no image — they show a placeholder in the preview and the copied HTML.')
+          && !skip.some(w => w.includes('no image —'));
+      },
+      description: 'The non-blocking warning counts rendered blocks that show a placeholder.',
+    },
+    {
+      label: 'Newsletter blocks: renderNewsletterBlockForms mounts one editor per rich field and drops them on removal',
+      check() {
+        const savedBlocks = newsletterBlocks;
+        const savedSeq = nlIdSeq;
+        const total = () => [...nlEditors.values()].reduce((n, l) => n + l.length, 0);
+        try {
+          newsletterBlocks = [nlCreateBlock('article', 'q1'), nlCreateBlock('introLetter', 'q2')];
+          renderNewsletterBlockForms();
+          const before = total();
+          newsletterBlocks = nlRemoveBlock(newsletterBlocks, 0);
+          renderNewsletterBlockForms();
+          return before === 3 && total() === 2 && nlEditors.size === 1;
+        } finally {
+          newsletterBlocks = savedBlocks;
+          nlIdSeq = savedSeq;
+          renderNewsletterBlockForms();
+        }
+      },
+      description: 'Live: the article has one rich field and the intro letter two; removing a card drops its editors.',
+    },
+  ]);
+
   // --- Section 21: Partner newsletter mode (IDEA-010) ---
   harnessSection(body, 'Partner newsletter — ingest and unwrap');
   const PN_C = '<!' + '--';
@@ -9245,6 +9576,8 @@ function buildNewsletterBlockCard(block, index, total) {
         block.props[f.key] = sel.value;
         renderNewsletterBlockForms();
         scheduleRender();
+        const again = document.getElementById(id);
+        if (again) again.focus();
       });
       field.appendChild(sel);
     } else {
@@ -9309,7 +9642,7 @@ function addNewsletterBlock(type) {
   const card = els.nlBlocks.querySelector(`[data-block-id="${block.id}"]`);
   if (card) {
     card.scrollIntoView({ block: 'nearest' });
-    const first = card.querySelector('input, select');
+    const first = card.querySelector('.field > input, .field > select, .ql-editor');
     if (first) first.focus();
   }
   scheduleRender();
