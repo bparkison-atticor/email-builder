@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-10-13 — Added: newsletter draft save/load (JSON file)
+
+The Newsletter card can now save an issue to a file and load it back, so a multi-section newsletter can be resumed or reused. Other templates are unchanged.
+
+### Added
+- **Draft schema, version 1:** `{ version, templateKey, preheader, wrapper: { issueLabel, spanishUrl }, blocks: [{ type, props }] }` (`NEWSLETTER_DRAFT_VERSION`, `serializeNewsletterDraft`). Block ids are not stored.
+- **Save draft / Load draft** controls and a status line (`#nlDraftSave`, `#nlDraftFile`, `#nlDraftStatus`). Save downloads `newsletter-draft-<template>-YYYY-MM-DD.json`.
+- **Replace semantics:** Load replaces the template, preheader, issue label, Spanish link and the whole block list (`applyNewsletterDraft`, fresh ids). A confirm appears only when the current list is non-empty; Cancel changes nothing.
+- **Validation and humanized errors:** `parseNewsletterDraft` checks the version, template, block types, prop types and select values; `humanizeDraftError` returns `Newsletter draft:` sentences and never the raw `JSON.parse` message. Files over 2 MB are refused. An unknown block type is rejected before any card is built.
+- **Sanitization on load:** restored rich text is cleaned by mounting it through `createRichEditor` before any render.
+- **No `localStorage`:** drafts are files only; nothing new is stored in the browser.
+- `nlResolveBlock()` is the shared defaults-merge-plus-empty helper (used by `buildNewsletterBlock` and the draft loader).
+
+### Changed
+- The harness now has 473 rows (461 + 10 new rows in the new section "Newsletter layout — draft save and load" + the Section 16 doc-anchor rows that grew with the new docs).
+- Docs: ARCHITECTURE (Newsletter layout bullet, Data Model draft bullet), CODE-PATTERNS (`parseNewsletterDraft`, sanitization contract) and README (Save draft / Load draft, Scope) updated.
+- The Mac bundle snapshot (`EmailBuilder-Mac/index.html`) is refreshed from the root `index.html`.
+
 ## 2026-10-13 — Added: newsletter CTA band, Social row and Trust band blocks
 
 Three new Section types complete the Lerner Rowe newsletter block set, so a whole Direction C issue can be built. Other templates are unchanged.

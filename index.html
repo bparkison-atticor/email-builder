@@ -353,6 +353,10 @@
   .nl-add select { flex: 1; }
   .nl-add .btn-secondary { background: #eef0f3; color: var(--text); }
   .nl-add .btn-secondary:hover { background: #e2e5ea; }
+  .nl-draft { display: flex; gap: 8px; margin-top: 10px; }
+  .nl-draft .btn-secondary { background: #eef0f3; color: var(--text); cursor: pointer; text-align: center; }
+  .nl-draft .btn-secondary:hover { background: #e2e5ea; }
+  .nl-draft input[hidden] { display: none; }
   .seg-title {
     font-size: 15px;
     font-weight: 600;
@@ -751,6 +755,8 @@
       <div class="hint" id="nlBlocksEmpty">No sections yet. Pick a type and press Add section.</div>
       <div id="nlBlocks"></div>
       <div class="nl-add"><select id="nlAddType" aria-label="Section type"></select><button type="button" class="btn-secondary" id="nlAddBtn">Add section</button></div>
+      <div class="nl-draft"><button type="button" class="btn-secondary" id="nlDraftSave">Save draft</button><label class="btn-secondary nl-draft-load" for="nlDraftFile">Load draft</label><input type="file" id="nlDraftFile" accept=".json,application/json" hidden /></div>
+      <div class="hint" id="nlDraftStatus">Drafts are files on your computer — nothing is saved in the browser.</div>
     </div>
 
     <!-- Headline is shown only for letterhead-layout templates; templateFormLayout decides -->
@@ -2725,6 +2731,9 @@ const els = {
   nlBlocksEmpty: document.getElementById('nlBlocksEmpty'),
   nlAddType: document.getElementById('nlAddType'),
   nlAddBtn: document.getElementById('nlAddBtn'),
+  nlDraftSave: document.getElementById('nlDraftSave'),
+  nlDraftFile: document.getElementById('nlDraftFile'),
+  nlDraftStatus: document.getElementById('nlDraftStatus'),
   headlineSeg: document.getElementById('headlineSeg'),
   headline: document.getElementById('headline'),
   signoffSeg: document.getElementById('signoffSeg'),
@@ -4355,12 +4364,107 @@ function nlDuplicateBlock(blocks, index, newId) {
   return out;
 }
 
+// Pure. Merges a block's props over its registry defaults. The one place the
+// defaults merge and the empty check live (FIND-SPRINT-016-30). Returns null
+// for an unknown type.
+function nlResolveBlock(block) {
+  const def = NEWSLETTER_BLOCK_TYPES[block && block.type];
+  if (!def) return null;
+  const props = { ...def.defaults(), ...((block && block.props) || {}) };
+  return { def, props, empty: nlBlockIsEmpty(def, props) };
+}
+
+// Draft file format. Version 1: { version, templateKey, preheader,
+// wrapper: { issueLabel, spanishUrl }, blocks: [{ type, props }] }. Block ids
+// are session-local and never written. Raising the version requires a
+// migration step in parseNewsletterDraft.
+const NEWSLETTER_DRAFT_VERSION = 1;
+const NEWSLETTER_DRAFT_MAX_BYTES = 2 * 1024 * 1024;
+
+function serializeNewsletterDraft(state) {
+  return JSON.stringify({
+    version: NEWSLETTER_DRAFT_VERSION,
+    templateKey: state.templateKey,
+    preheader: state.preheader,
+    wrapper: { issueLabel: state.issueLabel, spanishUrl: state.spanishUrl },
+    blocks: state.blocks.map(b => ({ type: b.type, props: { ...b.props } })),
+  }, null, 2);
+}
+
+function nlIsPlainObject(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
+
+// Pure. Returns { ok: true, draft } or { ok: false, code, detail }. The
+// JSON.parse message is never kept. Unknown block types are rejected here so
+// buildNewsletterBlockCard never sees one (FIND-SPRINT-016-10). Rich (*Html)
+// props are NOT sanitized here: createRichEditor sanitizes them when
+// renderNewsletterBlockForms mounts the field. No rich field has showWhen
+// (guarded by a harness row), so every one is mounted (FIND-SPRINT-016-13).
+function parseNewsletterDraft(text) {
+  let raw;
+  try { raw = JSON.parse(text); } catch (e) { return { ok: false, code: 'not-json' }; }
+  if (!nlIsPlainObject(raw)) return { ok: false, code: 'not-object' };
+  const v = raw.version;
+  if (typeof v !== 'number' || !Number.isInteger(v) || v < 1) return { ok: false, code: 'version-missing' };
+  if (v > NEWSLETTER_DRAFT_VERSION) return { ok: false, code: 'version-newer' };
+  const key = raw.templateKey;
+  if (typeof key !== 'string' || !Object.prototype.hasOwnProperty.call(templates, key)) return { ok: false, code: 'template-unknown' };
+  if (!isNewsletterLayout(templates[key])) return { ok: false, code: 'not-newsletter-template' };
+  if (raw.preheader !== undefined && typeof raw.preheader !== 'string') return { ok: false, code: 'field-invalid', detail: { field: 'preheader' } };
+  if (raw.wrapper !== undefined && !nlIsPlainObject(raw.wrapper)) return { ok: false, code: 'field-invalid', detail: { field: 'wrapper' } };
+  const w = raw.wrapper || {};
+  for (const f of ['issueLabel', 'spanishUrl']) {
+    if (w[f] !== undefined && typeof w[f] !== 'string') return { ok: false, code: 'field-invalid', detail: { field: f } };
+  }
+  if (!Array.isArray(raw.blocks)) return { ok: false, code: 'blocks-invalid' };
+  const blocks = [];
+  for (let i = 0; i < raw.blocks.length; i++) {
+    const b = raw.blocks[i];
+    const type = nlIsPlainObject(b) ? b.type : undefined;
+    if (typeof type !== 'string' || !Object.prototype.hasOwnProperty.call(NEWSLETTER_BLOCK_TYPES, type)) {
+      return { ok: false, code: 'block-type-unknown', detail: { index: i, type: String(type).slice(0, 40) } };
+    }
+    if (!nlIsPlainObject(b.props)) return { ok: false, code: 'block-props-invalid', detail: { index: i, key: '' } };
+    const def = NEWSLETTER_BLOCK_TYPES[type];
+    const props = def.defaults();
+    for (const k of Object.keys(props)) {
+      if (!Object.prototype.hasOwnProperty.call(b.props, k)) continue;
+      const val = b.props[k];
+      if (typeof val !== 'string') return { ok: false, code: 'block-props-invalid', detail: { index: i, key: k } };
+      const field = def.fields.find(f => f.key === k);
+      if (field && field.kind === 'select' && !field.options.some(o => o[0] === val)) return { ok: false, code: 'block-props-invalid', detail: { index: i, key: k } };
+      props[k] = val;
+    }
+    blocks.push({ type, props });
+  }
+  return { ok: true, draft: { version: v, templateKey: key, preheader: raw.preheader || '', wrapper: { issueLabel: w.issueLabel || '', spanishUrl: w.spanishUrl || '' }, blocks } };
+}
+
+// Fixed sentences only. Detail values appear as text, never as markup, and no
+// parser or reader message is ever included.
+function humanizeDraftError(code, detail) {
+  const d = detail || {};
+  const n = (Number(d.index) || 0) + 1;
+  switch (code) {
+    case 'not-json': return "Newsletter draft: this file isn't a saved draft (it can't be read as JSON). Pick a .json file made with Save draft.";
+    case 'not-object': return "Newsletter draft: this file isn't a saved draft. Pick a .json file made with Save draft.";
+    case 'version-missing': return "Newsletter draft: this file has no valid draft version, so it wasn't made by Save draft. Pick a different file.";
+    case 'version-newer': return 'Newsletter draft: this draft was saved by a newer version of Email Builder. Update this copy, then load it again.';
+    case 'template-unknown': return "Newsletter draft: the template named in this file isn't in this copy of Email Builder. Update this copy or pick a different file.";
+    case 'not-newsletter-template': return "Newsletter draft: the template named in this file isn't a newsletter template. Pick a draft saved from a newsletter.";
+    case 'field-invalid': return `Newsletter draft: the ${String(d.field || 'file').slice(0, 40)} setting in this file is damaged. Nothing was loaded.`;
+    case 'blocks-invalid': return 'Newsletter draft: the section list in this file is damaged. Nothing was loaded.';
+    case 'block-type-unknown': return `Newsletter draft: section ${n} is a "${String(d.type || '').slice(0, 40)}" section, which this version doesn't have. Nothing was loaded.`;
+    case 'block-props-invalid': return `Newsletter draft: section ${n} has a damaged field${d.key ? ' (' + String(d.key).slice(0, 40) + ')' : ''}. Nothing was loaded.`;
+    case 'too-large': return 'Newsletter draft: this file is larger than 2 MB, so it is not a saved draft. Pick a different file.';
+    case 'file-read-failed': return "Newsletter draft: the file couldn't be read. Try picking it again.";
+    default: return "Newsletter draft: this file couldn't be loaded. Pick a .json file made with Save draft.";
+  }
+}
+
 // Pure. Unknown types and empty blocks render nothing.
 function buildNewsletterBlock(tpl, block) {
-  const def = NEWSLETTER_BLOCK_TYPES[block && block.type];
-  if (!def) return '';
-  const props = { ...def.defaults(), ...(block.props || {}) };
-  return nlBlockIsEmpty(def, props) ? '' : def.build(tpl, props);
+  const r = nlResolveBlock(block);
+  return !r || r.empty ? '' : r.def.build(tpl, r.props);
 }
 
 // The only DOM read in the newsletter path. Blocks are snapshotted so the
@@ -7970,6 +8074,174 @@ function renderTestHarness() {
     },
   ]);
 
+  // --- Section 20j: Newsletter layout — drafts ---
+  const nldKey = 'lernerRoweNewsletter';
+  const nldAllBlocks = () => Object.keys(NEWSLETTER_BLOCK_TYPES).map((t, i) => {
+    const props = NEWSLETTER_BLOCK_TYPES[t].defaults();
+    const first = Object.keys(props)[0];
+    props[first] = props[first] || ('v' + i);
+    return { id: 'x' + i, type: t, props };
+  });
+  const nldState = (blocks) => ({ templateKey: nldKey, preheader: 'Pre', issueLabel: 'Issue', spanishUrl: 'https://x.test/es', blocks });
+  const nldText = (o) => JSON.stringify(o);
+  const nldBase = (extra) => ({ version: 1, templateKey: nldKey, preheader: '', wrapper: {}, blocks: [], ...extra });
+  const nldFail = (o) => parseNewsletterDraft(typeof o === 'string' ? o : nldText(o));
+  harnessSection(body, 'Newsletter layout — draft save and load');
+  renderPredicateFixtures(body, [
+    {
+      label: 'Newsletter drafts: serializeNewsletterDraft emits the version-1 schema with blocks as {type, props} and no ids',
+      check() {
+        const o = JSON.parse(serializeNewsletterDraft(nldState(nldAllBlocks())));
+        return NEWSLETTER_DRAFT_VERSION === 1 && o.version === 1 && o.templateKey === nldKey && o.preheader === 'Pre'
+          && o.wrapper.issueLabel === 'Issue' && o.wrapper.spanishUrl === 'https://x.test/es'
+          && Array.isArray(o.blocks) && o.blocks.length === Object.keys(NEWSLETTER_BLOCK_TYPES).length
+          && o.blocks.every(b => Object.keys(b).sort().join() === 'props,type') && !/"id"/.test(JSON.stringify(o.blocks));
+      },
+      description: 'The file holds version, template, preheader, wrapper and {type, props} blocks. Ids are session-local and never written.',
+    },
+    {
+      label: "Newsletter drafts: parse(serialize(state)) round-trips templateKey, preheader, wrapper and every block type's props",
+      check() {
+        const blocks = nldAllBlocks();
+        const r = parseNewsletterDraft(serializeNewsletterDraft(nldState(blocks)));
+        return r.ok && r.draft.templateKey === nldKey && r.draft.preheader === 'Pre' && r.draft.wrapper.issueLabel === 'Issue'
+          && r.draft.wrapper.spanishUrl === 'https://x.test/es' && r.draft.blocks.length === blocks.length
+          && blocks.every((b, i) => r.draft.blocks[i].type === b.type && JSON.stringify(r.draft.blocks[i].props) === JSON.stringify(b.props));
+      },
+      description: 'One block of each registered type survives serialize then parse unchanged.',
+    },
+    {
+      label: 'Newsletter drafts: non-JSON and non-object input are rejected (not-json, not-object)',
+      check() {
+        const a = nldFail('not json {');
+        const b = nldFail('[1,2]');
+        const c = nldFail('null');
+        const d = nldFail('"str"');
+        return !a.ok && a.code === 'not-json' && !b.ok && b.code === 'not-object' && c.code === 'not-object' && d.code === 'not-object';
+      },
+      description: 'Garbage, arrays, null and bare strings never reach the schema checks.',
+    },
+    {
+      label: 'Newsletter drafts: missing and newer versions are rejected (version-missing, version-newer)',
+      check() {
+        const miss = nldFail({ templateKey: nldKey, blocks: [] });
+        const str = nldFail(nldBase({ version: '1' }));
+        const frac = nldFail(nldBase({ version: 1.5 }));
+        const zero = nldFail(nldBase({ version: 0 }));
+        const newer = nldFail(nldBase({ version: NEWSLETTER_DRAFT_VERSION + 1 }));
+        const good = nldFail(nldBase({}));
+        return miss.code === 'version-missing' && str.code === 'version-missing' && frac.code === 'version-missing'
+          && zero.code === 'version-missing' && newer.code === 'version-newer' && good.ok === true;
+      },
+      description: 'The version must be an integer from 1 up to the current version.',
+    },
+    {
+      label: "Newsletter drafts: unknown or non-newsletter templateKey is rejected",
+      check() {
+        const a = nldFail(nldBase({ templateKey: 'nope' }));
+        const b = nldFail(nldBase({ templateKey: 'lernerRoweV2' }));
+        const c = nldFail(nldBase({ templateKey: 'constructor' }));
+        const d = nldFail(nldBase({ templateKey: 7 }));
+        return a.code === 'template-unknown' && b.code === 'not-newsletter-template' && c.code === 'template-unknown' && d.code === 'template-unknown';
+      },
+      description: 'The key must name a newsletter-layout template; prototype keys and non-strings are unknown.',
+    },
+    {
+      label: 'Newsletter drafts: an unknown block type is rejected with its 1-based position',
+      check() {
+        const r = nldFail(nldBase({ blocks: [{ type: 'sectionHeader', props: {} }, { type: 'carousel', props: {} }] }));
+        const msg = humanizeDraftError(r.code, r.detail);
+        const odd = nldFail(nldBase({ blocks: [{ type: 'toString', props: {} }] }));
+        const none = nldFail(nldBase({ blocks: ['x'] }));
+        return !r.ok && r.code === 'block-type-unknown' && r.detail.index === 1 && msg.includes('section 2') && msg.includes('"carousel"')
+          && odd.code === 'block-type-unknown' && none.code === 'block-type-unknown';
+      },
+      description: 'An unknown type (also a prototype key or a non-object entry) never reaches buildNewsletterBlockCard.',
+    },
+    {
+      label: 'Newsletter drafts: malformed props are rejected (non-object, non-string value, select value outside its options)',
+      check() {
+        const a = nldFail(nldBase({ blocks: [{ type: 'article', props: 'x' }] }));
+        const b = nldFail(nldBase({ blocks: [{ type: 'article', props: { headline: 5 } }] }));
+        const c = nldFail(nldBase({ blocks: [{ type: 'article', props: { layout: 'diagonal' } }] }));
+        const d = nldFail(nldBase({ blocks: [{ type: 'article', props: { headline: 'ok' } }, { type: 'sectionHeader', props: null }] }));
+        const e = nldFail(nldBase({ preheader: 3 }));
+        const f = nldFail(nldBase({ wrapper: { issueLabel: 3 } }));
+        const g = nldFail(nldBase({ blocks: {} }));
+        return a.code === 'block-props-invalid' && a.detail.key === '' && b.code === 'block-props-invalid' && b.detail.key === 'headline'
+          && c.code === 'block-props-invalid' && c.detail.key === 'layout' && d.code === 'block-props-invalid' && d.detail.index === 1
+          && e.code === 'field-invalid' && f.code === 'field-invalid' && g.code === 'blocks-invalid';
+      },
+      description: 'Wrong shapes and types are rejected with the offending section and key.',
+    },
+    {
+      label: 'Newsletter drafts: missing prop keys are filled from defaults and unknown keys are dropped',
+      check() {
+        const r = nldFail(nldBase({ blocks: [{ type: 'article', props: { headline: 'H', bogus: 'x', __proto__x: 'y' } }], wrapper: { extra: 'z' } }));
+        if (!r.ok) return false;
+        const p = r.draft.blocks[0].props;
+        const def = NEWSLETTER_BLOCK_TYPES.article.defaults();
+        return p.headline === 'H' && !('bogus' in p) && !('__proto__x' in p)
+          && Object.keys(p).sort().join() === Object.keys(def).sort().join() && p.layout === def.layout
+          && r.draft.preheader === '' && r.draft.wrapper.issueLabel === '' && r.draft.wrapper.spanishUrl === '' && !('extra' in r.draft.wrapper);
+      },
+      description: 'Normalized props have exactly the registry keys; absent optional strings become empty.',
+    },
+    {
+      label: 'Newsletter drafts: humanizeDraftError maps every code to a "Newsletter draft:" sentence with no raw parser text',
+      check() {
+        const codes = ['not-json', 'not-object', 'version-missing', 'version-newer', 'template-unknown', 'not-newsletter-template', 'field-invalid', 'blocks-invalid', 'block-type-unknown', 'block-props-invalid', 'too-large', 'file-read-failed', 'brand-new-code'];
+        let raw = '';
+        try { JSON.parse('{oops'); } catch (e) { raw = e.message; }
+        const real = parseNewsletterDraft('{oops');
+        const msgs = codes.map(c => humanizeDraftError(c, { index: 0, type: 'x', key: 'k', field: 'f' })).concat([humanizeDraftError(real.code, real.detail), humanizeDraftError(undefined)]);
+        return raw.length > 0 && msgs.every(m => m.startsWith('Newsletter draft: ') && !m.includes('JSON.parse') && !m.includes('Unexpected token') && !m.includes(raw))
+          && new Set(msgs.slice(0, 12)).size === 12;
+      },
+      description: 'Every code, including an unknown one, maps to a fixed sentence; a real JSON.parse failure is never leaked.',
+    },
+    {
+      label: 'Newsletter drafts: applyNewsletterDraft replaces template, preheader, wrapper fields and the whole block list with fresh ids, and sanitizes restored rich HTML',
+      check() {
+        const savedTpl = els.template.value;
+        const savedPre = els.preheader.value;
+        const savedLabel = els.nlIssueLabel.value;
+        const savedUrl = els.nlSpanishUrl.value;
+        const savedBlocks = newsletterBlocks;
+        const savedSeq = nlIdSeq;
+        try {
+          newsletterBlocks = [nlHdr('old1', 'Old')];
+          const evil = '<p>ok <a href="javascript:alert(1)">x</a><img src=x onerror=alert(1)></p>';
+          const text = nldText({ version: 1, templateKey: nldKey, preheader: 'Hello', wrapper: { issueLabel: 'Lbl', spanishUrl: 'https://x.test/es' },
+            blocks: [{ id: 'old1', type: 'article', props: { headline: 'Rest', bodyHtml: evil } }, { type: 'sectionHeader', props: { label: 'Two' } }] });
+          const r = parseNewsletterDraft(text);
+          if (!r.ok) return false;
+          applyNewsletterDraft(r.draft);
+          const b = newsletterBlocks;
+          const body0 = b[0].props.bodyHtml;
+          return b.length === 2 && b[0].type === 'article' && b[1].props.label === 'Two'
+            && b.every(x => x.id !== 'old1' && /^b\d+$/.test(x.id)) && b[0].id !== b[1].id
+            && !body0.includes('javascript:') && !body0.includes('onerror') && !body0.includes('<img') && body0.includes('ok')
+            && els.template.value === nldKey && els.preheader.value === 'Hello' && els.preheaderCount.textContent === '5'
+            && els.nlIssueLabel.value === 'Lbl' && els.nlSpanishUrl.value === 'https://x.test/es'
+            && els.nlBlocks.querySelectorAll('.nl-block-card').length === 2;
+        } finally {
+          els.template.value = savedTpl;
+          els.template.dispatchEvent(new Event('change'));
+          els.preheader.value = savedPre;
+          els.preheaderCount.textContent = savedPre.length;
+          els.nlIssueLabel.value = savedLabel;
+          els.nlSpanishUrl.value = savedUrl;
+          newsletterBlocks = savedBlocks;
+          nlIdSeq = savedSeq;
+          renderNewsletterBlockForms();
+          render();
+        }
+      },
+      description: 'Live: loading replaces every field and the block list, ids are regenerated, and the editor mount strips the javascript: link and the onerror image; state is restored afterwards.',
+    },
+  ]);
+
   // --- Section 21: Partner newsletter mode (IDEA-010) ---
   harnessSection(body, 'Partner newsletter — ingest and unwrap');
   const PN_C = '<!' + '--';
@@ -10256,6 +10528,79 @@ els.nlBlocks.addEventListener('click', (e) => {
   else if (action === 'remove') removeNewsletterBlock(id);
 });
 els.nlAddBtn.addEventListener('click', () => addNewsletterBlock(els.nlAddType.value));
+
+// Replaces template, preheader, wrapper fields and the whole block list from
+// a parsed draft. No confirm in here: the caller decides. The rich HTML from
+// the file is untrusted and is cleaned only by the editor mount inside
+// renderNewsletterBlockForms, so never render before that call. Ids are
+// regenerated; the file's are never used.
+function applyNewsletterDraft(draft) {
+  els.template.value = draft.templateKey;
+  els.template.dispatchEvent(new Event('change'));
+  els.preheader.value = draft.preheader;
+  els.preheaderCount.textContent = els.preheader.value.length;
+  els.nlIssueLabel.value = draft.wrapper.issueLabel;
+  els.nlSpanishUrl.value = draft.wrapper.spanishUrl;
+  newsletterBlocks = draft.blocks.map(b => ({ id: nlNextId(), type: b.type, props: { ...b.props } }));
+  renderNewsletterBlockForms();
+  render();
+}
+
+const NL_DRAFT_STATUS_DEFAULT = els.nlDraftStatus.textContent;
+
+function nlLocalDateStamp() {
+  const d = new Date();
+  const p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+els.nlDraftSave.addEventListener('click', () => {
+  const text = serializeNewsletterDraft({
+    templateKey: els.template.value,
+    preheader: els.preheader.value.trim(),
+    issueLabel: els.nlIssueLabel.value.trim(),
+    spanishUrl: els.nlSpanishUrl.value.trim(),
+    blocks: newsletterBlocks,
+  });
+  const name = `newsletter-draft-${els.template.value}-${nlLocalDateStamp()}.json`;
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+  els.nlDraftStatus.textContent = `Saved ${name}.`;
+});
+
+els.nlDraftFile.addEventListener('change', () => {
+  const file = els.nlDraftFile.files && els.nlDraftFile.files[0];
+  if (!file) return;
+  if (file.size > NEWSLETTER_DRAFT_MAX_BYTES) {
+    els.nlDraftStatus.textContent = humanizeDraftError('too-large');
+    els.nlDraftFile.value = '';
+    return;
+  }
+  const reader = new FileReader();
+  reader.onerror = () => {
+    els.nlDraftStatus.textContent = humanizeDraftError('file-read-failed');
+    els.nlDraftFile.value = '';
+  };
+  reader.onload = () => {
+    const r = parseNewsletterDraft(String(reader.result || ''));
+    if (!r.ok) {
+      els.nlDraftStatus.textContent = humanizeDraftError(r.code, r.detail);
+    } else if (newsletterBlocks.length && !window.confirm('Load this draft? It replaces the current sections, preheader, issue label and Spanish link.')) {
+      // Cancelled: nothing changes.
+    } else {
+      applyNewsletterDraft(r.draft);
+      els.nlDraftStatus.textContent = `Loaded ${file.name} (${r.draft.blocks.length} section${r.draft.blocks.length === 1 ? '' : 's'}).`;
+    }
+    els.nlDraftFile.value = '';
+  };
+  reader.readAsText(file);
+});
 
 // CTA module toggle — collapses the CTA fields and omits mj-button when OFF.
 // Module-scope so buildMjml() can read ctaToggle.isOn().

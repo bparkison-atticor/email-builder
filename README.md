@@ -53,6 +53,8 @@ The server binds to `127.0.0.1` (localhost only) so nothing on your Wi-Fi can re
 8. Images are pasted URLs: paste a hosted `https://` image address. With no URL the card shows a gray dashed placeholder labelled with its size, in the preview and in the copied HTML, and a notice above the preview counts the blocks that still have one.
 9. The last three blocks finish an issue. **CTA band (yellow)** is a full-width yellow card with a centered headline, a line and a white button with black text (the button needs a label and a URL). **Social row** is a white card with a headline and a line over seven round icon links; the icons and their links are fixed in the template config, not in the form, and the icons are placeholders until hosted PNGs are added (the notice above the preview counts them while a Social row is in the issue). **Trust band (black)** is a black card with a white tagline, up to two proof points each under a short yellow dash (they stack on phones), a yellow button and the fixed line "Call 844-977-1900, 24 hours a day", whose number comes from the template's `phone` and is not editable.
 10. An Article link is either a **Button** (yellow with black text, left-aligned) or a **Text link** (bold, underlined, with an arrow). It needs both a label and a URL, otherwise it is left out. The URL can be `https://…`, a phone number or a Moosend tag such as `*|TAG|*`.
+11. **Save draft** downloads the issue as a file named `newsletter-draft-<template>-YYYY-MM-DD.json`. It holds the template, preheader, issue label, Spanish link and every section. **Load draft** reads such a file and replaces all of those; nothing is merged. If the page already has sections, you are asked to confirm first, and Cancel changes nothing. Drafts are files on your computer; nothing is saved in the browser.
+12. A file that isn't a draft, was saved by a newer version, names a section type this version doesn't have or has a damaged field gets a message starting "Newsletter draft:" under the buttons, and nothing is loaded.
 
 ### Body copy editor notes
 
@@ -216,7 +218,7 @@ Two entries use `layout: 'letterhead'`. **Sweeney Merrigan (SM) - ENG - Promotio
 
 **In:** the Lerner & Rowe newsletter layout shell for Moosend (fixed wrapper, issue label, Spanish link), single CTA with optional supporting microcopy, two rich-text body sections (bold / italics / lists / links), multiple brand templates, live preview with desktop/mobile viewport toggle, dark-mode preview simulation (Gmail / Outlook / Apple Mail), raw HTML inspector modal, one-click copy with validation + invalid-field highlighting, plaintext phone auto-linking, preview-only Handlebars test data (full SendGrid helper dialect — `#if` / `#each` / `#equals` / `#notEquals` / `#greaterThan` / `#lessThan` / `insert` / `formatDate`) with missing-data chips, humanized syntax-error banner, `localStorage` persistence, and Partner newsletter mode (paste or upload a finished Sweet James file, unwrap, sandboxed preview, copy).
 
-**Out:** multiple CTAs, image uploads, A/B variants, subject line injection, persistence of email content (only the test-data JSON and toggle state persist).
+**Out:** multiple CTAs, image uploads, A/B variants, subject line injection, persistence of email content (only the test-data JSON and toggle state persist in the browser; newsletter drafts are files you save and load yourself).
 
 ## Files
 
