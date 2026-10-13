@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-10-13 — Added: Sweeney Merrigan "Recognized by" badge row
+
+The Sweeney Merrigan in-card footer gains a "Recognized by" row between the 1px rule and the proof line. Lerner & Rowe v2 and other templates are unchanged.
+
+### Added
+- **The row:** a muted 11px uppercase letter-spaced (0.1em) "Recognized by" label on the left and three 30px-tall badges (Best Lawyers, Super Lawyers, BBB A+ Accredited) right-aligned on one row, between the `#E6E2DC` rule and the proof line. Nothing else in the footer moves.
+- **`buildLetterheadBadgeRow(tpl)`:** a new pure helper that returns the row as an `<mj-table>`, or `''` when `footer.badges` is missing or empty (the row is then dropped).
+- **Config:** `letterhead.footer.recognizedLabel` and `letterhead.footer.badges` (`{ url, alt, width, height }`), with explicit widths 99 / 76 / 98 at 30px high so Outlook desktop does not render natural size, and styled alt text (muted 10px sans) so a blocked image stays a 30px-high box.
+- **Hotlinked URLs:** the badges load from sweeneymerrigan.com `wp-content` URLs. Swapping each for a SendGrid CDN copy is a config-only edit. They get no `REPLACE_` / `isPlaceholderAsset` handling.
+- **480px stack rule:** under 480px the label stacks above the badges, which align left with 12px gaps (the first has none). This goes beyond the reference snippet, because the roughly 461px row would overflow a 375px phone.
+
+### Changed
+- Harness Section 20b: two rows updated for the badge `<img>`s (logo is the only `<img>` above the footer rule, 4 in total; a `REPLACE_` logo leaves the 3 badges) and 3 new rows (badge row markup and position, narrow-screen rule, empty or missing badges).
+- The harness now has 482 rows (478 + 3 new Section 20b rows + 1 Section 16 doc-anchor row for `function buildLetterheadBadgeRow`).
+- Docs: README (`letterhead.footer` keys, Sweeney Merrigan paragraph) and ARCHITECTURE (Template configs).
+- The Mac bundle snapshot (`EmailBuilder-Mac/index.html`) is NOT refreshed in this change; it is refreshed at zip/release time.
+
 ## 2026-10-13 — Changed: Sweeney Merrigan footer moves inside the card (2c design)
 
 The Sweeney Merrigan promotional template now closes with the "2c" footer inside the white card instead of two blocks on the page canvas. Lerner & Rowe v2 and all other templates are unchanged.
