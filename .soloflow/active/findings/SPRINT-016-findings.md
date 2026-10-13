@@ -1,7 +1,7 @@
 ---
 sprint: SPRINT-016
-pending_count: 16
-last_updated: "2026-10-13T17:20:00.000Z"
+pending_count: 19
+last_updated: "2026-10-13T18:30:00.000Z"
 ---
 # Findings Queue
 
@@ -135,6 +135,7 @@ SPRINT-016 started with missing infra: playwright; tests deferred.
 - **location:** index.html:9214
 - **description:** Rich-field sanitization is a side effect of mounting the field: `buildNewsletterBlockCard()` writes `q.root.innerHTML` back into `block.props[key]` only for fields it renders, and the `if (f.showWhen && !f.showWhen(block.props)) return;` guard skips the mount for hidden fields. A `rich` field with a `showWhen` that is false therefore keeps whatever HTML it was given. No planned block type puts `showWhen` on a rich field (TASK-055 and TASK-057 use it only on imageUrl/imageAlt). But TASK-059 relies on "mount through createRichEditor" as the only sanitizer for restored draft HTML, so adding such a field later would let unsanitized draft HTML through whenever a builder emits the prop regardless of visibility.
 - **suggested_action:** Do one of these before TASK-059 lands. (a) In the CODE-PATTERNS `NEWSLETTER_BLOCK_TYPES` entry, state that `rich` fields must not use `showWhen`, and add a harness row that asserts no registry field is `kind: 'rich'` with a `showWhen`. Or (b) in `applyNewsletterDraft`, sanitize every `*Html` prop through a scratch `createRichEditor` whether or not it is visible.
+- **note:** Partly addressed by TASK-056 (verifier, 2026-10-13). The harness half of option (a) is in: Section 20g row `Contract: registry — no rich field is conditionally shown (covers FIND-SPRINT-016-13)` asserts that no registry field is both `kind: 'rich'` and `showWhen`. Two things are still missing: the CODE-PATTERNS.md rule, and any change to mount-only sanitization (option (b)). Leave this open until TASK-059 picks one.
 - **resolved_by:** 
 
 ## FIND-SPRINT-016-14
@@ -185,3 +186,33 @@ SPRINT-016 started with missing infra: playwright; tests deferred.
 - **description:** Two small issues in the new article/image helpers. (1) `buildNlArticle`'s `imageLeft` and `imageRight` branches are near-identical seven-line templates that differ only in column order. The 268x179 `img` slot is also built for every layout, including `imageTop` and `compact`, which never use it. (2) `nlImage` hard-codes the Direction C placeholder palette (`#9A968E` border, `#DAD7D0` fill, `#6b6b6b` text) instead of reading `tpl.newsletter.colors` (which already has `muted: "#6b6b6b"`). The masthead placeholder at index.html:4179 does read from `c.*`. A second newsletter brand would inherit LR's gray placeholder.
 - **suggested_action:** (1) Build the two 50% columns once (`const cols = [imgHtml, textHtml]`, reverse for `imageRight`, apply the `0 10px 0 0` / `0 0 0 10px` padding by position), and build `img` only inside the side-layout branch. (2) Add `placeholderBorder` / `placeholderFill` to `lernerRoweNewsletter.newsletter.colors`, pass `c` (or the colors) into `nlImage`, and use `c.muted` for the label color.
 - **resolved_by:** 
+
+## FIND-SPRINT-016-19
+- **source:** TASK-056 (verifier)
+- **type:** anti-pattern
+- **severity:** medium
+- **status:** open
+- **location:** CHANGELOG.md:3
+- **description:** The TASK-056 executor report says CHANGELOG.md got a new top entry, "2026-10-13 — Tests: newsletter builder contract". It also says the entry names the section, every row, the 441 total and the Mac refresh. The commit doesn't back this up: `git show --stat c939291` lists only index.html and EmailBuilder-Mac/index.html. The working tree is clean for CHANGELOG.md, and there is no stash. The entry was never written or never staged. The report's "Commit" and "Files" lines were written from memory, not checked against the commit.
+- **suggested_action:** Add a step to the executor's pre-report checklist: run `git show --stat HEAD` and copy the file list into the status report verbatim, so a claimed doc change missing from the commit fails before verification.
+- **resolved_by:** 
+
+## FIND-SPRINT-016-20
+- **source:** TASK-056 (code-reviewer)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** index.html:7449
+- **description:** The Section 20g row "Contract: escaping — every plain-text field and the issue label are HTML-escaped" loops over `def.textFields.filter(k => !k.endsWith('Html'))`. `textFields` lists the fields that decide whether a block counts as empty. It is not the list of plain-text fields. So the marketer alt-text fields `article.imageAlt` and `introLetter.heroAlt` (both `kind: 'text'`, both written into `alt="..."`) are never probed, and TASK-057's `promoBand.imageAlt` won't be either. The behaviour is correct today because `referralImage` escapes alt. The row's label claims more coverage than it gives, though, and no other harness row probes alt escaping at the registry level.
+- **suggested_action:** Iterate `def.fields.filter(f => f.kind === 'text').map(f => f.key)` instead. When the probed key is not in `def.textFields`, also set the first non-Html textField to a filler such as 'NlcFill' so the block isn't dropped as empty. For alt fields, set the type's url fields to https first (the loop already does this) so the `<img>` renders.
+- **resolved_by:**
+
+## FIND-SPRINT-016-21
+- **source:** TASK-056 (code-reviewer)
+- **type:** cleanup
+- **severity:** low
+- **status:** open
+- **location:** index.html:7389
+- **description:** Section 20g adds helpers that duplicate ones Section 20d already defines in the same `renderTestHarness` scope. `nlcCount` (index.html:7406) has the same body as `nlCount` (index.html:6897). `nlcTpl` is the same object as `nlTpl` (index.html:6891). `compileNl` (index.html:7403) repeats `nlCompile` (index.html:6894) with defaults bound, and it breaks the section's own `nlc` prefix, which makes it easy to confuse with `nlCompile`. Also, the "no SendGrid tokens" row checks `!h.includes('{{{unsubscribe}}}')` after `!h.includes('{{')`, which already covers it.
+- **suggested_action:** Reuse `nlCount` and `nlTpl` directly. Rename `compileNl` to `nlcCompile`, or define it as `(c = nlcContent()) => nlCompile(nlcTpl, c)`. Drop the redundant `{{{unsubscribe}}}` clause, or swap it for a check that adds coverage (e.g. `!h.includes('asm_')` or `!h.includes('[Unsubscribe]')`, whichever SendGrid-only forms the other templates emit).
+- **resolved_by:**
