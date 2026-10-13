@@ -428,6 +428,9 @@
     cursor: pointer;
     user-select: none;
   }
+  /* Required for the same reason as `.seg-control[hidden]` above: the
+     `display: inline-flex` rule beats the UA `[hidden]` rule. */
+  .module-toggle[hidden] { display: none; }
   .module-toggle:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
@@ -6818,9 +6821,11 @@ function renderTestHarness() {
       check() {
         const tpl = templates[els.template.value];
         const lay = templateFormLayout(tpl, calloutEnabled, stepsEnabled);
+        const hideTest = !partnerMode && templateDestination(tpl) === 'moosend';
         return els.newsletterSeg.contains(els.nlIssueLabel) && els.newsletterSeg.contains(els.nlSpanishUrl)
           && els.newsletterSeg.hidden === lay.newsletterSegHidden && els.bodyAboveSeg.hidden === lay.bodyAboveSegHidden
-          && els.testDataSeg.hidden === (!partnerMode && templateDestination(tpl) === 'moosend');
+          && els.testDataSeg.hidden === hideTest && testDataToggle.element.hidden === hideTest
+          && (!hideTest || (getComputedStyle(els.testDataSeg).display === 'none' && getComputedStyle(testDataToggle.element).display === 'none'));
       },
       description: 'Read-only: the live form segments match what the layout functions say for the template currently selected.',
     },

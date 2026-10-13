@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-10-12 — Added: Lerner & Rowe newsletter layout (Moosend) — shell and fixed wrapper
+## 2026-10-13 — Added: Lerner & Rowe newsletter layout (Moosend) — shell and fixed wrapper
 
 ### Added
 - `lernerRoweNewsletter` ("Lerner & Rowe (LR) - ENG - Newsletter"), the first `layout: 'newsletter'` entry, with `destination: 'moosend'` and a `newsletter` config object: colors, masthead logo (`REPLACE_LR_NEWSLETTER_LOGO` placeholder, 180x54), 11 state links, 5 office links, disclaimer, firm name, site and phone. State and office URLs default to lernerandrowe.com; the disclaimer copy comes from the design and needs legal confirmation.
@@ -10,6 +10,9 @@
 - The optional per-template `destination` field (`'moosend'`; omitted means SendGrid), with `templateDestination()`, the `DESTINATION_UI` table and `syncDestinationUi()`. It drives the preheader hint (`#preheaderDestHint`, "Subject line is set in Moosend, not here."), the Copy button title, and hides the Test data card (`#testDataSeg`) and the preview-header toggle for Moosend templates.
 - New Newsletter form segment (`#newsletterSeg`) with the Issue label (`#nlIssueLabel`) and Ver en Español URL (`#nlSpanishUrl`) inputs, not persisted. New ids `#bodyAboveSeg` and `#testDataSeg`.
 - Harness: new section "Newsletter layout — wrapper and Moosend destination (Lerner & Rowe)" (17 rows). The harness now has 400 rows.
+
+### Fixed
+- `.module-toggle[hidden] { display: none; }` so the preview-header Test data toggle actually hides for Moosend templates (the `display: inline-flex` rule was overriding the `hidden` attribute). Harness row 17 now also checks the toggle and the computed display of the toggle and `#testDataSeg`.
 
 ### Changed
 - `templateFormLayout()` returns two new flags in every branch, `newsletterSegHidden` and `bodyAboveSegHidden`; the newsletter branch hides the CTA and both Body segments and shows `#newsletterSeg`.
