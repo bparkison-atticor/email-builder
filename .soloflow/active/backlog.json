@@ -1,4 +1,17 @@
 {
   "version": 2,
-  "tasks": {}
+  "tasks": {
+    "TASK-060": {
+      "status": "ready",
+      "depends_on": [],
+      "idea": "IDEA-013"
+    },
+    "TASK-061": {
+      "status": "ready",
+      "depends_on": [
+        "TASK-060"
+      ],
+      "idea": "IDEA-013"
+    }
+  }
 }
