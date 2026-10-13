@@ -7,7 +7,7 @@
 - Intro letter block (`introLetter`, `buildNlIntroLetter`): 600x338 hero, eyebrow, 30px headline and two rich paragraphs.
 - Helpers `nlImage` (dashed `#DAD7D0` placeholder at the block size when the URL is empty, escaped fluid img otherwise), `nlSlot`, `nlButton`, `nlTextLink` and `nlTextStack`. Every href goes through `nlHref`; every text prop is escaped.
 - Non-blocking `#warn` line "N blocks have no image" from `newsletterWarnings()`, counting non-empty, non-compact blocks that render a placeholder.
-- Harness: new section "Newsletter layout — article and intro letter blocks" (13 rows). The harness now has 427 rows.
+- Harness: new section "Newsletter layout — article and intro letter blocks" (13 rows). The harness now has 429 rows (including 2 new Section 16 doc-anchor rows).
 - Docs: CODE-PATTERNS.md (`nlImage` / `nlButton`, `buildCtaBlock` entry), ARCHITECTURE.md (Newsletter layout, MJML build pipeline), README.md (Newsletter templates). The Mac snapshot (`EmailBuilder-Mac/index.html`) is refreshed from root.
 
 ### Changed
