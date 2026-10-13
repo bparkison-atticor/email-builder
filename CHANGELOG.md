@@ -1,5 +1,38 @@
 # Changelog
 
+## 2026-10-13 — Added: Sweeney Merrigan "Recognized by" badge row
+
+The Sweeney Merrigan in-card footer gains a "Recognized by" row between the 1px rule and the proof line. Lerner & Rowe v2 and other templates are unchanged.
+
+### Added
+- **The row:** a muted 11px uppercase letter-spaced (0.1em) "Recognized by" label on the left and three 30px-tall badges (Best Lawyers, Super Lawyers, BBB A+ Accredited) right-aligned on one row, between the `#E6E2DC` rule and the proof line. Nothing else in the footer moves.
+- **`buildLetterheadBadgeRow(tpl)`:** a new pure helper that returns the row as an `<mj-table>`, or `''` when `footer.badges` is missing or empty (the row is then dropped).
+- **Config:** `letterhead.footer.recognizedLabel` and `letterhead.footer.badges` (`{ url, alt, width, height }`), with explicit widths 99 / 76 / 98 at 30px high so Outlook desktop does not render natural size, and styled alt text (muted 10px sans) so a blocked image stays a 30px-high box.
+- **Hotlinked URLs:** the badges load from sweeneymerrigan.com `wp-content` URLs. Swapping each for a SendGrid CDN copy is a config-only edit. They get no `REPLACE_` / `isPlaceholderAsset` handling.
+- **480px stack rule:** under 480px the label stacks above the badges, which align left with 12px gaps (the first has none). This goes beyond the reference snippet, because the roughly 461px row would overflow a 375px phone.
+
+### Changed
+- Harness Section 20b: two rows updated for the badge `<img>`s (logo is the only `<img>` above the footer rule, 4 in total; a `REPLACE_` logo leaves the 3 badges) and 3 new rows (badge row markup and position, narrow-screen rule, empty or missing badges).
+- The harness now has 482 rows (478 + 3 new Section 20b rows + 1 Section 16 doc-anchor row for `function buildLetterheadBadgeRow`).
+- Docs: README (`letterhead.footer` keys, Sweeney Merrigan paragraph) and ARCHITECTURE (Template configs).
+- The Mac bundle snapshot (`EmailBuilder-Mac/index.html`) is NOT refreshed in this change; it is refreshed at zip/release time.
+
+## 2026-10-13 — Changed: Sweeney Merrigan footer moves inside the card (2c design)
+
+The Sweeney Merrigan promotional template now closes with the "2c" footer inside the white card instead of two blocks on the page canvas. Lerner & Rowe v2 and all other templates are unchanged.
+
+### Changed
+- **New `'letterheadSM'` layout and `buildLetterheadSMMjml`:** `sweeneyMerrigan` moves to `layout: 'letterheadSM'`, built by the new pure `buildLetterheadSMMjml(tpl, content)`. Its head, header and body are duplicated from `buildLetterheadMjml`, which is untouched. `isLetterheadLayout()` now covers both letterhead values (form, seeding and logo warning are shared); the new `isLetterheadSMLayout()` picks the builder in `buildMjml()`.
+- **In-card footer:** after the signature, a 1px `#E6E2DC` rule, the fixed serif proof line, a "See case results" link (ink, no underline, 1px red bottom border) to the case-results page, a 28px red dash, then the 11px muted legal block (lead-stage `{{CaseType.FriendlyName}}` disclosure, sent-to / sent-by lines, ink underlined `{{{unsubscribe}}}` last).
+- **Card closing:** the card carries a 5px ink bottom border, and its last section has no bottom padding.
+- **Canvas footer removed for SM:** no unsubscribe or disclosure `mj-section` renders after the card.
+- **Config:** SM's `unsubscribeHtml` / `disclosureHtml` are removed; the copy moved to the new `letterhead.footer` (`ruleColor`, `proofLine`, `linkLabel`, `linkUrl`, `legalHtml`).
+- **Lerner & Rowe v2 verified byte-identical** by a before/after comparison of its compiled HTML (same inputs, same toggles); `buildLetterheadMjml` was not edited.
+- **Harness:** Section 20b is renamed to `buildLetterheadSMMjml`, the old canvas-footer row is replaced by an in-card legal row, and four rows are new (card structure, rule / proof line / link order, config shape, `buildMjml()` dispatch).
+- The harness now has 478 rows (473 + 4 new Section 20b rows + 1 Section 16 doc-anchor row for `function buildLetterheadSMMjml`).
+- Docs: ARCHITECTURE (Template configs, MJML build pipeline, Newsletter layout, Data Model), README (Templates, layout and `letterhead` keys, footer notes) and CODE-PATTERNS (`buildCtaBlock` and `richTextToMjText` callers) updated.
+- The Mac bundle snapshot (`EmailBuilder-Mac/index.html`) was NOT refreshed in this change; it is refreshed at zip/release time.
+
 ## 2026-10-13 — Added: newsletter draft save/load (JSON file)
 
 The Newsletter card can now save an issue to a file and load it back, so a multi-section newsletter can be resumed or reused. Other templates are unchanged.

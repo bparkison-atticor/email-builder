@@ -1535,7 +1535,7 @@ const templates = {
   lernerRoweV2: {
     name: "Lerner & Rowe (LR) - ENG - Promotional v2",
     layout: 'letterhead',
-    // Letterhead-format clone (same layout as sweeneyMerrigan) with Lerner
+    // Letterhead-format clone (same letterhead format as sweeneyMerrigan, with the canvas footer) with Lerner
     // & Rowe's assets. The CTA keeps the brand's yellow button, black text.
     ctaBackgroundColor: "#FFF200",
     ctaTextColor: "#000000",
@@ -1652,25 +1652,22 @@ const templates = {
   },
   sweeneyMerrigan: {
     name: "Sweeney Merrigan (SM) - ENG - Promotional",
-    layout: 'letterhead',
-    // Letterhead layout: no banner image — the logo sits in the header row
-    // (letterhead.logoUrl) beside a "Call Now" phone. The CTA module stays.
+    layout: 'letterheadSM',
+    // Letterhead form and header with its own builder (buildLetterheadSMMjml),
+    // whose footer sits inside the card. No banner image: the logo sits in the
+    // header row (letterhead.logoUrl) beside a "Call Now" phone. The CTA module stays.
     ctaBackgroundColor: "#1A1818",
     ctaTextColor: "#ffffff",
     ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
     ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
-    unsubscribeHtml: DEFAULT_UNSUBSCRIBE,
-    disclosureHtml: `
-      <p style="margin:0 0 10px 0;">You have received this email because you contacted Sweeney Merrigan to represent you in a potential {{CaseType.FriendlyName}} claim. If you no longer wish to receive these messages, please contact us immediately.</p>
-      <p style="margin:0 0 4px 0;">This message was sent to: {{Client.Email}}</p>
-      <p style="margin:0 0 4px 0;">This message was sent by: Sweeney Merrigan Law, LLP</p>
-      <p style="margin:0;">268 Summer Street, LL, Boston, MA 02210</p>
-    `,
+    // No unsubscribeHtml / disclosureHtml on purpose: the legal copy and the
+    // {{{unsubscribe}}} link come from letterhead.footer.legalHtml, rendered
+    // inside the card by buildLetterheadSMMjml.
     letterhead: {
       colors: {
         ink: "#1A1818",     // logo black — card top border, 2px rule, headline, body, phone
         accent: "#EB150D",  // logo red — 1px rule under the 2px one
-        muted: "#6b6b6b",   // "Call Now" label, signature lines, footer
+        muted: "#6b6b6b",   // "Call Now" label, signature lines, legal block
         canvas: "#F4F2EE"   // page background outside the white card
       },
       // 1561x552 file, cropped tight to the artwork; rendered at 200x71
@@ -1689,7 +1686,31 @@ const templates = {
       signatureLines: [
         "Sweeney Merrigan Law, LLP",
         "617-391-9001"
-      ]
+      ],
+      // The "2c" footer, rendered inside the card under the signature (buildLetterheadSMMjml).
+      // Fixed brand copy: no form fields.
+      footer: {
+        ruleColor: "#E6E2DC",   // 1px rule between the signature and the footer
+        recognizedLabel: "Recognized by",
+        // Hotlinked from sweeneymerrigan.com for now; swapping each url for a SendGrid
+        // CDN copy is a config-only edit. width / height = 30px tall at each file's own
+        // aspect ratio (300x91, 300x119, 300x92) so Outlook desktop doesn't render them
+        // at natural size. Plain URLs: no REPLACE_ placeholder handling (IDEA-013 Q4).
+        badges: [
+          { url: "https://www.sweeneymerrigan.com/wp-content/uploads/2025/09/Best-Lawyers-Firm-Logos-300x91.jpg", alt: "Best Lawyers", width: 99, height: 30 },
+          { url: "https://www.sweeneymerrigan.com/wp-content/uploads/2025/09/big-Super-Lawyers-Mobile_1588086942-300x119.gif", alt: "Super Lawyers", width: 76, height: 30 },
+          { url: "https://www.sweeneymerrigan.com/wp-content/uploads/2025/09/BBB-A-Accreditted-Logo-copy-scaleds-300x92.jpg", alt: "BBB A+ Accredited", width: 98, height: 30 }
+        ],
+        proofLine: "Over $84 million recovered in a single case. 100+ years of combined experience. 250+ Google reviews.",
+        linkLabel: "See case results",
+        linkUrl: "https://www.sweeneymerrigan.com/about-our-law-firm/case-results/",
+        // Trusted config HTML (same contract as disclosureHtml). The unsubscribe link is last and uses colors.ink.
+        legalHtml: `
+          <p style="margin:0 0 6px 0;">You have received this email because you contacted Sweeney Merrigan to represent you in a potential {{CaseType.FriendlyName}} claim. If you no longer wish to receive these messages, please contact us immediately.</p>
+          <p style="margin:0 0 6px 0;">This message was sent to: {{Client.Email}}<br>This message was sent by: Sweeney Merrigan Law, LLP, 268 Summer Street, LL, Boston, MA 02210</p>
+          <p style="margin:0;"><a href="{{{unsubscribe}}}" style="color:#1A1818;text-decoration:underline;">Unsubscribe</a></p>
+        `
+      }
     }
   }
 };
@@ -3471,6 +3492,7 @@ function buildMjml() {
   const tpl = templates[els.template.value];
   if (!tpl) return '';
   if (isReferralLayout(tpl)) return buildReferralMjml(tpl, readReferralContent());
+  if (isLetterheadSMLayout(tpl)) return buildLetterheadSMMjml(tpl, readLetterheadContent());
   if (isLetterheadLayout(tpl)) return buildLetterheadMjml(tpl, readLetterheadContent());
   if (isNewsletterLayout(tpl)) return buildNewsletterMjml(tpl, readNewsletterContent());
   const promoJsonLd = buildPromoJsonLd();
@@ -3773,10 +3795,21 @@ ${signatureLines}
 // standard CTA module, closing copy and a fixed sign-off (name, firm line,
 // phone — no logo). The unsubscribe and disclosure blocks sit on the page
 // canvas below the card. No banner image, no reference / date line.
+// 'letterheadSM' (built by buildLetterheadSMMjml) moves the legal footer inside
+// the card and closes the card with a bottom border, while 'letterhead' keeps
+// it on the canvas.
 const LETTERHEAD_SERIF = "Georgia, 'Times New Roman', Times, serif";
 
+// Both letterhead variants share the form (Headline, Sign-off, CTA, both body
+// editors), the Sign-off seeding, the header and the logo-placeholder warning;
+// only buildMjml()'s builder choice tells them apart.
 function isLetterheadLayout(tpl) {
-  return !!tpl && tpl.layout === 'letterhead';
+  return !!tpl && (tpl.layout === 'letterhead' || tpl.layout === 'letterheadSM');
+}
+
+// Sweeney Merrigan's letterhead variant: same form and header, own builder (buildLetterheadSMMjml).
+function isLetterheadSMLayout(tpl) {
+  return !!tpl && tpl.layout === 'letterheadSM';
 }
 
 // Snapshot of the form state buildLetterheadMjml renders — the only DOM read
@@ -3906,6 +3939,113 @@ ${signatureLines}
     </mj-section>
   </mj-body>
 </mjml>`;
+}
+
+// Pure. Same `content` shape as buildLetterheadMjml. The head, header and body
+// are duplicated from buildLetterheadMjml on purpose so Lerner & Rowe v2 output
+// can never change (IDEA-013 Q1); the footer comes from tpl.letterhead.footer
+// and sits inside the card, which closes with a 5px ink bottom border. Nothing
+// renders on the canvas after the card.
+function buildLetterheadSMMjml(tpl, content) {
+  const l = tpl.letterhead;
+  const c = l.colors;
+  const f = l.footer;
+  const badgeRow = buildLetterheadBadgeRow(tpl);
+  // lh-pad narrows the side padding under MJML's 480px breakpoint (mj-style below).
+  const sidePad = '32px';
+  const bodyOpts = { fontSize: '17px', color: c.ink, padding: '0 0 16px 0', blockMargin: 16 };
+
+  const headline = content.headline
+    ? `          <mj-text padding="0 0 20px 0" font-family="${LETTERHEAD_SERIF}" font-size="30px" font-weight="400" line-height="1.25" color="${c.ink}">${escapeHtml(content.headline)}</mj-text>\n`
+    : '';
+
+  const signoffLine = content.signoff
+    ? `          <mj-text padding="8px 0 4px 0">${escapeHtml(content.signoff)}</mj-text>\n`
+    : '';
+  const sigLines = Array.isArray(l.signatureLines) ? l.signatureLines : [];
+  const signaturePad = `${content.signoff ? '0' : '8px'} 0 ${sigLines.length ? '4px' : '0'} 0`;
+  const signatureLines = sigLines.map((line, i) => richTextToMjText(`<p>${escapeHtml(line)}</p>`, tpl, {
+    fontSize: '14px', color: c.muted, linkColor: c.muted, fontFamily: DEFAULT_FONT,
+    padding: i === sigLines.length - 1 ? '0' : '0 0 2px 0',
+    blockMargin: 0, convertTypedBullets: false,
+  })).join('\n');
+
+  return `<mjml>
+  <mj-head>
+    ${buildMjmlHeadPreamble(content.preheader, content.promoJsonLd)}
+    <mj-style>
+      @media only screen and (max-width:480px) {
+        .lh-pad > table > tbody > tr > td { padding-left: 20px !important; padding-right: 20px !important; }
+        .lh-recog-label, .lh-recog-badges { display: block !important; width: auto !important; text-align: left !important; }
+        .lh-recog-label { padding: 0 0 10px 0 !important; }
+        .lh-recog-badges table { float: none !important; }
+        .lh-badge { padding-left: 12px !important; }
+        .lh-badge.lh-badge-first { padding-left: 0 !important; }
+      }
+    </mj-style>
+    <mj-attributes>
+      <mj-all font-family="${LETTERHEAD_SERIF}" />
+      <mj-text font-size="17px" line-height="1.55" color="${c.ink}" />
+      <mj-button font-family="${DEFAULT_FONT}" font-size="16px" font-weight="600" border-radius="4px" inner-padding="14px 28px" />
+    </mj-attributes>
+  </mj-head>
+  <mj-body background-color="${c.canvas}">
+    <mj-wrapper padding="0" background-color="#ffffff" border-top="5px solid ${c.ink}" border-bottom="5px solid ${c.ink}">
+      <mj-section padding="28px ${sidePad} 0 ${sidePad}" css-class="lh-pad">
+        <mj-column>
+          ${buildLetterheadHeaderTable(tpl)}
+        </mj-column>
+      </mj-section>
+      <mj-section padding="20px ${sidePad} 0 ${sidePad}" css-class="lh-pad">
+        <mj-column>
+          <mj-divider padding="0" border-width="2px" border-color="${c.ink}" />
+          <mj-divider padding="2px 0 0 0" border-width="1px" border-color="${c.accent}" />
+        </mj-column>
+      </mj-section>
+      <mj-section padding="28px ${sidePad} 0 ${sidePad}" css-class="lh-pad">
+        <mj-column>
+${headline}${richTextToMjText(content.bodyAboveHtml, tpl, bodyOpts)}
+${buildCtaBlock(content.cta, tpl)}${richTextToMjText(content.bodyBelowHtml, tpl, bodyOpts)}
+${signoffLine}          <mj-text padding="${signaturePad}" font-size="20px" font-weight="700" line-height="1.3" color="${c.ink}">${escapeHtml(l.signature)}</mj-text>
+${signatureLines}
+          <mj-divider padding="32px 0 20px 0" border-width="1px" border-color="${f.ruleColor}" />
+${badgeRow ? '          ' + badgeRow + '\n' : ''}          <mj-text padding="18px 0 0 0" font-size="15px" line-height="1.5" color="${c.ink}">${escapeHtml(f.proofLine)}</mj-text>
+          <mj-text padding="8px 0 0 0" font-family="${DEFAULT_FONT}" font-size="12px" line-height="1.4"><a href="${escapeHtml(f.linkUrl)}" target="_blank" rel="noopener noreferrer" style="color:${c.ink};text-decoration:none;border-bottom:1px solid ${c.accent};padding-bottom:1px;">${escapeHtml(f.linkLabel)}</a></mj-text>
+          <mj-divider padding="28px 0 12px 0" width="28px" align="left" border-width="2px" border-color="${c.accent}" />
+          <mj-text padding="0 0 28px 0" font-family="${DEFAULT_FONT}" font-size="11px" line-height="1.6" color="${c.muted}">
+            ${f.legalHtml}
+          </mj-text>
+        </mj-column>
+      </mj-section>
+    </mj-wrapper>
+  </mj-body>
+</mjml>`;
+}
+
+// Pure. The SM footer's "Recognized by" row as an <mj-table>: a muted
+// uppercase label left, the footer.badges images right-aligned. Explicit
+// width/height per badge (Outlook) plus alt-text styling (blocked images).
+// Returns '' when there are no badges. Classes feed the 480px stack rule
+// in buildLetterheadSMMjml's mj-style.
+function buildLetterheadBadgeRow(tpl) {
+  const l = tpl.letterhead;
+  const c = l.colors;
+  const f = l.footer || {};
+  const badges = Array.isArray(f.badges) ? f.badges : [];
+  if (!badges.length) return '';
+  const cells = badges.map((b, i) => `<td class="lh-badge${i === 0 ? ' lh-badge-first' : ''}" valign="middle" style="padding:0 0 0 20px;"><img src="${escapeHtml(b.url)}" alt="${escapeHtml(b.alt)}" width="${b.width}" height="${b.height}" style="display:block;width:${b.width}px;height:${b.height}px;border:0;font-family:${DEFAULT_FONT};font-size:10px;line-height:1.2;color:${c.muted};" /></td>`).join('\n                    ');
+  return `<mj-table padding="0" cellpadding="0" cellspacing="0">
+            <tr>
+              <td class="lh-recog-label" align="left" valign="middle" style="font-family:${DEFAULT_FONT};font-size:11px;line-height:1.4;letter-spacing:0.1em;text-transform:uppercase;color:${c.muted};white-space:nowrap;padding:0 16px 0 0;">${escapeHtml(f.recognizedLabel || '')}</td>
+              <td class="lh-recog-badges" align="right" valign="middle" style="padding:0;">
+                <table border="0" cellpadding="0" cellspacing="0" role="presentation" align="right">
+                  <tr>
+                    ${cells}
+                  </tr>
+                </table>
+              </td>
+            </tr>
+          </mj-table>`;
 }
 
 // --- Newsletter layout (templates with layout: 'newsletter') ---
@@ -6965,10 +7105,10 @@ function renderTestHarness() {
     },
   ]);
 
-  // --- Section 20b: letterhead layout — buildLetterheadMjml (Sweeney Merrigan) ---
-  // buildLetterheadMjml is pure (form state arrives via the content object),
+  // --- Section 20b: letterhead layout — buildLetterheadSMMjml (Sweeney Merrigan) ---
+  // buildLetterheadSMMjml is pure (form state arrives via the content object),
   // so these fixtures compile it against fixed content, never live form state.
-  harnessSection(body, 'Letterhead layout — buildLetterheadMjml (Sweeney Merrigan)');
+  harnessSection(body, 'Letterhead layout — buildLetterheadSMMjml (Sweeney Merrigan)');
   const lhTpl = templates.sweeneyMerrigan;
   const lhCtaOn = { on: true, text: 'Call <Now>', href: 'tel:6173919001', isPhone: true, microcopyHtml: '' };
   const lhContent = {
@@ -6976,14 +7116,14 @@ function renderTestHarness() {
     bodyAboveHtml: '<p>Dear {{Client.FirstName}},</p><p>LhAboveProbe</p>', bodyBelowHtml: '<p>LhBelowProbe</p>',
     cta: lhCtaOn,
   };
-  const lhMjml = (tpl = lhTpl, content = lhContent) => buildLetterheadMjml(tpl, content);
+  const lhMjml = (tpl = lhTpl, content = lhContent) => buildLetterheadSMMjml(tpl, content);
   const compileLh = (tpl = lhTpl, content = lhContent) => mjml2html(lhMjml(tpl, content), { validationLevel: 'soft' });
   const lhPhoneLink = /<a [^>]*href="tel:6173919001"[^>]*>617-391-9001<\/a>/g;
   renderPredicateFixtures(body, [
     {
-      label: 'sweeneyMerrigan is in the template picker as Sweeney Merrigan (SM) - ENG - Promotional, layout letterhead',
+      label: 'sweeneyMerrigan is in the template picker as Sweeney Merrigan (SM) - ENG - Promotional, layout letterheadSM',
       check() {
-        return isLetterheadLayout(lhTpl) && !isReferralLayout(lhTpl)
+        return isLetterheadLayout(lhTpl) && isLetterheadSMLayout(lhTpl) && !isReferralLayout(lhTpl)
           && [...templateSelect.options].some(o => o.value === 'sweeneyMerrigan' && o.textContent === 'Sweeney Merrigan (SM) - ENG - Promotional');
       },
       description: 'The picker is built from the templates map, so the entry must exist with exactly this display name and the letterhead layout flag.',
@@ -7042,15 +7182,16 @@ function renderTestHarness() {
       description: 'The letterhead keeps the standard CTA module between the two body fields, through the shared buildCtaBlock.',
     },
     {
-      label: 'Sign-off: Sincerely, / The Sweeney Merrigan Team / Sweeney Merrigan Law, LLP / auto-linked phone — and the header logo is the only <img> in the email',
+      label: 'Sign-off: Sincerely, / The Sweeney Merrigan Team / Sweeney Merrigan Law, LLP / auto-linked phone — the header logo is the only <img> above the footer rule; the footer adds exactly the three badges',
       check() {
         const m = lhMjml();
         const sig = m.slice(m.indexOf('Sincerely,'));
         return m.includes('Sincerely,') && sig.includes('The Sweeney Merrigan Team') && sig.includes('Sweeney Merrigan Law, LLP')
-          && (sig.match(lhPhoneLink) || []).length === 1 && (m.match(/<img /g) || []).length === 1
+          && (sig.match(lhPhoneLink) || []).length === 1 && (m.match(/<img /g) || []).length === 4
+          && (m.slice(0, m.indexOf('border-color="#E6E2DC"')).match(/<img /g) || []).length === 1
           && m.indexOf('<img ') < m.indexOf('Sincerely,');
       },
-      description: 'The reference design carried a small logo beside the sign-off; this template deliberately omits it.',
+      description: 'The reference design carried a small logo beside the sign-off; this template deliberately omits it. The only other images are the three footer badges, below the rule.',
     },
     {
       label: 'Sign-off line comes from the form: custom text renders escaped above the signature; empty omits the line and the signature takes over the top gap',
@@ -7085,22 +7226,131 @@ function renderTestHarness() {
       description: 'Same only-when-empty policy as the referral defaults. The live field is restored afterwards; no input event fires, so nothing re-renders.',
     },
     {
-      label: 'Footer: lead-stage disclosure with {{CaseType.FriendlyName}}, {{Client.Email}}, {{{unsubscribe}}} and the Boston address, below the card on the canvas',
+      label: 'Footer inside the card: 28px accent dash, then the 11px muted legal block — lead-stage {{CaseType.FriendlyName}} disclosure, sent to {{Client.Email}} / sent by Sweeney Merrigan Law, LLP, 268 Summer Street, LL, Boston, MA 02210 — with an ink {{{unsubscribe}}} link last',
       check() {
         const m = lhMjml();
-        const afterCard = m.slice(m.indexOf('</mj-wrapper>'));
-        return afterCard.includes('{{CaseType.FriendlyName}}') && afterCard.includes('{{Client.Email}}') && afterCard.includes('{{{unsubscribe}}}')
-          && afterCard.includes('268 Summer Street, LL, Boston, MA 02210') && afterCard.includes('Sweeney Merrigan Law, LLP')
-          && m.includes('<mj-body background-color="#F4F2EE">') && !afterCard.includes('background-color="#f1f1f1"');
+        const c = lhTpl.letterhead.colors;
+        const card = m.slice(0, m.indexOf('</mj-wrapper>'));
+        const dash = card.indexOf(`<mj-divider padding="28px 0 12px 0" width="28px" align="left" border-width="2px" border-color="${c.accent}" />`);
+        const legal = card.indexOf(`<mj-text padding="0 0 28px 0" font-family="${DEFAULT_FONT}" font-size="11px" line-height="1.6" color="${c.muted}">`);
+        const lastSig = card.lastIndexOf('617-391-9001');
+        if (!(lastSig > 0 && lastSig < dash && dash < legal)) return false;
+        const legalTxt = card.slice(legal);
+        return legalTxt.includes('{{CaseType.FriendlyName}}')
+          && legalTxt.includes('This message was sent to: {{Client.Email}}<br>This message was sent by: Sweeney Merrigan Law, LLP, 268 Summer Street, LL, Boston, MA 02210')
+          && legalTxt.indexOf('{{Client.Email}}') < legalTxt.indexOf('{{{unsubscribe}}}')
+          && legalTxt.includes(`<a href="{{{unsubscribe}}}" style="color:${c.ink};text-decoration:underline;">Unsubscribe</a>`)
+          && (m.match(/\{\{\{unsubscribe\}\}\}/g) || []).length === 1;
       },
-      description: 'Promotional disclosure pattern (same shape as Postman Law). The two footer blocks sit outside the white card, on the page canvas, not on the standard layout\'s gray band.',
+      description: 'The 2c footer sits inside the white card; SM no longer renders the canvas unsubscribe / disclosure blocks. The copy is letterhead.footer.legalHtml.',
     },
     {
-      label: 'REPLACE_ logo renders the "SM logo" placeholder with no <img> and no logo link; render() would warn',
+      label: 'Card: 5px ink top and bottom borders, last card section has no bottom padding, nothing renders on the canvas after the card',
+      check() {
+        const m = lhMjml();
+        const c = lhTpl.letterhead.colors;
+        const r = compileLh();
+        return m.includes(`border-top="5px solid ${c.ink}" border-bottom="5px solid ${c.ink}"`)
+          && (m.match(/<mj-section padding="28px 32px 0 32px" css-class="lh-pad">/g) || []).length === 2
+          && !m.includes('padding="28px 32px 36px 32px"')
+          && m.slice(m.indexOf('</mj-wrapper>')).replace(/\s+/g, '') === '</mj-wrapper></mj-body></mjml>'
+          && r.errors.length === 0 && r.html.includes('border-bottom:5px solid #1A1818') && !r.html.includes('#f1f1f1');
+      },
+      description: 'The card closes with its own 5px ink bar; the footer is the last thing inside it, so the final section carries no bottom padding.',
+    },
+    {
+      label: 'Footer: 1px #E6E2DC rule after the signature, then the fixed serif proof line, then "See case results" (ink, no underline, 1px accent bottom border) to the case-results page, all before the dash',
+      check() {
+        const m = lhMjml();
+        const sig = m.lastIndexOf('617-391-9001');
+        const rule = m.indexOf('<mj-divider padding="32px 0 20px 0" border-width="1px" border-color="#E6E2DC" />');
+        const proof = m.indexOf('<mj-text padding="18px 0 0 0" font-size="15px" line-height="1.5" color="#1A1818">Over $84 million recovered in a single case. 100+ years of combined experience. 250+ Google reviews.</mj-text>');
+        const link = m.indexOf('<a href="https://www.sweeneymerrigan.com/about-our-law-firm/case-results/" target="_blank" rel="noopener noreferrer" style="color:#1A1818;text-decoration:none;border-bottom:1px solid #EB150D;padding-bottom:1px;">See case results</a>');
+        const dash = m.indexOf('<mj-divider padding="28px 0 12px 0" width="28px" align="left" border-width="2px" border-color="#EB150D" />');
+        return sig > 0 && sig < rule && rule < proof && proof < link && link < dash
+          && compileLh().html.includes('border-top:solid 1px #E6E2DC');
+      },
+      description: 'Fixed brand copy from letterhead.footer. The proof line inherits the serif from mj-all; the link is sans, ink, with a thin red underline.',
+    },
+    {
+      label: 'Config: sweeneyMerrigan is layout letterheadSM with no unsubscribeHtml / disclosureHtml; its legal copy, proof line and link live in letterhead.footer; lernerRoweV2 stays layout letterhead with its own footer fields',
+      check() {
+        const foot = lhTpl.letterhead.footer;
+        return lhTpl.layout === 'letterheadSM' && !('unsubscribeHtml' in lhTpl) && !('disclosureHtml' in lhTpl)
+          && ['ruleColor', 'proofLine', 'linkLabel', 'linkUrl', 'legalHtml'].every(k => !!foot && typeof foot[k] === 'string' && foot[k].length > 0)
+          && templates.lernerRoweV2.layout === 'letterhead' && isLetterheadLayout(templates.lernerRoweV2) && !isLetterheadSMLayout(templates.lernerRoweV2)
+          && typeof templates.lernerRoweV2.unsubscribeHtml === 'string' && !('footer' in templates.lernerRoweV2.letterhead);
+      },
+      description: 'The legal copy moved out of unsubscribeHtml / disclosureHtml into the footer config; Lerner & Rowe v2 keeps the canvas footer fields.',
+    },
+    {
+      label: 'buildMjml() sends sweeneyMerrigan (letterheadSM) to buildLetterheadSMMjml and lernerRoweV2 (letterhead) to buildLetterheadMjml',
+      check() {
+        const before = els.template.value;
+        try {
+          els.template.value = 'sweeneyMerrigan';
+          const sm = buildMjml();
+          els.template.value = 'lernerRoweV2';
+          const lr = buildMjml();
+          return sm.includes('border-bottom="5px solid #1A1818"') && sm.includes('See case results')
+            && !lr.includes('border-bottom=') && lr.includes('11811 N. Tatum Blvd.');
+        } finally {
+          els.template.value = before;
+        }
+      },
+      description: 'No change event fires, so nothing re-renders; the live selection is restored.',
+    },
+    {
+      label: 'Recognized by row: muted 11px uppercase letter-spaced label, then Best Lawyers, Super Lawyers and BBB A+ Accredited hotlinked from sweeneymerrigan.com at 99x30, 76x30, 98x30 with explicit width/height and styled alt text, between the rule and the proof line',
+      check() {
+        const m = lhMjml();
+        const row = m.slice(m.indexOf('border-color="#E6E2DC"'), m.indexOf('Over $84 million'));
+        const badges = [['Best-Lawyers-Firm-Logos-300x91.jpg', 'Best Lawyers', 99], ['big-Super-Lawyers-Mobile_1588086942-300x119.gif', 'Super Lawyers', 76], ['BBB-A-Accreditted-Logo-copy-scaleds-300x92.jpg', 'BBB A+ Accredited', 98]];
+        let at = -1;
+        const inOrder = badges.every(([file, alt, w]) => {
+          const i = row.indexOf(`<img src="https://www.sweeneymerrigan.com/wp-content/uploads/2025/09/${file}" alt="${alt}" width="${w}" height="30" style="display:block;width:${w}px;height:30px;border:0;font-family:${DEFAULT_FONT};font-size:10px;line-height:1.2;color:#6b6b6b;" />`);
+          const ok = i > at;
+          at = i;
+          return ok;
+        });
+        return inOrder && (row.match(/<img /g) || []).length === 3
+          && row.includes('>Recognized by</td>') && row.includes('letter-spacing:0.1em;text-transform:uppercase;')
+          && row.includes('role="presentation" align="right"')
+          && !lhTpl.letterhead.footer.badges.some(b => isPlaceholderAsset(b.url));
+      },
+      description: 'The badges are plain hotlinks (no REPLACE_ placeholder handling); width/height keep Outlook from rendering them at natural size, and the alt styling keeps a blocked image a 30px-high box.',
+    },
+    {
+      label: 'Narrow screens: under 480px the Recognized by label stacks above the badges, which align left with 12px gaps; compiles with zero MJML warnings',
+      check() {
+        const m = lhMjml();
+        const r = compileLh();
+        return m.includes('.lh-recog-label, .lh-recog-badges { display: block !important; width: auto !important; text-align: left !important; }')
+          && m.includes('.lh-recog-badges table { float: none !important; }')
+          && m.includes('.lh-badge.lh-badge-first { padding-left: 0 !important; }')
+          && r.errors.length === 0 && r.html.includes('class="lh-recog-label"') && r.html.includes('class="lh-recog-badges"')
+          && (r.html.match(/class="lh-badge/g) || []).length === 3;
+      },
+      description: 'Without the stack rule the roughly 461px row would overflow a 375px phone.',
+    },
+    {
+      label: 'buildLetterheadBadgeRow: empty or missing badges emits \'\' and the builder renders no Recognized by row; the rule, proof line and legal block still render',
+      check() {
+        const none = { ...lhTpl, letterhead: { ...lhTpl.letterhead, footer: { ...lhTpl.letterhead.footer, badges: [] } } };
+        const missing = { ...lhTpl, letterhead: { ...lhTpl.letterhead, footer: { ...lhTpl.letterhead.footer, badges: undefined } } };
+        const m = lhMjml(none);
+        return buildLetterheadBadgeRow(none) === '' && buildLetterheadBadgeRow(missing) === ''
+          && !m.includes('Recognized by') && (m.match(/<img /g) || []).length === 1 && m.includes('border-color="#E6E2DC"')
+          && m.includes('Over $84 million') && m.includes('{{{unsubscribe}}}') && compileLh(none).errors.length === 0;
+      },
+      description: 'Spread-forced templates, so the check survives a config change.',
+    },
+    {
+      label: 'REPLACE_ logo renders the "SM logo" placeholder with no header <img> and no logo link (the three footer badges still render); render() would warn',
       check() {
         const forced = { ...lhTpl, letterhead: { ...lhTpl.letterhead, logoUrl: 'REPLACE_PROBE' } };
         const m = lhMjml(forced);
-        return m.includes('>SM logo</td>') && !m.includes('<img ') && !m.includes('href="https://www.sweeneymerrigan.com"')
+        return m.includes('>SM logo</td>') && !m.slice(0, m.indexOf('<mj-divider')).includes('<img ') && (m.match(/<img /g) || []).length === 3 && !m.includes('href="https://www.sweeneymerrigan.com"')
           && isPlaceholderAsset(forced.letterhead.logoUrl);
       },
       description: 'Self-contained: forces the slot so it survives a logo swap. The placeholder is never wrapped in the logo link.',
