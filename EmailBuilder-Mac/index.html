@@ -658,7 +658,7 @@
       <div class="field">
         <label for="preheader">Preheader</label>
         <input type="text" id="preheader" maxlength="150" placeholder="e.g. See if you qualify for benefits today" />
-        <div class="hint">Appears next to the subject in the inbox. <span id="preheaderCount">0</span> chars · aim for under 90. Subject line is set in SendGrid, not here.</div>
+        <div class="hint">Appears next to the subject in the inbox. <span id="preheaderCount">0</span> chars · aim for under 90. <span id="preheaderDestHint">Subject line is set in SendGrid, not here.</span></div>
       </div>
     </div>
 
@@ -715,7 +715,14 @@
       </div>
     </div>
 
+    <div class="seg seg-newsletter" id="newsletterSeg" hidden>
+      <div class="seg-head"><span class="seg-title">Newsletter</span><span class="seg-tag">Moosend</span></div>
+      <div class="field"><label for="nlIssueLabel">Issue label <span class="seg-tag">optional</span></label><input type="text" id="nlIssueLabel" placeholder="e.g. Community Update · October 2026" /><div class="hint">Small letter-spaced line under the masthead. Leave it empty to skip it.</div></div>
+      <div class="field"><label for="nlSpanishUrl">Ver en Español link</label><input type="text" id="nlSpanishUrl" placeholder="https://…" /><div class="hint">Spanish edition URL, shown next to "View in browser". Leave it empty to drop the link.</div></div>
+    </div>
+
     <!-- Headline is shown only for letterhead-layout templates; templateFormLayout decides -->
+
     <div class="seg seg-letterhead" id="headlineSeg" hidden>
       <div class="seg-head">
         <span class="seg-title">Headline</span>
@@ -728,7 +735,7 @@
       </div>
     </div>
 
-    <div class="seg">
+    <div class="seg" id="bodyAboveSeg">
       <div class="seg-head">
         <span class="seg-title" id="bodyAboveLabel">Body</span>
         <span class="seg-tag" id="bodyAboveTag">above CTA</span>
@@ -852,7 +859,7 @@
       </div>
     </div>
 
-    <div class="seg seg-test">
+    <div class="seg seg-test" id="testDataSeg">
       <div class="seg-head">
         <span class="seg-title">Test data</span>
         <span class="seg-tag">preview only</span>
@@ -1528,6 +1535,68 @@ const templates = {
         "Lerner & Rowe Injury Attorneys",
         "844-977-1900"
       ]
+    }
+  },
+  lernerRoweNewsletter: {
+    name: "Lerner & Rowe (LR) - ENG - Newsletter",
+    layout: 'newsletter',
+    // The issue is pasted into Moosend, whose merge tags are *|TAG|*. SendGrid
+    // {{...}} tokens must not be used in this template.
+    destination: 'moosend',
+    // In-block buttons: yellow fill, black text.
+    ctaBackgroundColor: "#FFF200",
+    ctaTextColor: "#000000",
+    ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
+    ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
+    // No unsubscribeHtml / disclosureHtml on purpose: the legal footer and the
+    // Moosend *|UNSUB|* link come from the newsletter object below, and
+    // DEFAULT_UNSUBSCRIBE's SendGrid unsubscribe token must never reach Moosend output.
+    newsletter: {
+      colors: {
+        canvas: "#F4F2EE",     // page background outside the white cards
+        card: "#ffffff",       // state nav card fill
+        cardBorder: "#E5E5E5", // state nav card border
+        band: "#000306",       // masthead band
+        accent: "#FFF200",     // logo yellow (placeholder outline, button fill)
+        ink: "#000000",        // body text, office links
+        muted: "#6b6b6b"       // utility row, issue label, legal footer
+      },
+      // Needs the yellow-on-black artwork: the existing LR logo is dark
+      // artwork made for white backgrounds.
+      logoUrl: "REPLACE_LR_NEWSLETTER_LOGO",
+      logoAlt: "Lerner & Rowe Injury Attorneys",
+      logoWidth: 180,
+      logoHeight: 54,
+      logoPlaceholder: "LR logo (yellow on black)",
+      logoHref: "https://lernerandrowe.com",
+      firmName: "Lerner & Rowe Injury Attorneys",
+      siteUrl: "https://lernerandrowe.com",
+      siteLabel: "lernerandrowe.com",
+      phone: "844-977-1900",
+      // Per-state URLs are filled in here (settled: they live in config and
+      // default to lernerandrowe.com until the state pages are confirmed).
+      states: [
+        { label: "Arizona", url: "https://lernerandrowe.com" },
+        { label: "Nevada", url: "https://lernerandrowe.com" },
+        { label: "California", url: "https://lernerandrowe.com" },
+        { label: "Colorado", url: "https://lernerandrowe.com" },
+        { label: "Florida", url: "https://lernerandrowe.com" },
+        { label: "Illinois", url: "https://lernerandrowe.com" },
+        { label: "Indiana", url: "https://lernerandrowe.com" },
+        { label: "New Mexico", url: "https://lernerandrowe.com" },
+        { label: "Tennessee", url: "https://lernerandrowe.com" },
+        { label: "Washington", url: "https://lernerandrowe.com" },
+        { label: "Oregon", url: "https://lernerandrowe.com" }
+      ],
+      offices: [
+        { label: "Phoenix, AZ office", url: "https://lernerandrowe.com" },
+        { label: "Las Vegas, NV office", url: "https://lernerandrowe.com" },
+        { label: "Albuquerque, NM office", url: "https://lernerandrowe.com" },
+        { label: "Chicago, IL office", url: "https://lernerandrowe.com" },
+        { label: "Nashville, TN office", url: "https://lernerandrowe.com" }
+      ],
+      // Copy taken from the Direction C design; confirm with legal.
+      disclaimer: "Lerner & Rowe Injury Attorneys practices in Arizona, Nevada, California, Colorado, Florida, Illinois, Indiana, New Mexico, Tennessee, Washington and Oregon. Individual attorneys are licensed only in the states listed on their profiles and do not practice outside those states. Prior results do not guarantee a similar outcome. This email is not legal advice and does not create an attorney-client relationship."
     }
   },
   sweeneyMerrigan: {
@@ -2601,6 +2670,12 @@ const els = {
   calloutSegBody: document.getElementById('calloutSegBody'),
   stepsSegBody: document.getElementById('stepsSegBody'),
   bodyBelowSeg: document.getElementById('bodyBelowSeg'),
+  bodyAboveSeg: document.getElementById('bodyAboveSeg'),
+  testDataSeg: document.getElementById('testDataSeg'),
+  preheaderDestHint: document.getElementById('preheaderDestHint'),
+  newsletterSeg: document.getElementById('newsletterSeg'),
+  nlIssueLabel: document.getElementById('nlIssueLabel'),
+  nlSpanishUrl: document.getElementById('nlSpanishUrl'),
   headlineSeg: document.getElementById('headlineSeg'),
   headline: document.getElementById('headline'),
   signoffSeg: document.getElementById('signoffSeg'),
@@ -3315,6 +3390,7 @@ function buildMjml() {
   if (!tpl) return '';
   if (isReferralLayout(tpl)) return buildReferralMjml(tpl, readReferralContent());
   if (isLetterheadLayout(tpl)) return buildLetterheadMjml(tpl, readLetterheadContent());
+  if (isNewsletterLayout(tpl)) return buildNewsletterMjml(tpl, readNewsletterContent());
   const promoJsonLd = buildPromoJsonLd();
   const ctaBlock = buildCtaBlock(readCtaContent(), tpl);
   const bannerHrefAttr = tpl.bannerHref
@@ -3432,10 +3508,12 @@ function readReferralContent() {
 // real asset so the preview holds its final layout.
 // `label` is trusted config HTML (it may carry a <br>). `fluid` lets the
 // slot shrink below `width` on narrow screens (see referralImage).
-function referralPlaceholder(label, width, height, { border, round, color, fluid = false }) {
+// `fill` / `fontFamily` default to the referral look, so existing callers are
+// byte-identical.
+function referralPlaceholder(label, width, height, { border, round, color, fluid = false, fill = '#EEF1F6', fontFamily = REFERRAL_SANS }) {
   const radius = round ? 'border-radius:50%;' : '';
   const widthCss = fluid ? `width:100%;max-width:${width}px;` : `width:${width}px;`;
-  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="${width}" style="${widthCss}border-collapse:separate;"><tr><td height="${height - 4}" align="center" valign="middle" style="height:${height - 4}px;border:${border};${radius}background:#EEF1F6;font-family:${REFERRAL_SANS};font-size:11px;font-weight:700;line-height:1.3;color:${color};">${label}</td></tr></table>`;
+  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="${width}" style="${widthCss}border-collapse:separate;"><tr><td height="${height - 4}" align="center" valign="middle" style="height:${height - 4}px;border:${border};${radius}background:${fill};font-family:${fontFamily};font-size:11px;font-weight:700;line-height:1.3;color:${color};">${label}</td></tr></table>`;
 }
 
 // `fluid` images keep their width attribute (Outlook desktop honours it)
@@ -3746,6 +3824,171 @@ ${signatureLines}
     </mj-section>
   </mj-body>
 </mjml>`;
+}
+
+// --- Newsletter layout (templates with layout: 'newsletter') ---
+// The issue is sent from Moosend. The fixed wrapper (utility row, masthead,
+// issue label, state nav, legal footer) comes from tpl.newsletter; the body is
+// an ordered list of blocks from NEWSLETTER_BLOCK_TYPES (filled in later).
+function isNewsletterLayout(tpl) { return !!tpl && tpl.layout === 'newsletter'; }
+
+// 'moosend' or 'sendgrid' (the default for every template without the field).
+function templateDestination(tpl) { return tpl && tpl.destination === 'moosend' ? 'moosend' : 'sendgrid'; }
+
+// Destination-specific UI strings, so no hint hardcodes a sending platform.
+const DESTINATION_UI = {
+  sendgrid: { subjectHint: 'Subject line is set in SendGrid, not here.', copyTitle: '' },
+  moosend:  { subjectHint: 'Subject line is set in Moosend, not here.', copyTitle: 'Copy HTML, then paste it into Moosend’s HTML editor' },
+};
+
+// Moosend merge tags kept raw in the compiled HTML. The preview maps their
+// hrefs to an inert anchor; Copy HTML keeps them untouched.
+const MOOSEND_ARCHIVE_TAG = '*|ARCHIVE|*';
+const MOOSEND_UNSUB_TAG = '*|UNSUB|*';
+const MOOSEND_PREVIEW_TAGS = [MOOSEND_ARCHIVE_TAG, MOOSEND_UNSUB_TAG];
+
+// Pure, preview only. Split/join on the exact href so only hrefs change and
+// no regex or replacement pattern ever sees the tag characters.
+function moosendPreviewLinks(html) {
+  let s = String(html);
+  for (const tag of MOOSEND_PREVIEW_TAGS) {
+    s = s.split('href="' + tag + '"').join('href="#moosend-preview"');
+  }
+  return s;
+}
+
+// Pure. Link value for a newsletter href: empty stays empty, a bare phone
+// number becomes tel:, everything else goes through the link allowlist
+// (javascript: becomes #; Moosend tags, https: and mailto: pass).
+function nlHref(url) {
+  const v = String(url ?? '').trim();
+  if (!v) return '';
+  const hasScheme = /^[a-z][a-z0-9+.\-]*:/i.test(v);
+  if (!hasScheme && !v.startsWith('*|') && !v.startsWith('#') && isValidPhone(v)) return 'tel:' + phoneDigits(v);
+  return PassthroughLink.sanitize(v);
+}
+
+const NL_DOT = '<span style="color:#bbbbbb;">&nbsp;&middot;&nbsp;</span>';
+
+function nlLinkList(items, style) {
+  return items
+    .map(i => `<a href="${escapeHtml(nlHref(i.url))}" target="_blank" rel="noopener noreferrer" style="${style}">${escapeHtml(i.label)}</a>`)
+    .join(NL_DOT);
+}
+
+const NL_GAP = '    <mj-section padding="0"><mj-column><mj-spacer height="20px" /></mj-column></mj-section>\n';
+
+// Block registry. Entry shape: { label, defaults(), textFields, fields,
+// imageUrls?(props), build(tpl, props) }. Prop keys ending in Html hold rich
+// text. Later tasks add entries; an unknown type renders nothing.
+const NEWSLETTER_BLOCK_TYPES = {};
+
+// In-memory ordered block list of { id, type, props }. Session-only, never
+// written to localStorage.
+let newsletterBlocks = [];
+
+// Pure. A block is empty when every text field is empty.
+function nlBlockIsEmpty(def, props) {
+  return def.textFields.every(k => k.endsWith('Html') ? !hasRichHtml(props[k]) : !String(props[k] ?? '').trim());
+}
+
+// Pure. Unknown types and empty blocks render nothing.
+function buildNewsletterBlock(tpl, block) {
+  const def = NEWSLETTER_BLOCK_TYPES[block && block.type];
+  if (!def) return '';
+  const props = { ...def.defaults(), ...(block.props || {}) };
+  return nlBlockIsEmpty(def, props) ? '' : def.build(tpl, props);
+}
+
+// The only DOM read in the newsletter path. Blocks are snapshotted so the
+// builder never sees later edits.
+function readNewsletterContent() {
+  return {
+    preheader: (els.preheader.value || '').trim(),
+    promoJsonLd: buildPromoJsonLd(),
+    issueLabel: (els.nlIssueLabel.value || '').trim(),
+    spanishUrl: (els.nlSpanishUrl.value || '').trim(),
+    year: new Date().getFullYear(),
+    blocks: newsletterBlocks.map(b => ({ id: b.id, type: b.type, props: { ...b.props } })),
+  };
+}
+
+// Pure. `content` is the shape readNewsletterContent() returns.
+function buildNewsletterMjml(tpl, content) {
+  const n = tpl.newsletter;
+  const c = n.colors;
+  const placeholder = isPlaceholderAsset(n.logoUrl);
+  const logoImg = placeholder
+    ? referralPlaceholder(n.logoPlaceholder, n.logoWidth, n.logoHeight, { border: `2px dashed ${c.accent}`, round: false, color: c.accent, fluid: true, fill: c.band, fontFamily: DEFAULT_FONT })
+    : referralImage(n.logoUrl, n.logoAlt, n.logoWidth, n.logoHeight, true);
+  const logo = n.logoHref && !placeholder
+    ? `<a href="${escapeHtml(n.logoHref)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">${logoImg}</a>`
+    : logoImg;
+  const utilLinkStyle = `color:${c.muted};text-decoration:underline;`;
+  const spanish = content.spanishUrl
+    ? `${NL_DOT}<a href="${escapeHtml(nlHref(content.spanishUrl))}" target="_blank" rel="noopener noreferrer" style="${utilLinkStyle}">Ver en Espa&ntilde;ol</a>`
+    : '';
+  const issueLabel = content.issueLabel
+    ? `    <mj-section padding="14px 24px 0 24px">
+      <mj-column>
+        <mj-text align="center" padding="0" font-size="12px" letter-spacing="3px" text-transform="uppercase" color="${c.muted}">${escapeHtml(content.issueLabel)}</mj-text>
+      </mj-column>
+    </mj-section>
+`
+    : '';
+  const stateNav = nlLinkList(n.states, 'color:#555555;text-decoration:none;');
+  const blocks = content.blocks.map(b => buildNewsletterBlock(tpl, b)).filter(Boolean).map(m => NL_GAP + m).join('');
+  return `<mjml>
+  <mj-head>
+    ${buildMjmlHeadPreamble(content.preheader, content.promoJsonLd)}
+    <mj-style>
+      @media only screen and (max-width:480px) { .nl-pad > table > tbody > tr > td { padding-left: 20px !important; padding-right: 20px !important; } }
+    </mj-style>
+    <mj-attributes>
+      <mj-all font-family="${DEFAULT_FONT}" />
+      <mj-text font-size="16px" line-height="1.6" color="${c.ink}" />
+      <mj-button font-family="${DEFAULT_FONT}" font-size="16px" font-weight="600" border-radius="4px" inner-padding="14px 28px" />
+    </mj-attributes>
+  </mj-head>
+  <mj-body width="600px" background-color="${c.canvas}">
+    <mj-section padding="20px 24px 12px 24px">
+      <mj-column>
+        <mj-text align="center" padding="0" font-size="13px" color="${c.muted}"><a href="${MOOSEND_ARCHIVE_TAG}" target="_blank" style="${utilLinkStyle}">View in browser</a>${spanish}</mj-text>
+      </mj-column>
+    </mj-section>
+    <mj-section padding="32px 24px" background-color="${c.band}">
+      <mj-column>
+        <mj-table padding="0" cellpadding="0" cellspacing="0" width="${n.logoWidth}px" align="center"><tr><td>${logo}</td></tr></mj-table>
+      </mj-column>
+    </mj-section>
+${issueLabel}${NL_GAP}    <mj-section padding="14px 20px" background-color="${c.card}" border="1px solid ${c.cardBorder}" css-class="nl-pad">
+      <mj-column>
+        <mj-text align="center" padding="0" font-size="13px" line-height="2">${stateNav}</mj-text>
+      </mj-column>
+    </mj-section>
+${blocks}${NL_GAP}    <mj-section padding="8px 20px 32px 20px" css-class="nl-pad">
+      <mj-column>
+        <mj-text align="center" padding="0" font-size="13px" line-height="2">${stateNav}</mj-text>
+        <mj-text padding="16px 0 0 0" font-size="12px" line-height="1.6" color="${c.muted}">${escapeHtml(n.disclaimer)}</mj-text>
+        <mj-text align="center" padding="14px 0 0 0" font-size="13px" line-height="2">${nlLinkList(n.offices, `color:${c.ink};text-decoration:underline;`)}</mj-text>
+        <mj-text align="center" padding="18px 0 0 0" font-size="12px" line-height="1.7" color="${c.muted}">Lawyer Advertising Material${NL_DOT}<a href="${MOOSEND_UNSUB_TAG}" target="_blank" style="${utilLinkStyle}">Unsubscribe</a><br>&copy; ${content.year} ${escapeHtml(n.firmName)}${NL_DOT}<a href="${escapeHtml(n.siteUrl)}" target="_blank" rel="noopener noreferrer" style="${utilLinkStyle}">${escapeHtml(n.siteLabel)}</a>${NL_DOT}<a href="tel:${phoneDigits(n.phone)}" style="color:${c.muted};text-decoration:none;">${escapeHtml(n.phone)}</a></mj-text>
+      </mj-column>
+    </mj-section>
+  </mj-body>
+</mjml>`;
+}
+
+// Pure. Non-blocking notices for #warn.
+function newsletterWarnings(tpl, content) {
+  const out = [];
+  if (isPlaceholderAsset(tpl.newsletter.logoUrl)) out.push('Masthead logo is a placeholder — add the yellow-on-black logo URL to this template in index.html.');
+  if (content.blocks.length === 0) out.push('No sections yet — use Add section to build the issue.');
+  const k = content.blocks.filter(b => {
+    const def = NEWSLETTER_BLOCK_TYPES[b && b.type];
+    return def && nlBlockIsEmpty(def, { ...def.defaults(), ...(b.props || {}) });
+  }).length;
+  if (k) out.push(`${k} empty section${k === 1 ? ' is' : 's are'} left out of the email.`);
+  return out;
 }
 
 let lastHtml = '';
@@ -6379,6 +6622,210 @@ function renderTestHarness() {
     },
   ]);
 
+  // --- Section 20d: Newsletter layout (IDEA-012) — wrapper ---
+  harnessSection(body, 'Newsletter layout — wrapper and Moosend destination (Lerner & Rowe)');
+  const nlTpl = templates.lernerRoweNewsletter;
+  const nlContent = { preheader: '', promoJsonLd: '', issueLabel: 'Issue <probe> & co', spanishUrl: 'https://example.com/es', year: 2026, blocks: [] };
+  const nlEmpty = { ...nlContent, issueLabel: '', spanishUrl: '' };
+  const nlCompile = (tpl, content) => mjml2html(buildNewsletterMjml(tpl, content), { validationLevel: 'soft' });
+  const nlPlaceholderTpl = { ...nlTpl, newsletter: { ...nlTpl.newsletter, logoUrl: 'REPLACE_PROBE' } };
+  const nlRealLogoTpl = { ...nlTpl, newsletter: { ...nlTpl.newsletter, logoUrl: 'https://example.com/logo.png' } };
+  const nlCount = (hay, needle) => hay.split(needle).length - 1;
+  renderPredicateFixtures(body, [
+    {
+      label: 'Newsletter: lernerRoweNewsletter is in the picker as Lerner & Rowe (LR) - ENG - Newsletter, layout newsletter, destination moosend',
+      check() {
+        return !!nlTpl && isNewsletterLayout(nlTpl) && templateDestination(nlTpl) === 'moosend'
+          && nlTpl.newsletter.states.length === 11 && nlTpl.newsletter.offices.length === 5
+          && [...templateSelect.options].some(o => o.value === 'lernerRoweNewsletter' && o.textContent === 'Lerner & Rowe (LR) - ENG - Newsletter');
+      },
+      description: 'The picker is built from the templates map, so the entry must exist with exactly this display name, the newsletter layout, the Moosend destination, 11 states and 5 offices.',
+    },
+    {
+      label: 'Newsletter: zero-block issue compiles with zero MJML warnings at 600px on the #F4F2EE canvas with the #000306 masthead band',
+      check() {
+        const mj = buildNewsletterMjml(nlTpl, nlContent);
+        const r = mjml2html(mj, { validationLevel: 'soft' });
+        return r.errors.length === 0 && mj.includes('<mj-body width="600px" background-color="#F4F2EE">') && mj.includes('background-color="#000306"');
+      },
+      description: 'An issue with no blocks is the baseline: the fixed wrapper alone must be valid MJML.',
+    },
+    {
+      label: 'Newsletter: utility row links View in browser to *|ARCHIVE|* and Ver en Español to the Spanish URL; an empty Spanish URL drops that link',
+      check() {
+        const withEs = buildNewsletterMjml(nlTpl, nlContent);
+        const noEs = buildNewsletterMjml(nlTpl, nlEmpty);
+        return withEs.includes('href="*|ARCHIVE|*"') && withEs.includes('>View in browser</a>')
+          && withEs.includes('href="https://example.com/es"') && withEs.includes('Ver en Espa&ntilde;ol')
+          && noEs.includes('>View in browser</a>') && !noEs.includes('Ver en Espa&ntilde;ol');
+      },
+      description: 'The archive link is always present; the Spanish link exists only when its URL is filled in.',
+    },
+    {
+      label: 'Newsletter: issue label renders escaped in letter-spaced caps; empty omits it',
+      check() {
+        const withLabel = buildNewsletterMjml(nlTpl, nlContent);
+        const noLabel = buildNewsletterMjml(nlTpl, nlEmpty);
+        return withLabel.includes('Issue &lt;probe&gt; &amp; co') && withLabel.includes('letter-spacing="3px"')
+          && !noLabel.includes('letter-spacing="3px"');
+      },
+      description: 'The label is marketer text, so it is HTML-escaped; an empty label emits no section at all.',
+    },
+    {
+      label: 'Newsletter: top and bottom nav carry all 11 states; footer has the disclaimer, 5 office links, Lawyer Advertising Material, *|UNSUB|* and the © year / site / phone line',
+      check() {
+        const m = buildNewsletterMjml(nlTpl, nlEmpty);
+        const n = nlTpl.newsletter;
+        return nlCount(m, '>Arizona</a>') === 2 && nlCount(m, '>Oregon</a>') === 2
+          && n.states.every(s => nlCount(m, '>' + s.label + '</a>') === 2)
+          && n.offices.every(o => nlCount(m, '>' + o.label + '</a>') === 1)
+          && m.includes('Lawyer Advertising Material') && m.includes('href="*|UNSUB|*"')
+          && m.includes('&copy; 2026 Lerner &amp; Rowe Injury Attorneys') && m.includes('href="tel:8449771900"')
+          && m.includes(escapeHtml(n.disclaimer));
+      },
+      description: 'The state nav appears above the issue and again in the footer; the legal footer is fixed.',
+    },
+    {
+      label: 'Newsletter: *|ARCHIVE|* and *|UNSUB|* survive mjml2html untouched, once each, and no SendGrid token appears',
+      check() {
+        const html = nlCompile(nlTpl, nlContent).html;
+        return nlCount(html, 'href="*|ARCHIVE|*"') === 1 && nlCount(html, 'href="*|UNSUB|*"') === 1 && !html.includes('{{');
+      },
+      description: 'Moosend replaces these tags at send time, so MJML must pass them through unchanged and the output must carry no Handlebars token.',
+    },
+    {
+      label: 'Newsletter: moosendPreviewLinks maps both tags to #moosend-preview and leaves every other href alone',
+      check() {
+        const out = moosendPreviewLinks('<a href="*|ARCHIVE|*">a</a><a href="*|UNSUB|*">u</a><a href="https://x.test/">x</a><p>*|ARCHIVE|*</p>');
+        return out === '<a href="#moosend-preview">a</a><a href="#moosend-preview">u</a><a href="https://x.test/">x</a><p>*|ARCHIVE|*</p>';
+      },
+      description: 'Only the two tag hrefs change; a text occurrence of a tag and ordinary links are untouched.',
+    },
+    {
+      label: 'Newsletter: nlHref sanitizes like the link allowlist, keeps Moosend tags and turns a bare phone into tel:',
+      check() {
+        return nlHref('javascript:alert(1)') === '#' && nlHref('*|ARCHIVE|*') === '*|ARCHIVE|*'
+          && nlHref('https://x.test/a?b=1') === 'https://x.test/a?b=1' && nlHref('844-977-1900') === 'tel:8449771900'
+          && nlHref('') === '' && nlHref('   ') === '';
+      },
+      description: 'Marketer-typed link values go through the same scheme allowlist as the rich-text links.',
+    },
+    {
+      label: 'Newsletter: REPLACE_ logo renders the dashed yellow placeholder at 180x54 with no <img> and no logo link',
+      check() {
+        const m = buildNewsletterMjml(nlPlaceholderTpl, nlEmpty);
+        const real = buildNewsletterMjml(nlRealLogoTpl, nlEmpty);
+        return m.includes('border:2px dashed #FFF200') && m.includes('background:#000306;font-family:' + DEFAULT_FONT)
+          && m.includes('width="180"') && m.includes('height="50"') && m.includes('LR logo (yellow on black)')
+          && !m.includes('<img') && !m.includes('text-decoration:none;"><table')
+          && real.includes('<img src="https://example.com/logo.png"') && real.includes('text-decoration:none;"><img');
+      },
+      description: 'Until the real artwork is supplied the masthead holds a dashed placeholder at the final size; a real URL swaps in a linked image.',
+    },
+    {
+      label: 'Newsletter: newsletterWarnings lists the placeholder logo and "No sections yet" for an empty issue; nothing blocks',
+      check() {
+        const w = newsletterWarnings(nlTpl, nlContent);
+        const none = newsletterWarnings(nlRealLogoTpl, nlContent);
+        return Array.isArray(w) && w.length === 2 && w[0].startsWith('Masthead logo is a placeholder') && w[1].startsWith('No sections yet')
+          && none.length === 1 && none[0].startsWith('No sections yet');
+      },
+      description: 'Placeholders and empty parts become #warn lines only; Copy HTML never waits on them.',
+    },
+    {
+      label: 'Newsletter: an unknown block type renders nothing',
+      check() {
+        const unknown = { id: 'x', type: 'nope', props: {} };
+        return buildNewsletterBlock(nlTpl, unknown) === ''
+          && buildNewsletterMjml(nlTpl, { ...nlContent, blocks: [unknown] }) === buildNewsletterMjml(nlTpl, nlContent);
+      },
+      description: 'The block registry decides what renders; a type it does not know is dropped without an error.',
+    },
+    {
+      label: 'Newsletter: templateDestination / DESTINATION_UI — moosend for the newsletter, sendgrid for every other template',
+      check() {
+        return Object.keys(templates).every(k => templateDestination(templates[k]) === (k === 'lernerRoweNewsletter' ? 'moosend' : 'sendgrid'))
+          && templateDestination(undefined) === 'sendgrid'
+          && DESTINATION_UI.moosend.subjectHint.includes('Moosend') && DESTINATION_UI.sendgrid.subjectHint.includes('SendGrid')
+          && DESTINATION_UI.sendgrid.copyTitle === '' && DESTINATION_UI.moosend.copyTitle !== '';
+      },
+      description: 'The destination field is the one switch behind the subject hint, the Copy title and the test-data decision.',
+    },
+    {
+      label: 'Newsletter: templateFormLayout hides CTA, both Body segments, Headline, Sign-off, Callout and Steps and shows #newsletterSeg; other templates hide #newsletterSeg and show Body',
+      check() {
+        const nl = templateFormLayout(nlTpl, false, false);
+        const others = Object.keys(templates).filter(k => k !== 'lernerRoweNewsletter').map(k => templateFormLayout(templates[k], true, true));
+        return nl.ctaSegHidden && nl.bodyAboveSegHidden && nl.bodyBelowSegHidden && nl.headlineSegHidden && nl.signoffSegHidden
+          && nl.calloutSegHidden && nl.stepsSegHidden && nl.newsletterSegHidden === false
+          && others.every(l => l.newsletterSegHidden === true && l.bodyAboveSegHidden === false);
+      },
+      description: 'The newsletter replaces the Body and CTA controls with its own segment; every other template keeps its form.',
+    },
+    {
+      label: 'Newsletter: referralPlaceholder defaults unchanged (#EEF1F6, REFERRAL_SANS); fill / fontFamily options apply',
+      check() {
+        const dflt = referralPlaceholder('L', 100, 40, { border: '1px solid #000', round: false, color: '#111' });
+        const custom = referralPlaceholder('L', 100, 40, { border: '1px solid #000', round: false, color: '#111', fill: '#123456', fontFamily: 'Georgia' });
+        return dflt.includes('background:#EEF1F6;font-family:' + REFERRAL_SANS + ';')
+          && custom.includes('background:#123456;font-family:Georgia;') && !custom.includes('#EEF1F6');
+      },
+      description: 'Existing callers get the referral look byte for byte; the newsletter masthead overrides fill and font.',
+    },
+    {
+      label: 'Newsletter: readNewsletterContent mirrors the live fields and snapshots newsletterBlocks',
+      check() {
+        const savedBlocks = newsletterBlocks;
+        const savedLabel = els.nlIssueLabel.value;
+        const savedUrl = els.nlSpanishUrl.value;
+        try {
+          els.nlIssueLabel.value = '  Probe label ';
+          els.nlSpanishUrl.value = ' https://example.com/es ';
+          newsletterBlocks = [{ id: 't1', type: 'probe', props: { a: 1 } }];
+          const snap = readNewsletterContent();
+          snap.blocks[0].props.a = 2;
+          return snap.issueLabel === 'Probe label' && snap.spanishUrl === 'https://example.com/es'
+            && snap.year === new Date().getFullYear()
+            && newsletterBlocks[0].props.a === 1 && snap.blocks[0].id === 't1' && snap.blocks[0].type === 'probe';
+        } finally {
+          newsletterBlocks = savedBlocks;
+          els.nlIssueLabel.value = savedLabel;
+          els.nlSpanishUrl.value = savedUrl;
+          render();
+        }
+      },
+      description: 'The builder gets a snapshot, so later edits to the live block list cannot change a build in progress.',
+    },
+    {
+      label: 'Newsletter: render() preview maps the Moosend tags and skips test data while lastHtml keeps the raw tags',
+      check() {
+        const savedTpl = els.template.value;
+        try {
+          els.template.value = 'lernerRoweNewsletter';
+          render();
+          const src = els.preview.srcdoc;
+          return src.includes('#moosend-preview') && !src.includes('*|ARCHIVE|*') && !src.includes('*|UNSUB|*')
+            && lastHtml.includes('href="*|ARCHIVE|*"') && lastHtml.includes('href="*|UNSUB|*"');
+        } finally {
+          els.template.value = savedTpl;
+          render();
+        }
+      },
+      description: 'The preview points the two Moosend tags at an inert anchor; Copy HTML and View HTML keep the raw tags.',
+    },
+    {
+      label: 'Newsletter: DOM — #newsletterSeg holds #nlIssueLabel and #nlSpanishUrl; #newsletterSeg / #bodyAboveSeg / #testDataSeg visibility follows the selected template',
+      check() {
+        const tpl = templates[els.template.value];
+        const lay = templateFormLayout(tpl, calloutEnabled, stepsEnabled);
+        return els.newsletterSeg.contains(els.nlIssueLabel) && els.newsletterSeg.contains(els.nlSpanishUrl)
+          && els.newsletterSeg.hidden === lay.newsletterSegHidden && els.bodyAboveSeg.hidden === lay.bodyAboveSegHidden
+          && els.testDataSeg.hidden === (!partnerMode && templateDestination(tpl) === 'moosend');
+      },
+      description: 'Read-only: the live form segments match what the layout functions say for the template currently selected.',
+    },
+  ]);
+
   // --- Section 21: Partner newsletter mode (IDEA-010) ---
   harnessSection(body, 'Partner newsletter — ingest and unwrap');
   const PN_C = '<!' + '--';
@@ -8054,18 +8501,23 @@ function render() {
   if (partnerMode) { renderPartnerNewsletter(); return; }
   const mjml = buildMjml();
   try {
+    const tpl = templates[els.template.value];
     const result = mjml2html(mjml, { validationLevel: 'soft' });
     lastHtml = result.html;
     // Preview gets test-data substitution; lastHtml stays pure for Copy HTML / modal.
     // Order: applyDarkMode runs after applyTestData so the marketer sees the
     // dark-mode result of the actual substituted copy, and before
     // withPreviewLinkHandler so the injected click-handler <script> is never
-    // a target of any dark-mode transform.
-    els.preview.srcdoc = withPreviewLinkHandler(applyDarkMode(applyTestData(result.html)));
+    // a target of any dark-mode transform. Moosend templates skip the Handlebars
+    // pass (their tags are *|...|*) and only map the two Moosend tag hrefs to an
+    // inert anchor; lastHtml keeps the raw tags either way.
+    const moosend = templateDestination(tpl) === 'moosend';
+    if (moosend) templateError = '';
+    const previewBase = moosend ? moosendPreviewLinks(result.html) : applyTestData(result.html);
+    els.preview.srcdoc = withPreviewLinkHandler(applyDarkMode(previewBase));
 
     // Aggregate non-fatal warnings from template state + MJML compiler output.
     const warnings = [];
-    const tpl = templates[els.template.value];
     if (tpl.bannerImageUrl && tpl.bannerImageUrl.startsWith('REPLACE_')) {
       warnings.push('Banner image URL is a placeholder — edit templates in index.html.');
     }
@@ -8085,6 +8537,7 @@ function render() {
         }
       }
     }
+    if (isNewsletterLayout(tpl)) warnings.push(...newsletterWarnings(tpl, readNewsletterContent()));
     if (result.errors && result.errors.length) {
       // MJML errors in 'soft' mode are warnings — compilation still succeeded.
       const msgs = result.errors.slice(0, 3).map(e => e.formattedMessage || e.message);
@@ -8149,7 +8602,7 @@ function setPartnerMode(on) {
   if (partnerMode) els.preview.setAttribute('sandbox', PARTNER_SANDBOX_FLAGS);
   else els.preview.removeAttribute('sandbox');
   if (partnerMode) els.copyBtn.setAttribute('title', 'Review links, then copy');
-  else els.copyBtn.removeAttribute('title');
+  syncDestinationUi();
   clearAllInvalid();
   render();
 }
@@ -8191,7 +8644,7 @@ function scheduleRender() {
   renderTimer = setTimeout(render, 150);
 }
 
-['template', 'preheader', 'headline', 'signoff', 'ctaText', 'ctaDestination', 'calloutHeadline', 'calloutBody', 'calloutNote',
+['template', 'preheader', 'nlIssueLabel', 'nlSpanishUrl', 'headline', 'signoff', 'ctaText', 'ctaDestination', 'calloutHeadline', 'calloutBody', 'calloutNote',
  'referralStep1', 'referralStep2', 'referralStep3', 'referralStep4'].forEach(id => {
   const el = document.getElementById(id);
   el.addEventListener('input', scheduleRender);
@@ -8385,12 +8838,19 @@ els.template.addEventListener('change', updateCtaPreview);
 // Pure: which form segments show and how the body editors are labelled,
 // for a template and the two referral toggle states.
 function templateFormLayout(tpl, calloutOn, stepsOn) {
+  if (isNewsletterLayout(tpl)) {
+    return { ctaSegHidden: true, calloutSegHidden: true, stepsSegHidden: true,
+             headlineSegHidden: true, signoffSegHidden: true,
+             bodyAboveSegHidden: true, bodyBelowSegHidden: true, newsletterSegHidden: false,
+             bodyAboveTag: 'above CTA', bodyBelowTag: 'below CTA' };
+  }
   if (!isReferralLayout(tpl)) {
     // The Headline and Sign-off segments exist only for the letterhead
     // layout; standard templates otherwise share its form.
     return { ctaSegHidden: false, calloutSegHidden: true, stepsSegHidden: true,
              headlineSegHidden: !isLetterheadLayout(tpl), signoffSegHidden: !isLetterheadLayout(tpl),
-             bodyBelowSegHidden: false, bodyAboveTag: 'above CTA', bodyBelowTag: 'below CTA' };
+             bodyAboveSegHidden: false, bodyBelowSegHidden: false, newsletterSegHidden: true,
+             bodyAboveTag: 'above CTA', bodyBelowTag: 'below CTA' };
   }
   const avail = referralModuleAvailability(tpl.referral);
   const shown = referralSectionsShown(tpl.referral, calloutOn, stepsOn);
@@ -8400,6 +8860,8 @@ function templateFormLayout(tpl, calloutOn, stepsOn) {
     signoffSegHidden: true,
     calloutSegHidden: !avail.callout,
     stepsSegHidden: !avail.steps,
+    bodyAboveSegHidden: false,
+    newsletterSegHidden: true,
     bodyBelowSegHidden: !shown.callout && !shown.steps,
     bodyAboveTag: shown.callout ? 'above callout' : shown.steps ? 'above steps' : 'above sign-off',
     bodyBelowTag: 'above sign-off',
@@ -8416,6 +8878,8 @@ function syncTemplateFormLayout() {
   els.calloutSeg.hidden = layout.calloutSegHidden;
   els.stepsSeg.hidden = layout.stepsSegHidden;
   els.bodyBelowSeg.hidden = layout.bodyBelowSegHidden;
+  els.bodyAboveSeg.hidden = layout.bodyAboveSegHidden;
+  els.newsletterSeg.hidden = layout.newsletterSegHidden;
   els.bodyAboveTag.textContent = layout.bodyAboveTag;
   els.bodyBelowTag.textContent = layout.bodyBelowTag;
 }
@@ -8430,6 +8894,24 @@ function applyTemplateLayout() {
   syncTemplateFormLayout();
   if (isReferralLayout(tpl) && tpl.referral.defaults) seedReferralDefaults(tpl.referral.defaults);
   if (isLetterheadLayout(tpl)) seedLetterheadDefaults(tpl.letterhead);
+  syncDestinationUi();
+}
+
+// Applies the selected template's destination (DESTINATION_UI): the preheader
+// hint, the Copy button title, and, for Moosend, hiding the Test data card and
+// its preview toggle (the preview skips test data there). Partner mode keeps
+// the Test data card and the Review-links title.
+function syncDestinationUi() {
+  const dest = templateDestination(templates[els.template.value]);
+  const ui = DESTINATION_UI[dest];
+  els.preheaderDestHint.textContent = ui.subjectHint;
+  const hideTest = !partnerMode && dest === 'moosend';
+  els.testDataSeg.hidden = hideTest;
+  testDataToggle.element.hidden = hideTest;
+  if (!partnerMode) {
+    if (ui.copyTitle) els.copyBtn.setAttribute('title', ui.copyTitle);
+    else els.copyBtn.removeAttribute('title');
+  }
 }
 
 // Seeds the Sign-off field from the template's default, only when the field
@@ -8605,8 +9087,9 @@ els.copyBtn.addEventListener('click', async () => {
 async function runCopyAction() {
   clearAllInvalid();
   if (partnerMode) return runPartnerCopyAction();
+  const newsletter = isNewsletterLayout(templates[els.template.value]);
   const missing = [];
-  if (!hasRichContent(bodyAboveQuill)) {
+  if (!newsletter && !hasRichContent(bodyAboveQuill)) {
     missing.push('body copy');
     markInvalid(bodyAboveWrap);
   }
@@ -8637,7 +9120,7 @@ async function runCopyAction() {
     }
   }
 
-  const ctaOn = !referral && ctaToggle.isOn();
+  const ctaOn = !referral && !newsletter && ctaToggle.isOn();
   let phoneFormatError = false;
   if (ctaOn) {
     if (!els.ctaText.value.trim()) {

@@ -1,5 +1,24 @@
 # Changelog
 
+## 2026-10-12 — Added: Lerner & Rowe newsletter layout (Moosend) — shell and fixed wrapper
+
+### Added
+- `lernerRoweNewsletter` ("Lerner & Rowe (LR) - ENG - Newsletter"), the first `layout: 'newsletter'` entry, with `destination: 'moosend'` and a `newsletter` config object: colors, masthead logo (`REPLACE_LR_NEWSLETTER_LOGO` placeholder, 180x54), 11 state links, 5 office links, disclaimer, firm name, site and phone. State and office URLs default to lernerandrowe.com; the disclaimer copy comes from the design and needs legal confirmation.
+- `isNewsletterLayout()`, the pure `buildNewsletterMjml(tpl, content)` and `readNewsletterContent()` (the only DOM read), dispatched from `buildMjml()` right after the letterhead branch. Supporting pure helpers: `nlHref()`, `nlLinkList()`, `buildNewsletterBlock()`, `nlBlockIsEmpty()`, `newsletterWarnings()`. The block registry `NEWSLETTER_BLOCK_TYPES` is empty and the in-memory `newsletterBlocks` list is declared (never persisted); an issue with zero blocks compiles cleanly.
+- Fixed wrapper parts: a centered View in browser row (plus an optional Ver en Español link), the `#000306` masthead band with a dashed yellow logo placeholder, an optional letter-spaced issue label, the 11-state nav in a white bordered card, and the legal footer (bottom nav, disclaimer, 5 office links, Lawyer Advertising Material, Unsubscribe, and the copyright / site / phone line) on a `#F4F2EE` canvas.
+- Moosend tags as module constants `MOOSEND_ARCHIVE_TAG` (`*|ARCHIVE|*`) and `MOOSEND_UNSUB_TAG` (`*|UNSUB|*`). They stay raw in the copied HTML; the preview-only `moosendPreviewLinks()` maps their hrefs to an inert `#moosend-preview` anchor.
+- The optional per-template `destination` field (`'moosend'`; omitted means SendGrid), with `templateDestination()`, the `DESTINATION_UI` table and `syncDestinationUi()`. It drives the preheader hint (`#preheaderDestHint`, "Subject line is set in Moosend, not here."), the Copy button title, and hides the Test data card (`#testDataSeg`) and the preview-header toggle for Moosend templates.
+- New Newsletter form segment (`#newsletterSeg`) with the Issue label (`#nlIssueLabel`) and Ver en Español URL (`#nlSpanishUrl`) inputs, not persisted. New ids `#bodyAboveSeg` and `#testDataSeg`.
+- Harness: new section "Newsletter layout — wrapper and Moosend destination (Lerner & Rowe)" (17 rows). The harness now has 400 rows.
+
+### Changed
+- `templateFormLayout()` returns two new flags in every branch, `newsletterSegHidden` and `bodyAboveSegHidden`; the newsletter branch hides the CTA and both Body segments and shows `#newsletterSeg`.
+- `render()` skips `applyTestData` for Moosend templates (mapping only the two tags through `moosendPreviewLinks`) and adds the newsletter warnings to `#warn`.
+- `runCopyAction()` skips the body-copy and CTA checks for the newsletter layout: Copy HTML never blocks on newsletter content.
+- `referralPlaceholder()` gains optional `fill` and `fontFamily` options; defaults keep every existing caller byte-identical.
+- `setPartnerMode()` now delegates the Copy button title to `syncDestinationUi()` when leaving Partner mode.
+- Docs: README (Newsletter templates (Moosend) workflow, Templates schema keys `destination` and `newsletter`, Test data panel, Output format, Scope), ARCHITECTURE.md (Template configs, Newsletter layout, MJML build pipeline, Test data substitution, Copy / output flow, Data Model), CODE-PATTERNS.md (Destination-aware templates, Validation before copy). The Mac snapshot (`EmailBuilder-Mac/index.html`) is refreshed from root.
+
 ## 2026-10-08 — Changed: larger contact text in the letterhead header
 
 ### Changed
