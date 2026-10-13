@@ -1,7 +1,7 @@
 ---
 sprint: SPRINT-016
-pending_count: 33
-last_updated: "2026-10-13T20:15:00.000Z"
+pending_count: 41
+last_updated: "2026-10-13T18:24:26.340Z"
 ---
 # Findings Queue
 
@@ -136,7 +136,7 @@ SPRINT-016 started with missing infra: playwright; tests deferred.
 - **location:** index.html:9214
 - **description:** Rich-field sanitization is a side effect of mounting the field: `buildNewsletterBlockCard()` writes `q.root.innerHTML` back into `block.props[key]` only for fields it renders, and the `if (f.showWhen && !f.showWhen(block.props)) return;` guard skips the mount for hidden fields. A `rich` field with a `showWhen` that is false therefore keeps whatever HTML it was given. No planned block type puts `showWhen` on a rich field (TASK-055 and TASK-057 use it only on imageUrl/imageAlt). But TASK-059 relies on "mount through createRichEditor" as the only sanitizer for restored draft HTML, so adding such a field later would let unsanitized draft HTML through whenever a builder emits the prop regardless of visibility.
 - **suggested_action:** Do one of these before TASK-059 lands. (a) In the CODE-PATTERNS `NEWSLETTER_BLOCK_TYPES` entry, state that `rich` fields must not use `showWhen`, and add a harness row that asserts no registry field is `kind: 'rich'` with a `showWhen`. Or (b) in `applyNewsletterDraft`, sanitize every `*Html` prop through a scratch `createRichEditor` whether or not it is visible.
-- **note:** Partly addressed by TASK-056 (verifier, 2026-10-13). The harness half of option (a) is in: Section 20g row `Contract: registry — no rich field is conditionally shown (covers FIND-SPRINT-016-13)` asserts that no registry field is both `kind: 'rich'` and `showWhen`. Two things are still missing: the CODE-PATTERNS.md rule, and any change to mount-only sanitization (option (b)). Leave this open until TASK-059 picks one.
+- **note:** TASK-059 (verifier, 2026-10-13): option (a) is complete. CODE-PATTERNS.md now has the rule in the `NEWSLETTER_BLOCK_TYPES` Rule bullet ("Do not put `showWhen` on a `rich` field") and in the `parseNewsletterDraft` Gotcha. In `applyNewsletterDraft`, `newsletterBlocks` is reassigned and then `renderNewsletterBlockForms()` (which mounts each field and writes back the sanitized value) runs synchronously before `render()`. The template `change` dispatch only queues a debounced `scheduleRender`, so nothing renders in between. CDP check with a hostile draft (rich `<img onerror>`, `javascript:` link, `<script>`, `<iframe>`, `onclick`): none of them reached the editors, View HTML or the preview srcdoc, and no alert fired. Residual risk: if `renderNewsletterBlockForms` ever threw partway through, the pending debounced render would emit the unmounted props. That can't happen with validated string props today.
 - **note:** TASK-059 (verifier, 2026-10-13): option (a) is complete. CODE-PATTERNS.md now has the rule in the `NEWSLETTER_BLOCK_TYPES` Rule bullet ("Do not put `showWhen` on a `rich` field") and in the `parseNewsletterDraft` Gotcha. In `applyNewsletterDraft`, `newsletterBlocks` is reassigned and then `renderNewsletterBlockForms()` (which mounts each field and writes back the sanitized value) runs synchronously before `render()`. The template `change` dispatch only queues a debounced `scheduleRender`, so nothing renders in between. CDP check with a hostile draft (rich `<img onerror>`, `javascript:` link, `<script>`, `<iframe>`, `onclick`): none of them reached the editors, View HTML or the preview srcdoc, and no alert fired. Residual risk: if `renderNewsletterBlockForms` ever threw partway through, the pending debounced render would emit the unmounted props. That can't happen with validated string props today.
 - **resolved_by:** TASK-059
 
@@ -381,4 +381,131 @@ SPRINT-016 started with missing infra: playwright; tests deferred.
 - **location:** index.html:8180 (Section 20j row 8)
 - **description:** Row 8 ("unknown keys are dropped") uses `__proto__x` as its prototype-ish key. No harness row feeds a real `__proto__` / `constructor` key at the `props` or `wrapper` level. That case is only possible through a JSON string, because an object literal `{__proto__: …}` sets the prototype instead of creating a key. `parseNewsletterDraft` is safe today by construction: it copies only `def.defaults()` keys and checks them with `hasOwnProperty`, and the verifier confirmed this manually. Nothing guards against a future refactor to `{ ...def.defaults(), ...b.props }`, though, which `nlResolveBlock` already does for live state.
 - **suggested_action:** Add a check to row 8 that parses the raw text `'{"version":1,"templateKey":"lernerRoweNewsletter","wrapper":{"__proto__":{"x":1}},"blocks":[{"type":"article","props":{"__proto__":{"polluted":"1"},"constructor":"x"}}]}'` and asserts `r.ok`, that `Object.getPrototypeOf(props) === Object.prototype`, that `props.polluted === undefined`, that `({}).polluted === undefined`, and that `Object.hasOwn(props, 'constructor') === false`.
+- **resolved_by:** 
+
+## FIND-SPRINT-016-38
+- **source:** SPRINT-016 (sprint-code-reviewer)
+- **type:** improvement
+- **severity:** medium
+- **status:** open
+- **location:** index.html:4133-4290 (buildNlArticle, buildNlIntroLetter, buildNlPromoBand, buildNlSocialRow; also the state nav card in buildNewsletterMjml)
+- **description:** Newsletter card chrome and full-bleed image width are rebuilt by hand in every builder — the same 'white card, 1px cardBorder, optional 4px accent top' is written five ways across four tasks: article and intro use `<mj-wrapper padding="0" border="1px solid ${c.cardBorder}" background-color="${c.card}">`; promo band spells out `border-top="4px solid ${c.accent}" border-left=... border-right=... border-bottom=...` on the wrapper; social row and the state nav put `border="1px solid ${c.cardBorder}"` on an mj-section; stat strip uses per-column inner-border-*. Text-section padding also drifts per card: 26/30/24/30 (article), 28/30/26/30 (intro), 26/30/26/30 (promo), 32px 30px (social), 40px 30px (CTA), 36/24/32/24 (trust, no nl-pad). Because each builder re-derives the inner width itself, two of them got it wrong: intro letter (600x338) and promo band (600x200) put width="600" images inside a 598px bordered wrapper while the article uses 598 (FIND-25), and the size list in CODE-PATTERNS has already drifted (FIND-22). No helper or CODE-PATTERNS rule tells the next block author what the card is.
+- **suggested_action:** Add a pure `nlCard(c, innerMjml, { accentTop = false })` that emits the one bordered mj-wrapper (with the 4px accent top when asked) and a constant `NL_CARD_INNER = 598` (600 minus the 1px side borders). Route article, intro, promo and social (switch social from a bordered mj-section to nlCard) through it, size every full-bleed nlImage with NL_CARD_INNER, and pick one text-section padding constant (e.g. `NL_CARD_PAD = '26px 30px'`) with documented exceptions for the bands. This resolves FIND-25 by construction; update the harness width needles and the CODE-PATTERNS nlImage sizes list (FIND-22) in the same change, and add a CODE-PATTERNS Rule under NEWSLETTER_BLOCK_TYPES: 'cards go through nlCard; full-bleed images are NL_CARD_INNER wide'.
+- **resolved_by:** 
+
+
+
+
+
+
+
+
+Suspected tasks: TASK-054, TASK-055, TASK-057, TASK-058
+
+## FIND-SPRINT-016-39
+- **source:** SPRINT-016 (sprint-code-reviewer)
+- **type:** improvement
+- **severity:** medium
+- **status:** open
+- **location:** index.html:4116-4320 (nlTextStack, buildNlPromoBand, buildNlCtaBand, buildNlSocialRow, buildNlTrustBand, nlImage, NL_DOT)
+- **description:** Newsletter text styles and colors are hard-coded per builder instead of coming from one token set, so a second newsletter brand cannot be added by config alone. Headline mj-text exists in five shapes: nlTextStack 22px/30px pad 12; promo 24px pad 10; CTA 26px pad 10 centered; social 24px pad 8 centered; trust 26px pad 0 #ffffff. The plain 'line' is 16px (promo), 17px (CTA), 16px muted (social). Caps labels drift too: eyebrow 12px/2px spacing, section header 14px/3px, issue label 12px/3px, stat label 11px/1.5px. The newsletter region carries nine literal colors outside `tpl.newsletter.colors`: `#ffffff` x4 (CTA button, trust tagline/proofs/phone link), `#000000` x2 (social placeholder), `#cccccc` (trust phone line), `#bbbbbb` (NL_DOT), `#555555` (state nav), and `#9A968E`/`#DAD7D0`/`#6b6b6b` in nlImage. The colors object's comments still describe `card`/`cardBorder` as 'state nav card' and `band` as 'masthead band' although every card and the trust band now use them. FIND-27 (headline variants), FIND-18 part 2 (nlImage palette) and FIND-29 part 1 (44/40/2 social magic numbers) are three symptoms of this one missing token layer.
+- **suggested_action:** One refactor: (1) extend `lernerRoweNewsletter.newsletter.colors` with the missing roles (`onBand` #ffffff, `onBandMuted` #cccccc, `divider` #bbbbbb, `nav` #555555, `placeholderBorder`, `placeholderFill`, `iconFill`) and correct the role comments; (2) add pure `nlHeadline(text, c, { size, align, color, pad })` and `nlLine(text, c, { size, align, color, pad })` helpers, have nlTextStack use nlHeadline, and replace the hand-written pairs in promo/CTA/social/trust; (3) put the size scale in one module constant (e.g. `NL_TYPE = { h1: 30, h2: 26, h3: 24, h4: 22, line: 16, caps: 12 }`) and pick a single value where the drift was accidental (line 16 vs 17); (4) declare ICON/GAP in buildNlSocialRow per FIND-29. Close FIND-27, FIND-18 part 2 and FIND-29 part 1 against this item. Add a harness row asserting no `#xxxxxx` literal appears inside the buildNl* function sources except via `c.`.
+- **resolved_by:** 
+
+
+
+
+
+
+
+Suspected tasks: TASK-053, TASK-055, TASK-057, TASK-058
+
+## FIND-SPRINT-016-40
+- **source:** SPRINT-016 (sprint-code-reviewer)
+- **type:** improvement
+- **severity:** medium
+- **status:** open
+- **location:** index.html:3969-4170 (NEWSLETTER_BLOCK_TYPES)
+- **description:** Registry field definitions are copy-pasted between block types, and the emptiness rule is blind to the field groups they form. The button pair `{ key: 'buttonLabel', ... } / { key: 'buttonUrl', kind: 'url', hint: 'https://…, a phone number, or a Moosend *|TAG|*. Needs a label too.' }` is repeated in promoBand, ctaBand and trustBand, and again as linkLabel/linkUrl in article (hint string x4). The image group `imageMode?/imageUrl/imageAlt` with `hint: 'Paste a hosted https:// image. Empty shows a placeholder.'` is repeated in article, introLetter (as heroUrl/heroAlt) and promoBand (hint x3). Every one of those four types lists the button *label* in `textFields`, so a label without a URL counts as content and renders an empty card or an empty 80px yellow band (FIND-16 article, FIND-23 promo/CTA/trust); none counts an https image as content, so an image-only promo band is dropped and reported as empty (FIND-23). FIND-16 and FIND-23 each propose a per-type `def.isEmpty` hook; with field groups the rule can be written once.
+- **suggested_action:** Add two field-fragment factories next to the registry — `nlButtonFields(prefix = 'button', placeholder)` returning the label+url field pair and `nlImageFields({ urlKey, altKey, sizeLabel, showWhen })` — and spread them into article, introLetter, promoBand, ctaBand and trustBand. Replace `textFields` with a declarative `content` list that can name a group: e.g. `content: ['headline', 'line', { button: ['buttonLabel', 'buttonUrl'] }, { image: 'imageUrl', when: p => p.imageMode === 'image' }]`, where a button counts only when both keys are set and an image counts only when its URL is https. Have nlBlockIsEmpty interpret it, so FIND-16 and FIND-23 close with one change. Decide explicitly (and document in CODE-PATTERNS Emptiness rule) whether an image-only promo band is valid; update Section 20g row 'empty-block omission' and Section 20h row 9 accordingly.
+- **resolved_by:** 
+
+
+
+
+
+
+Suspected tasks: TASK-055, TASK-057, TASK-058
+
+## FIND-SPRINT-016-41
+- **source:** SPRINT-016 (sprint-code-reviewer)
+- **type:** improvement
+- **severity:** medium
+- **status:** open
+- **location:** index.html:10018 (setPartnerMode sandbox toggle) / index.html:963 (#preview iframe) / ARCHITECTURE.md:35
+- **description:** Security hardening, end-to-end seam: untrusted draft-file content now reaches a same-origin, unsandboxed preview. ARCHITECTURE.md:35 states the rule: the preview is unsandboxed in Template mode, and Partner mode sandboxes it (allow-scripts allow-popups allow-popups-to-escape-sandbox, no allow-same-origin) 'because the content is an untrusted partner file'. TASK-059 added a second untrusted-file input (Load draft) in Template mode, but the sandbox decision still keys only on partnerMode:
+- **suggested_action:** Apply the partner sandbox flags whenever the preview shows a newsletter-layout template (or always, after confirming no Template-mode harness row or feature needs same-origin access). Put the decision in one helper, e.g. syncPreviewSandbox(), called from setPartnerMode and applyTemplateLayout before render() (sandbox changes take effect on the next srcdoc navigation). Update harness row 'Partner: preview iframe sandbox matches the current mode' and ARCHITECTURE.md:35 to the new rule: any preview fed by file-loaded content is sandboxed without allow-same-origin.
+- **resolved_by:** 
+
+
+
+
+  if (partnerMode) els.preview.setAttribute('sandbox', PARTNER_SANDBOX_FLAGS);
+  else els.preview.removeAttribute('sandbox');
+The draft path is file -> parseNewsletterDraft (types only) -> createRichEditor mount (the only rich sanitizer, ordering-dependent per FIND-13's residual note) -> eight hand-written buildNl* builders (each must escape every string itself) -> preview srcdoc. No exploit was found (FIND-24's javascript: img src does not execute), but one missed escapeHtml in any current or future builder, or a render that runs before the mount, would execute script with full access to the app origin (localStorage, the clipboard flow, the parent DOM). Nothing in the app reads the iframe's contentDocument, and withPreviewLinkHandler already works under the partner sandbox, so the same-origin grant buys nothing for newsletter templates.
+
+Suspected tasks: TASK-053, TASK-059
+
+## FIND-SPRINT-016-42
+- **source:** SPRINT-016 (sprint-code-reviewer)
+- **type:** improvement
+- **severity:** medium
+- **status:** open
+- **location:** index.html:7207-8244 (harness Sections 20d-20j)
+- **description:** The newsletter harness grew by 82 rows across seven sections, each with its own helper prefix and fixtures, so it overlaps itself and is pinned to one brand. Prefixes: nl (20d/20e/20f), nlc (20g), nls (20h), nlb (20i), nld (20j). There are two block factories: 20f's nlArtProps builds full props by hand, while 20g's nlcBlock merges registry defaults and 20h/20i reuse it. FIND-21 covers the 20d/20g helper copies. Overlapping assertions: Moosend tags survive mjml2html (20d and 20g); moosendPreviewLinks mapping (20d and 20g); a full-issue zero-error compile three times (20e three headers, 20g nlcIssue, 20i 'every block type'); escaping (20f, 20g, 20i social); empty omission per type (20e, 20f, 20h x2, 20i) on top of the registry-wide 20g contract row. 20g's nlcIssue was hand-extended by TASK-057/058 instead of being generated from the registry, and only the 20i row asserts every registered type is present. The sections hard-code LR: templates.lernerRoweNewsletter three times (nlTpl, nlcTpl, nldKey), #FFF200 15x, #000306 5x, 844-977-1900 4x, plus '11 states', '5 office links' and '7 icons'. A second newsletter brand gets no contract coverage, and an LR palette change would fail rows that are really testing structure.
+- **suggested_action:** Consolidate in one pass. (1) One shared fixture block at the top of 20d (nlTpl, nlCount, nlCompile, nlBlock(type, props, id) merging defaults) used by every newsletter section, retiring the nlc/nls/nlb aliases; this absorbs FIND-21. (2) Generate the contract issue from Object.keys(NEWSLETTER_BLOCK_TYPES) with one filled-props fixture per type, and keep a single full-issue compile row (drop the 20g or 20i duplicate). (3) Delete per-type rows already covered by the registry-wide 20g contract rows (escaping, empty omission, Moosend tag survival). (4) Run the 20g contract rows over every template where isNewsletterLayout(tpl) and read expected colors, phone and counts from tpl.newsletter instead of literals; keep LR-literal assertions only in one clearly labelled 'LR Direction C visual spec' section. Record the row-count change in CHANGELOG.
+- **resolved_by:** 
+
+
+
+
+Suspected tasks: TASK-053, TASK-054, TASK-055, TASK-056, TASK-057, TASK-058, TASK-059
+
+## FIND-SPRINT-016-43
+- **source:** SPRINT-016 (sprint-code-reviewer)
+- **type:** improvement
+- **severity:** medium
+- **status:** open
+- **location:** ARCHITECTURE.md:32,50 / CODE-PATTERNS.md:140-153 / README.md:185,219 / index.html:1592-1600 (newsletter.colors comments)
+- **description:** Seven incremental doc edits left the newsletter docs partly stale and unevenly placed (CLAUDE.md: behaviour changes ship with their docs). (1) The ARCHITECTURE.md:32 'Newsletter layout' bullet is now one ~3,000-character paragraph that repeats each block's visual spec (sizes, colors, px) already given in README.md:51; the architecture-level facts (registry, pure builders, single DOM read, draft boundary) are buried in it. (2) ARCHITECTURE.md:50 says newsletterBlocks 'is edited only through the pure list operations', but buildNewsletterBlockCard writes block.props[f.key] in place on every keystroke and applyNewsletterDraft assigns the list directly (the code comment above nlEditors says so). (3) The CODE-PATTERNS 'nlImage / nlButton' entry's 'Use it for' still lists only buildNlArticle, buildNlIntroLetter and buildNlPromoBand; TASK-058's CTA band and trust band also call nlButton (FIND-22 covers only the sizes list). (4) The NEWSLETTER_BLOCK_TYPES Rule says a new type needs 'no other change', but each type in practice also needed an imageUrls hook, a placeholder-size doc entry, contract fixture rows and sometimes a 480px mj-style rule. (5) README.md:185 and the config comments describe card/cardBorder as 'the state nav card' and band as 'the masthead band', and README.md:219 still scopes the feature as the 'newsletter layout shell'.
+- **suggested_action:** One doc pass. Cut ARCHITECTURE.md:32 to the structural facts (registry -> pure builders -> buildNewsletterMjml; readNewsletterContent as the only DOM read; draft file boundary and where sanitization happens) and point to README for per-block visuals. Reword :50 to 'structure changes go through the pure list operations; field edits write props in place'. Add CTA band and trust band to the nlButton 'Use it for' list. Expand the NEWSLETTER_BLOCK_TYPES Rule into a short 'adding a block type' checklist (registry entry, builder, imageUrls if it has an image, nlImage size entry, harness contract fixture, mobile mj-style rule if needed). Update the colors role descriptions in README and the template config comments, and change README 'In:' to 'the Lerner & Rowe newsletter block editor (Moosend) with draft save/load'. Add a dated CHANGELOG line.
+- **resolved_by:** 
+
+
+
+Suspected tasks: TASK-053, TASK-055, TASK-057, TASK-058, TASK-059
+
+## FIND-SPRINT-016-44
+- **source:** SPRINT-016 (sprint-code-reviewer)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** index.html:3912-4676 (newsletter pure region)
+- **description:** The newsletter pure region (~765 lines) is contiguous, but its internal order follows task order rather than a reading order: config/destination -> nlHref and link helpers -> registry -> shared helpers -> seven builders -> buildNlSectionHeader (the first block type, TASK-054, sits last) -> mutable 'let newsletterBlocks = []' (session state inside a section otherwise marked Pure) -> emptiness and list ops -> nlResolveBlock -> draft schema/parse/humanize (TASK-059) -> buildNewsletterBlock -> readNewsletterContent -> buildNewsletterMjml -> newsletterWarnings. The draft I/O block splits the build path between nlResolveBlock and buildNewsletterBlock. The DOM half (nlEditors, card rendering, draft buttons, ~250 lines from index.html:10351) follows the file's existing 'wiring at the bottom' convention and is fine.
+- **suggested_action:** Reorder without changing behaviour: config/destination -> link helpers -> shared block helpers -> builders in registry order (section header first) -> registry -> emptiness/resolve -> buildNewsletterBlock, buildNewsletterMjml, newsletterWarnings -> pure list ops -> draft schema/parse/humanize. Move 'let newsletterBlocks' beside nlEditors/nlIdSeq in the DOM section. Do it in the same commit as the FIND-38/39 refactors so the same lines are not rewritten twice.
+- **resolved_by:** 
+
+
+Suspected tasks: TASK-054, TASK-058, TASK-059
+
+## FIND-SPRINT-016-45
+- **source:** SPRINT-016 (sprint-code-reviewer)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** index.html:4091-4115 (nlButton, nlTextLink) and the buildNl* builders
+- **description:** The trim-to-string normalisation String(x ?? EMPTY).trim() appears 18 times in the newsletter region (nlButton, nlTextLink, nlTextStack, stat strip, promo, CTA, social, trust). nlButton and nlTextLink open with the same four-line guard: trim label, trim url, return empty unless both are set, then nlHref(url). The 'needs both label and URL' rule is encoded twice, and nlBlockIsEmpty applies the opposite rule (label alone counts), which is how FIND-16 and FIND-23 arose.
+
+Suspected tasks: TASK-055, TASK-057, TASK-058
+- **suggested_action:** Add a one-line nlStr(v) trim helper and a pure nlLink(label, url) returning null or { text, href, isPhone }. Have nlButton and nlTextLink call it, and have the FIND-40 button-group emptiness rule call the same function so the rendering rule and the emptiness rule cannot disagree.
 - **resolved_by:** 
