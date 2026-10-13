@@ -1,7 +1,7 @@
 ---
 epic: sm-footer-2c
 created: 2026-10-13T12:00:00Z
-status: active
+status: complete
 originating_ideas: [IDEA-013]
 ---
 
