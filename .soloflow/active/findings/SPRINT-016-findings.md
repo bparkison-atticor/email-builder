@@ -1,7 +1,7 @@
 ---
 sprint: SPRINT-016
-pending_count: 19
-last_updated: "2026-10-13T18:30:00.000Z"
+pending_count: 25
+last_updated: "2026-10-13T19:40:00.000Z"
 ---
 # Findings Queue
 
@@ -175,6 +175,7 @@ SPRINT-016 started with missing infra: playwright; tests deferred.
 - **location:** index.html:9576 (select `change` handler in buildNewsletterBlockCard) / index.html:9506 (renderNewsletterBlockForms)
 - **description:** Changing any block `select` (article `layout`, `linkStyle`) calls `renderNewsletterBlockForms()`, which tears down and rebuilds every card in the issue, remounting every Quill editor in every other card. Only the changed card needs re-rendering (for `showWhen`). Each layout switch therefore discards undo history in unrelated editors and costs O(all blocks) Quill mounts. `linkStyle` has no dependent `showWhen` at all, so its re-render is pure overhead. TASK-057 adds another select (`imageMode`), so this grows with the block count.
 - **suggested_action:** Re-render only when some field in the card's def has a `showWhen`, and then replace just that card (tear down its `nlEditors` entry, `buildNewsletterBlockCard(block, index, total)`, `replaceWith`). Keep the existing refocus by id.
+- **note:** TASK-057 (verifier, 2026-10-13): the promo band's `imageMode` select now goes through the same handler. It needs a re-render of its own card, because imageUrl/imageAlt use `showWhen`, but it rebuilds every card. CDP check: switching image/none correctly hides and shows the image fields, and focus returns to `nl-<id>-imageMode`.
 - **resolved_by:** 
 
 ## FIND-SPRINT-016-18
@@ -215,4 +216,64 @@ SPRINT-016 started with missing infra: playwright; tests deferred.
 - **location:** index.html:7389
 - **description:** Section 20g adds helpers that duplicate ones Section 20d already defines in the same `renderTestHarness` scope. `nlcCount` (index.html:7406) has the same body as `nlCount` (index.html:6897). `nlcTpl` is the same object as `nlTpl` (index.html:6891). `compileNl` (index.html:7403) repeats `nlCompile` (index.html:6894) with defaults bound, and it breaks the section's own `nlc` prefix, which makes it easy to confuse with `nlCompile`. Also, the "no SendGrid tokens" row checks `!h.includes('{{{unsubscribe}}}')` after `!h.includes('{{')`, which already covers it.
 - **suggested_action:** Reuse `nlCount` and `nlTpl` directly. Rename `compileNl` to `nlcCompile`, or define it as `(c = nlcContent()) => nlCompile(nlcTpl, c)`. Drop the redundant `{{{unsubscribe}}}` clause, or swap it for a check that adds coverage (e.g. `!h.includes('asm_')` or `!h.includes('[Unsubscribe]')`, whichever SendGrid-only forms the other templates emit).
+- **resolved_by:**
+
+## FIND-SPRINT-016-22
+- **source:** TASK-057 (verifier)
+- **type:** cleanup
+- **severity:** low
+- **status:** open
+- **location:** CODE-PATTERNS.md:142
+- **description:** The `nlImage` entry's "Sizes in use" list still names only 598x336, 268x179 and 600x338. TASK-057 added `buildNlPromoBand` to the "Use it for" line but did not add the promo band's 600x200 size here. This is stale prose that the anchor-drift guard cannot catch (CLAUDE.md "Behavior changes ship with their docs").
+- **suggested_action:** Append "600x200 (promo band)" to the Sizes in use list.
+- **resolved_by:**
+
+## FIND-SPRINT-016-23
+- **source:** TASK-057 (verifier)
+- **type:** bug
+- **severity:** low
+- **status:** open
+- **location:** index.html:3998 (promoBand registry entry)
+- **description:** The promo band's emptiness test has the same two gaps as FIND-16, seen from both sides. (1) An image-only promo band (an https `imageUrl` with no headline, line or button) is dropped, and `#warn` reports "1 empty section is left out of the email." A marketer who pasted a finished banner graphic sees it vanish, and the notice calls it empty. Confirmed via CDP: `buildNewsletterBlock` returns ''. (2) A band whose only filled field is Button label (no URL) is not empty, so it renders an 892-character bordered wrapper holding only the 600x200 placeholder and an empty text section, with no button. Both behaviours follow the plan's `textFields: ['headline', 'line', 'buttonLabel']`, so they are plan-compliant. The harness row 9 even pins (1) ("a band with no text (even with an image URL) is left out").
+- **suggested_action:** Decide whether an image-only promo band is a valid block. If yes, add an optional `def.isEmpty(props)` hook (shared with the FIND-16 fix) that counts an https `imageUrl` as content when `imageMode === 'image'` and counts the button only when label and URL are both set. If no, make the notice say "a promo band needs a headline, line or button".
+- **resolved_by:**
+
+## FIND-SPRINT-016-24
+- **source:** TASK-057 (verifier)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** index.html:4018 (nlImage) / index.html:3582 (referralImage)
+- **description:** `nlImage` passes any non-empty, non-`REPLACE_` URL to `referralImage`. That function HTML-escapes the URL but never checks its scheme. `buildNlPromoBand(tpl, { imageUrl: 'javascript:alert(1)', … })` emits `src="javascript:alert(1)"`. The same is true for the article and intro-letter images. Browsers and mail clients do not run `javascript:` in an `img` src, so this is not exploitable. It is still inconsistent with `nlHref`, which turns `javascript:` into `#`, and a `{{token}}` or `http:` image URL goes through silently as well. This predates TASK-057.
+- **suggested_action:** In `nlImage`, accept only `https:` (and perhaps `http:`) URLs. Treat anything else as a placeholder, plus a `#warn` line such as "Image URL must start with https://".
+- **resolved_by:**
+
+## FIND-SPRINT-016-25
+- **source:** TASK-057 (code-reviewer)
+- **type:** bug
+- **severity:** medium
+- **status:** open
+- **location:** index.html:4167 (buildNlPromoBand image) / index.html:4124 (buildNlIntroLetter hero)
+- **description:** The promo band (600x200) and intro letter (600x338) put a `width="600"` image inside an `mj-wrapper` with 1px left and right borders. Compiled with mjml-browser 4.15.3, the wrapper's inner box is 598px (`width:598px` / `width="598"` in the MSO tables). `referralImage` and `referralPlaceholder` keep the `width="600"` attribute so Outlook desktop honours it, and Outlook ignores `max-width`. In Outlook desktop the image cell therefore grows 2px wider than the card and pushes the right border out of line with the other cards. `buildNlArticle` already avoids this by using 598x336 for its image-top slot inside the same bordered wrapper. The promo band follows the intro-letter precedent and the plan's 600x200 spec, so it is plan-compliant. TASK-058's remaining block types may copy the same pattern.
+- **suggested_action:** Use width 598 for full-bleed images inside 1px-bordered newsletter wrappers: promo band 598x200 (label 'Promo image 598&times;200') and intro letter 598x338. Update the harness needles (Section 20g row 8 `width="600"` count, Section 20h row 7), CODE-PATTERNS' nlImage "Sizes in use" list (see FIND-22), ARCHITECTURE, README and CHANGELOG. Alternatively, add a CODE-PATTERNS rule: "full-bleed image width = 600 minus the wrapper's left and right border".
+- **resolved_by:**
+
+## FIND-SPRINT-016-26
+- **source:** TASK-057 (code-reviewer)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** index.html:4144 (buildNlStatStrip width table)
+- **description:** With three stats, `width="33.33%"` compiles to `<td style="vertical-align:top;width:199px;">` three times in the MSO group table (checked with mjml-browser 4.15.3), which totals 597px. The nested MSO table has no width or align, so in Outlook desktop the strip ends about 3px short of the right edge of the full-width cards above and below it. The web and mobile output is unaffected, since 99.99% is invisible there. Two stats (2x300) and one stat (600) are exact.
+- **suggested_action:** Low priority, Outlook desktop only. Either accept it and note it in the CODE-PATTERNS mj-group bullet, or give the middle column the remainder (for example `['33.33%', '33.34%', '33.33%']` only helps if MJML rounds rather than floors, so check the compiled `width:NNNpx` values first). Another option is to add `width="600"` to the MSO group table through an `mj-raw` wrapper.
+- **resolved_by:**
+
+## FIND-SPRINT-016-27
+- **source:** TASK-057 (code-reviewer)
+- **type:** cleanup
+- **severity:** low
+- **status:** open
+- **location:** index.html:4170-4174 (buildNlPromoBand headline / line)
+- **description:** `buildNlPromoBand` builds its headline `mj-text` by hand (24px, 700, line-height 1.25, padding `0 0 10px 0`). This duplicates the headline branch of `nlTextStack` (same markup apart from the 10px vs 12px bottom padding). It also adds a plain-text "line" `mj-text` that `nlTextStack` cannot express, because its body keys are rich-only. TASK-058's three remaining block types are likely to copy one of the two approaches, and the newsletter headline styling will drift between blocks.
+- **suggested_action:** Extend `nlTextStack` with optional `headlinePad` and `plainKeys` (escaped plain-text lines with a given size and padding) and have `buildNlPromoBand` call it. Or document in CODE-PATTERNS that new blocks must use `nlTextStack` for eyebrow and headline.
 - **resolved_by:**
