@@ -1,7 +1,7 @@
 ---
 sprint: SPRINT-016
-pending_count: 25
-last_updated: "2026-10-13T19:40:00.000Z"
+pending_count: 28
+last_updated: "2026-10-13T21:15:00.000Z"
 ---
 # Findings Queue
 
@@ -236,6 +236,7 @@ SPRINT-016 started with missing infra: playwright; tests deferred.
 - **location:** index.html:3998 (promoBand registry entry)
 - **description:** The promo band's emptiness test has the same two gaps as FIND-16, seen from both sides. (1) An image-only promo band (an https `imageUrl` with no headline, line or button) is dropped, and `#warn` reports "1 empty section is left out of the email." A marketer who pasted a finished banner graphic sees it vanish, and the notice calls it empty. Confirmed via CDP: `buildNewsletterBlock` returns ''. (2) A band whose only filled field is Button label (no URL) is not empty, so it renders an 892-character bordered wrapper holding only the 600x200 placeholder and an empty text section, with no button. Both behaviours follow the plan's `textFields: ['headline', 'line', 'buttonLabel']`, so they are plan-compliant. The harness row 9 even pins (1) ("a band with no text (even with an image URL) is left out").
 - **suggested_action:** Decide whether an image-only promo band is a valid block. If yes, add an optional `def.isEmpty(props)` hook (shared with the FIND-16 fix) that counts an https `imageUrl` as content when `imageMode === 'image'` and counts the button only when label and URL are both set. If no, make the notice say "a promo band needs a headline, line or button".
+- **note:** TASK-058 (code-reviewer, 2026-10-13): `ctaBand` and `trustBand` (index.html:4025-4058) use the same `buttonLabel`-in-`textFields` rule. A CTA band whose only filled field is Button label renders an empty 80px yellow `mj-section` with no button and no notice. A trust band in the same state renders only the fixed phone line, which is tolerable. The `def.isEmpty` hook should cover both.
 - **resolved_by:**
 
 ## FIND-SPRINT-016-24
@@ -276,4 +277,35 @@ SPRINT-016 started with missing infra: playwright; tests deferred.
 - **location:** index.html:4170-4174 (buildNlPromoBand headline / line)
 - **description:** `buildNlPromoBand` builds its headline `mj-text` by hand (24px, 700, line-height 1.25, padding `0 0 10px 0`). This duplicates the headline branch of `nlTextStack` (same markup apart from the 10px vs 12px bottom padding). It also adds a plain-text "line" `mj-text` that `nlTextStack` cannot express, because its body keys are rich-only. TASK-058's three remaining block types are likely to copy one of the two approaches, and the newsletter headline styling will drift between blocks.
 - **suggested_action:** Extend `nlTextStack` with optional `headlinePad` and `plainKeys` (escaped plain-text lines with a given size and padding) and have `buildNlPromoBand` call it. Or document in CODE-PATTERNS that new blocks must use `nlTextStack` for eyebrow and headline.
+- **note:** TASK-058 (code-reviewer, 2026-10-13): the drift the description predicted has happened. `buildNlCtaBand` (index.html:4237-4239) and `buildNlSocialRow` (index.html:4261-4263) copy the promo band's hand-written headline + plain line pair, and `buildNlTrustBand` adds a fourth variant. There are now four headline `mj-text` shapes outside `nlTextStack`: promo 24px/pad 10, CTA 26px/pad 10/centered, social 24px/pad 8/centered, trust 26px/pad 0/white. The CTA and promo text blocks differ only in `align`, headline size and the button opts. All sizes and paddings were set by the plans. The suggested `nlTextStack` extension also needs `align` and `color` options to absorb them.
+- **resolved_by:**
+
+## FIND-SPRINT-016-28
+- **source:** TASK-058 (verifier)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** index.html:4266 (buildNlSocialRow mj-table width)
+- **description:** The social row's icon table is a fixed `width="308"` / `width:308px` (7 x 44px), centred inside a section with 20px mobile padding and a 1px border. It fits at 360px and wider (measured on the compiled full issue with mobile emulation: 375px leaves 12px of slack per side, 360px leaves 4px). At 320px (iPhone SE 1st gen and other small Android phones) it is the only element wider than the viewport: page scrollWidth is 350 against 320, and hiding the table brings it back to 320. The plan only requires 375px, so this is not a blocker. The plan's original 336px / `0 4px` already overflows at 375px (scrollWidth 378).
+- **suggested_action:** If small phones matter, add a `max-width:480px` rule that shrinks the cell padding to 0 and the icons to 36px, or let the row wrap as two rows (for example 4 + 3) by emitting it as an `mj-group` / inline-block cells instead of one fixed-width table.
+- **resolved_by:**
+
+## FIND-SPRINT-016-29
+- **source:** TASK-058 (code-reviewer)
+- **type:** cleanup
+- **severity:** low
+- **status:** open
+- **location:** index.html:4255-4266 (buildNlSocialRow)
+- **description:** Two small issues in `buildNlSocialRow`. (1) The table width `n.social.length * 44` relies on two literals elsewhere in the function staying in sync: the 40px icon size, passed twice to both `referralPlaceholder` and `referralImage`, and the `padding:0 2px` cell style. Change either one (for example the FIND-28 small-phone fix, or going back to the plan's 4px gap) without also changing 44, and the centred table's declared width stops matching its content. This happened once already: TASK-058 changed 336/4px to 308/2px by hand. (2) The builder reads `n.social.map` with no guard, so a newsletter template without `social` throws a TypeError at compile. `newsletterWarnings` (index.html:4466) does guard it, with `(tpl.newsletter.social || [])`. The two disagree on whether `social` is required.
+- **suggested_action:** Declare `const ICON = 40, GAP = 2;` in the builder. Use `ICON` for both helper calls, `padding:0 ${GAP}px` for the cell and `n.social.length * (ICON + 2 * GAP)` for the width. Pick one contract for `social`: either required (drop the `|| []` in newsletterWarnings; README already lists it as fixed config) or optional (`const social = n.social || []` in the builder, returning the text without the table when it is empty).
+- **resolved_by:**
+
+## FIND-SPRINT-016-30
+- **source:** TASK-058 (code-reviewer)
+- **type:** cleanup
+- **severity:** low
+- **status:** open
+- **location:** index.html:4445-4469 (newsletterWarnings) / index.html:4359 (buildNewsletterBlock)
+- **description:** The pattern "look up def, merge `{ ...def.defaults(), ...(b.props || {}) }`, test `nlBlockIsEmpty`" now appears four times: three times in `newsletterWarnings` (empty count, image count and the new `hasSocial`) and once in `buildNewsletterBlock`. The new `hasSocial` predicate also checks `b && b.type === 'socialRow' && def`, and `def` is always truthy at that point. TASK-059's draft-load path will need the same resolved-props and renders logic for deserialized blocks (unknown types, missing props keys from older drafts), which would make five copies.
+- **suggested_action:** Add a pure `nlResolveBlock(block)` that returns `{ def, props, empty }` (or `null` for an unknown type). Use it in `buildNewsletterBlock`, in the three `newsletterWarnings` filters (`hasSocial` becomes `content.blocks.some(b => b?.type === 'socialRow' && nlResolveBlock(b)?.empty === false)`), and in TASK-059's loader.
 - **resolved_by:**
