@@ -1,7 +1,7 @@
 ---
 sprint: SPRINT-016
-pending_count: 28
-last_updated: "2026-10-13T21:15:00.000Z"
+pending_count: 33
+last_updated: "2026-10-13T20:15:00.000Z"
 ---
 # Findings Queue
 
@@ -101,11 +101,12 @@ SPRINT-016 started with missing infra: playwright; tests deferred.
 - **source:** TASK-054 (verifier)
 - **type:** bug
 - **severity:** low
-- **status:** open
+- **status:** resolved
 - **location:** index.html:9193
 - **description:** `buildNewsletterBlockCard()` reads `def.label` and `def.fields` without checking that `NEWSLETTER_BLOCK_TYPES[block.type]` exists, so an unknown type throws a TypeError and aborts `renderNewsletterBlockForms()` partway through. The pure builder `buildNewsletterBlock()` deliberately tolerates unknown types. Nothing produces an unknown type today, but the draft load (TASK-059) will read block lists from outside the session.
 - **suggested_action:** Skip unknown types in `renderNewsletterBlockForms()` (or render a read-only "Unknown section" card with Remove only), and validate types on draft load.
-- **resolved_by:** 
+- **note:** TASK-059 (verifier, 2026-10-13): resolution accepted with this caveat. Only the load-boundary half of the suggested action was done. `buildNewsletterBlockCard` still dereferences `def.label` without a guard, so it would still throw on an unknown type. No reachable path produces one today: `addNewsletterBlock` checks the type, `nlDuplicateBlock` copies an existing block, and `parseNewsletterDraft` rejects unknown, prototype-key (`__proto__`, `constructor`, `toString`) and non-object entries before `applyNewsletterDraft` runs. The verifier confirmed this over CDP with real file loads: each was rejected with state unchanged. If a future schema migration or any second source can create blocks, add the renderer-side skip at the same time.
+- **resolved_by:** TASK-059
 
 ## FIND-SPRINT-016-11
 - **source:** TASK-054 (verifier)
@@ -131,12 +132,13 @@ SPRINT-016 started with missing infra: playwright; tests deferred.
 - **source:** TASK-054 (code-reviewer)
 - **type:** improvement
 - **severity:** medium
-- **status:** open
+- **status:** resolved
 - **location:** index.html:9214
 - **description:** Rich-field sanitization is a side effect of mounting the field: `buildNewsletterBlockCard()` writes `q.root.innerHTML` back into `block.props[key]` only for fields it renders, and the `if (f.showWhen && !f.showWhen(block.props)) return;` guard skips the mount for hidden fields. A `rich` field with a `showWhen` that is false therefore keeps whatever HTML it was given. No planned block type puts `showWhen` on a rich field (TASK-055 and TASK-057 use it only on imageUrl/imageAlt). But TASK-059 relies on "mount through createRichEditor" as the only sanitizer for restored draft HTML, so adding such a field later would let unsanitized draft HTML through whenever a builder emits the prop regardless of visibility.
 - **suggested_action:** Do one of these before TASK-059 lands. (a) In the CODE-PATTERNS `NEWSLETTER_BLOCK_TYPES` entry, state that `rich` fields must not use `showWhen`, and add a harness row that asserts no registry field is `kind: 'rich'` with a `showWhen`. Or (b) in `applyNewsletterDraft`, sanitize every `*Html` prop through a scratch `createRichEditor` whether or not it is visible.
 - **note:** Partly addressed by TASK-056 (verifier, 2026-10-13). The harness half of option (a) is in: Section 20g row `Contract: registry — no rich field is conditionally shown (covers FIND-SPRINT-016-13)` asserts that no registry field is both `kind: 'rich'` and `showWhen`. Two things are still missing: the CODE-PATTERNS.md rule, and any change to mount-only sanitization (option (b)). Leave this open until TASK-059 picks one.
-- **resolved_by:** 
+- **note:** TASK-059 (verifier, 2026-10-13): option (a) is complete. CODE-PATTERNS.md now has the rule in the `NEWSLETTER_BLOCK_TYPES` Rule bullet ("Do not put `showWhen` on a `rich` field") and in the `parseNewsletterDraft` Gotcha. In `applyNewsletterDraft`, `newsletterBlocks` is reassigned and then `renderNewsletterBlockForms()` (which mounts each field and writes back the sanitized value) runs synchronously before `render()`. The template `change` dispatch only queues a debounced `scheduleRender`, so nothing renders in between. CDP check with a hostile draft (rich `<img onerror>`, `javascript:` link, `<script>`, `<iframe>`, `onclick`): none of them reached the editors, View HTML or the preview srcdoc, and no alert fired. Residual risk: if `renderNewsletterBlockForms` ever threw partway through, the pending debounced render would emit the unmounted props. That can't happen with validated string props today.
+- **resolved_by:** TASK-059
 
 ## FIND-SPRINT-016-14
 - **source:** TASK-054 (code-reviewer)
@@ -206,7 +208,7 @@ SPRINT-016 started with missing infra: playwright; tests deferred.
 - **location:** index.html:7449
 - **description:** The Section 20g row "Contract: escaping — every plain-text field and the issue label are HTML-escaped" loops over `def.textFields.filter(k => !k.endsWith('Html'))`. `textFields` lists the fields that decide whether a block counts as empty. It is not the list of plain-text fields. So the marketer alt-text fields `article.imageAlt` and `introLetter.heroAlt` (both `kind: 'text'`, both written into `alt="..."`) are never probed, and TASK-057's `promoBand.imageAlt` won't be either. The behaviour is correct today because `referralImage` escapes alt. The row's label claims more coverage than it gives, though, and no other harness row probes alt escaping at the registry level.
 - **suggested_action:** Iterate `def.fields.filter(f => f.kind === 'text').map(f => f.key)` instead. When the probed key is not in `def.textFields`, also set the first non-Html textField to a filler such as 'NlcFill' so the block isn't dropped as empty. For alt fields, set the type's url fields to https first (the loop already does this) so the `<img>` renders.
-- **resolved_by:**
+- **resolved_by:** 
 
 ## FIND-SPRINT-016-21
 - **source:** TASK-056 (code-reviewer)
@@ -216,7 +218,7 @@ SPRINT-016 started with missing infra: playwright; tests deferred.
 - **location:** index.html:7389
 - **description:** Section 20g adds helpers that duplicate ones Section 20d already defines in the same `renderTestHarness` scope. `nlcCount` (index.html:7406) has the same body as `nlCount` (index.html:6897). `nlcTpl` is the same object as `nlTpl` (index.html:6891). `compileNl` (index.html:7403) repeats `nlCompile` (index.html:6894) with defaults bound, and it breaks the section's own `nlc` prefix, which makes it easy to confuse with `nlCompile`. Also, the "no SendGrid tokens" row checks `!h.includes('{{{unsubscribe}}}')` after `!h.includes('{{')`, which already covers it.
 - **suggested_action:** Reuse `nlCount` and `nlTpl` directly. Rename `compileNl` to `nlcCompile`, or define it as `(c = nlcContent()) => nlCompile(nlcTpl, c)`. Drop the redundant `{{{unsubscribe}}}` clause, or swap it for a check that adds coverage (e.g. `!h.includes('asm_')` or `!h.includes('[Unsubscribe]')`, whichever SendGrid-only forms the other templates emit).
-- **resolved_by:**
+- **resolved_by:** 
 
 ## FIND-SPRINT-016-22
 - **source:** TASK-057 (verifier)
@@ -226,7 +228,7 @@ SPRINT-016 started with missing infra: playwright; tests deferred.
 - **location:** CODE-PATTERNS.md:142
 - **description:** The `nlImage` entry's "Sizes in use" list still names only 598x336, 268x179 and 600x338. TASK-057 added `buildNlPromoBand` to the "Use it for" line but did not add the promo band's 600x200 size here. This is stale prose that the anchor-drift guard cannot catch (CLAUDE.md "Behavior changes ship with their docs").
 - **suggested_action:** Append "600x200 (promo band)" to the Sizes in use list.
-- **resolved_by:**
+- **resolved_by:** 
 
 ## FIND-SPRINT-016-23
 - **source:** TASK-057 (verifier)
@@ -237,7 +239,7 @@ SPRINT-016 started with missing infra: playwright; tests deferred.
 - **description:** The promo band's emptiness test has the same two gaps as FIND-16, seen from both sides. (1) An image-only promo band (an https `imageUrl` with no headline, line or button) is dropped, and `#warn` reports "1 empty section is left out of the email." A marketer who pasted a finished banner graphic sees it vanish, and the notice calls it empty. Confirmed via CDP: `buildNewsletterBlock` returns ''. (2) A band whose only filled field is Button label (no URL) is not empty, so it renders an 892-character bordered wrapper holding only the 600x200 placeholder and an empty text section, with no button. Both behaviours follow the plan's `textFields: ['headline', 'line', 'buttonLabel']`, so they are plan-compliant. The harness row 9 even pins (1) ("a band with no text (even with an image URL) is left out").
 - **suggested_action:** Decide whether an image-only promo band is a valid block. If yes, add an optional `def.isEmpty(props)` hook (shared with the FIND-16 fix) that counts an https `imageUrl` as content when `imageMode === 'image'` and counts the button only when label and URL are both set. If no, make the notice say "a promo band needs a headline, line or button".
 - **note:** TASK-058 (code-reviewer, 2026-10-13): `ctaBand` and `trustBand` (index.html:4025-4058) use the same `buttonLabel`-in-`textFields` rule. A CTA band whose only filled field is Button label renders an empty 80px yellow `mj-section` with no button and no notice. A trust band in the same state renders only the fixed phone line, which is tolerable. The `def.isEmpty` hook should cover both.
-- **resolved_by:**
+- **resolved_by:** 
 
 ## FIND-SPRINT-016-24
 - **source:** TASK-057 (verifier)
@@ -247,7 +249,8 @@ SPRINT-016 started with missing infra: playwright; tests deferred.
 - **location:** index.html:4018 (nlImage) / index.html:3582 (referralImage)
 - **description:** `nlImage` passes any non-empty, non-`REPLACE_` URL to `referralImage`. That function HTML-escapes the URL but never checks its scheme. `buildNlPromoBand(tpl, { imageUrl: 'javascript:alert(1)', … })` emits `src="javascript:alert(1)"`. The same is true for the article and intro-letter images. Browsers and mail clients do not run `javascript:` in an `img` src, so this is not exploitable. It is still inconsistent with `nlHref`, which turns `javascript:` into `#`, and a `{{token}}` or `http:` image URL goes through silently as well. This predates TASK-057.
 - **suggested_action:** In `nlImage`, accept only `https:` (and perhaps `http:`) URLs. Treat anything else as a placeholder, plus a `#warn` line such as "Image URL must start with https://".
-- **resolved_by:**
+- **note:** TASK-059 (verifier, 2026-10-13): draft files now give image URLs a path in from outside the session. Loading a draft with `introLetter.heroUrl: "javascript:alert(13)"` puts `<img src="javascript:alert(13)">` into both View HTML and the preview srcdoc. No alert fired. This is the only `javascript:` that survived a hostile-draft load; every link URL went through `nlHref`. The same fix still applies, at higher priority now.
+- **resolved_by:** 
 
 ## FIND-SPRINT-016-25
 - **source:** TASK-057 (code-reviewer)
@@ -257,7 +260,7 @@ SPRINT-016 started with missing infra: playwright; tests deferred.
 - **location:** index.html:4167 (buildNlPromoBand image) / index.html:4124 (buildNlIntroLetter hero)
 - **description:** The promo band (600x200) and intro letter (600x338) put a `width="600"` image inside an `mj-wrapper` with 1px left and right borders. Compiled with mjml-browser 4.15.3, the wrapper's inner box is 598px (`width:598px` / `width="598"` in the MSO tables). `referralImage` and `referralPlaceholder` keep the `width="600"` attribute so Outlook desktop honours it, and Outlook ignores `max-width`. In Outlook desktop the image cell therefore grows 2px wider than the card and pushes the right border out of line with the other cards. `buildNlArticle` already avoids this by using 598x336 for its image-top slot inside the same bordered wrapper. The promo band follows the intro-letter precedent and the plan's 600x200 spec, so it is plan-compliant. TASK-058's remaining block types may copy the same pattern.
 - **suggested_action:** Use width 598 for full-bleed images inside 1px-bordered newsletter wrappers: promo band 598x200 (label 'Promo image 598&times;200') and intro letter 598x338. Update the harness needles (Section 20g row 8 `width="600"` count, Section 20h row 7), CODE-PATTERNS' nlImage "Sizes in use" list (see FIND-22), ARCHITECTURE, README and CHANGELOG. Alternatively, add a CODE-PATTERNS rule: "full-bleed image width = 600 minus the wrapper's left and right border".
-- **resolved_by:**
+- **resolved_by:** 
 
 ## FIND-SPRINT-016-26
 - **source:** TASK-057 (code-reviewer)
@@ -267,7 +270,7 @@ SPRINT-016 started with missing infra: playwright; tests deferred.
 - **location:** index.html:4144 (buildNlStatStrip width table)
 - **description:** With three stats, `width="33.33%"` compiles to `<td style="vertical-align:top;width:199px;">` three times in the MSO group table (checked with mjml-browser 4.15.3), which totals 597px. The nested MSO table has no width or align, so in Outlook desktop the strip ends about 3px short of the right edge of the full-width cards above and below it. The web and mobile output is unaffected, since 99.99% is invisible there. Two stats (2x300) and one stat (600) are exact.
 - **suggested_action:** Low priority, Outlook desktop only. Either accept it and note it in the CODE-PATTERNS mj-group bullet, or give the middle column the remainder (for example `['33.33%', '33.34%', '33.33%']` only helps if MJML rounds rather than floors, so check the compiled `width:NNNpx` values first). Another option is to add `width="600"` to the MSO group table through an `mj-raw` wrapper.
-- **resolved_by:**
+- **resolved_by:** 
 
 ## FIND-SPRINT-016-27
 - **source:** TASK-057 (code-reviewer)
@@ -278,7 +281,7 @@ SPRINT-016 started with missing infra: playwright; tests deferred.
 - **description:** `buildNlPromoBand` builds its headline `mj-text` by hand (24px, 700, line-height 1.25, padding `0 0 10px 0`). This duplicates the headline branch of `nlTextStack` (same markup apart from the 10px vs 12px bottom padding). It also adds a plain-text "line" `mj-text` that `nlTextStack` cannot express, because its body keys are rich-only. TASK-058's three remaining block types are likely to copy one of the two approaches, and the newsletter headline styling will drift between blocks.
 - **suggested_action:** Extend `nlTextStack` with optional `headlinePad` and `plainKeys` (escaped plain-text lines with a given size and padding) and have `buildNlPromoBand` call it. Or document in CODE-PATTERNS that new blocks must use `nlTextStack` for eyebrow and headline.
 - **note:** TASK-058 (code-reviewer, 2026-10-13): the drift the description predicted has happened. `buildNlCtaBand` (index.html:4237-4239) and `buildNlSocialRow` (index.html:4261-4263) copy the promo band's hand-written headline + plain line pair, and `buildNlTrustBand` adds a fourth variant. There are now four headline `mj-text` shapes outside `nlTextStack`: promo 24px/pad 10, CTA 26px/pad 10/centered, social 24px/pad 8/centered, trust 26px/pad 0/white. The CTA and promo text blocks differ only in `align`, headline size and the button opts. All sizes and paddings were set by the plans. The suggested `nlTextStack` extension also needs `align` and `color` options to absorb them.
-- **resolved_by:**
+- **resolved_by:** 
 
 ## FIND-SPRINT-016-28
 - **source:** TASK-058 (verifier)
@@ -288,7 +291,7 @@ SPRINT-016 started with missing infra: playwright; tests deferred.
 - **location:** index.html:4266 (buildNlSocialRow mj-table width)
 - **description:** The social row's icon table is a fixed `width="308"` / `width:308px` (7 x 44px), centred inside a section with 20px mobile padding and a 1px border. It fits at 360px and wider (measured on the compiled full issue with mobile emulation: 375px leaves 12px of slack per side, 360px leaves 4px). At 320px (iPhone SE 1st gen and other small Android phones) it is the only element wider than the viewport: page scrollWidth is 350 against 320, and hiding the table brings it back to 320. The plan only requires 375px, so this is not a blocker. The plan's original 336px / `0 4px` already overflows at 375px (scrollWidth 378).
 - **suggested_action:** If small phones matter, add a `max-width:480px` rule that shrinks the cell padding to 0 and the icons to 36px, or let the row wrap as two rows (for example 4 + 3) by emitting it as an `mj-group` / inline-block cells instead of one fixed-width table.
-- **resolved_by:**
+- **resolved_by:** 
 
 ## FIND-SPRINT-016-29
 - **source:** TASK-058 (code-reviewer)
@@ -298,7 +301,7 @@ SPRINT-016 started with missing infra: playwright; tests deferred.
 - **location:** index.html:4255-4266 (buildNlSocialRow)
 - **description:** Two small issues in `buildNlSocialRow`. (1) The table width `n.social.length * 44` relies on two literals elsewhere in the function staying in sync: the 40px icon size, passed twice to both `referralPlaceholder` and `referralImage`, and the `padding:0 2px` cell style. Change either one (for example the FIND-28 small-phone fix, or going back to the plan's 4px gap) without also changing 44, and the centred table's declared width stops matching its content. This happened once already: TASK-058 changed 336/4px to 308/2px by hand. (2) The builder reads `n.social.map` with no guard, so a newsletter template without `social` throws a TypeError at compile. `newsletterWarnings` (index.html:4466) does guard it, with `(tpl.newsletter.social || [])`. The two disagree on whether `social` is required.
 - **suggested_action:** Declare `const ICON = 40, GAP = 2;` in the builder. Use `ICON` for both helper calls, `padding:0 ${GAP}px` for the cell and `n.social.length * (ICON + 2 * GAP)` for the width. Pick one contract for `social`: either required (drop the `|| []` in newsletterWarnings; README already lists it as fixed config) or optional (`const social = n.social || []` in the builder, returning the text without the table when it is empty).
-- **resolved_by:**
+- **resolved_by:** 
 
 ## FIND-SPRINT-016-30
 - **source:** TASK-058 (code-reviewer)
@@ -308,4 +311,74 @@ SPRINT-016 started with missing infra: playwright; tests deferred.
 - **location:** index.html:4445-4469 (newsletterWarnings) / index.html:4359 (buildNewsletterBlock)
 - **description:** The pattern "look up def, merge `{ ...def.defaults(), ...(b.props || {}) }`, test `nlBlockIsEmpty`" now appears four times: three times in `newsletterWarnings` (empty count, image count and the new `hasSocial`) and once in `buildNewsletterBlock`. The new `hasSocial` predicate also checks `b && b.type === 'socialRow' && def`, and `def` is always truthy at that point. TASK-059's draft-load path will need the same resolved-props and renders logic for deserialized blocks (unknown types, missing props keys from older drafts), which would make five copies.
 - **suggested_action:** Add a pure `nlResolveBlock(block)` that returns `{ def, props, empty }` (or `null` for an unknown type). Use it in `buildNewsletterBlock`, in the three `newsletterWarnings` filters (`hasSocial` becomes `content.blocks.some(b => b?.type === 'socialRow' && nlResolveBlock(b)?.empty === false)`), and in TASK-059's loader.
-- **resolved_by:**
+- **resolved_by:** 
+
+## FIND-SPRINT-016-31
+- **source:** TASK-059 (verifier)
+- **type:** bug
+- **severity:** medium
+- **status:** open
+- **location:** index.html:757 (`#nlDraftFile` / `label[for=nlDraftFile]`)
+- **description:** Load draft cannot be reached from the keyboard. The control is a `<label class="btn-secondary">` for a `display:none` file input. The label has no tabindex (tabIndex -1), and the hidden input cannot take focus. CDP check: `focus()` on either element leaves `document.activeElement` unchanged, and Tab from Save draft skips straight past Load draft to the next button. Screen readers also announce it as a label, not a button. The plan prescribed this exact markup, so the task is plan-compliant, but keyboard-only users cannot load a draft at all.
+- **suggested_action:** Make Load draft a real `<button type="button" class="btn-secondary">` whose click calls `els.nlDraftFile.click()`, and keep the input hidden. Alternatively, keep the input in the tab order but visually hidden (an sr-only clip, not `display:none`) with a `:focus-visible` style on the label. Add a harness row that asserts the Load control is focusable.
+- **resolved_by:** 
+
+## FIND-SPRINT-016-32
+- **source:** TASK-059 (verifier)
+- **type:** bug
+- **severity:** low
+- **status:** open
+- **location:** index.html:4424 (parseNewsletterDraft block-type-unknown detail)
+- **description:** A non-object block entry (`null`, `"article"`, a number) is reported as `block-type-unknown` with `type: String(undefined)`, so the user sees `Newsletter draft: section 1 is a "undefined" section, which this version doesn't have.` "undefined" is a JS literal leaking into a humanized message, against the spirit of the CLAUDE.md rule on translating compiler tokens. The plan prescribed `String(type).slice(0, 40)`, and harness row 6 checks only the code for the `['x']` case, not the sentence.
+- **suggested_action:** For non-object entries or a non-string `type`, return `block-props-invalid` with `key: ''` (or a new `block-invalid` code meaning "section N is damaged"), and have `humanizeDraftError` leave out the quoted type when it is empty. Extend row 6 to assert the sentence has no `undefined`.
+- **resolved_by:** 
+
+## FIND-SPRINT-016-33
+- **source:** TASK-059 (verifier)
+- **type:** cleanup
+- **severity:** low
+- **status:** open
+- **location:** CHANGELOG.md:14 / CODE-PATTERNS.md:132
+- **description:** The TASK-059 CHANGELOG entry says `nlResolveBlock()` is "used by `buildNewsletterBlock` and the draft loader". The loader does not use it. `parseNewsletterDraft` builds props from `def.defaults()` itself, and `grep -n nlResolveBlock index.html` shows only the definition and the one call in `buildNewsletterBlock`. The CODE-PATTERNS `parseNewsletterDraft` Normalize bullet ends with "`nlResolveBlock` is the shared defaults-merge-plus-empty helper", which implies the same thing. The executor's own report says it is used only by `buildNewsletterBlock`.
+- **suggested_action:** Change the CHANGELOG line to "(used by `buildNewsletterBlock`; the three `newsletterWarnings` merges are not yet migrated, see FIND-30)", and drop or reword the CODE-PATTERNS sentence so it does not suggest the parser uses it.
+- **resolved_by:** 
+
+## FIND-SPRINT-016-34
+- **source:** TASK-059 (verifier)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** index.html:4412 (parseNewsletterDraft preheader check) / index.html:692 (`#preheader maxlength="150"`)
+- **description:** `#preheader` has `maxlength="150"`, but `applyNewsletterDraft` sets `.value` from code, and the browser does not apply maxlength to that. A hand-edited draft with a 400-character preheader loads in full. CDP check: `value.length` is 400, the counter reads "400", and the status is "Loaded longpre.json (1 section)." The marketer ends up with a preheader they could never have typed, and nothing warns them.
+- **suggested_action:** In `parseNewsletterDraft`, reject a preheader longer than 150 (`field-invalid`, field `preheader`), or truncate it to 150 in `applyNewsletterDraft` and add a status note.
+- **resolved_by:** 
+
+## FIND-SPRINT-016-35
+- **source:** TASK-059 (code-reviewer)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** index.html:4454 and index.html:4457 (humanizeDraftError `field-invalid` / `block-props-invalid`)
+- **description:** Two humanized draft messages show internal camelCase identifiers to the marketer: `Newsletter draft: the issueLabel setting in this file is damaged.`, `the spanishUrl setting`, `section 2 has a damaged field (bodyHtml)`, `(linkStyle)`. The marketer never sees these keys anywhere in the UI. The labels are "Issue label", "Spanish version link", and the block field's `label`. This goes against the CLAUDE.md humanization rule that internal tokens must be translated. Several sentences also end with "Nothing was loaded." rather than saying what to do next.
+- **suggested_action:** In `parseNewsletterDraft`, put the field's display label in the detail (`def.fields.find(f => f.key === k).label` for block props; a fixed map `{ preheader: 'preheader', wrapper: 'issue settings', issueLabel: 'issue label', spanishUrl: 'Spanish link' }` for top-level fields). Have `humanizeDraftError` print that label, and end with an action such as "Re-save the draft or pick a different file." Extend harness row 9 to assert that no message matches `/[a-z][A-Z]/` (camelCase).
+- **resolved_by:** 
+
+## FIND-SPRINT-016-36
+- **source:** TASK-059 (code-reviewer)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** index.html:4420 (parseNewsletterDraft block loop)
+- **description:** The 2 MB file cap is the only size bound. At about 40 bytes per `{"type":"article","props":{}}` entry, a valid draft can hold roughly 50k blocks. `applyNewsletterDraft` then builds a card for every block and, for rich-text blocks, a Quill instance for each, inside one synchronous `renderNewsletterBlockForms()` call. That freezes the tab. Exploiting it takes a hand-crafted file loaded deliberately in a local tool, so the impact is self-inflicted. Still, no real issue comes close: the verifier timed 500 blocks at about 564 ms.
+- **suggested_action:** Add `NEWSLETTER_DRAFT_MAX_BLOCKS` (for example 200) and reject above it with a new `too-many-sections` code ("Newsletter draft: this file has more than 200 sections, so it isn't a saved draft. Pick a different file."), plus a harness row. A per-prop length cap is optional.
+- **resolved_by:** 
+
+## FIND-SPRINT-016-37
+- **source:** TASK-059 (code-reviewer)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** index.html:8180 (Section 20j row 8)
+- **description:** Row 8 ("unknown keys are dropped") uses `__proto__x` as its prototype-ish key. No harness row feeds a real `__proto__` / `constructor` key at the `props` or `wrapper` level. That case is only possible through a JSON string, because an object literal `{__proto__: …}` sets the prototype instead of creating a key. `parseNewsletterDraft` is safe today by construction: it copies only `def.defaults()` keys and checks them with `hasOwnProperty`, and the verifier confirmed this manually. Nothing guards against a future refactor to `{ ...def.defaults(), ...b.props }`, though, which `nlResolveBlock` already does for live state.
+- **suggested_action:** Add a check to row 8 that parses the raw text `'{"version":1,"templateKey":"lernerRoweNewsletter","wrapper":{"__proto__":{"x":1}},"blocks":[{"type":"article","props":{"__proto__":{"polluted":"1"},"constructor":"x"}}]}'` and asserts `r.ok`, that `Object.getPrototypeOf(props) === Object.prototype`, that `props.polluted === undefined`, that `({}).polluted === undefined`, and that `Object.hasOwn(props, 'constructor') === false`.
+- **resolved_by:** 
