@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-10-13 — Changed: Sweeney Merrigan phone formatted as (617) 391-9001
+
+The two fixed phone numbers in the Sweeney Merrigan template (`letterhead.phone` in the header and the last `letterhead.signatureLines` entry) now read `(617) 391-9001` instead of `617-391-9001`. Both still link to `tel:6173919001`: the header anchor is built from `phoneDigits()`, and the signature line is auto-linked by `PHONE_REGEX`, which already accepts the parenthesized area code. No builder code changed. Body copy a marketer types is unaffected.
+
+### Changed
+- Harness Section 20b: the `lhPhoneLink` regex and the signature / footer-order rows look for `(617) 391-9001`; the LR v2 leak check does too. Row count unchanged at 482.
+- Docs: README (Sweeney Merrigan paragraph).
+- The Mac bundle snapshot (`EmailBuilder-Mac/index.html`) is NOT refreshed in this change; it is refreshed at zip/release time.
+
 ## 2026-10-13 — Added: Sweeney Merrigan "Recognized by" badge row
 
 The Sweeney Merrigan in-card footer gains a "Recognized by" row between the 1px rule and the proof line. Lerner & Rowe v2 and other templates are unchanged.

@@ -1679,13 +1679,13 @@ const templates = {
       logoPlaceholder: "SM logo",
       logoHref: "https://www.sweeneymerrigan.com",
       contactLabel: "Call Now",
-      phone: "617-391-9001",
+      phone: "(617) 391-9001",
       signoff: "Sincerely,",
       signature: "The Sweeney Merrigan Team",
       // Lines under the signature; phone numbers auto-link. No logo here by design.
       signatureLines: [
         "Sweeney Merrigan Law, LLP",
-        "617-391-9001"
+        "(617) 391-9001"
       ],
       // The "2c" footer, rendered inside the card under the signature (buildLetterheadSMMjml).
       // Fixed brand copy: no form fields.
@@ -7118,7 +7118,7 @@ function renderTestHarness() {
   };
   const lhMjml = (tpl = lhTpl, content = lhContent) => buildLetterheadSMMjml(tpl, content);
   const compileLh = (tpl = lhTpl, content = lhContent) => mjml2html(lhMjml(tpl, content), { validationLevel: 'soft' });
-  const lhPhoneLink = /<a [^>]*href="tel:6173919001"[^>]*>617-391-9001<\/a>/g;
+  const lhPhoneLink = /<a [^>]*href="tel:6173919001"[^>]*>\(617\) 391-9001<\/a>/g;
   renderPredicateFixtures(body, [
     {
       label: 'sweeneyMerrigan is in the template picker as Sweeney Merrigan (SM) - ENG - Promotional, layout letterheadSM',
@@ -7138,7 +7138,7 @@ function renderTestHarness() {
       description: 'The letterhead header replaces the banner image; the promo has no case reference or send date line (dropped from the reference design on purpose).',
     },
     {
-      label: 'Header: logo <img> over https at 200x71 linked to the firm site; "Call Now" label and a tel: link to 617-391-9001',
+      label: 'Header: logo <img> over https at 200x71 linked to the firm site; "Call Now" label and a tel: link to (617) 391-9001',
       check() {
         const m = lhMjml();
         const header = m.slice(0, m.indexOf('<mj-divider'));
@@ -7233,7 +7233,7 @@ function renderTestHarness() {
         const card = m.slice(0, m.indexOf('</mj-wrapper>'));
         const dash = card.indexOf(`<mj-divider padding="28px 0 12px 0" width="28px" align="left" border-width="2px" border-color="${c.accent}" />`);
         const legal = card.indexOf(`<mj-text padding="0 0 28px 0" font-family="${DEFAULT_FONT}" font-size="11px" line-height="1.6" color="${c.muted}">`);
-        const lastSig = card.lastIndexOf('617-391-9001');
+        const lastSig = card.lastIndexOf('(617) 391-9001');
         if (!(lastSig > 0 && lastSig < dash && dash < legal)) return false;
         const legalTxt = card.slice(legal);
         return legalTxt.includes('{{CaseType.FriendlyName}}')
@@ -7262,7 +7262,7 @@ function renderTestHarness() {
       label: 'Footer: 1px #E6E2DC rule after the signature, then the fixed serif proof line, then "See case results" (ink, no underline, 1px accent bottom border) to the case-results page, all before the dash',
       check() {
         const m = lhMjml();
-        const sig = m.lastIndexOf('617-391-9001');
+        const sig = m.lastIndexOf('(617) 391-9001');
         const rule = m.indexOf('<mj-divider padding="32px 0 20px 0" border-width="1px" border-color="#E6E2DC" />');
         const proof = m.indexOf('<mj-text padding="18px 0 0 0" font-size="15px" line-height="1.5" color="#1A1818">Over $84 million recovered in a single case. 100+ years of combined experience. 250+ Google reviews.</mj-text>');
         const link = m.indexOf('<a href="https://www.sweeneymerrigan.com/about-our-law-firm/case-results/" target="_blank" rel="noopener noreferrer" style="color:#1A1818;text-decoration:none;border-bottom:1px solid #EB150D;padding-bottom:1px;">See case results</a>');
@@ -7448,7 +7448,7 @@ function renderTestHarness() {
         const m = lrV2Mjml();
         return lrV2.disclosureHtml === templates.lernerRowe.disclosureHtml && lrV2.unsubscribeHtml === templates.lernerRowe.unsubscribeHtml
           && m.includes('11811 N. Tatum Blvd., Suite 1030, Phoenix, AZ 85028') && m.includes('{{CaseType.FriendlyName}}') && m.includes('{{{unsubscribe}}}')
-          && !m.includes('Sweeney') && !m.includes('617-391-9001') && !m.includes('Boston');
+          && !m.includes('Sweeney') && !m.includes('(617) 391-9001') && !m.includes('Boston');
       },
       description: 'A clone must carry its own brand everywhere: footer, sign-off, header phone.',
     },
