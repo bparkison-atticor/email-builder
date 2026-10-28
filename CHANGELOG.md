@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-10-28 — Changed: turn-down panel field values scaled to body size
+
+### Changed
+- `buildTurndownPanel`: the Case type / Injured party / Relationship values go from Georgia 19px bold (line-height 1.4) to 17px bold (line-height 1.5) to match the 17px turn-down body text. Labels (13px), status row, scope paragraph, padding, colours and 480px stack rules are unchanged.
+- Harness: one new row in "Turn-down layout — buildTurndownMjml (Lerner & Rowe)" pins the 17px bold field-value style and the absence of 19px in the panel; total is now 521 rows (was 520). Not run headless in this change.
+
 ## 2026-10-28 — New template: Lerner & Rowe (LR) - ENG - Turn Down (turndown layout)
 
 ### Added

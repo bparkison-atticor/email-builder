@@ -4282,7 +4282,7 @@ function buildTurndownPanel(tpl, scopeHtml, onBehalf) {
   const rowHtml = rows.map((r, i) => {
     const first = i === 0;
     const lblCls = first ? 'lh-lbl lh-first' : 'lh-lbl';
-    const valSize = r.status ? 'font-size:17px;line-height:1.5;' : 'font-size:19px;font-weight:700;line-height:1.4;';
+    const valSize = r.status ? 'font-size:17px;line-height:1.5;' : 'font-size:17px;font-weight:700;line-height:1.5;';
     return `<tr>
                     <td class="${lblCls}" width="${k.labelWidth}" style="width:${k.labelWidth}px;padding:${first ? '4px 12px 0 0' : '14px 12px 0 0'};vertical-align:top;font-family:${k.labelFont};font-size:13px;line-height:1.4;color:${k.label};">${escapeHtml(r.label)}</td>
                     <td class="lh-val" style="padding:${first ? '0' : '10px 0 0 0'};vertical-align:top;font-family:${k.valueFont};${valSize}color:${k.value};">${escapeHtml(r.value)}</td>
@@ -7977,6 +7977,15 @@ function renderTestHarness() {
         return ok(a, 3) && ok(b, 4) && ok(ah, 3) && ok(bh, 4);
       },
       description: 'The four class hooks drive the 480px stack rules; they must survive MJML compilation.',
+    },
+    {
+      label: 'turn-down panel field values are 17px bold (line-height 1.5), one per field row (3 for A, 4 for B), and the panel has no 19px',
+      check() {
+        const sz = 'font-size:17px;font-weight:700;line-height:1.5;';
+        const pa = buildTurndownPanel(tdTpl, tdA.scopeHtml, false), pb = buildTurndownPanel(tdTpl, tdB.scopeHtml, true);
+        return tdCount(pa, sz) === 3 && tdCount(pb, sz) === 4 && !pa.includes('font-size:19px') && !pb.includes('font-size:19px');
+      },
+      description: 'Field values match the 17px turn-down body text; labels stay 13px and the status row stays regular weight.',
     },
     {
       label: 'turn-down five mobile rules inside the single 480px block, after the .lh-pad rule, in spec order',
