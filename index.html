@@ -4334,8 +4334,9 @@ function applyTurndownVariantDefaults(tpl, onBehalf) {
   setRichEditorHtml(bodyAboveQuill, d.openingHtml);
   setRichEditorHtml(turndownScopeQuill, d.scopeHtml);
   setRichEditorHtml(bodyBelowQuill, d.closingHtml);
-  // Undo must not restore the other variant's wording under the new panel. Not a 'silent'
-  // write: that would desync Quill's undo stack.
+  // Undo must not restore the other variant's wording under the new panel. Quill 2 records
+  // 'silent' writes in history too, so the history.clear() below (not the write source) is
+  // what keeps undo from bringing the other variant back.
   [bodyAboveQuill, turndownScopeQuill, bodyBelowQuill].forEach(q => q.history.clear());
 }
 
@@ -5662,6 +5663,18 @@ function renderTestHarness() {
   // in a fresh render gets a smaller top margin than the rest — that is a
   // property of body.children.length at call time, not a caller-supplied
   // flag, so callers never need to know whether they are first.
+  // Harness hygiene: Quill 2 records 'silent' setContents in history, so a row that writes to
+  // the live editors and restores them would leave a stray undo entry (a later Ctrl+Z would
+  // replay the row's fixture content). snapshotEditorHistory(qs) returns a function that puts
+  // each editor's undo/redo stacks back; call it in `finally` AFTER the content restore.
+  function snapshotEditorHistory(qs) {
+    const snap = qs.map(q => ({ undo: q.history.stack.undo.slice(), redo: q.history.stack.redo.slice() }));
+    return () => qs.forEach((q, i) => {
+      q.history.stack = { undo: snap[i].undo.slice(), redo: snap[i].redo.slice() };
+      q.history.lastRecorded = 0;
+    });
+  }
+
   function harnessSection(body, title) {
     const h = document.createElement('h3');
     const topMargin = body.children.length === 0 ? '0' : '12px';
@@ -8110,6 +8123,7 @@ function renderTestHarness() {
         const tpl = templates.lernerRoweTurnDown;
         const qs = [bodyAboveQuill, turndownScopeQuill, bodyBelowQuill];
         const saved = qs.map(q => q.root.innerHTML);
+        const restoreHistory = snapshotEditorHistory(qs);
         const savedSign = els.signoff.value, savedPre = els.preheader.value;
         try {
           qs.forEach(q => q.setContents([], 'silent'));
@@ -8132,6 +8146,7 @@ function renderTestHarness() {
           return els.signoff.value === 'Kind regards,' && els.preheader.value === 'Typed' && bodyAboveQuill.root.innerHTML === openBefore;
         } finally {
           qs.forEach((q, i) => q.setContents(q.clipboard.convert({ html: saved[i] }), 'silent'));
+          restoreHistory();
           els.signoff.value = savedSign; els.preheader.value = savedPre;
           els.preheaderCount.textContent = els.preheader.value.length;
         }
@@ -8143,6 +8158,7 @@ function renderTestHarness() {
       check() {
         const savedTpl = els.template.value;
         const savedHtml = bodyAboveQuill.root.innerHTML;
+        const restoreHistory = snapshotEditorHistory([bodyAboveQuill]);
         const savedErr = copyErrorEl.textContent, savedVisible = copyErrorEl.classList.contains('visible');
         try {
           els.template.value = 'lernerRoweTurnDown';
@@ -8157,6 +8173,7 @@ function renderTestHarness() {
           clearAllInvalid();
           els.template.value = savedTpl;
           bodyAboveQuill.setContents(bodyAboveQuill.clipboard.convert({ html: savedHtml }), 'silent');
+          restoreHistory();
           copyErrorEl.textContent = savedErr;
           copyErrorEl.classList.toggle('visible', savedVisible);
         }
@@ -8184,6 +8201,7 @@ function renderTestHarness() {
         const tpl = templates.lernerRoweTurnDown;
         const qs = [bodyAboveQuill, turndownScopeQuill, bodyBelowQuill];
         const saved = qs.map(q => q.root.innerHTML);
+        const restoreHistory = snapshotEditorHistory(qs);
         try {
           qs.forEach(q => q.setContents(q.clipboard.convert({ html: '<p>Typed</p>' }), 'silent'));
           applyTurndownVariantDefaults(tpl, true);
@@ -8199,9 +8217,31 @@ function renderTestHarness() {
             && qs.every(q => !q.root.innerHTML.includes('InjuredParty.First'));
         } finally {
           qs.forEach((q, i) => q.setContents(q.clipboard.convert({ html: saved[i] }), 'silent'));
+          restoreHistory();
         }
       },
-      description: 'Mutates the three live editors; each is saved and restored silently in finally.',
+      description: 'Mutates the three live editors; content and undo/redo stacks are saved and restored in finally (Quill 2 records silent writes, so the restore would otherwise leave an undo entry that inserts variant-A defaults).',
+    },
+    {
+      label: 'harness hygiene: snapshotEditorHistory restores undo/redo stacks after a silent content write and an applyTurndownVariantDefaults flip (no stray variant-A undo entry)',
+      check() {
+        const tpl = templates.lernerRoweTurnDown;
+        const qs = [bodyAboveQuill, turndownScopeQuill, bodyBelowQuill];
+        const saved = qs.map(q => q.root.innerHTML);
+        const before = qs.map(q => [q.history.stack.undo.length, q.history.stack.redo.length]);
+        const restoreHistory = snapshotEditorHistory(qs);
+        let ok;
+        try {
+          applyTurndownVariantDefaults(tpl, false);
+          qs.forEach(q => q.setContents(q.clipboard.convert({ html: '<p>Typed</p>' }), 'silent'));
+        } finally {
+          qs.forEach((q, i) => q.setContents(q.clipboard.convert({ html: saved[i] }), 'silent'));
+          restoreHistory();
+          ok = qs.every((q, i) => q.history.stack.undo.length === before[i][0] && q.history.stack.redo.length === before[i][1]);
+        }
+        return ok;
+      },
+      description: 'Quill 2 records silent writes in history; the harness rows that touch the live editors must leave the user undo history exactly as found (FIND-SPRINT-018-8).',
     },
     {
       label: 'DOM: #recipientSeg carries the recipient toggle (role=switch) in its head and is hidden unless a turn-down template is selected',
