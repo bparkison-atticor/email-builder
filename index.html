@@ -4334,6 +4334,9 @@ function applyTurndownVariantDefaults(tpl, onBehalf) {
   setRichEditorHtml(bodyAboveQuill, d.openingHtml);
   setRichEditorHtml(turndownScopeQuill, d.scopeHtml);
   setRichEditorHtml(bodyBelowQuill, d.closingHtml);
+  // Undo must not restore the other variant's wording under the new panel. Not a 'silent'
+  // write: that would desync Quill's undo stack.
+  [bodyAboveQuill, turndownScopeQuill, bodyBelowQuill].forEach(q => q.history.clear());
 }
 
 // Pure. `content` is the shape readTurndownContent() returns. No headline, CTA, title or
@@ -8176,7 +8179,7 @@ function renderTestHarness() {
       description: 'Pure helper: the variant picks the defaults block.',
     },
     {
-      label: 'applyTurndownVariantDefaults overwrites all three editors (typed copy replaced by B, then A)',
+      label: 'applyTurndownVariantDefaults overwrites all three editors (typed copy replaced by B, then A; undo history cleared)',
       check() {
         const tpl = templates.lernerRoweTurnDown;
         const qs = [bodyAboveQuill, turndownScopeQuill, bodyBelowQuill];
@@ -8188,7 +8191,7 @@ function renderTestHarness() {
             && turndownScopeQuill.root.innerHTML.includes('If you or {{InjuredParty.First}} have another case')
             && bodyBelowQuill.root.innerHTML.includes('This does not mean {{InjuredParty.First}}')
             && qs.every(q => !q.root.innerHTML.includes('Typed'));
-          if (!bOk) return false;
+          if (!bOk || !qs.every(q => q.history.stack.undo.length === 0)) return false;
           applyTurndownVariantDefaults(tpl, false);
           return bodyAboveQuill.root.innerHTML.includes('about your {{CaseType.FriendlyName}} case')
             && turndownScopeQuill.root.innerHTML.includes('If you have another case with Lerner')
