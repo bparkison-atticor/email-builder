@@ -1,7 +1,7 @@
 ---
 sprint: SPRINT-018
-pending_count: 6
-last_updated: "2026-10-28T18:41:21.000Z"
+pending_count: 8
+last_updated: "2026-10-28T18:47:20.249Z"
 ---
 # Findings Queue
 
@@ -86,3 +86,42 @@ SPRINT-018 started with missing infra: maestro; tests deferred.
 - **description:** Introduced by 2ea586b; it only shows up after Ctrl+Shift+T. In Quill 2, `setContents(..., 'silent')` still emits EDITOR_CHANGE, so the History module records 'silent' writes too. CDP trace: the harness's silent writes at 8128, 8134, 8188 and 8201 all call `history.record`. Before the fix, every harness write merged into one undo entry, because they all fell inside Quill's 1000 ms window, and that entry had roughly no net effect. Running the harness kept the user's own undo history: on kechesLead, typed " ONE TWO", four Ctrl+Z presses walked back to empty. Now the row's second `applyTurndownVariantDefaults()` clears history, and then the silent restore in `finally` records one new entry. Undoing that entry inserts the turn-down variant-A defaults. Reproduced on http://127.0.0.1:8080 with kechesLead (not a turn-down template): type in both body editors, run Ctrl+Shift+T and close it, press Ctrl+Z in the opening. The user's copy is replaced by "Dear {{Client.FirstName}}, Thank you for contacting Lerner & Rowe about your {{CaseType.FriendlyName}} case...", the closing likewise gets the A closing, and the user's earlier undo history is gone. Ctrl+Y recovers it. Product behavior (Recipient flip, then Ctrl+Z) is correct. The new code comment in applyTurndownVariantDefaults ("Not a 'silent' write: that would desync Quill's undo stack") is also inaccurate for Quill 2, because silent writes are recorded.
 - **suggested_action:** In the row, before mutating, snapshot `qs.map(q => ({ undo: q.history.stack.undo.slice(), redo: q.history.stack.redo.slice() }))`. In `finally`, after the content restore, put back `q.history.stack = {undo, redo}` and set `q.history.lastRecorded = 0`. Consider the same snapshot and restore in the TASK-063 seed and copy-gating rows, which also write to live editors. Reword the applyTurndownVariantDefaults comment: 'api' is used so the render path sees a text-change, not because silent writes skip history.
 - **resolved_by:** TASK-064
+
+## FIND-SPRINT-018-9
+- **source:** SPRINT-018 (sprint-code-reviewer)
+- **type:** improvement
+- **severity:** medium
+- **status:** open
+- **location:** README.md:214
+- **description:** Stale TASK-062 prose survived TASK-064: README still says the form always renders the self variant, but the Recipient toggle now ships. README.md:214: "The on-behalf variant adds a Relationship row (`{{InjuredParty.Relationship}}`); for now the form always renders the self variant." The merged 2026-10-28 CHANGELOG entry also contradicts itself. CHANGELOG.md:7 (TASK-062 bullet) says "Until the recipient toggle lands, the builder renders the self variant." Line 17 (TASK-064 bullet) of the same dated entry then describes the toggle. README.md:48 (Turn-down templates workflow) already documents the toggle correctly, so the README now gives two answers. This breaks the CLAUDE.md convention that behavior changes ship with their docs. The Ctrl+Shift+T anchor-drift guard cannot catch stale prose.
+- **suggested_action:** In README.md:214, replace "for now the form always renders the self variant" with "the form's Recipient toggle (see Turn-down templates above) switches between the self and on-behalf variants". In CHANGELOG.md:7, delete the sentence "Until the recipient toggle lands, the builder renders the self variant." because the same dated entry adds the toggle.
+- **resolved_by:** 
+
+
+
+Suspected tasks: TASK-062, TASK-064
+
+## FIND-SPRINT-018-10
+- **source:** SPRINT-018 (sprint-code-reviewer)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** index.html:4313 (function readTurndownContent)
+- **description:** readTurndownContent(tpl) keeps a dead `tpl` parameter. At TASK-062 (b833a6d) it read `scopeHtml: tpl.turndown.defaults.self.scopeHtml`. TASK-063 switched that to `turndownScopeQuill.root.innerHTML`, and TASK-064 made `onBehalf` read `turndownOnBehalf`, so nothing reads `tpl` anymore. Callers still pass it: buildMjml (`readTurndownContent(tpl)`, index.html:3678) and two harness rows (`readTurndownContent(templates.lernerRoweTurnDown)`, index.html:8116, 8262). The signature suggests the function reads template config when it only reads the DOM. Sibling readers (readLetterheadContent(), readNewsletterContent()) take no arguments.
+- **suggested_action:** Change the signature to `readTurndownContent()`, matching readLetterheadContent(). Update the buildMjml dispatch line and the two harness rows. Update the ARCHITECTURE MJML build pipeline bullet if it quotes the parameter (it currently writes `readTurndownContent()`, so it already matches).
+- **resolved_by:** 
+
+
+Suspected tasks: TASK-062, TASK-063, TASK-064
+
+## FIND-SPRINT-018-11
+- **source:** SPRINT-018 (sprint-code-reviewer)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** index.html:7931, 8084, 8185 (harness section comments)
+- **description:** The sprint's three harness section markers collide with the existing numbering. Existing markers: `// --- Section 20c2: Keches Law Group (KLG) ESP v2 ...` (7848). Sprint markers: `// --- Section 20c3: Turn-down layout (IDEA-014) ...` (TASK-062, 7931), then `// --- Section 20c-2: Turn-down form (TASK-063) ---` (8084) and `// --- Section 20c-3: Turn-down recipient toggle (TASK-064) ---` (8185). "20c-2" and "20c-3" read as duplicates of 20c2 / 20c3, which belong to different sections. Grepping a section number now finds two unrelated blocks.
+
+Suspected tasks: TASK-063, TASK-064
+- **suggested_action:** Renumber the two later markers to follow 20c3, for example `Section 20c4: Turn-down form` and `Section 20c5: Turn-down recipient toggle`. These are comments only, so no row count or doc anchor changes.
+- **resolved_by:** 
