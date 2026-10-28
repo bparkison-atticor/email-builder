@@ -1502,6 +1502,84 @@ const templates = {
       <p style="margin:0;">2 Lakeshore Center, Suite 3, Bridgewater, MA 02324</p>
     `
   },
+  kechesLeadEsV2: {
+    name: "Keches Law Group (KLG) - ESP - Promotional v2",
+    layout: 'letterheadSM',
+    // Spanish-language clone of the Sweeney Merrigan letterhead format (same
+    // builder, buildLetterheadSMMjml, footer inside the card) with the Keches
+    // "Injury Attorneys" lockup and brand palette. The kechesLeadEs banner entry
+    // above is untouched. The CTA keeps the brand dark blue with white text.
+    ctaBackgroundColor: "#245280",
+    ctaTextColor: "#ffffff",
+    ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
+    ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
+    // No unsubscribeHtml / disclosureHtml on purpose (same contract as
+    // sweeneyMerrigan): the legal copy and the {{{unsubscribe}}} link come from
+    // letterhead.footer.legalHtml, rendered inside the card.
+    letterhead: {
+      // Brand guideline palette: PMS 541C dark blue, PMS 179-15C black, PMS 106-7C
+      // light blue, PMS 179-4C grey (footer.ruleColor). Brand green #3B8269 has no
+      // slot in this format. The logo file samples as #235280, one unit off the
+      // spec value used here.
+      colors: {
+        ink: "#245280",     // dark blue — card top/bottom border, 2px rule, headline, header phone, results link
+        text: "#333132",    // brand black — body copy, sign-off line, signature, proof line (letterheadSM-only token; defaults to ink)
+        accent: "#3279BB",  // light blue — 1px rule under the 2px one, footer dash, results-link underline
+        muted: "#6b6b6b",   // contact label, signature lines, legal block (brand grey #C3C4C6 is too light for 11px text)
+        canvas: "#EDF1F5"   // page background outside the white card: dark blue at ~8% over white
+      },
+      // 680x155 file (artwork 642x117, padding baked in); rendered at 240x55
+      // (its own aspect ratio) so Outlook desktop doesn't stretch it. Wider than
+      // SM's 200 because the lockup is short and wide. Served over https (the
+      // handed-over link was http://, same normalisation as the LR logo).
+      logoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/eec4956e-ae86-43f3-94ae-ee6742ba046d/680x155.png",
+      logoAlt: "Keches Law Injury Attorneys",
+      logoWidth: 240,
+      logoHeight: 55,
+      logoPlaceholder: "KLG logo",
+      logoHref: "https://kecheslaw.com/es/",
+      contactLabel: "Llame ahora",
+      phone: "(508) 403-7715",   // the Spanish / Portuguese line shown on kecheslaw.com/es/
+      signoff: "Atentamente,",
+      signature: "El equipo de Keches Law",
+      // Lines under the signature; phone numbers auto-link. No logo here by design.
+      signatureLines: [
+        "Keches Law Injury Attorneys",
+        "(508) 403-7715"
+      ],
+      // The in-card footer (buildLetterheadSMMjml). Fixed brand copy: no form fields.
+      // proofLine, linkLabel, recognizedLabel, signature and signatureLines pass
+      // through escapeHtml, so they hold literal UTF-8 characters, never &aacute;
+      // entities; only legalHtml is trusted HTML and keeps the entity convention.
+      footer: {
+        ruleColor: "#C3C4C6",   // brand grey — 1px rule between the signature and the footer
+        recognizedLabel: "Reconocido por",
+        // Hotlinked from kecheslaw.com for now (same stopgap as sweeneyMerrigan);
+        // swapping each url for a SendGrid CDN copy is a config-only edit. Every
+        // Keches award file carries a year (2024, 2023): refresh them when the firm
+        // supplies current badges. The Super Lawyers file is square (180x150), so it
+        // renders taller (43x36) than the two wide badges (30px tall); the row is
+        // vertically centred. width / height = each file's own aspect ratio.
+        badges: [
+          { url: "https://kecheslaw.com/wp-content/uploads/2023/09/keches-law-best-lawyers2024.png", alt: "Best Lawyers", width: 98, height: 30 },
+          { url: "https://kecheslaw.com/wp-content/uploads/2019/01/aaj.png", alt: "American Association for Justice", width: 92, height: 30 },
+          { url: "https://kecheslaw.com/wp-content/uploads/2023/05/boston-super-lawyers.png", alt: "Super Lawyers", width: 43, height: 36 }
+        ],
+        // Three sentences from kecheslaw.com/es/: dollars since 1986, 50 attorneys, no-fee promise.
+        proofLine: "Más de $3 mil millones ganados para nuestros clientes desde 1986. 50 abogados con experiencia. Sin honorarios a menos que ganemos.",
+        linkLabel: "Ver resultados",
+        linkUrl: "https://kecheslaw.com/es/verdicts-settlements/",
+        // Trusted config HTML (same contract as disclosureHtml). The kechesLeadEs
+        // lead-stage copy minus the firm blurb (its facts moved to proofLine); the
+        // unsubscribe link is last, uses colors.ink and is labelled in Spanish.
+        legalHtml: `
+          <p style="margin:0 0 6px 0;">Usted est&aacute; recibiendo este correo electr&oacute;nico porque se comunic&oacute; con Keches Law Group sobre un posible caso de {{CaseType.FriendlyName}}. Si ya no desea recibir estos mensajes, utilice el enlace para cancelar la suscripci&oacute;n que aparece a continuaci&oacute;n.</p>
+          <p style="margin:0 0 6px 0;">Este mensaje fue enviado a: {{Client.Email}}<br>Este mensaje fue enviado por: Keches Law Group, 2 Lakeshore Center, Suite 3, Bridgewater, MA 02324</p>
+          <p style="margin:0;"><a href="{{{unsubscribe}}}" style="color:#245280;text-decoration:underline;">Cancelar suscripci&oacute;n</a></p>
+        `
+      }
+    }
+  },
   lernerRowe: {
     name: "Lerner and Rowe (LR) - ENG - Promotional",
     bannerHtml: `<div style="padding:28px 0;"><img src="https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/699e1bba-1db6-4852-9378-b6664f350b89/536x193.png" alt="Lerner and Rowe Injury Attorneys" width="322" style="display:block;margin:0 auto;width:322px;max-width:70%;height:auto;border:0;" /></div>`,
@@ -1684,7 +1762,7 @@ const templates = {
       signature: "The Sweeney Merrigan Team",
       // Lines under the signature; phone numbers auto-link. No logo here by design.
       signatureLines: [
-        "Sweeney Merrigan Law, LLP",
+        "Sweeney Merrigan Personal Injury Lawyers",
         "(617) 391-9001"
       ],
       // The "2c" footer, rendered inside the card under the signature (buildLetterheadSMMjml).
@@ -1707,7 +1785,7 @@ const templates = {
         // Trusted config HTML (same contract as disclosureHtml). The unsubscribe link is last and uses colors.ink.
         legalHtml: `
           <p style="margin:0 0 6px 0;">You have received this email because you contacted Sweeney Merrigan to represent you in a potential {{CaseType.FriendlyName}} claim. If you no longer wish to receive these messages, please contact us immediately.</p>
-          <p style="margin:0 0 6px 0;">This message was sent to: {{Client.Email}}<br>This message was sent by: Sweeney Merrigan Law, LLP, 268 Summer Street, LL, Boston, MA 02210</p>
+          <p style="margin:0 0 6px 0;">This message was sent to: {{Client.Email}}<br>This message was sent by: Sweeney Merrigan Personal Injury Lawyers, 268 Summer Street, LL, Boston, MA 02210</p>
           <p style="margin:0;"><a href="{{{unsubscribe}}}" style="color:#1A1818;text-decoration:underline;">Unsubscribe</a></p>
         `
       }
@@ -3953,7 +4031,10 @@ function buildLetterheadSMMjml(tpl, content) {
   const badgeRow = buildLetterheadBadgeRow(tpl);
   // lh-pad narrows the side padding under MJML's 480px breakpoint (mj-style below).
   const sidePad = '32px';
-  const bodyOpts = { fontSize: '17px', color: c.ink, padding: '0 0 16px 0', blockMargin: 16 };
+  // Running text (body copy, sign-off, signature, proof line) takes colors.text
+  // when the entry sets it; ink stays on the bars, rules, headline, phone and links.
+  const text = c.text || c.ink;
+  const bodyOpts = { fontSize: '17px', color: text, padding: '0 0 16px 0', blockMargin: 16 };
 
   const headline = content.headline
     ? `          <mj-text padding="0 0 20px 0" font-family="${LETTERHEAD_SERIF}" font-size="30px" font-weight="400" line-height="1.25" color="${c.ink}">${escapeHtml(content.headline)}</mj-text>\n`
@@ -3985,7 +4066,7 @@ function buildLetterheadSMMjml(tpl, content) {
     </mj-style>
     <mj-attributes>
       <mj-all font-family="${LETTERHEAD_SERIF}" />
-      <mj-text font-size="17px" line-height="1.55" color="${c.ink}" />
+      <mj-text font-size="17px" line-height="1.55" color="${text}" />
       <mj-button font-family="${DEFAULT_FONT}" font-size="16px" font-weight="600" border-radius="4px" inner-padding="14px 28px" />
     </mj-attributes>
   </mj-head>
@@ -4006,10 +4087,10 @@ function buildLetterheadSMMjml(tpl, content) {
         <mj-column>
 ${headline}${richTextToMjText(content.bodyAboveHtml, tpl, bodyOpts)}
 ${buildCtaBlock(content.cta, tpl)}${richTextToMjText(content.bodyBelowHtml, tpl, bodyOpts)}
-${signoffLine}          <mj-text padding="${signaturePad}" font-size="20px" font-weight="700" line-height="1.3" color="${c.ink}">${escapeHtml(l.signature)}</mj-text>
+${signoffLine}          <mj-text padding="${signaturePad}" font-size="20px" font-weight="700" line-height="1.3" color="${text}">${escapeHtml(l.signature)}</mj-text>
 ${signatureLines}
           <mj-divider padding="32px 0 20px 0" border-width="1px" border-color="${f.ruleColor}" />
-${badgeRow ? '          ' + badgeRow + '\n' : ''}          <mj-text padding="18px 0 0 0" font-size="15px" line-height="1.5" color="${c.ink}">${escapeHtml(f.proofLine)}</mj-text>
+${badgeRow ? '          ' + badgeRow + '\n' : ''}          <mj-text padding="18px 0 0 0" font-size="15px" line-height="1.5" color="${text}">${escapeHtml(f.proofLine)}</mj-text>
           <mj-text padding="8px 0 0 0" font-family="${DEFAULT_FONT}" font-size="12px" line-height="1.4"><a href="${escapeHtml(f.linkUrl)}" target="_blank" rel="noopener noreferrer" style="color:${c.ink};text-decoration:none;border-bottom:1px solid ${c.accent};padding-bottom:1px;">${escapeHtml(f.linkLabel)}</a></mj-text>
           <mj-divider padding="28px 0 12px 0" width="28px" align="left" border-width="2px" border-color="${c.accent}" />
           <mj-text padding="0 0 28px 0" font-family="${DEFAULT_FONT}" font-size="11px" line-height="1.6" color="${c.muted}">
@@ -7182,11 +7263,11 @@ function renderTestHarness() {
       description: 'The letterhead keeps the standard CTA module between the two body fields, through the shared buildCtaBlock.',
     },
     {
-      label: 'Sign-off: Sincerely, / The Sweeney Merrigan Team / Sweeney Merrigan Law, LLP / auto-linked phone — the header logo is the only <img> above the footer rule; the footer adds exactly the three badges',
+      label: 'Sign-off: Sincerely, / The Sweeney Merrigan Team / Sweeney Merrigan Personal Injury Lawyers / auto-linked phone — the header logo is the only <img> above the footer rule; the footer adds exactly the three badges',
       check() {
         const m = lhMjml();
         const sig = m.slice(m.indexOf('Sincerely,'));
-        return m.includes('Sincerely,') && sig.includes('The Sweeney Merrigan Team') && sig.includes('Sweeney Merrigan Law, LLP')
+        return m.includes('Sincerely,') && sig.includes('The Sweeney Merrigan Team') && sig.includes('Sweeney Merrigan Personal Injury Lawyers')
           && (sig.match(lhPhoneLink) || []).length === 1 && (m.match(/<img /g) || []).length === 4
           && (m.slice(0, m.indexOf('border-color="#E6E2DC"')).match(/<img /g) || []).length === 1
           && m.indexOf('<img ') < m.indexOf('Sincerely,');
@@ -7226,7 +7307,7 @@ function renderTestHarness() {
       description: 'Same only-when-empty policy as the referral defaults. The live field is restored afterwards; no input event fires, so nothing re-renders.',
     },
     {
-      label: 'Footer inside the card: 28px accent dash, then the 11px muted legal block — lead-stage {{CaseType.FriendlyName}} disclosure, sent to {{Client.Email}} / sent by Sweeney Merrigan Law, LLP, 268 Summer Street, LL, Boston, MA 02210 — with an ink {{{unsubscribe}}} link last',
+      label: 'Footer inside the card: 28px accent dash, then the 11px muted legal block — lead-stage {{CaseType.FriendlyName}} disclosure, sent to {{Client.Email}} / sent by Sweeney Merrigan Personal Injury Lawyers, 268 Summer Street, LL, Boston, MA 02210 — with an ink {{{unsubscribe}}} link last',
       check() {
         const m = lhMjml();
         const c = lhTpl.letterhead.colors;
@@ -7237,7 +7318,7 @@ function renderTestHarness() {
         if (!(lastSig > 0 && lastSig < dash && dash < legal)) return false;
         const legalTxt = card.slice(legal);
         return legalTxt.includes('{{CaseType.FriendlyName}}')
-          && legalTxt.includes('This message was sent to: {{Client.Email}}<br>This message was sent by: Sweeney Merrigan Law, LLP, 268 Summer Street, LL, Boston, MA 02210')
+          && legalTxt.includes('This message was sent to: {{Client.Email}}<br>This message was sent by: Sweeney Merrigan Personal Injury Lawyers, 268 Summer Street, LL, Boston, MA 02210')
           && legalTxt.indexOf('{{Client.Email}}') < legalTxt.indexOf('{{{unsubscribe}}}')
           && legalTxt.includes(`<a href="{{{unsubscribe}}}" style="color:${c.ink};text-decoration:underline;">Unsubscribe</a>`)
           && (m.match(/\{\{\{unsubscribe\}\}\}/g) || []).length === 1;
@@ -7451,6 +7532,89 @@ function renderTestHarness() {
           && !m.includes('Sweeney') && !m.includes('(617) 391-9001') && !m.includes('Boston');
       },
       description: 'A clone must carry its own brand everywhere: footer, sign-off, header phone.',
+    },
+  ]);
+
+  // --- Section 20c2: Keches Law Group (KLG) ESP v2 — second letterheadSM entry ---
+  harnessSection(body, 'Letterhead template — Keches Law Group (KLG) ESP v2 (letterheadSM)');
+  const klgV2 = templates.kechesLeadEsV2;
+  const klgContent = { ...lhContent, signoff: 'Atentamente,', cta: { on: true, text: 'Llame <ahora>', href: 'tel:5084037715', isPhone: true, microcopyHtml: '' } };
+  const klgV2Mjml = () => buildLetterheadSMMjml(klgV2, klgContent);
+  const klgPhoneLink = /<a [^>]*href="tel:5084037715"[^>]*>\(508\) 403-7715<\/a>/g;
+  renderPredicateFixtures(body, [
+    {
+      label: 'kechesLeadEsV2 is in the template picker as Keches Law Group (KLG) - ESP - Promotional v2, layout letterheadSM with no unsubscribeHtml / disclosureHtml; the kechesLeadEs banner entry beside it is untouched',
+      check() {
+        const es = templates.kechesLeadEs;
+        return isLetterheadLayout(klgV2) && isLetterheadSMLayout(klgV2)
+          && !('unsubscribeHtml' in klgV2) && !('disclosureHtml' in klgV2) && !('bannerHtml' in klgV2)
+          && [...templateSelect.options].some(o => o.value === 'kechesLeadEsV2' && o.textContent === 'Keches Law Group (KLG) - ESP - Promotional v2')
+          && !('layout' in es) && es.bannerHtml.includes('1b228a4f-9664-4913-bc4d-03fc799814dd/600x149.png') && es.unsubscribeHtml === DEFAULT_UNSUBSCRIBE;
+      },
+      description: 'The picker is built from the templates map, so the entry must exist with exactly this display name and the letterheadSM layout flag; its legal copy lives in letterhead.footer like sweeneyMerrigan. The original ESP banner entry keeps its banner, layout-less shape and shared unsubscribe.',
+    },
+    {
+      label: 'KLG v2 compiles with zero MJML errors; header has the CDN lockup (240x55, linked to kecheslaw.com/es/), "Llame ahora" and a tel: link to (508) 403-7715; sign-off is El equipo de Keches Law / Keches Law Injury Attorneys / auto-linked phone; the logo is the only <img> above the footer rule and the email has exactly four',
+      check() {
+        const m = klgV2Mjml();
+        const header = m.slice(0, m.indexOf('<mj-divider'));
+        const sig = m.slice(m.indexOf('Atentamente,'));
+        return mjml2html(m, { validationLevel: 'soft' }).errors.length === 0
+          && header.includes('eec4956e-ae86-43f3-94ae-ee6742ba046d/680x155.png') && header.includes('width="240" height="55"')
+          && header.includes('href="https://kecheslaw.com/es/"') && header.includes('>Llame ahora</div>')
+          && (header.match(klgPhoneLink) || []).length === 1 && (header.match(/<img /g) || []).length === 1
+          && (sig.match(klgPhoneLink) || []).length === 1
+          && sig.includes('>El equipo de Keches Law</mj-text>') && sig.includes('Keches Law Injury Attorneys')
+          && sig.indexOf('El equipo de Keches Law') < sig.indexOf('Keches Law Injury Attorneys')
+          && (m.match(/<img /g) || []).length === 4;
+      },
+      description: 'Same letterhead format as Sweeney Merrigan with the Keches "Injury Attorneys" lockup from the SendGrid CDN (https, not the handed-over http URL). Four images: the header logo and the three footer badges.',
+    },
+    {
+      label: 'KLG v2 palette from the brand guidelines: ink #245280 on the 5px bars, 2px rule and headline; text #333132 on body copy, sign-off, signature and proof line; accent #3279BB on the 1px rule and footer dash; canvas #EDF1F5; footer rule #C3C4C6; CTA #245280 with white text. sweeneyMerrigan sets no text token and keeps #1A1818 body copy',
+      check() {
+        const m = klgV2Mjml();
+        const c = klgV2.letterhead.colors;
+        const sm = lhMjml();
+        return c.ink === '#245280' && c.text === '#333132' && c.accent === '#3279BB' && c.muted === '#6b6b6b' && c.canvas === '#EDF1F5' && klgV2.letterhead.footer.ruleColor === '#C3C4C6'
+          && m.includes('<mj-text font-size="17px" line-height="1.55" color="#333132" />')
+          && m.includes('font-size="30px" font-weight="400" line-height="1.25" color="#245280">Headline &lt;probe&gt;</mj-text>')
+          && m.includes('line-height="1.3" color="#333132">El equipo de Keches Law</mj-text>')
+          && m.includes('font-size="15px" line-height="1.5" color="#333132">Más de $3 mil millones')
+          && !m.includes('color="#333132">Headline') && !m.includes('color="#333132">(508)')
+          && !('text' in lhTpl.letterhead.colors) && sm.includes('<mj-text font-size="17px" line-height="1.55" color="#1A1818" />') && sm.includes('line-height="1.3" color="#1A1818">The Sweeney Merrigan Team</mj-text>')
+          && m.includes('<mj-body background-color="#EDF1F5">')
+          && m.includes('border-top="5px solid #245280" border-bottom="5px solid #245280"')
+          && m.includes('border-width="2px" border-color="#245280"') && m.includes('border-width="1px" border-color="#3279BB"')
+          && m.includes('border-width="1px" border-color="#C3C4C6"')
+          && m.includes('width="28px" align="left" border-width="2px" border-color="#3279BB"')
+          && m.includes('background-color="#245280" color="#ffffff"');
+      },
+      description: 'PMS 541C dark blue is the ink (the logo is one-colour, so the bars match it); PMS 179-15C black is the running text via the optional colors.text token that buildLetterheadSMMjml falls back to ink for; PMS 106-7C light blue is the accent, PMS 179-4C grey is the footer rule. Brand green has no slot in this format.',
+    },
+    {
+      label: 'KLG v2 footer: "Reconocido por" + Best Lawyers 98x30, AAJ 92x30 and Super Lawyers 43x36 hotlinked from kecheslaw.com; the kecheslaw.com/es/ proof line; "Ver resultados" to the ESP results page; Bridgewater legal block with {{CaseType.FriendlyName}}, "a continuación" and an ink Cancelar suscripción {{{unsubscribe}}} link last; nothing from the Sweeney Merrigan entry leaks in',
+      check() {
+        const m = klgV2Mjml();
+        const f = klgV2.letterhead.footer;
+        const badge = (file, alt, w, h) => m.includes(`<img src="https://kecheslaw.com/wp-content/uploads/${file}" alt="${alt}" width="${w}" height="${h}" style="display:block;width:${w}px;height:${h}px;border:0;`);
+        const link = m.indexOf('<a href="https://kecheslaw.com/es/verdicts-settlements/" target="_blank" rel="noopener noreferrer" style="color:#245280;text-decoration:none;border-bottom:1px solid #3279BB;padding-bottom:1px;">Ver resultados</a>');
+        const legal = m.indexOf('Usted est&aacute; recibiendo este correo electr&oacute;nico porque se comunic&oacute; con Keches Law Group sobre un posible caso de {{CaseType.FriendlyName}}');
+        const unsub = m.indexOf('<a href="{{{unsubscribe}}}" style="color:#245280;text-decoration:underline;">Cancelar suscripci&oacute;n</a>');
+        return f.badges.length === 3
+          && m.includes('>Reconocido por</td>')
+          && badge('2023/09/keches-law-best-lawyers2024.png', 'Best Lawyers', 98, 30)
+          && badge('2019/01/aaj.png', 'American Association for Justice', 92, 30)
+          && badge('2023/05/boston-super-lawyers.png', 'Super Lawyers', 43, 36)
+          && m.includes('>Más de $3 mil millones ganados para nuestros clientes desde 1986. 50 abogados con experiencia. Sin honorarios a menos que ganemos.</mj-text>')
+          && link > 0 && legal > link && unsub > legal
+          && m.includes('que aparece a continuaci&oacute;n.') && !m.includes('aparece arriba')
+          && m.includes('Este mensaje fue enviado por: Keches Law Group, 2 Lakeshore Center, Suite 3, Bridgewater, MA 02324')
+          && m.includes('{{Client.Email}}') && m.indexOf('{{{unsubscribe}}}') === m.lastIndexOf('{{{unsubscribe}}}')
+          && !m.includes('Sweeney') && !m.includes('(617) 391-9001') && !m.includes('Boston') && !m.includes('sweeneymerrigan.com')
+          && !m.includes('Recognized by') && !m.includes('See case results') && !m.includes('>Unsubscribe<');
+      },
+      description: 'A clone must carry its own brand everywhere: badges, proof line, results link, legal block and unsubscribe label. The proof line is escaped by the builder, so its accented characters are literal UTF-8, not entities; the trusted legalHtml keeps the entity convention of the other ESP entries.',
     },
   ]);
 
