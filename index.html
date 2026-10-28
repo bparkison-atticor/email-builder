@@ -7979,11 +7979,12 @@ function renderTestHarness() {
       description: 'The four class hooks drive the 480px stack rules; they must survive MJML compilation.',
     },
     {
-      label: 'turn-down panel field values are 17px bold (line-height 1.5), one per field row (3 for A, 4 for B), and the panel has no 19px',
+      label: 'turn-down panel field values are 17px bold (line-height 1.5), one per field row (2 for A, 3 for B; Status stays regular weight), and the panel has no 19px',
       check() {
         const sz = 'font-size:17px;font-weight:700;line-height:1.5;';
         const pa = buildTurndownPanel(tdTpl, tdA.scopeHtml, false), pb = buildTurndownPanel(tdTpl, tdB.scopeHtml, true);
-        return tdCount(pa, sz) === 3 && tdCount(pb, sz) === 4 && !pa.includes('font-size:19px') && !pb.includes('font-size:19px');
+        const st = 'font-size:17px;line-height:1.5;';
+        return tdCount(pa, sz) === 2 && tdCount(pb, sz) === 3 && tdCount(pa, st) === 1 && tdCount(pb, st) === 1 && !pa.includes('font-size:19px') && !pb.includes('font-size:19px');
       },
       description: 'Field values match the 17px turn-down body text; labels stay 13px and the status row stays regular weight.',
     },
