@@ -323,6 +323,7 @@
   .form-panel.partner-mode > .seg:not(.seg-mode):not(.seg-partner):not(.seg-test) { display: none; }
   .seg-promo .seg-head .module-toggle { margin-left: auto; }
   .seg-referral .seg-head .module-toggle { margin-left: auto; }
+  .seg-turndown .seg-head .module-toggle { margin-left: auto; }
   .seg-head {
     display: flex;
     align-items: center;
@@ -772,6 +773,15 @@
         <input type="text" id="headline" aria-label="Headline" placeholder="e.g. Your free case review is one call away" />
         <div class="hint">Large serif heading under the letterhead, above the body. Leave it empty to skip it.</div>
       </div>
+    </div>
+
+    <div class="seg seg-turndown" id="recipientSeg" hidden>
+      <div class="seg-head">
+        <span class="seg-title">Recipient</span>
+        <span class="seg-tag">turn-down</span>
+        <!-- The "On behalf of someone else" toggle is appended here by JS (recipientToggle). -->
+      </div>
+      <div class="hint" id="recipientHint">Off: the recipient is the injured party (Case type, Injured party, Status). On: they contacted us on someone else's behalf, which adds the Relationship row. Flipping it replaces the opening, scope and closing copy with that version's default.</div>
     </div>
 
     <div class="seg" id="bodyAboveSeg">
@@ -2873,6 +2883,7 @@ Object.entries(templates)
 const els = {
   template: templateSelect,
   scopeSeg: document.getElementById('scopeSeg'),
+  recipientSeg: document.getElementById('recipientSeg'),
   promoSeg: document.querySelector('.seg-promo'),
   preheader: document.getElementById('preheader'),
   preheaderCount: document.getElementById('preheaderCount'),
@@ -4294,7 +4305,11 @@ function buildTurndownPanel(tpl, scopeHtml, onBehalf) {
           </mj-table>`;
 }
 
-// The only DOM read in the turn-down path. TASK-064 replaces the onBehalf source.
+// Mirrors the Recipient toggle (same reason as calloutEnabled: createModuleToggle fires
+// onChange during construction, before recipientToggle exists).
+let turndownOnBehalf = false;
+
+// The only DOM read in the turn-down path.
 function readTurndownContent(tpl) {
   return {
     preheader: (els.preheader.value || '').trim(),
@@ -4302,8 +4317,23 @@ function readTurndownContent(tpl) {
     openingHtml: bodyAboveQuill.root.innerHTML,
     scopeHtml: turndownScopeQuill.root.innerHTML,
     closingHtml: bodyBelowQuill.root.innerHTML,
-    onBehalf: false,
+    onBehalf: turndownOnBehalf,
   };
+}
+
+// Pure. The default copy block for the A (self) or B (on behalf) variant.
+function turndownVariantDefaults(tpl, onBehalf) {
+  const d = tpl.turndown.defaults;
+  return (onBehalf ? d.onBehalf : d.self) || {};
+}
+
+// Always overwrites the opening, scope and closing editors with the variant's defaults
+// (the Recipient toggle's flip; unlike seedTurndownDefaults it does not check for typed copy).
+function applyTurndownVariantDefaults(tpl, onBehalf) {
+  const d = turndownVariantDefaults(tpl, onBehalf);
+  setRichEditorHtml(bodyAboveQuill, d.openingHtml);
+  setRichEditorHtml(turndownScopeQuill, d.scopeHtml);
+  setRichEditorHtml(bodyBelowQuill, d.closingHtml);
 }
 
 // Pure. `content` is the shape readTurndownContent() returns. No headline, CTA, title or
@@ -7041,13 +7071,13 @@ function renderTestHarness() {
       // needle literals here is safe: this function's own body is excluded
       // from prodSrc by construction (see the prodSrc build above), so a
       // literal here can never satisfy the check it grades.
-      const PROD_NEEDLE_FLOORS = { "createModuleToggle('": 6 };
+      const PROD_NEEDLE_FLOORS = { "createModuleToggle('": 7 };
       for (const [needle, floor] of Object.entries(PROD_NEEDLE_FLOORS)) {
         const actualCount = countIn(prodSrc, needle);
         fixtures.push({
           label: needle + ': at least ' + floor + ' production call sites (found ' + actualCount + ')',
           check: () => seen.has(needle) && actualCount >= floor,
-          description: 'Six production callers are expected for this needle: CTA, Promo, Callout, Steps, Test data, and Dark mode. A FAIL below the floor means a caller was deleted — lower the value in PROD_NEEDLE_FLOORS in the same commit if the removal was deliberate. A FAIL because the needle is no longer a doc anchor at all means it was pruned from the docs — remove this table entry in that case instead.',
+          description: 'Seven production callers are expected for this needle: CTA, Promo, Callout, Steps, Test data, Dark mode, and Recipient. A FAIL below the floor means a caller was deleted — lower the value in PROD_NEEDLE_FLOORS in the same commit if the removal was deliberate. A FAIL because the needle is no longer a doc anchor at all means it was pruned from the docs — remove this table entry in that case instead.',
         });
       }
 
@@ -8043,7 +8073,7 @@ function renderTestHarness() {
       check() {
         const l = templateFormLayout(templates.lernerRoweTurnDown, false, false);
         const want = { ctaSegHidden: true, calloutSegHidden: true, stepsSegHidden: true, headlineSegHidden: true, signoffSegHidden: false,
-          bodyAboveSegHidden: false, bodyBelowSegHidden: false, newsletterSegHidden: true, scopeSegHidden: false, promoSegHidden: true,
+          bodyAboveSegHidden: false, bodyBelowSegHidden: false, newsletterSegHidden: true, scopeSegHidden: false, promoSegHidden: true, recipientSegHidden: false,
           bodyAboveTag: 'opening', bodyBelowTag: 'closing' };
         if (JSON.stringify(Object.keys(want).sort()) !== JSON.stringify(Object.keys(l).sort())) return false;
         if (!Object.keys(want).every(k => l[k] === want[k])) return false;
@@ -8129,6 +8159,72 @@ function renderTestHarness() {
         }
       },
       description: 'Sets the select value without dispatching change, so no render/seed runs; the failure path returns before copyTextToClipboard. Restores template, opening copy and error banner in finally.',
+    },
+  ]);
+
+  // --- Section 20c-3: Turn-down recipient toggle (TASK-064) ---
+  harnessSection(body, 'Turn-down recipient toggle (A / B)');
+  renderPredicateFixtures(body, [
+    {
+      label: 'turndownVariantDefaults returns defaults.self for false and defaults.onBehalf for true (B opening has "case for {{InjuredParty.First}}", A has "about your {{CaseType.FriendlyName}} case")',
+      check() {
+        const tpl = templates.lernerRoweTurnDown;
+        const a = turndownVariantDefaults(tpl, false), b = turndownVariantDefaults(tpl, true);
+        return a === tpl.turndown.defaults.self && b === tpl.turndown.defaults.onBehalf
+          && b.openingHtml.includes('case for {{InjuredParty.First}}') && a.openingHtml.includes('about your {{CaseType.FriendlyName}} case');
+      },
+      description: 'Pure helper: the variant picks the defaults block.',
+    },
+    {
+      label: 'applyTurndownVariantDefaults overwrites all three editors (typed copy replaced by B, then A)',
+      check() {
+        const tpl = templates.lernerRoweTurnDown;
+        const qs = [bodyAboveQuill, turndownScopeQuill, bodyBelowQuill];
+        const saved = qs.map(q => q.root.innerHTML);
+        try {
+          qs.forEach(q => q.setContents(q.clipboard.convert({ html: '<p>Typed</p>' }), 'silent'));
+          applyTurndownVariantDefaults(tpl, true);
+          const bOk = bodyAboveQuill.root.innerHTML.includes('case for {{InjuredParty.First}}')
+            && turndownScopeQuill.root.innerHTML.includes('If you or {{InjuredParty.First}} have another case')
+            && bodyBelowQuill.root.innerHTML.includes('This does not mean {{InjuredParty.First}}')
+            && qs.every(q => !q.root.innerHTML.includes('Typed'));
+          if (!bOk) return false;
+          applyTurndownVariantDefaults(tpl, false);
+          return bodyAboveQuill.root.innerHTML.includes('about your {{CaseType.FriendlyName}} case')
+            && turndownScopeQuill.root.innerHTML.includes('If you have another case with Lerner')
+            && bodyBelowQuill.root.innerHTML.includes('This does not mean you don')
+            && qs.every(q => !q.root.innerHTML.includes('InjuredParty.First'));
+        } finally {
+          qs.forEach((q, i) => q.setContents(q.clipboard.convert({ html: saved[i] }), 'silent'));
+        }
+      },
+      description: 'Mutates the three live editors; each is saved and restored silently in finally.',
+    },
+    {
+      label: 'DOM: #recipientSeg carries the recipient toggle (role=switch) in its head and is hidden unless a turn-down template is selected',
+      check() {
+        const seg = document.getElementById('recipientSeg');
+        const t = seg && seg.querySelector('.seg-head .module-toggle');
+        return !!t && t.getAttribute('role') === 'switch' && seg.hidden === !isTurndownLayout(templates[els.template.value]);
+      },
+      description: 'Read-only DOM row.',
+    },
+    {
+      label: 'recipient toggle never writes emailBuilder.module.turndownOnBehalf',
+      check() { return localStorage.getItem('emailBuilder.module.turndownOnBehalf') === null; },
+      description: 'persist=false: the variant is session-only. Reads localStorage directly, per the harness convention for persistence probes.',
+    },
+    {
+      label: 'readTurndownContent().onBehalf mirrors the toggle',
+      check() { return readTurndownContent(templates.lernerRoweTurnDown).onBehalf === recipientToggle.isOn(); },
+      description: 'The variant reaches the pure builder only through the content object.',
+    },
+    {
+      label: 'templateFormLayout: recipientSegHidden is false only for turn-down templates',
+      check() {
+        return Object.keys(templates).every(k => templateFormLayout(templates[k], true, true).recipientSegHidden === !isTurndownLayout(templates[k]));
+      },
+      description: 'Covers every template key, so no other form gains the Recipient segment.',
     },
   ]);
 
@@ -11189,14 +11285,14 @@ function templateFormLayout(tpl, calloutOn, stepsOn) {
     return { ctaSegHidden: true, calloutSegHidden: true, stepsSegHidden: true,
              headlineSegHidden: true, signoffSegHidden: false,
              bodyAboveSegHidden: false, bodyBelowSegHidden: false, newsletterSegHidden: true,
-             scopeSegHidden: false, promoSegHidden: true,
+             scopeSegHidden: false, promoSegHidden: true, recipientSegHidden: false,
              bodyAboveTag: 'opening', bodyBelowTag: 'closing' };
   }
   if (isNewsletterLayout(tpl)) {
     return { ctaSegHidden: true, calloutSegHidden: true, stepsSegHidden: true,
              headlineSegHidden: true, signoffSegHidden: true,
              bodyAboveSegHidden: true, bodyBelowSegHidden: true, newsletterSegHidden: false,
-             scopeSegHidden: true, promoSegHidden: false,
+             scopeSegHidden: true, promoSegHidden: false, recipientSegHidden: true,
              bodyAboveTag: 'above CTA', bodyBelowTag: 'below CTA' };
   }
   if (!isReferralLayout(tpl)) {
@@ -11205,7 +11301,7 @@ function templateFormLayout(tpl, calloutOn, stepsOn) {
     return { ctaSegHidden: false, calloutSegHidden: true, stepsSegHidden: true,
              headlineSegHidden: !isLetterheadLayout(tpl), signoffSegHidden: !isLetterheadLayout(tpl),
              bodyAboveSegHidden: false, bodyBelowSegHidden: false, newsletterSegHidden: true,
-             scopeSegHidden: true, promoSegHidden: false,
+             scopeSegHidden: true, promoSegHidden: false, recipientSegHidden: true,
              bodyAboveTag: 'above CTA', bodyBelowTag: 'below CTA' };
   }
   const avail = referralModuleAvailability(tpl.referral);
@@ -11220,6 +11316,7 @@ function templateFormLayout(tpl, calloutOn, stepsOn) {
     newsletterSegHidden: true,
     scopeSegHidden: true,
     promoSegHidden: false,
+    recipientSegHidden: true,
     bodyBelowSegHidden: !shown.callout && !shown.steps,
     bodyAboveTag: shown.callout ? 'above callout' : shown.steps ? 'above steps' : 'above sign-off',
     bodyBelowTag: 'above sign-off',
@@ -11239,6 +11336,7 @@ function syncTemplateFormLayout() {
   els.bodyAboveSeg.hidden = layout.bodyAboveSegHidden;
   els.newsletterSeg.hidden = layout.newsletterSegHidden;
   els.scopeSeg.hidden = layout.scopeSegHidden;
+  els.recipientSeg.hidden = layout.recipientSegHidden;
   els.promoSeg.hidden = layout.promoSegHidden;
   els.bodyAboveTag.textContent = layout.bodyAboveTag;
   els.bodyBelowTag.textContent = layout.bodyBelowTag;
@@ -11254,7 +11352,7 @@ function applyTemplateLayout() {
   syncTemplateFormLayout();
   if (isReferralLayout(tpl) && tpl.referral.defaults) seedReferralDefaults(tpl.referral.defaults);
   if (isLetterheadLayout(tpl)) seedLetterheadDefaults(tpl.letterhead);
-  if (isTurndownLayout(tpl)) seedTurndownDefaults(tpl);
+  if (isTurndownLayout(tpl)) seedTurndownDefaults(tpl, turndownOnBehalf);
   syncDestinationUi();
 }
 
@@ -11291,13 +11389,13 @@ function seedReferralDefaults(defaults) {
   fill(els.calloutNote, defaults.calloutNote);
   els.referralSteps.forEach((el, i) => fill(el, (defaults.steps || [])[i]));
 }
-// Seeds the turn-down copy from tpl.turndown.defaults (self variant unless onBehalf).
+// Seeds the turn-down copy from the current variant's defaults (turndownVariantDefaults).
 // Policy matches seedLetterheadDefaults: fill only what is empty, so a template switch never
 // overwrites typed copy. The single exception is a Sign-off that still holds some template's
 // seeded default (e.g. "Sincerely," from LR v2), which is not typed copy.
 function seedTurndownDefaults(tpl, onBehalf = false) {
   const t = tpl.turndown;
-  const d = (onBehalf ? t.defaults.onBehalf : t.defaults.self) || {};
+  const d = turndownVariantDefaults(tpl, onBehalf);
   [[bodyAboveQuill, d.openingHtml], [turndownScopeQuill, d.scopeHtml], [bodyBelowQuill, d.closingHtml]].forEach(([q, html]) => {
     if (!hasRichHtml(q.root.innerHTML)) setRichEditorHtml(q, html);
   });
@@ -11607,6 +11705,20 @@ function onStepsToggle(isOn) {
 }
 const stepsToggle = createModuleToggle('steps', 'Steps', true, onStepsToggle);
 document.querySelector('#stepsSeg .seg-head').appendChild(stepsToggle.element);
+
+// Turn-down Recipient toggle (A self / B on behalf). Non-persisting by decision (persist=false):
+// the variant resets to A on every load and nothing is written to localStorage. The
+// construction-time onChange call has changed === false, so it never overwrites copy; a real
+// flip always replaces opening, scope and closing with the new variant's defaults.
+function onRecipientToggle(isOn) {
+  const changed = isOn !== turndownOnBehalf;
+  turndownOnBehalf = isOn;
+  const tpl = templates[els.template.value];
+  if (changed && isTurndownLayout(tpl)) applyTurndownVariantDefaults(tpl, isOn);
+  scheduleRender();
+}
+const recipientToggle = createModuleToggle('turndownOnBehalf', 'On behalf of someone else', false, onRecipientToggle, false);
+document.querySelector('#recipientSeg .seg-head').appendChild(recipientToggle.element);
 
 // clearPromoFields — empties the three promo inputs on every load.
 // Toggle state (localStorage) is intentionally NOT touched — only field values reset.

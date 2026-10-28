@@ -45,6 +45,7 @@ Picking **Lerner & Rowe (LR) - ENG - Turn Down** hides the CTA, Headline, Callou
 
 - **Opening** and **Closing** (the two body editors, relabelled), plus an optional **Scope paragraph** (bold, italic and link only), which is shown under the rule inside the summary panel. Bold its first sentence; leave it empty to drop the rule and the paragraph.
 - **Sign-off** and the **preheader**.
+- **Recipient** toggle ("On behalf of someone else"). Off (the default) means the recipient is the injured party. On means they contacted the firm on someone else's behalf, which adds a **Relationship** row to the summary panel. It resets to off every time you reload the page. Flipping it replaces the opening, scope and closing copy with that version's default wording, even over copy you have typed; flipping it is also the way to reset the copy to the defaults.
 
 Selecting the template fills any empty opening, scope, closing and preheader field with the default wording, and sets the Sign-off to "Take care,". The rule is fill-only-if-empty: copy you have already typed is never overwritten. The one exception is a Sign-off that still holds another template's default (for example "Sincerely,"), which is replaced. Copy HTML requires only the opening copy. Switching back to a promotional template does not clear the seeded copy.
 
