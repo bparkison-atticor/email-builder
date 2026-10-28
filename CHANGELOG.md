@@ -13,7 +13,7 @@
 - Turn-down form: `templateFormLayout()` has a turn-down branch that hides the CTA, Headline, Callout, Steps, Newsletter and Gmail Promo segments, shows both body editors (tagged "opening" / "closing"), Sign-off and the new `#scopeSeg`; every other layout returns `scopeSegHidden: true` and `promoSegHidden: false`.
 - Scope editor: `turndownScopeQuill` (built by `createRichEditor`, bold/italic/link only) in `#scopeSeg` feeds the panel's scope paragraph through `readTurndownContent()`; new `setRichEditorHtml()` seeds editors through the sanitizing mount path.
 - `seedTurndownDefaults(tpl, onBehalf)`, called from `applyTemplateLayout()`: fills empty opening / scope / closing editors, an empty preheader (and its char count) and the Sign-off ("Take care,"). Typed copy is never overwritten; the one exception is a Sign-off still equal to another template's seeded default.
-- Harness: new section "Turn-down form — templateFormLayout, scope editor and seeding" (4 rows); total is now 510 rows (was 502: +4 in the new section, +4 doc-anchor rows for the new `grep` anchors `id="scopeSeg"`, `function seedTurndownDefaults`, `turndownScopeQuill` and `function setRichEditorHtml`).
+- Harness: new section "Turn-down form — templateFormLayout, scope editor and seeding" (5 rows, including runCopyAction turn-down gating); total is now 511 rows (was 502: +5 in the new section, +4 doc-anchor rows for the new `grep` anchors `id="scopeSeg"`, `function seedTurndownDefaults`, `turndownScopeQuill` and `function setRichEditorHtml`).
 
 ### Changed
 - `runCopyAction()` skips the CTA and Gmail Promo checks for turn-down and asks for "opening copy" instead of "body copy"; `render()` no longer shows promo warnings for it.

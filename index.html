@@ -8105,6 +8105,31 @@ function renderTestHarness() {
       },
       description: 'Mutates live fields, so every one is saved and restored in finally.',
     },
+    {
+      label: 'runCopyAction turn-down gating: empty opening copy fails validation with exactly "Add opening copy" (no CTA/promo/body-copy wording) and never reaches the clipboard',
+      check() {
+        const savedTpl = els.template.value;
+        const savedHtml = bodyAboveQuill.root.innerHTML;
+        const savedErr = copyErrorEl.textContent, savedVisible = copyErrorEl.classList.contains('visible');
+        try {
+          els.template.value = 'lernerRoweTurnDown';
+          if (els.template.value !== 'lernerRoweTurnDown') return false;
+          bodyAboveQuill.setContents([], 'silent');
+          // The validation-failure path has no await before returning, so the error is set synchronously.
+          const p = runCopyAction();
+          p.catch(() => {});
+          return copyErrorEl.textContent === 'Add opening copy' && copyErrorEl.classList.contains('visible');
+        } finally {
+          clearTimeout(copyErrorTimer);
+          clearAllInvalid();
+          els.template.value = savedTpl;
+          bodyAboveQuill.setContents(bodyAboveQuill.clipboard.convert({ html: savedHtml }), 'silent');
+          copyErrorEl.textContent = savedErr;
+          copyErrorEl.classList.toggle('visible', savedVisible);
+        }
+      },
+      description: 'Sets the select value without dispatching change, so no render/seed runs; the failure path returns before copyTextToClipboard. Restores template, opening copy and error banner in finally.',
+    },
   ]);
 
   // --- Section 20d: Newsletter layout (IDEA-012) — wrapper ---
