@@ -11,7 +11,7 @@ files_owned:
   - CODE-PATTERNS.md
 files_readonly:
   - CLAUDE.md
-  - .soloflow/active/ideas/IDEA-014.md
+  - .soloflow/archive/ideas/IDEA-014.md
 acceptance_criteria:
   - criterion: "A #recipientSeg segment (shown only for turn-down templates) carries a toggle built by createModuleToggle('turndownOnBehalf', ..., false, onRecipientToggle, false); it starts off (variant A) on every load and never touches localStorage"
     verification: "grep -c \"createModuleToggle('turndownOnBehalf'\" index.html returns 1; harness rows 'DOM: #recipientSeg carries the recipient toggle' and 'recipient toggle never writes emailBuilder.module.turndownOnBehalf' show PASS"

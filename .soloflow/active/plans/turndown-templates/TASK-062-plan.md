@@ -11,7 +11,7 @@ files_owned:
   - CODE-PATTERNS.md
 files_readonly:
   - CLAUDE.md
-  - .soloflow/active/ideas/IDEA-014.md
+  - .soloflow/archive/ideas/IDEA-014.md
 acceptance_criteria:
   - criterion: "A template entry keyed lernerRoweTurnDown with name 'Lerner & Rowe (LR) - ENG - Turn Down' and layout 'turndown' exists in the templates map and appears in the picker"
     verification: "grep -c \"Lerner & Rowe (LR) - ENG - Turn Down\" index.html returns >= 1; the new Ctrl+Shift+T row 'lernerRoweTurnDown is in the template picker ...' shows PASS"

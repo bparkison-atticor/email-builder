@@ -11,7 +11,7 @@ files_owned:
   - CODE-PATTERNS.md
 files_readonly:
   - CLAUDE.md
-  - .soloflow/active/ideas/IDEA-014.md
+  - .soloflow/archive/ideas/IDEA-014.md
 acceptance_criteria:
   - criterion: "templateFormLayout(turndown) hides CTA, Headline, Callout, Steps, Newsletter and the Gmail Promo segment, shows both Body segments, Sign-off and the new #scopeSeg, and tags the body editors 'opening' / 'closing'; every other template returns scopeSegHidden true and promoSegHidden false"
     verification: "Harness row 'templateFormLayout: turn-down form' shows PASS; existing Section 19 / 20b / newsletter templateFormLayout rows still PASS"
