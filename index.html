@@ -303,6 +303,7 @@
   .seg.seg-promo { background: #f7f8fb; border-color: #e0e3ea; }
   .seg.seg-test { background: #fffaf0; border-color: #fde68a; }
   .seg.seg-referral { background: #f7f8fb; border-color: #e0e3ea; }
+  .seg.seg-turndown { background: #f7f8fb; border-color: #e0e3ea; }
   .seg-referral textarea { min-height: 64px; }
   .seg-referral textarea.invalid,
   .seg-referral textarea.invalid:focus {
@@ -781,6 +782,18 @@
       <div class="rich-editor-wrap">
         <div id="bodyAbove"></div>
       </div>
+    </div>
+
+    <!-- Scope paragraph is shown only for turn-down templates; templateFormLayout decides
+         (grep applyTemplateLayout) -->
+    <div class="seg seg-turndown" id="scopeSeg" hidden>
+      <div class="seg-head">
+        <span class="seg-title" id="scopeLabel">Scope paragraph</span>
+        <span class="seg-tag">in panel</span>
+        <span class="seg-desc">optional</span>
+      </div>
+      <div class="rich-editor-wrap compact" id="scopeEditorWrap"></div>
+      <div class="hint">Shown under the rule inside the summary panel. Bold the first sentence. Leave it empty to drop the rule and the paragraph.</div>
     </div>
 
     <!-- Callout and Steps are shown only for referral-layout templates whose config
@@ -2859,6 +2872,8 @@ Object.entries(templates)
 
 const els = {
   template: templateSelect,
+  scopeSeg: document.getElementById('scopeSeg'),
+  promoSeg: document.querySelector('.seg-promo'),
   preheader: document.getElementById('preheader'),
   preheaderCount: document.getElementById('preheaderCount'),
   ctaText: document.getElementById('ctaText'),
@@ -3119,6 +3134,19 @@ function createRichEditor(host, opts = {}) {
   q.setContents(q.clipboard.convert({ html: String(opts.html || '') }), 'silent');
   return q;
 }
+
+// Sanitizing mount path for programmatic seeding (Quill's clipboard converter drops
+// anything outside the editor's formats). Source 'api' so text-change re-renders.
+function setRichEditorHtml(q, html) {
+  q.setContents(q.clipboard.convert({ html: String(html || '') }), 'api');
+}
+
+const turndownScopeQuill = createRichEditor(document.getElementById('scopeEditorWrap'), {
+  placeholder: 'Optional. One short paragraph inside the panel.',
+  labelledBy: 'scopeLabel',
+  toolbar: microcopyToolbar,
+  formats: microcopyFormats,
+});
 
 // Link modal close affordances
 document.getElementById('linkModalClose').addEventListener('click', closeLinkModal);
@@ -4266,14 +4294,13 @@ function buildTurndownPanel(tpl, scopeHtml, onBehalf) {
           </mj-table>`;
 }
 
-// The only DOM read in the turn-down path. TASK-063 and TASK-064 replace the scope and
-// onBehalf sources.
+// The only DOM read in the turn-down path. TASK-064 replaces the onBehalf source.
 function readTurndownContent(tpl) {
   return {
     preheader: (els.preheader.value || '').trim(),
     signoff: (els.signoff.value || '').trim(),
     openingHtml: bodyAboveQuill.root.innerHTML,
-    scopeHtml: tpl.turndown.defaults.self.scopeHtml,
+    scopeHtml: turndownScopeQuill.root.innerHTML,
     closingHtml: bodyBelowQuill.root.innerHTML,
     onBehalf: false,
   };
@@ -7708,11 +7735,13 @@ function renderTestHarness() {
       description: 'Form state reaches the pure builder only through the content object.',
     },
     {
-      label: 'DOM: #headlineSeg holds #headline, #signoffSeg holds #signoff; both are hidden unless a letterhead template is selected',
+      label: 'DOM: #headlineSeg holds #headline, #signoffSeg holds #signoff; Headline is shown only for letterhead templates, Sign-off for letterhead or turn-down',
       check() {
-        const letterhead = isLetterheadLayout(templates[els.template.value]);
+        const sel = templates[els.template.value];
+        const letterhead = isLetterheadLayout(sel);
+        const signoffShown = letterhead || isTurndownLayout(sel);
         return document.getElementById('headlineSeg').contains(els.headline) && document.getElementById('signoffSeg').contains(els.signoff)
-          && els.headlineSeg.hidden === !letterhead && els.signoffSeg.hidden === !letterhead;
+          && els.headlineSeg.hidden === !letterhead && els.signoffSeg.hidden === !signoffShown;
       },
       description: 'Read-only DOM row; the selected template is never changed here.',
     },
@@ -8003,6 +8032,78 @@ function renderTestHarness() {
         return !!SAMPLE_TEST_DATA.InjuredParty && SAMPLE_TEST_DATA.InjuredParty.First === 'Sofia' && SAMPLE_TEST_DATA.InjuredParty.Relationship === 'Child';
       },
       description: 'The preview substitutes {{InjuredParty.*}} tokens from the first-run sample data.',
+    },
+  ]);
+
+  // --- Section 20c-2: Turn-down form (TASK-063) ---
+  harnessSection(body, 'Turn-down form — templateFormLayout, scope editor and seeding');
+  renderPredicateFixtures(body, [
+    {
+      label: 'templateFormLayout: turn-down form hides CTA/Headline/Callout/Steps/Newsletter/Promo, shows Body segments, Sign-off and scope with opening/closing tags; every other template has scopeSegHidden true and promoSegHidden false',
+      check() {
+        const l = templateFormLayout(templates.lernerRoweTurnDown, false, false);
+        const want = { ctaSegHidden: true, calloutSegHidden: true, stepsSegHidden: true, headlineSegHidden: true, signoffSegHidden: false,
+          bodyAboveSegHidden: false, bodyBelowSegHidden: false, newsletterSegHidden: true, scopeSegHidden: false, promoSegHidden: true,
+          bodyAboveTag: 'opening', bodyBelowTag: 'closing' };
+        if (JSON.stringify(Object.keys(want).sort()) !== JSON.stringify(Object.keys(l).sort())) return false;
+        if (!Object.keys(want).every(k => l[k] === want[k])) return false;
+        return Object.keys(templates).filter(k => !isTurndownLayout(templates[k])).every(k => {
+          const o = templateFormLayout(templates[k], false, false);
+          return o.scopeSegHidden === true && o.promoSegHidden === false;
+        });
+      },
+      description: 'Pins the turn-down branch and proves no other template gains the scope segment or loses the Promo segment.',
+    },
+    {
+      label: 'DOM: #scopeSeg holds a compact .rich-editor-wrap containing turndownScopeQuill.root, hidden unless a turn-down template is selected; Promo segment hidden for turn-down only',
+      check() {
+        const seg = document.getElementById('scopeSeg');
+        const wrap = seg && seg.querySelector('.rich-editor-wrap.compact');
+        const td = isTurndownLayout(templates[els.template.value]);
+        return !!wrap && wrap.contains(turndownScopeQuill.root) && seg.hidden === !td && els.promoSeg.hidden === td;
+      },
+      description: 'Read-only DOM row; the selected template is never changed here.',
+    },
+    {
+      label: 'readTurndownContent mirrors the scope editor: scopeHtml equals turndownScopeQuill.root.innerHTML',
+      check() {
+        return readTurndownContent(templates.lernerRoweTurnDown).scopeHtml === turndownScopeQuill.root.innerHTML;
+      },
+      description: 'The scope paragraph reaches the pure builder only through the content object.',
+    },
+    {
+      label: 'seedTurndownDefaults fill-only-if-empty: seeds empty editors, preheader and Sign-off "Take care,"; replaces another template default Sign-off; leaves typed copy alone',
+      check() {
+        const tpl = templates.lernerRoweTurnDown;
+        const qs = [bodyAboveQuill, turndownScopeQuill, bodyBelowQuill];
+        const saved = qs.map(q => q.root.innerHTML);
+        const savedSign = els.signoff.value, savedPre = els.preheader.value;
+        try {
+          qs.forEach(q => q.setContents([], 'silent'));
+          els.signoff.value = ''; els.preheader.value = '';
+          seedTurndownDefaults(tpl);
+          const seeded = bodyAboveQuill.root.innerHTML.includes('Dear {{Client.FirstName}}')
+            && turndownScopeQuill.root.innerHTML.includes('This decision applies only to the case above.')
+            && bodyBelowQuill.root.innerHTML.includes('second opinion')
+            && els.preheader.value.startsWith('This applies only to this case.')
+            && els.signoff.value === 'Take care,';
+          if (!seeded) return false;
+          els.signoff.value = 'Sincerely,';
+          seedTurndownDefaults(tpl);
+          if (els.signoff.value !== 'Take care,') return false;
+          els.signoff.value = 'Kind regards,';
+          bodyAboveQuill.setContents(bodyAboveQuill.clipboard.convert({ html: '<p>Typed</p>' }), 'silent');
+          els.preheader.value = 'Typed';
+          const openBefore = bodyAboveQuill.root.innerHTML;
+          seedTurndownDefaults(tpl);
+          return els.signoff.value === 'Kind regards,' && els.preheader.value === 'Typed' && bodyAboveQuill.root.innerHTML === openBefore;
+        } finally {
+          qs.forEach((q, i) => q.setContents(q.clipboard.convert({ html: saved[i] }), 'silent'));
+          els.signoff.value = savedSign; els.preheader.value = savedPre;
+          els.preheaderCount.textContent = els.preheader.value.length;
+        }
+      },
+      description: 'Mutates live fields, so every one is saved and restored in finally.',
     },
   ]);
 
@@ -10764,8 +10865,8 @@ function render() {
     }
     if (templateError) warnings.unshift(templateError);
     if (darkModeError) warnings.push(darkModeError);
-    if (promoJsonError) warnings.push(promoJsonError);
-    if (promoToggle.isOn()) {
+    if (promoJsonError && !isTurndownLayout(tpl)) warnings.push(promoJsonError);
+    if (promoToggle.isOn() && !isTurndownLayout(tpl)) {
       const promoUrlVal = els.promoUrl.value.trim();
       if (promoUrlVal && isHttpsUrl(promoUrlVal) && !promoUrlVal.includes('utm_')) {
         warnings.push('Promo card URL has no UTM params — Gmail does not click-track it, so add utm_source/utm_medium for attribution.');
@@ -10870,6 +10971,7 @@ function scheduleRender() {
 });
 
 bodyAboveQuill.on('text-change', scheduleRender);
+turndownScopeQuill.on('text-change', scheduleRender);
 bodyBelowQuill.on('text-change', scheduleRender);
 
 function updateMicrocopyCount() {
@@ -11056,10 +11158,20 @@ els.template.addEventListener('change', updateCtaPreview);
 // Pure: which form segments show and how the body editors are labelled,
 // for a template and the two referral toggle states.
 function templateFormLayout(tpl, calloutOn, stepsOn) {
+  // Turn-down: only opening / scope / closing / Sign-off / preheader are edited; the CTA,
+  // Headline, Callout, Steps, Newsletter and Gmail Promo segments are hidden.
+  if (isTurndownLayout(tpl)) {
+    return { ctaSegHidden: true, calloutSegHidden: true, stepsSegHidden: true,
+             headlineSegHidden: true, signoffSegHidden: false,
+             bodyAboveSegHidden: false, bodyBelowSegHidden: false, newsletterSegHidden: true,
+             scopeSegHidden: false, promoSegHidden: true,
+             bodyAboveTag: 'opening', bodyBelowTag: 'closing' };
+  }
   if (isNewsletterLayout(tpl)) {
     return { ctaSegHidden: true, calloutSegHidden: true, stepsSegHidden: true,
              headlineSegHidden: true, signoffSegHidden: true,
              bodyAboveSegHidden: true, bodyBelowSegHidden: true, newsletterSegHidden: false,
+             scopeSegHidden: true, promoSegHidden: false,
              bodyAboveTag: 'above CTA', bodyBelowTag: 'below CTA' };
   }
   if (!isReferralLayout(tpl)) {
@@ -11068,6 +11180,7 @@ function templateFormLayout(tpl, calloutOn, stepsOn) {
     return { ctaSegHidden: false, calloutSegHidden: true, stepsSegHidden: true,
              headlineSegHidden: !isLetterheadLayout(tpl), signoffSegHidden: !isLetterheadLayout(tpl),
              bodyAboveSegHidden: false, bodyBelowSegHidden: false, newsletterSegHidden: true,
+             scopeSegHidden: true, promoSegHidden: false,
              bodyAboveTag: 'above CTA', bodyBelowTag: 'below CTA' };
   }
   const avail = referralModuleAvailability(tpl.referral);
@@ -11080,6 +11193,8 @@ function templateFormLayout(tpl, calloutOn, stepsOn) {
     stepsSegHidden: !avail.steps,
     bodyAboveSegHidden: false,
     newsletterSegHidden: true,
+    scopeSegHidden: true,
+    promoSegHidden: false,
     bodyBelowSegHidden: !shown.callout && !shown.steps,
     bodyAboveTag: shown.callout ? 'above callout' : shown.steps ? 'above steps' : 'above sign-off',
     bodyBelowTag: 'above sign-off',
@@ -11098,6 +11213,8 @@ function syncTemplateFormLayout() {
   els.bodyBelowSeg.hidden = layout.bodyBelowSegHidden;
   els.bodyAboveSeg.hidden = layout.bodyAboveSegHidden;
   els.newsletterSeg.hidden = layout.newsletterSegHidden;
+  els.scopeSeg.hidden = layout.scopeSegHidden;
+  els.promoSeg.hidden = layout.promoSegHidden;
   els.bodyAboveTag.textContent = layout.bodyAboveTag;
   els.bodyBelowTag.textContent = layout.bodyBelowTag;
 }
@@ -11112,6 +11229,7 @@ function applyTemplateLayout() {
   syncTemplateFormLayout();
   if (isReferralLayout(tpl) && tpl.referral.defaults) seedReferralDefaults(tpl.referral.defaults);
   if (isLetterheadLayout(tpl)) seedLetterheadDefaults(tpl.letterhead);
+  if (isTurndownLayout(tpl)) seedTurndownDefaults(tpl);
   syncDestinationUi();
 }
 
@@ -11147,6 +11265,24 @@ function seedReferralDefaults(defaults) {
   fill(els.calloutBody, defaults.calloutBody);
   fill(els.calloutNote, defaults.calloutNote);
   els.referralSteps.forEach((el, i) => fill(el, (defaults.steps || [])[i]));
+}
+// Seeds the turn-down copy from tpl.turndown.defaults (self variant unless onBehalf).
+// Policy matches seedLetterheadDefaults: fill only what is empty, so a template switch never
+// overwrites typed copy. The single exception is a Sign-off that still holds some template's
+// seeded default (e.g. "Sincerely," from LR v2), which is not typed copy.
+function seedTurndownDefaults(tpl, onBehalf = false) {
+  const t = tpl.turndown;
+  const d = (onBehalf ? t.defaults.onBehalf : t.defaults.self) || {};
+  [[bodyAboveQuill, d.openingHtml], [turndownScopeQuill, d.scopeHtml], [bodyBelowQuill, d.closingHtml]].forEach(([q, html]) => {
+    if (!hasRichHtml(q.root.innerHTML)) setRichEditorHtml(q, html);
+  });
+  const cur = els.signoff.value.trim();
+  const known = Object.values(templates).map(x => x.letterhead && x.letterhead.signoff).filter(Boolean);
+  if (!cur || (known.includes(cur) && cur !== tpl.letterhead.signoff)) els.signoff.value = tpl.letterhead.signoff || '';
+  if (!els.preheader.value.trim()) {
+    els.preheader.value = t.preheader || '';
+    els.preheaderCount.textContent = els.preheader.value.length;
+  }
 }
 els.template.addEventListener('change', applyTemplateLayout);
 
@@ -11560,9 +11696,10 @@ async function runCopyAction() {
   clearAllInvalid();
   if (partnerMode) return runPartnerCopyAction();
   const newsletter = isNewsletterLayout(templates[els.template.value]);
+  const turndown = isTurndownLayout(templates[els.template.value]);
   const missing = [];
   if (!newsletter && !hasRichContent(bodyAboveQuill)) {
-    missing.push('body copy');
+    missing.push(turndown ? 'opening copy' : 'body copy');
     markInvalid(bodyAboveWrap);
   }
 
@@ -11592,7 +11729,7 @@ async function runCopyAction() {
     }
   }
 
-  const ctaOn = !referral && !newsletter && ctaToggle.isOn();
+  const ctaOn = !referral && !newsletter && !turndown && ctaToggle.isOn();
   let phoneFormatError = false;
   if (ctaOn) {
     if (!els.ctaText.value.trim()) {
@@ -11614,7 +11751,7 @@ async function runCopyAction() {
 
   let promoFormatError = false;
   let promoFormatMessage = '';
-  if (promoToggle.isOn()) {
+  if (promoToggle.isOn() && !turndown) {
     const promoResult = validatePromoFields({
       headline: els.promoHeadline.value,
       imageUrl: els.promoImageUrl.value,

@@ -120,7 +120,7 @@ to a canonical example — read those for the actual implementation.
 
 - **Location:** `index.html` — `createRichEditor()` (grep `function createRichEditor`), directly after the toolbar-override loop.
 - **Use it for:** every new rich-text field. `createRichEditor(host, { html, placeholder, labelledBy, toolbar, formats })` appends a mount node to `host`, builds a Quill with the shared toolbar and `allowedFormats`, wires the link button to `openLinkModal`, and returns the instance.
-- **Canonical example:** `buildNewsletterBlockCard()` for `kind: 'rich'` fields.
+- **Canonical example:** `buildNewsletterBlockCard()` for `kind: 'rich'` fields. The second production caller is `turndownScopeQuill` (the turn-down scope paragraph, grep `turndownScopeQuill`), built once at load with the compact microcopy toolbar. Seed such an editor programmatically with `setRichEditorHtml(q, html)` (grep `function setRichEditorHtml`), which goes through the same sanitizing `clipboard.convert` path with source `'api'` so `text-change` re-renders.
 - **Gotcha — read back the sanitized value:** the initial HTML is mounted through `clipboard.convert`, which runs the format whitelist and `PassthroughLink` (headings are dropped, `javascript:` becomes `#`). Store `q.root.innerHTML` after mount, not the HTML you passed in.
 - **Gotcha — teardown:** drop `host` from the DOM; the snow toolbar lives inside `host`. If `ownerEditor === q`, call `closeLinkModal()` first (see `teardownNewsletterEditors`).
 - **Gotcha — the original three editors are not migrated:** `bodyAboveQuill`, `bodyBelowQuill` and `ctaMicrocopyQuill` keep their own constructors because harness rows pin their configuration.

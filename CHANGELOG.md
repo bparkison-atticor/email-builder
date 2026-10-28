@@ -4,14 +4,24 @@
 
 ### Added
 - `lernerRoweTurnDown` ("Lerner & Rowe (LR) - ENG - Turn Down"), the first `layout: 'turndown'` entry: a notice that the firm cannot take a case. Chrome (header, 2px/1px rules, sign-off block, canvas unsubscribe and disclosure) is duplicated from `lernerRoweV2`; the sign-off seeds "Take care,".
-- `isTurndownLayout()` and the pure `buildTurndownMjml(tpl, content)` (fed by `readTurndownContent()`), dispatched from `buildMjml()`; `isLetterheadLayout()` stays false for the new layout. No headline, CTA, `mj-title` or promo JSON-LD. The logo-placeholder warning also covers it. Until the form wiring and recipient toggle land, the builder renders the self variant with the scope paragraph from config.
+- `isTurndownLayout()` and the pure `buildTurndownMjml(tpl, content)` (fed by `readTurndownContent()`), dispatched from `buildMjml()`; `isLetterheadLayout()` stays false for the new layout. No headline, CTA, `mj-title` or promo JSON-LD. The logo-placeholder warning also covers it. Until the recipient toggle lands, the builder renders the self variant.
 - Summary panel (`buildTurndownPanel`): 4px bar, `lh-panel` cell, label/value rows, 1px rule and scope paragraph; the `lh-panel` / `lh-lbl` / `lh-first` / `lh-val` hooks drive five stack rules added to the single 480px media block.
 - Brand tokens: panel colours, fonts, label width, row labels/values, status copy, preheader and default copy (`defaults.self` / `defaults.onBehalf`) live in the entry's `turndown` object, so a second brand needs only a new entry.
 - `SAMPLE_TEST_DATA` now seeds `InjuredParty` (`First` "Sofia", `Relationship` "Child"). Users with saved test data must add `"InjuredParty": { "First": "Sofia", "Relationship": "Child" }` themselves.
 - Harness: new section "Turn-down layout — buildTurndownMjml (Lerner & Rowe)" (12 rows: picker entry and predicates, config shape, zero MJML errors for A and B, panel hooks in MJML and compiled HTML, single 480px block with the five rules, B row order, no CTA/title/promo and raw tokens, chrome and footer parity with L&R v2, config-only brand tokens, `buildMjml` dispatch, L&R v2 free of turn-down hooks, test-data seed). The harness now has 502 rows (was 486: 12 new rows plus 4 Section 16 doc-anchor rows for `function isTurndownLayout`, `function buildTurndownMjml`, `function buildTurndownPanel` and `const SAMPLE_TEST_DATA`); a headless Edge run of the Ctrl+Shift+T panel passes all 502, including the doc anchor-drift guard.
 
+- Turn-down form: `templateFormLayout()` has a turn-down branch that hides the CTA, Headline, Callout, Steps, Newsletter and Gmail Promo segments, shows both body editors (tagged "opening" / "closing"), Sign-off and the new `#scopeSeg`; every other layout returns `scopeSegHidden: true` and `promoSegHidden: false`.
+- Scope editor: `turndownScopeQuill` (built by `createRichEditor`, bold/italic/link only) in `#scopeSeg` feeds the panel's scope paragraph through `readTurndownContent()`; new `setRichEditorHtml()` seeds editors through the sanitizing mount path.
+- `seedTurndownDefaults(tpl, onBehalf)`, called from `applyTemplateLayout()`: fills empty opening / scope / closing editors, an empty preheader (and its char count) and the Sign-off ("Take care,"). Typed copy is never overwritten; the one exception is a Sign-off still equal to another template's seeded default.
+- Harness: new section "Turn-down form — templateFormLayout, scope editor and seeding" (4 rows); total is now 510 rows (was 502: +4 in the new section, +4 doc-anchor rows for the new `grep` anchors `id="scopeSeg"`, `function seedTurndownDefaults`, `turndownScopeQuill` and `function setRichEditorHtml`).
+
+### Changed
+- `runCopyAction()` skips the CTA and Gmail Promo checks for turn-down and asks for "opening copy" instead of "body copy"; `render()` no longer shows promo warnings for it.
+- Harness: the Section 20b `#headlineSeg` / `#signoffSeg` DOM row now expects the Sign-off for letterhead or turn-down templates and the Headline for letterhead only. Row count unchanged.
+- The turn-down builder no longer reads the scope paragraph from the template config; it reads `turndownScopeQuill`.
+
 ### Notes
-- Docs: README (Templates section), ARCHITECTURE (Template configs, MJML build pipeline, Test data substitution bullets), CODE-PATTERNS (`richTextToMjText` entry).
+- Docs: README (Templates section, Turn-down templates workflow subsection), ARCHITECTURE (Template configs, Quill editors, Copy / output flow, Data Model bullets), CODE-PATTERNS (`createRichEditor` entry), plus the earlier TASK-062 docs: ARCHITECTURE (Template configs, MJML build pipeline, Test data substitution bullets), CODE-PATTERNS (`richTextToMjText` entry).
 - The Mac bundle snapshot (`EmailBuilder-Mac/index.html`) is NOT refreshed in this change; it is refreshed at zip/release time.
 
 ## 2026-10-26 — Changed: Sweeney Merrigan entity name is "Sweeney Merrigan Personal Injury Lawyers"

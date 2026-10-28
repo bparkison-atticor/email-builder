@@ -39,6 +39,15 @@ The server binds to `127.0.0.1` (localhost only) so nothing on your Wi-Fi can re
 14. Paste into SendGrid → Design → Code Editor
 15. **Don't forget:** set the subject line directly in SendGrid (it's not in the HTML)
 
+### Turn-down templates
+
+Picking **Lerner & Rowe (LR) - ENG - Turn Down** hides the CTA, Headline, Callout, Steps and Gmail Promo modules. You edit only:
+
+- **Opening** and **Closing** (the two body editors, relabelled), plus an optional **Scope paragraph** (bold, italic and link only), which is shown under the rule inside the summary panel. Bold its first sentence; leave it empty to drop the rule and the paragraph.
+- **Sign-off** and the **preheader**.
+
+Selecting the template fills any empty opening, scope, closing and preheader field with the default wording, and sets the Sign-off to "Take care,". The rule is fill-only-if-empty: copy you have already typed is never overwritten. The one exception is a Sign-off that still holds another template's default (for example "Sincerely,"), which is replaced. Copy HTML requires only the opening copy. Switching back to a promotional template does not clear the seeded copy.
+
 ### Newsletter templates (Moosend)
 
 **Lerner & Rowe (LR) - ENG - Newsletter** is sent from Moosend, not SendGrid.
