@@ -1653,6 +1653,70 @@ const templates = {
       ]
     }
   },
+  lernerRoweTurnDown: {
+    name: "Lerner & Rowe (LR) - ENG - Turn Down",
+    layout: 'turndown',
+    // Chrome (header, rules, sign-off, footer) is duplicated from the LR v2 letterhead; the summary
+    // panel and default copy come from `turndown`. No CTA renders; the cta* keys keep shape parity.
+    ctaBackgroundColor: "#FFF200",
+    ctaTextColor: "#000000",
+    ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
+    ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
+    unsubscribeHtml: DEFAULT_UNSUBSCRIBE,
+    disclosureHtml: `
+      <p style="margin:0 0 10px 0;">You have received this email because you contacted Lerner and Rowe to represent you in a potential {{CaseType.FriendlyName}} claim. If you no longer wish to receive these messages, please contact us immediately.</p>
+      <p style="margin:0 0 4px 0;">This message was sent to: {{Client.Email}}</p>
+      <p style="margin:0 0 4px 0;">This message was sent by: Lerner and Rowe</p>
+      <p style="margin:0;">11811 N. Tatum Blvd., Suite 1030, Phoenix, AZ 85028</p>
+    `,
+    letterhead: {
+      colors: {
+        ink: "#000000",
+        accent: "#FFF200",
+        muted: "#6b6b6b",
+        canvas: "#F4F2EE"
+      },
+      logoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/699e1bba-1db6-4852-9378-b6664f350b89/536x193.png",
+      logoAlt: "Lerner and Rowe Injury Attorneys",
+      logoWidth: 200,
+      logoHeight: 72,
+      logoPlaceholder: "LR logo",
+      logoHref: "https://lernerandrowe.com",
+      contactLabel: "Call Now",
+      phone: "844-977-1900",
+      signoff: "Take care,",
+      signature: "The Lerner & Rowe Team",
+      signatureLines: [
+        "Lerner & Rowe Injury Attorneys",
+        "844-977-1900"
+      ]
+    },
+    turndown: {
+      // Optional keys: barColor, background, labelColor, valueColor, ruleColor, labelFont, valueFont.
+      // They fall back to letterhead.colors accent / canvas / muted / ink / ink, DEFAULT_FONT and
+      // LETTERHEAD_SERIF (those constants are declared after this map, so they are not named here).
+      panel: { labelWidth: 104 },
+      rows: [
+        { label: "Case type", value: "{{CaseType.FriendlyName}}" },
+        { label: "Injured party", value: "{{InjuredParty.First}}" },
+        { label: "Relationship", value: "{{InjuredParty.Relationship}}", onBehalfOnly: true }
+      ],
+      status: { label: "Status", text: "We are unable to assist with this case" },
+      preheader: "This applies only to this case. Any other case or consultation with us is not affected.",
+      defaults: {
+        self: {
+          openingHtml: "<p>Dear {{Client.FirstName}},</p><p>Thank you for contacting Lerner &amp; Rowe about your {{CaseType.FriendlyName}} case. After reviewing the information you provided, we are not able to take on this case.</p>",
+          scopeHtml: "<p><strong>This decision applies only to the case above.</strong> If you have another case with Lerner &amp; Rowe, or have requested a consultation about a different matter, those are not affected.</p>",
+          closingHtml: "<p>This does not mean you don't have a valid claim. Every firm uses its own criteria to decide which cases it can take, and we encourage you to speak with another attorney for a second opinion.</p><p>Please be aware that legal claims are subject to strict time limits, and depending on your situation, those deadlines may be short. If you want to pursue this matter, we encourage you to contact another attorney as soon as possible so you do not lose any rights you may have.</p><p>If you have questions about this message, call us at (844) 977-1900.</p><p>Thank you again for considering Lerner &amp; Rowe.</p><p><em>This message is general information and is not legal advice about your situation.</em></p>"
+        },
+        onBehalf: {
+          openingHtml: "<p>Dear {{Client.FirstName}},</p><p>Thank you for contacting Lerner &amp; Rowe about the {{CaseType.FriendlyName}} case for {{InjuredParty.First}}. After reviewing the information provided, we are not able to take on this case.</p>",
+          scopeHtml: "<p><strong>This decision applies only to the case above.</strong> If you or {{InjuredParty.First}} have another case with Lerner &amp; Rowe, or have requested a consultation about a different matter, those are not affected.</p>",
+          closingHtml: "<p>This does not mean {{InjuredParty.First}} doesn't have a valid claim. Every firm uses its own criteria to decide which cases it can take, and we encourage you to speak with another attorney for a second opinion.</p><p>Please be aware that legal claims are subject to strict time limits, and depending on the situation, those deadlines may be short. If you want to pursue this matter, we encourage you to contact another attorney as soon as possible so that no rights are lost.</p><p>If you have questions about this message, call us at (844) 977-1900.</p><p>Thank you again for considering Lerner &amp; Rowe.</p><p><em>This message is general information and is not legal advice about your situation.</em></p>"
+        }
+      }
+    }
+  },
   lernerRoweNewsletter: {
     name: "Lerner & Rowe (LR) - ENG - Newsletter",
     layout: 'newsletter',
@@ -3572,6 +3636,7 @@ function buildMjml() {
   if (isReferralLayout(tpl)) return buildReferralMjml(tpl, readReferralContent());
   if (isLetterheadSMLayout(tpl)) return buildLetterheadSMMjml(tpl, readLetterheadContent());
   if (isLetterheadLayout(tpl)) return buildLetterheadMjml(tpl, readLetterheadContent());
+  if (isTurndownLayout(tpl)) return buildTurndownMjml(tpl, readTurndownContent(tpl));
   if (isNewsletterLayout(tpl)) return buildNewsletterMjml(tpl, readNewsletterContent());
   const promoJsonLd = buildPromoJsonLd();
   const ctaBlock = buildCtaBlock(readCtaContent(), tpl);
@@ -4127,6 +4192,172 @@ function buildLetterheadBadgeRow(tpl) {
               </td>
             </tr>
           </mj-table>`;
+}
+
+// --- Turn-down layout (templates with layout: 'turndown') ---
+// Letterhead-family chrome (duplicated from buildLetterheadMjml on purpose, so L&R v2 output
+// can never change) with the body split into opening copy, a summary panel and closing copy.
+// Every panel colour, font, label, row and default copy string comes from tpl.turndown.
+function isTurndownLayout(tpl) {
+  return !!tpl && tpl.layout === 'turndown';
+}
+
+// Pure. Resolves the panel's visual tokens from tpl.turndown.panel, falling back to the
+// letterhead colours and fonts.
+function turndownPanelTokens(tpl) {
+  const p = (tpl.turndown && tpl.turndown.panel) || {};
+  const c = tpl.letterhead.colors;
+  return {
+    bar: p.barColor || c.accent,
+    background: p.background || c.canvas,
+    label: p.labelColor || c.muted,
+    value: p.valueColor || c.ink,
+    rule: p.ruleColor || c.ink,
+    labelFont: p.labelFont || DEFAULT_FONT,
+    valueFont: p.valueFont || LETTERHEAD_SERIF,
+    labelWidth: p.labelWidth || 104,
+  };
+}
+
+// Pure. The scope paragraph sits inside raw panel table markup, where <mj-text> is not
+// allowed, so reuse richTextToMjText's normalisation and slice its inner HTML out of the
+// wrapper (shape pinned by the richTextToMjText fixtures).
+function turndownScopeHtml(html, tpl, k) {
+  if (!hasRichHtml(html)) return '';
+  const mj = richTextToMjText(html, tpl, { padding: '0', blockMargin: 16, convertTypedBullets: false });
+  const start = mj.indexOf('>\n');
+  const end = mj.lastIndexOf('\n        </mj-text>');
+  if (start === -1 || end === -1 || end < start) return '';
+  const inner = mj.slice(start + 2, end).trim();
+  return `<div style="font-family:${k.valueFont};font-size:17px;line-height:1.55;text-align:left;color:${k.value};">${inner}</div>`;
+}
+
+// Pure. The summary panel as an <mj-table>: 4px bar cell + lh-panel cell holding label/value
+// rows, a 1px rule and the scope paragraph. First line unindented, like buildLetterheadHeaderTable.
+// The lh-* classes feed the 480px stack rules in buildTurndownMjml's mj-style.
+function buildTurndownPanel(tpl, scopeHtml, onBehalf) {
+  const k = turndownPanelTokens(tpl);
+  const td = tpl.turndown;
+  const fieldRows = (td.rows || []).filter(r => onBehalf || !r.onBehalfOnly).map(r => ({ label: r.label, value: r.value, status: false }));
+  const rows = fieldRows.concat([{ label: td.status.label, value: td.status.text, status: true }]);
+  const rowHtml = rows.map((r, i) => {
+    const first = i === 0;
+    const lblCls = first ? 'lh-lbl lh-first' : 'lh-lbl';
+    const valSize = r.status ? 'font-size:17px;line-height:1.5;' : 'font-size:19px;font-weight:700;line-height:1.4;';
+    return `<tr>
+                    <td class="${lblCls}" width="${k.labelWidth}" style="width:${k.labelWidth}px;padding:${first ? '4px 12px 0 0' : '14px 12px 0 0'};vertical-align:top;font-family:${k.labelFont};font-size:13px;line-height:1.4;color:${k.label};">${escapeHtml(r.label)}</td>
+                    <td class="lh-val" style="padding:${first ? '0' : '10px 0 0 0'};vertical-align:top;font-family:${k.valueFont};${valSize}color:${k.value};">${escapeHtml(r.value)}</td>
+                  </tr>`;
+  }).join('\n                  ');
+  const scope = scopeHtml
+    ? `
+                  <tr><td colspan="2" style="padding:18px 0 0 0;"><div style="border-top:1px solid ${k.rule};font-size:0;line-height:0;">&nbsp;</div></td></tr>
+                  <tr><td colspan="2" style="padding:14px 0 0 0;">${scopeHtml}</td></tr>`
+    : '';
+  return `<mj-table padding="0 0 24px 0" cellpadding="0" cellspacing="0">
+            <tr>
+              <td width="4" bgcolor="${k.bar}" style="width:4px;background-color:${k.bar};font-size:0;line-height:0;">&nbsp;</td>
+              <td class="lh-panel" bgcolor="${k.background}" style="background-color:${k.background};padding:20px 20px 20px 20px;">
+                <table cellpadding="0" cellspacing="0" border="0" width="100%" role="presentation" style="width:100%;">
+                  ${rowHtml}${scope}
+                </table>
+              </td>
+            </tr>
+          </mj-table>`;
+}
+
+// The only DOM read in the turn-down path. TASK-063 and TASK-064 replace the scope and
+// onBehalf sources.
+function readTurndownContent(tpl) {
+  return {
+    preheader: (els.preheader.value || '').trim(),
+    signoff: (els.signoff.value || '').trim(),
+    openingHtml: bodyAboveQuill.root.innerHTML,
+    scopeHtml: tpl.turndown.defaults.self.scopeHtml,
+    closingHtml: bodyBelowQuill.root.innerHTML,
+    onBehalf: false,
+  };
+}
+
+// Pure. `content` is the shape readTurndownContent() returns. No headline, CTA, title or
+// promo JSON-LD. An empty scope drops the panel's rule and scope rows.
+function buildTurndownMjml(tpl, content) {
+  const l = tpl.letterhead;
+  const c = l.colors;
+  const k = turndownPanelTokens(tpl);
+  const sidePad = '32px';
+  const scope = turndownScopeHtml(content.scopeHtml, tpl, k);
+
+  const signoffLine = content.signoff
+    ? `          <mj-text padding="8px 0 4px 0">${escapeHtml(content.signoff)}</mj-text>\n`
+    : '';
+  const sigLines = Array.isArray(l.signatureLines) ? l.signatureLines : [];
+  const signaturePad = `${content.signoff ? '0' : '8px'} 0 ${sigLines.length ? '4px' : '0'} 0`;
+  const signatureLines = sigLines.map((line, i) => richTextToMjText(`<p>${escapeHtml(line)}</p>`, tpl, {
+    fontSize: '14px', color: c.muted, linkColor: c.muted, fontFamily: DEFAULT_FONT,
+    padding: i === sigLines.length - 1 ? '0' : '0 0 2px 0',
+    blockMargin: 0, convertTypedBullets: false,
+  })).join('\n');
+  const opening = richTextToMjText(content.openingHtml, tpl, { fontSize: '17px', color: c.ink, padding: '0 0 20px 0', blockMargin: 16 });
+  const closing = richTextToMjText(content.closingHtml, tpl, { fontSize: '17px', color: c.ink, padding: '0 0 16px 0', blockMargin: 16 });
+
+  return `<mjml>
+  <mj-head>
+    ${buildMjmlHeadPreamble(content.preheader, '')}
+    <mj-style>
+      @media only screen and (max-width:480px) {
+        .lh-pad > table > tbody > tr > td { padding-left: 20px !important; padding-right: 20px !important; }
+        td.lh-panel { padding: 16px 16px 16px 16px !important; }
+        td.lh-lbl, td.lh-val { display: block !important; width: 100% !important; }
+        td.lh-lbl { padding: 12px 0 0 0 !important; }
+        td.lh-first { padding-top: 0 !important; }
+        td.lh-val { padding: 2px 0 0 0 !important; }
+      }
+    </mj-style>
+    <mj-attributes>
+      <mj-all font-family="${LETTERHEAD_SERIF}" />
+      <mj-text font-size="17px" line-height="1.55" color="${c.ink}" />
+    </mj-attributes>
+  </mj-head>
+  <mj-body background-color="${c.canvas}">
+    <mj-wrapper padding="0" background-color="#ffffff" border-top="5px solid ${c.ink}">
+      <mj-section padding="28px ${sidePad} 0 ${sidePad}" css-class="lh-pad">
+        <mj-column>
+          ${buildLetterheadHeaderTable(tpl)}
+        </mj-column>
+      </mj-section>
+      <mj-section padding="20px ${sidePad} 0 ${sidePad}" css-class="lh-pad">
+        <mj-column>
+          <mj-divider padding="0" border-width="2px" border-color="${c.ink}" />
+          <mj-divider padding="2px 0 0 0" border-width="1px" border-color="${c.accent}" />
+        </mj-column>
+      </mj-section>
+      <mj-section padding="28px ${sidePad} 36px ${sidePad}" css-class="lh-pad">
+        <mj-column>
+${opening}
+          ${buildTurndownPanel(tpl, scope, content.onBehalf)}
+${closing}
+${signoffLine}          <mj-text padding="${signaturePad}" font-size="20px" font-weight="700" line-height="1.3" color="${c.ink}">${escapeHtml(l.signature)}</mj-text>
+${signatureLines}
+        </mj-column>
+      </mj-section>
+    </mj-wrapper>
+    <mj-section padding="16px 24px 4px 24px">
+      <mj-column>
+        <mj-text font-family="${DEFAULT_FONT}" font-size="12px" color="#6b6b6b" align="center" padding="12px 0">
+          ${tpl.unsubscribeHtml}
+        </mj-text>
+      </mj-column>
+    </mj-section>
+    <mj-section padding="0 24px 24px 24px">
+      <mj-column>
+        <mj-text font-family="${DEFAULT_FONT}" font-size="11px" color="#6b6b6b" align="center" line-height="1.6">
+          ${tpl.disclosureHtml}
+        </mj-text>
+      </mj-column>
+    </mj-section>
+  </mj-body>
+</mjml>`;
 }
 
 // --- Newsletter layout (templates with layout: 'newsletter') ---
@@ -4885,6 +5116,10 @@ const SAMPLE_TEST_DATA = {
   },
   Case: {
     CaseType: "personal injury"
+  },
+  InjuredParty: {
+    First: "Sofia",
+    Relationship: "Child"
   }
 };
 
@@ -7615,6 +7850,159 @@ function renderTestHarness() {
           && !m.includes('Recognized by') && !m.includes('See case results') && !m.includes('>Unsubscribe<');
       },
       description: 'A clone must carry its own brand everywhere: badges, proof line, results link, legal block and unsubscribe label. The proof line is escaped by the builder, so its accented characters are literal UTF-8, not entities; the trusted legalHtml keeps the entity convention of the other ESP entries.',
+    },
+  ]);
+
+  // --- Section 20c3: Turn-down layout (IDEA-014) — buildTurndownMjml ---
+  harnessSection(body, 'Turn-down layout — buildTurndownMjml (Lerner & Rowe)');
+  const tdTpl = templates.lernerRoweTurnDown;
+  const tdA = { preheader: '', signoff: 'Take care,', openingHtml: tdTpl.turndown.defaults.self.openingHtml, scopeHtml: tdTpl.turndown.defaults.self.scopeHtml, closingHtml: tdTpl.turndown.defaults.self.closingHtml, onBehalf: false };
+  const tdB = { preheader: '', signoff: 'Take care,', openingHtml: tdTpl.turndown.defaults.onBehalf.openingHtml, scopeHtml: tdTpl.turndown.defaults.onBehalf.scopeHtml, closingHtml: tdTpl.turndown.defaults.onBehalf.closingHtml, onBehalf: true };
+  const tdMjmlA = () => buildTurndownMjml(tdTpl, tdA);
+  const tdMjmlB = () => buildTurndownMjml(tdTpl, tdB);
+  const tdCount = (s, needle) => s.split(needle).length - 1;
+  renderPredicateFixtures(body, [
+    {
+      label: 'lernerRoweTurnDown is in the template picker as Lerner & Rowe (LR) - ENG - Turn Down, layout turndown (not letterhead), sendgrid destination',
+      check() {
+        return isTurndownLayout(tdTpl) && !isLetterheadLayout(tdTpl) && !isTurndownLayout(templates.lernerRoweV2) && !isTurndownLayout(undefined)
+          && templateDestination(tdTpl) === 'sendgrid'
+          && [...templateSelect.options].some(o => o.value === 'lernerRoweTurnDown' && o.textContent === 'Lerner & Rowe (LR) - ENG - Turn Down');
+      },
+      description: 'The picker is built from the templates map; the layout predicates keep turn-down out of the letterhead form branch.',
+    },
+    {
+      label: 'turn-down config shape: letterhead + turndown objects; rows / status / preheader; both defaults objects carry three non-empty strings; sign-off seeds Take care,',
+      check() {
+        const t = tdTpl.turndown;
+        const three = d => ['openingHtml', 'scopeHtml', 'closingHtml'].every(p => typeof d[p] === 'string' && d[p].length > 0);
+        return !!tdTpl.letterhead && !!t && Array.isArray(t.rows) && t.rows.length === 3 && typeof t.status.text === 'string' && typeof t.status.label === 'string'
+          && typeof t.preheader === 'string' && t.preheader.length > 0 && three(t.defaults.self) && three(t.defaults.onBehalf)
+          && tdTpl.letterhead.signoff === 'Take care,';
+      },
+      description: 'Every panel row, status copy and default paragraph lives on the entry so a second brand needs only a new entry.',
+    },
+    {
+      label: 'turn-down A and B compile with zero MJML errors (A and B)',
+      check() {
+        return mjml2html(tdMjmlA(), { validationLevel: 'soft' }).errors.length === 0
+          && mjml2html(tdMjmlB(), { validationLevel: 'soft' }).errors.length === 0;
+      },
+      description: 'The nested table inside mj-table must pass MJML validation in both variants.',
+    },
+    {
+      label: 'turn-down panel hooks: one lh-panel, one lh-lbl lh-first, lh-lbl / lh-val on every row (3 for A, 4 for B), 104px label width, 4px accent bar, 1px ink rule, in the MJML and the compiled HTML',
+      check() {
+        const a = tdMjmlA(), b = tdMjmlB();
+        const ah = mjml2html(a, { validationLevel: 'soft' }).html, bh = mjml2html(b, { validationLevel: 'soft' }).html;
+        const ok = (s, n) => tdCount(s, 'class="lh-panel"') === 1 && tdCount(s, 'class="lh-lbl lh-first"') === 1
+          && tdCount(s, 'class="lh-lbl') === n && tdCount(s, 'class="lh-val"') === n
+          && s.includes('width="104" style="width:104px;') && s.includes('width="4" bgcolor="#FFF200" style="width:4px;background-color:#FFF200;')
+          && s.includes('border-top:1px solid #000000;');
+        return ok(a, 3) && ok(b, 4) && ok(ah, 3) && ok(bh, 4);
+      },
+      description: 'The four class hooks drive the 480px stack rules; they must survive MJML compilation.',
+    },
+    {
+      label: 'turn-down five mobile rules inside the single 480px block, after the .lh-pad rule, in spec order',
+      check() {
+        const m = tdMjmlA();
+        const order = [
+          '.lh-pad > table > tbody > tr > td { padding-left: 20px !important; padding-right: 20px !important; }',
+          'td.lh-panel { padding: 16px 16px 16px 16px !important; }',
+          'td.lh-lbl, td.lh-val { display: block !important; width: 100% !important; }',
+          'td.lh-lbl { padding: 12px 0 0 0 !important; }',
+          'td.lh-first { padding-top: 0 !important; }',
+          'td.lh-val { padding: 2px 0 0 0 !important; }',
+        ].map(s => m.indexOf(s));
+        const mediaAt = m.indexOf('@media only screen and (max-width:480px)');
+        return (m.match(/max-width:480px/g) || []).length === 1 && order.every((v, i) => v > -1 && (i === 0 || v > order[i - 1]))
+          && mediaAt > -1 && mediaAt < order[0] && m.indexOf('</mj-style>', mediaAt) > order[5];
+      },
+      description: 'One media block, so the stack rules cannot be shadowed by a second block.',
+    },
+    {
+      label: 'turn-down variant B row order: Injured party, then Relationship ({{InjuredParty.Relationship}}), then Status; variant A has no Relationship row',
+      check() {
+        const a = tdMjmlA(), b = tdMjmlB();
+        const i = b.indexOf('>Injured party<'), r = b.indexOf('>Relationship<'), s = b.indexOf('>Status<');
+        return i > -1 && r > i && s > r && b.includes('{{InjuredParty.Relationship}}')
+          && !a.includes('Relationship');
+      },
+      description: 'The onBehalfOnly flag on the row config decides whether the row renders.',
+    },
+    {
+      label: 'turn-down no CTA / title / promo, raw tokens: no mj-button, mj-title or JSON-LD; merge tokens stay raw; scope is bold; an empty scope drops the rule row and the scope row',
+      check() {
+        const a = tdMjmlA(), b = tdMjmlB();
+        const empty = buildTurndownMjml(tdTpl, { ...tdA, scopeHtml: '' });
+        return !a.includes('<mj-button') && !a.includes('mj-title') && !a.includes('application/ld+json')
+          && a.includes('{{Client.FirstName}}') && a.includes('{{CaseType.FriendlyName}}') && b.includes('{{InjuredParty.First}}')
+          && a.includes('<strong>This decision applies only to the case above.</strong>')
+          && !empty.includes('border-top:1px solid') && !empty.includes('<strong>This decision')
+          && mjml2html(empty, { validationLevel: 'soft' }).errors.length === 0;
+      },
+      description: 'Turn-down mail has no call to action; the panel rule and scope paragraph go together.',
+    },
+    {
+      label: 'turn-down chrome + footer match LR v2: 5px ink top border, 2px ink then 1px accent rule, identical disclosure, one {{{unsubscribe}}}, sign-off Take care, / The Lerner & Rowe Team / Lerner & Rowe Injury Attorneys, logo the only <img>',
+      check() {
+        const m = tdMjmlA();
+        const two = m.indexOf('border-width="2px" border-color="#000000"'), one = m.indexOf('border-width="1px" border-color="#FFF200"');
+        const sig = m.slice(m.indexOf('Take care,'));
+        return m.includes('border-top="5px solid #000000"') && two > -1 && one > two
+          && tdTpl.disclosureHtml === templates.lernerRoweV2.disclosureHtml && tdTpl.unsubscribeHtml === templates.lernerRoweV2.unsubscribeHtml
+          && tdCount(m, '{{{unsubscribe}}}') === 1
+          && m.includes('Take care,') && sig.indexOf('The Lerner &amp; Rowe Team') > -1
+          && sig.indexOf('The Lerner &amp; Rowe Team') < sig.indexOf('Lerner &amp; Rowe Injury Attorneys')
+          && (sig.match(lrPhoneLink) || []).length === 1
+          && tdCount(m, '<img ') === 1;
+      },
+      description: 'Structural parity with the LR v2 letterhead chrome; only the body row differs.',
+    },
+    {
+      label: 'turn-down brand tokens are config-only: forced letterhead.colors / turndown.panel / row label overrides change the emitted values and still compile clean',
+      check() {
+        const forced = {
+          ...tdTpl,
+          letterhead: { ...tdTpl.letterhead, colors: { ...tdTpl.letterhead.colors, accent: '#123456' } },
+          turndown: { ...tdTpl.turndown, panel: { background: '#ABCDEF', labelWidth: 120 }, rows: tdTpl.turndown.rows.map((r, i) => i === 0 ? { ...r, label: 'Matter' } : r) },
+        };
+        const m = buildTurndownMjml(forced, tdA);
+        return m.includes('width="4" bgcolor="#123456"') && m.includes('bgcolor="#ABCDEF"') && m.includes('width="120" style="width:120px;')
+          && m.includes('>Matter<') && !m.includes('>Case type<') && !m.includes('width="104"')
+          && mjml2html(m, { validationLevel: 'soft' }).errors.length === 0;
+      },
+      description: 'A second brand needs only a new template entry; no builder edits.',
+    },
+    {
+      label: 'turn-down buildMjml dispatch: lernerRoweTurnDown routes to the turn-down builder',
+      check() {
+        const before = els.template.value;
+        try {
+          els.template.value = 'lernerRoweTurnDown';
+          const m = buildMjml();
+          return m.includes('class="lh-panel"') && !m.includes('<mj-button');
+        } finally {
+          els.template.value = before;
+        }
+      },
+      description: 'No change event fires, so nothing re-renders; the live selection is restored.',
+    },
+    {
+      label: 'turn-down L&R v2 MJML carries no turn-down hooks and exactly one 480px block',
+      check() {
+        const m = buildLetterheadMjml(templates.lernerRoweV2, lhContent);
+        return !m.includes('lh-panel') && !m.includes('lh-lbl') && (m.match(/max-width:480px/g) || []).length === 1;
+      },
+      description: 'The turn-down builder duplicates the chrome rather than editing the shared letterhead builder.',
+    },
+    {
+      label: 'turn-down SAMPLE_TEST_DATA seeds InjuredParty (First Sofia, Relationship Child)',
+      check() {
+        return !!SAMPLE_TEST_DATA.InjuredParty && SAMPLE_TEST_DATA.InjuredParty.First === 'Sofia' && SAMPLE_TEST_DATA.InjuredParty.Relationship === 'Child';
+      },
+      description: 'The preview substitutes {{InjuredParty.*}} tokens from the first-run sample data.',
     },
   ]);
 
@@ -10351,7 +10739,7 @@ function render() {
     if (tpl.bannerImageUrl && tpl.bannerImageUrl.startsWith('REPLACE_')) {
       warnings.push('Banner image URL is a placeholder — edit templates in index.html.');
     }
-    if (isLetterheadLayout(tpl) && isPlaceholderAsset(tpl.letterhead.logoUrl)) {
+    if ((isLetterheadLayout(tpl) || isTurndownLayout(tpl)) && isPlaceholderAsset(tpl.letterhead.logoUrl)) {
       warnings.push('Header logo image is a placeholder — add a hosted image URL to this template in index.html.');
     }
     if (isReferralLayout(tpl)) {

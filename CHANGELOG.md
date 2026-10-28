@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-10-28 — New template: Lerner & Rowe (LR) - ENG - Turn Down (turndown layout)
+
+### Added
+- `lernerRoweTurnDown` ("Lerner & Rowe (LR) - ENG - Turn Down"), the first `layout: 'turndown'` entry: a notice that the firm cannot take a case. Chrome (header, 2px/1px rules, sign-off block, canvas unsubscribe and disclosure) is duplicated from `lernerRoweV2`; the sign-off seeds "Take care,".
+- `isTurndownLayout()` and the pure `buildTurndownMjml(tpl, content)` (fed by `readTurndownContent()`), dispatched from `buildMjml()`; `isLetterheadLayout()` stays false for the new layout. No headline, CTA, `mj-title` or promo JSON-LD. The logo-placeholder warning also covers it. Until the form wiring and recipient toggle land, the builder renders the self variant with the scope paragraph from config.
+- Summary panel (`buildTurndownPanel`): 4px bar, `lh-panel` cell, label/value rows, 1px rule and scope paragraph; the `lh-panel` / `lh-lbl` / `lh-first` / `lh-val` hooks drive five stack rules added to the single 480px media block.
+- Brand tokens: panel colours, fonts, label width, row labels/values, status copy, preheader and default copy (`defaults.self` / `defaults.onBehalf`) live in the entry's `turndown` object, so a second brand needs only a new entry.
+- `SAMPLE_TEST_DATA` now seeds `InjuredParty` (`First` "Sofia", `Relationship` "Child"). Users with saved test data must add `"InjuredParty": { "First": "Sofia", "Relationship": "Child" }` themselves.
+- Harness: new section "Turn-down layout — buildTurndownMjml (Lerner & Rowe)" (12 rows: picker entry and predicates, config shape, zero MJML errors for A and B, panel hooks in MJML and compiled HTML, single 480px block with the five rules, B row order, no CTA/title/promo and raw tokens, chrome and footer parity with L&R v2, config-only brand tokens, `buildMjml` dispatch, L&R v2 free of turn-down hooks, test-data seed). The harness now renders 397 rows (was 385); a headless Edge run of the Ctrl+Shift+T panel shows zero FAIL rows, including the doc anchor-drift guard.
+
+### Notes
+- Docs: README (Templates section), ARCHITECTURE (Template configs, MJML build pipeline, Test data substitution bullets), CODE-PATTERNS (`richTextToMjText` entry).
+- The Mac bundle snapshot (`EmailBuilder-Mac/index.html`) is NOT refreshed in this change; it is refreshed at zip/release time.
+
 ## 2026-10-26 — Changed: Sweeney Merrigan entity name is "Sweeney Merrigan Personal Injury Lawyers"
 
 The Sweeney Merrigan template's signature entity line (`letterhead.signatureLines[0]`) and the footer's sent-by line (`letterhead.footer.legalHtml`) now read "Sweeney Merrigan Personal Injury Lawyers" instead of "Sweeney Merrigan Law, LLP". sweeneymerrigan.com uses that name in its body copy and its copyright line ("© Sweeney Merrigan Personal Injury Lawyers"); the only "LLP" on the homepage is inside a client testimonial. Address unchanged. No builder code changed.
