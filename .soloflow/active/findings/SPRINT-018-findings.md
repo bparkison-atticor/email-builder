@@ -1,7 +1,7 @@
 ---
 sprint: SPRINT-018
-pending_count: 8
-last_updated: "2026-10-28T18:47:20.249Z"
+pending_count: 10
+last_updated: "2026-10-28T19:20:00.000Z"
 ---
 # Findings Queue
 
@@ -124,4 +124,24 @@ Suspected tasks: TASK-062, TASK-063, TASK-064
 
 Suspected tasks: TASK-063, TASK-064
 - **suggested_action:** Renumber the two later markers to follow 20c3, for example `Section 20c4: Turn-down form` and `Section 20c5: Turn-down recipient toggle`. These are comments only, so no row count or doc anchor changes.
+- **resolved_by:** 
+
+## FIND-SPRINT-018-12
+- **source:** TASK-065 (verifier)
+- **type:** claude-md
+- **severity:** medium
+- **status:** open
+- **location:** CLAUDE.md (Stack & Tooling: "Test: no test command detected"), CODE-PATTERNS.md
+- **description:** The Ctrl+Shift+T harness is effectively the project's test suite, and earlier CHANGELOG entries cite "a headless Edge run", but no runnable recipe is written down anywhere. CLAUDE.md says "no test command detected", so the TASK-065 executor skipped the run and shipped a harness row that fails (it expected 3/4 bold field values where the panel has 2/3; the 3/4 in the neighbouring hooks row includes the status row). The verifier ran the harness headless in about 30 seconds: `python -m http.server <port> --bind 127.0.0.1`, then `msedge --headless=new --remote-debugging-port=<p> --user-data-dir=<tmp> http://127.0.0.1:<port>/index.html`, then a Node 24 CDP script (built-in fetch + WebSocket) that dispatches a Ctrl+Shift+T `KeyboardEvent` on `document` and counts `#testHarnessBody .harness-row.pass/.fail`, listing the failing labels.
+- **suggested_action:** Add a "Running the harness headless" recipe to CODE-PATTERNS.md (or a checked-in `scripts/run-harness.mjs`), and change CLAUDE.md's Test line to point at it, so executors run the harness before committing instead of falling back to static checks.
+- **resolved_by:** 
+
+## FIND-SPRINT-018-13
+- **source:** TASK-065 (verifier)
+- **type:** claude-md
+- **severity:** low
+- **status:** open
+- **location:** (headless harness recipe proposed in FIND-SPRINT-018-12)
+- **description:** Two pitfalls to fold into the headless-harness recipe from FIND-SPRINT-018-12. (1) Headless Edge can expose an `edge://sync-confirmation-dialog` page target; a CDP runner that takes the first `type === 'page'` target attaches to it and reports `total: 0`. The runner must pick the target whose URL contains the server port (the loop-2 copy hard-coded `8097`, so it needs a port argument). Passing `--disable-sync --no-first-run --no-default-browser-check` also helps. (2) Cleanup: matching processes by a command-line substring (for example the profile dir name) also matches the shell running the kill command, which kills that shell and returns exit 255. Stop processes by the PIDs captured at launch, or filter on `Name -eq 'msedge.exe'` / `python.exe`.
+- **suggested_action:** When the recipe or `scripts/run-harness.mjs` is written, take server and debug ports as arguments, select the page target by URL, and document a PID-based teardown that leaves other msedge processes alone.
 - **resolved_by:** 
