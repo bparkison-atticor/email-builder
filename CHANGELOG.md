@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-10-29 — Changed: turn-down templates carry no unsubscribe link
+
+### Changed
+- `buildTurndownMjml` no longer renders the 12px `tpl.unsubscribeHtml` block; the canvas footer is the disclosure alone. The seven `layout: 'turndown'` entries drop `unsubscribeHtml`, so no `{{{unsubscribe}}}` token reaches turn-down output.
+- Disclosures that pointed at the removed link now end "If you no longer wish to receive these messages, please contact us immediately." (the LR / WK / PDV / SM wording): `nationalDisabilityCenterTurnDown` (was "Use the unsubscribe link above to opt out at any time."), `kellerPostmanTurnDown` and `kechesTurnDown` (were "…please use the unsubscribe link above."). Their promotional entries are unchanged.
+- Harness: the LR chrome row now expects zero `{{{unsubscribe}}}` and no `unsubscribeHtml` key; the all-tenants row fails if any turn-down entry has `unsubscribeHtml` or its compiled MJML mentions "unsubscribe". Row count unchanged.
+
 ## 2026-10-29 — New template: Sweeney Merrigan (SM) - ESP - Promotional (letterheadSM)
 
 ### Added

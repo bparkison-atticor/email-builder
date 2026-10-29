@@ -1357,9 +1357,8 @@ const templates = {
     ctaTextColor: "#ffffff",
     ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
     ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
-    unsubscribeHtml: DEFAULT_UNSUBSCRIBE,
     disclosureHtml: `
-      <p style="margin:0 0 10px 0;">You are receiving this email because you contacted Disability Benefit Center about a potential {{CaseType.CaseName}} claim. Use the unsubscribe link above to opt out at any time.</p>
+      <p style="margin:0 0 10px 0;">You are receiving this email because you contacted Disability Benefit Center about a potential {{CaseType.CaseName}} claim. If you no longer wish to receive these messages, please contact us immediately.</p>
       <p style="margin:0 0 4px 0;">This message was sent to: {{Client.Email}}</p>
       <p style="margin:0 0 4px 0;">This message was sent by: Disability Benefit Center</p>
       <p style="margin:0;">100 Grandview Pl, Suite 530, Birmingham, AL 35243</p>
@@ -1487,9 +1486,8 @@ const templates = {
     ctaTextColor: "#ffffff",
     ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
     ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
-    unsubscribeHtml: DEFAULT_UNSUBSCRIBE,
     disclosureHtml: `
-      <p style="margin:0 0 10px 0;">You are receiving this email because you contacted Keller Postman about a potential {{CaseType.FriendlyName}} claim. If you no longer wish to receive these messages, please use the unsubscribe link above.</p>
+      <p style="margin:0 0 10px 0;">You are receiving this email because you contacted Keller Postman about a potential {{CaseType.FriendlyName}} claim. If you no longer wish to receive these messages, please contact us immediately.</p>
       <p style="margin:0 0 4px 0;">This message was sent to: {{Client.Email}}</p>
       <p style="margin:0 0 4px 0;">This message was sent by: Keller Postman LLC</p>
       <p style="margin:0;">150 North Riverside Plaza, Suite 4100, Chicago, IL 60606</p>
@@ -1549,7 +1547,6 @@ const templates = {
     ctaTextColor: "#ffffff",
     ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
     ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
-    unsubscribeHtml: DEFAULT_UNSUBSCRIBE,
     disclosureHtml: `
       <p style="margin:0 0 10px 0;">You have received this email because you contacted Wettermark Keith to represent you in a potential {{Case.CaseType}} claim. If you no longer wish to receive these messages, please contact us immediately.</p>
       <p style="margin:0 0 4px 0;">This message was sent to: {{Client.Email}}</p>
@@ -1653,7 +1650,6 @@ const templates = {
     ctaTextColor: "#ffffff",
     ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
     ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
-    unsubscribeHtml: DEFAULT_UNSUBSCRIBE,
     disclosureHtml: `
       <p style="margin:0 0 10px 0;">You have received this email because you contacted Parrish DeVaughn to represent you in a potential {{CaseType.FriendlyName}} claim. If you no longer wish to receive these messages, please contact us immediately.</p>
       <p style="margin:0 0 4px 0;">This message was sent to: {{Client.Email}}</p>
@@ -1815,9 +1811,8 @@ const templates = {
     ctaTextColor: "#ffffff",
     ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
     ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
-    unsubscribeHtml: DEFAULT_UNSUBSCRIBE,
     disclosureHtml: `
-      <p style="margin:0 0 10px 0;">You are receiving this email because you contacted Keches Law Group about a potential {{CaseType.FriendlyName}} claim. If you no longer wish to receive these messages, please use the unsubscribe link above.</p>
+      <p style="margin:0 0 10px 0;">You are receiving this email because you contacted Keches Law Group about a potential {{CaseType.FriendlyName}} claim. If you no longer wish to receive these messages, please contact us immediately.</p>
       <p style="margin:0 0 4px 0;">This message was sent to: {{Client.Email}}</p>
       <p style="margin:0 0 4px 0;">This message was sent by: Keches Law Group</p>
       <p style="margin:0;">2 Lakeshore Center, Suite 3, Bridgewater, MA 02324</p>
@@ -1931,7 +1926,6 @@ const templates = {
     ctaTextColor: "#000000",
     ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
     ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
-    unsubscribeHtml: DEFAULT_UNSUBSCRIBE,
     disclosureHtml: `
       <p style="margin:0 0 10px 0;">You have received this email because you contacted Lerner and Rowe to represent you in a potential {{CaseType.FriendlyName}} claim. If you no longer wish to receive these messages, please contact us immediately.</p>
       <p style="margin:0 0 4px 0;">This message was sent to: {{Client.Email}}</p>
@@ -2161,12 +2155,11 @@ const templates = {
     layout: 'turndown',
     // Same format as lernerRoweTurnDown (canvas footer, not the in-card letterheadSM footer)
     // with sweeneyMerrigan's header assets. The disclosure is that entry's legalHtml split
-    // into the standard four lines, with the unsubscribe link moved to unsubscribeHtml.
+    // into the standard four lines. Turn-downs carry no unsubscribe link.
     ctaBackgroundColor: "#1A1818",
     ctaTextColor: "#ffffff",
     ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
     ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
-    unsubscribeHtml: DEFAULT_UNSUBSCRIBE,
     disclosureHtml: `
       <p style="margin:0 0 10px 0;">You have received this email because you contacted Sweeney Merrigan to represent you in a potential {{CaseType.FriendlyName}} claim. If you no longer wish to receive these messages, please contact us immediately.</p>
       <p style="margin:0 0 4px 0;">This message was sent to: {{Client.Email}}</p>
@@ -4668,8 +4661,9 @@ function applyTurndownVariantDefaults(tpl, onBehalf) {
   [bodyAboveQuill, turndownScopeQuill, bodyBelowQuill].forEach(q => q.history.clear());
 }
 
-// Pure. `content` is the shape readTurndownContent() returns. No headline, CTA, title or
-// promo JSON-LD. An empty scope drops the panel's rule and scope rows.
+// Pure. `content` is the shape readTurndownContent() returns. No headline, CTA, title,
+// promo JSON-LD or unsubscribe link (turn-downs are transactional notices). An empty scope
+// drops the panel's rule and scope rows.
 function buildTurndownMjml(tpl, content) {
   const l = tpl.letterhead;
   const c = l.colors;
@@ -4734,16 +4728,9 @@ ${signatureLines}
         </mj-column>
       </mj-section>
     </mj-wrapper>
-    <mj-section padding="16px 24px 4px 24px">
+    <mj-section padding="16px 24px 24px 24px">
       <mj-column>
-        <mj-text font-family="${DEFAULT_FONT}" font-size="12px" color="#6b6b6b" align="center" padding="12px 0">
-          ${tpl.unsubscribeHtml}
-        </mj-text>
-      </mj-column>
-    </mj-section>
-    <mj-section padding="0 24px 24px 24px">
-      <mj-column>
-        <mj-text font-family="${DEFAULT_FONT}" font-size="11px" color="#6b6b6b" align="center" line-height="1.6">
+        <mj-text font-family="${DEFAULT_FONT}" font-size="11px" color="#6b6b6b" align="center" line-height="1.6" padding="12px 0">
           ${tpl.disclosureHtml}
         </mj-text>
       </mj-column>
@@ -8413,14 +8400,14 @@ function renderTestHarness() {
       description: 'Turn-down mail has no call to action; the panel rule and scope paragraph go together.',
     },
     {
-      label: 'turn-down chrome + footer match LR v2: 5px ink top border, 2px ink then 1px accent rule, identical disclosure, one {{{unsubscribe}}}, sign-off Take care, / The Lerner & Rowe Team / Lerner & Rowe Injury Attorneys, logo the only <img>',
+      label: 'turn-down chrome + footer match LR v2: 5px ink top border, 2px ink then 1px accent rule, identical disclosure, no {{{unsubscribe}}}, sign-off Take care, / The Lerner & Rowe Team / Lerner & Rowe Injury Attorneys, logo the only <img>',
       check() {
         const m = tdMjmlA();
         const two = m.indexOf('border-width="2px" border-color="#000000"'), one = m.indexOf('border-width="1px" border-color="#FFF200"');
         const sig = m.slice(m.indexOf('Take care,'));
         return m.includes('border-top="5px solid #000000"') && two > -1 && one > two
-          && tdTpl.disclosureHtml === templates.lernerRoweV2.disclosureHtml && tdTpl.unsubscribeHtml === templates.lernerRoweV2.unsubscribeHtml
-          && tdCount(m, '{{{unsubscribe}}}') === 1
+          && tdTpl.disclosureHtml === templates.lernerRoweV2.disclosureHtml && !('unsubscribeHtml' in tdTpl)
+          && tdCount(m, '{{{unsubscribe}}}') === 0
           && m.includes('Take care,') && sig.indexOf('The Lerner &amp; Rowe Team') > -1
           && sig.indexOf('The Lerner &amp; Rowe Team') < sig.indexOf('Lerner &amp; Rowe Injury Attorneys')
           && (sig.match(lrPhoneLink) || []).length === 1
@@ -8444,7 +8431,7 @@ function renderTestHarness() {
       description: 'A second brand needs only a new template entry; no builder edits.',
     },
     {
-      label: 'turn-down tenants: all 7 turn-down entries compile A and B with zero MJML errors; the 6 non-LR entries never mention Lerner, 844-977-1900 or #FFF200 and carry their own turndownConfig copy',
+      label: 'turn-down tenants: all 7 turn-down entries compile A and B with zero MJML errors and no unsubscribe link or wording; the 6 non-LR entries never mention Lerner, 844-977-1900 or #FFF200 and carry their own turndownConfig copy',
       check() {
         const keys = Object.keys(templates).filter(k => isTurndownLayout(templates[k]));
         if (keys.length !== 7) return false;
@@ -8454,6 +8441,7 @@ function renderTestHarness() {
             const d = turndownVariantDefaults(t, onBehalf);
             const m = buildTurndownMjml(t, { preheader: '', signoff: t.letterhead.signoff, ...d, onBehalf });
             if (mjml2html(m, { validationLevel: 'soft' }).errors.length !== 0) return false;
+            if ('unsubscribeHtml' in t || /unsubscribe/i.test(m)) return false;
             if (k === 'lernerRoweTurnDown') return true;
             return !/Lerner|844-977-1900|977-1900|#FFF200/i.test(m) && d.openingHtml.includes('Thank you for contacting') && !d.openingHtml.includes('Lerner');
           });
