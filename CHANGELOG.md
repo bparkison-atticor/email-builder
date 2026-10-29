@@ -1,5 +1,29 @@
 # Changelog
 
+## 2026-10-29 — New template: Sweeney Merrigan (SM) - ESP - Promotional (letterheadSM)
+
+### Added
+- `sweeneyMerriganEs` ("Sweeney Merrigan (SM) - ESP - Promotional"), a Spanish clone of `sweeneyMerrigan` placed right after it. Colors, logo, phone, badges and links are the same. Translated from the firm's "Email Template - Traducción Spanish (MX)" doc: header label "Llame ahora", "Reconocidos por", the proof line, "Ver resultados de casos", the legal block and "Cancelar suscripción". Firm branding and builder-field defaults stay English: the "Sincerely," sign-off seed, the signature block, "Personal Injury Lawyers" in the sent-by line and the badge alts. The legal block leaves out `{{CaseType.FriendlyName}}` because that value renders in English.
+- Harness: new section "Letterhead template — Sweeney Merrigan (SM) ESP (letterheadSM)" (3 rows: picker entry and asset parity with `sweeneyMerrigan`; zero MJML errors and the translated copy with no English footer copy left; English branding and no case-type token). Total is now 528 (was 525). A headless Edge run passes all 528.
+
+## 2026-10-28 — New templates: turn-down for every tenant
+
+### Added
+- Six `layout: 'turndown'` entries cloned from `lernerRoweTurnDown`: `kellerPostmanTurnDown`, `nationalDisabilityCenterTurnDown`, `wettermarkKeithTurnDown`, `parrishDevaughnTurnDown`, `sweeneyMerriganTurnDown` and `kechesTurnDown`, each "… - ENG - Turn Down". Each has the tenant's existing logo, palette, phone, "The {Firm} Team" signature and promotional legal lines (without the marketing blurb). NDC sends as Disability Benefit Center with `{{CaseType.CaseName}}`, and WK uses `{{Case.CaseType}}`, matching their promotional disclosures. NDC has no phone yet: its header shows the logo alone and its closing has no "call us" paragraph. The WK, PDV and Keches (English) numbers come from the firms' websites.
+- `turndownConfig({ firm, phone, caseType })`, declared above the `templates` map, builds the `turndown` object (panel, rows, status, preheader, both variants' default copy). `lernerRoweTurnDown` now uses it too, and its copy is byte-identical to before.
+
+### Changed
+- `buildTurndownMjml` / `turndownPanelTokens` read the optional `letterhead.colors.text` (as `buildLetterheadSMMjml` does) for the opening, closing, sign-off, signature and panel values. Entries without it, including L&R, render as before. Keches uses it so its letter body is brand black, not blue.
+- `seedTurndownDefaults` also replaces an editor whose HTML still equals what the last seed or Recipient flip wrote (the new `turndownSeededHtml` WeakMap, written by `setTurndownEditorHtml()`), so switching from one firm's turn-down to another's no longer leaves the first firm's name in the copy. Edited copy is still never overwritten.
+- Harness: 4 new rows (all 7 turn-down entries compile A and B clean with no L&R branding leak; the Keches `colors.text` split; the firm-switch reseed; the doc anchor for `function turndownConfig`). Total is now 525 (was 521). A headless Edge run passes all 525.
+
+## 2026-10-28 — Changed: turn-down Relationship merge field
+
+### Changed
+- `lernerRoweTurnDown` on-behalf Relationship row now reads `{{Matter.IPRelationship}}` (was `{{InjuredParty.Relationship}}`).
+- `SAMPLE_TEST_DATA`: `InjuredParty.Relationship` removed; new `Matter: { IPRelationship: "Child" }`. Users with saved test data must add `"Matter": { "IPRelationship": "Child" }` themselves.
+- Harness: the variant-B row-order row and the SAMPLE_TEST_DATA seed row now check the new token and key. Row count unchanged.
+
 ## 2026-10-28 — Changed: turn-down panel field values scaled to body size
 
 ### Changed
