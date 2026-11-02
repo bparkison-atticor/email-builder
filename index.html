@@ -450,6 +450,7 @@ import { isNewsletterLayout, templateDestination, DESTINATION_UI, moosendPreview
 import { isReferralLayout, referralModuleAvailability, referralSectionsShown, referralAssetUrls, buildReferralHeaderTable, buildReferralMjml } from './js/layouts/referral.js';
 import { isTurndownLayout, buildTurndownPanel, turndownVariantDefaults, buildTurndownMjml } from './js/layouts/turndown.js';
 import { SWEET_JAMES_PARTNER, humanizePartnerError, unwrapPartnerHtml, partnerSentenceHtml, buildPartnerHeaderMjml, getPartnerHeaderHtml, injectPartnerHeader, findHtmlCommentRanges, findElementRange, findEnclosingElement, findPartnerHrefs, removeMailchimpArtifacts, PARTNER_DISCLAIMER_SLOT, buildPartnerFooterMjml, getPartnerFooterHtml, pnFindDisclaimer, classifyPartnerHref, rewritePartnerUtm, slugifyPartnerLabel, rewritePartnerLinks, buildLinkReportHtml, partnerIssueDate, lintPartnerSource, buildPartnerNewsletter as buildPartnerNewsletterModule } from './js/partner.js';
+import { state } from './js/state.js';
 import { TEST_DATA_STORAGE_KEY, SAMPLE_TEST_DATA, buildTestDataContext, safeAttrHtml, withPreviewLinkHandler as withPreviewLinkHandlerModule, injectPreviewStyle, gmailDarkTransform, parseCssColor, relLuminance, contrastRatio, rgbToHsl, remapLightness, liftForContrast, OUTLOOK_DARK_SURFACE, remapInlineColors, outlookDarkTransform, detectAuthorDarkScheme, appleMailDarkTransform, DARK_MODE_TRANSFORMS, DARK_MODE_CLIENT_NOTES } from './js/preview.js';
 
 // The harness stubs these two (Section 16 copy-gate rows) by reassigning them, and an
@@ -856,8 +857,8 @@ function readReferralContent() {
     calloutBody: els.calloutBody.value.trim(),
     calloutNote: els.calloutNote.value.trim(),
     steps: els.referralSteps.map(input => input.value.trim()),
-    showCallout: calloutEnabled,
-    showSteps: stepsEnabled,
+    showCallout: state.calloutEnabled,
+    showSteps: state.stepsEnabled,
   };
 }
 
@@ -875,9 +876,6 @@ function readLetterheadContent() {
   };
 }
 
-// Mirrors the Recipient toggle (same reason as calloutEnabled: createModuleToggle fires
-// onChange during construction, before recipientToggle exists).
-let turndownOnBehalf = false;
 
 // The only DOM read in the turn-down path.
 function readTurndownContent() {
@@ -887,7 +885,7 @@ function readTurndownContent() {
     openingHtml: bodyAboveQuill.root.innerHTML,
     scopeHtml: turndownScopeQuill.root.innerHTML,
     closingHtml: bodyBelowQuill.root.innerHTML,
-    onBehalf: turndownOnBehalf,
+    onBehalf: state.turndownOnBehalf,
   };
 }
 
@@ -913,9 +911,6 @@ function applyTurndownVariantDefaults(tpl, onBehalf) {
   [bodyAboveQuill, turndownScopeQuill, bodyBelowQuill].forEach(q => q.history.clear());
 }
 
-// In-memory ordered block list of { id, type, props }. Session-only, never
-// written to localStorage.
-let newsletterBlocks = [];
 
 // The only DOM read in the newsletter path. Blocks are snapshotted so the
 // builder never sees later edits.
@@ -926,27 +921,19 @@ function readNewsletterContent() {
     issueLabel: (els.nlIssueLabel.value || '').trim(),
     spanishUrl: (els.nlSpanishUrl.value || '').trim(),
     year: new Date().getFullYear(),
-    blocks: newsletterBlocks.map(b => ({ id: b.id, type: b.type, props: { ...b.props } })),
+    blocks: state.newsletterBlocks.map(b => ({ id: b.id, type: b.type, props: { ...b.props } })),
   };
 }
 
-let lastHtml = '';
-// Partner newsletter mode state. Session-only: never read from or written to
-// localStorage (email content is deliberately not persisted).
-let partnerMode = false;
-let partnerLoadNote = '';
-let partnerFileName = ''; // uploaded file's name; feeds the issue month for lint; session-only
-let lastPartnerResult = null;
 const PARTNER_STATUS_DEFAULT = els.partnerStatus.textContent;
 const PARTNER_SANDBOX_FLAGS = 'allow-scripts allow-popups allow-popups-to-escape-sandbox';
-let promoJsonError = ''; // staged by buildPromoJsonLd's catch; folded into render()'s warnings
 
 // Gated wrapper: returns the full <mj-raw>…</mj-raw> inner content string
 // (just the <script> block, without the mj-raw wrapper — the caller adds
 // the mj-raw tags). Returns '' when the toggle is off, fields are invalid,
 // or serialisation fails (failure routed through humanizePromoError).
 function buildPromoJsonLd() {
-  promoJsonError = '';
+  state.promoJsonError = '';
   if (!promoToggle.isOn()) return '';
   const headline = (els.promoHeadline.value || '').trim();
   const imageUrl = (els.promoImageUrl.value || '').trim();
@@ -959,28 +946,12 @@ function buildPromoJsonLd() {
     // Staged here instead of calling showWarn directly — render()'s
     // unconditional showWarn(warnings.join(' · ')) runs right after
     // buildMjml() and would otherwise clobber this message.
-    promoJsonError = humanizePromoError(e.message);
+    state.promoJsonError = humanizePromoError(e.message);
     return '';
   }
 }
 
-let testData = {};
-let testDataValid = true;
-let testDataEnabled = true;
-// Module-scope flag set by applyTestData when Handlebars compile/render throws.
-// render() picks it up and folds it into the #warn banner alongside MJML warnings,
-// so the error appears above the preview where the marketer is already looking
-// (the body copy is where the syntax error came from — #testDataHint is the wrong place).
-let templateError = '';
 
-// Dark-mode preview state. Deliberately NOT persisted to localStorage —
-// this is a review-time lens like the desktop/mobile viewport switcher,
-// not a content decision like testDataEnabled. Locked by IDEA-005.
-let darkModeEnabled = false;
-let darkModeClient = 'gmail';
-// Set by applyDarkMode when a transform throws; folded into #warn by render().
-// Same staging pattern as templateError.
-let darkModeError = '';
 
 // Sources humanizeTemplateError's caller can attribute a raw error message
 // to (TASK-040). attributeTemplateError below tests every entry in this
@@ -1061,8 +1032,8 @@ function attributeTemplateError(message) {
 }
 
 function applyTestData(html) {
-  if (!testDataEnabled || !testDataValid) {
-    templateError = '';
+  if (!state.testDataEnabled || !state.testDataValid) {
+    state.templateError = '';
     return html;
   }
   // Pre-process: neutralise {{tokens}} inside attribute values so the missing-key
@@ -1075,22 +1046,22 @@ function applyTestData(html) {
   // Use the same seeded root that buildTestDataContext uses so that {{{unsubscribe}}}
   // (from DEFAULT_UNSUBSCRIBE) is recognised as a resolving token and kept intact
   // rather than collapsed to {#}.
-  const seededData = Object.assign({}, testData, { unsubscribe: '#unsubscribe-preview' });
+  const seededData = Object.assign({}, state.testData, { unsubscribe: '#unsubscribe-preview' });
   const previewHtml = safeAttrHtml(html, seededData);
   let template;
   try {
     template = Handlebars.compile(previewHtml);
   } catch (e) {
-    templateError = humanizeTemplateError(e.message, attributeTemplateError(e.message));
+    state.templateError = humanizeTemplateError(e.message, attributeTemplateError(e.message));
     return html;
   }
-  const context = buildTestDataContext(testData);
+  const context = buildTestDataContext(state.testData);
   try {
     const out = template(context);
-    templateError = '';
+    state.templateError = '';
     return out;
   } catch (e) {
-    templateError = humanizeTemplateError(e.message, attributeTemplateError(e.message));
+    state.templateError = humanizeTemplateError(e.message, attributeTemplateError(e.message));
     return html;
   }
 }
@@ -1105,17 +1076,17 @@ function applyDarkMode(html) {
   // stayed pinned in #warn after the marketer switched dark mode back OFF
   // or picked a client with no registered transform, even though the
   // preview is the ordinary untransformed email and nothing is wrong.
-  if (!darkModeEnabled) { darkModeError = ''; return html; }
-  const transform = DARK_MODE_TRANSFORMS[darkModeClient];
-  if (!transform) { darkModeError = ''; return html; }
+  if (!state.darkModeEnabled) { state.darkModeError = ''; return html; }
+  const transform = DARK_MODE_TRANSFORMS[state.darkModeClient];
+  if (!transform) { state.darkModeError = ''; return html; }
   try {
     const result = transform(html);
-    darkModeError = '';
+    state.darkModeError = '';
     return result;
   } catch (e) {
     // Do not interpolate e.message — per CLAUDE.md, nothing raw reaches
     // the marketer, and this string is already action-neutral/complete.
-    darkModeError = 'Dark-mode preview could not be applied — showing the untransformed email.';
+    state.darkModeError = 'Dark-mode preview could not be applied — showing the untransformed email.';
     return html;
   }
 }
@@ -1139,8 +1110,8 @@ function loadTestData() {
 function parseTestData() {
   const raw = els.testData.value.trim();
   if (!raw) {
-    testData = {};
-    testDataValid = true;
+    state.testData = {};
+    state.testDataValid = true;
     els.testData.classList.remove('invalid');
     setTestDataHint('Empty — preview will show raw {{tokens}}.', null);
     return;
@@ -1150,12 +1121,12 @@ function parseTestData() {
     if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
       throw new Error('Root must be a JSON object');
     }
-    testData = parsed;
-    testDataValid = true;
+    state.testData = parsed;
+    state.testDataValid = true;
     els.testData.classList.remove('invalid');
     setTestDataHint('JSON parsed · preview substitution active.', 'success');
   } catch (e) {
-    testDataValid = false;
+    state.testDataValid = false;
     els.testData.classList.add('invalid');
     setTestDataHint(`Invalid JSON: ${e.message}`, 'error');
   }
@@ -1180,13 +1151,13 @@ function showWarn(msg) {
 }
 
 function render() {
-  if (partnerMode) { renderPartnerNewsletter(); return; }
+  if (state.partnerMode) { renderPartnerNewsletter(); return; }
   const mjml = buildMjml();
   try {
     const tpl = templates[els.template.value];
-    const layout = templateFormLayout(tpl, calloutEnabled, stepsEnabled);
+    const layout = templateFormLayout(tpl, state.calloutEnabled, state.stepsEnabled);
     const result = mjml2html(mjml, { validationLevel: 'soft' });
-    lastHtml = result.html;
+    state.lastHtml = result.html;
     // Preview gets test-data substitution; lastHtml stays pure for Copy HTML / modal.
     // Order: applyDarkMode runs after applyTestData so the marketer sees the
     // dark-mode result of the actual substituted copy, and before
@@ -1195,7 +1166,7 @@ function render() {
     // pass (their tags are *|...|*) and only map the two Moosend tag hrefs to an
     // inert anchor; lastHtml keeps the raw tags either way.
     const moosend = templateDestination(tpl) === 'moosend';
-    if (moosend) templateError = '';
+    if (moosend) state.templateError = '';
     const previewBase = moosend ? moosendPreviewLinks(result.html) : applyTestData(result.html);
     els.preview.srcdoc = withPreviewLinkHandler(applyDarkMode(previewBase));
 
@@ -1208,9 +1179,9 @@ function render() {
       warnings.push('Header logo image is a placeholder — add a hosted image URL to this template in index.html.');
     }
     if (isReferralLayout(tpl)) {
-      const pending = referralAssetUrls(tpl.referral, stepsEnabled).filter(isPlaceholderAsset).length;
+      const pending = referralAssetUrls(tpl.referral, state.stepsEnabled).filter(isPlaceholderAsset).length;
       if (pending) warnings.push(`${pending} header logo / step icon image${pending === 1 ? ' is a' : 's are'} placeholder${pending === 1 ? '' : 's'} — add hosted image URLs to this template in index.html.`);
-      const shownSections = referralSectionsShown(tpl.referral, calloutEnabled, stepsEnabled);
+      const shownSections = referralSectionsShown(tpl.referral, state.calloutEnabled, state.stepsEnabled);
       if (!shownSections.callout && !shownSections.steps && hasRichHtml(bodyBelowQuill.root.innerHTML)) {
         const avail = referralModuleAvailability(tpl.referral);
         if (!avail.callout && !avail.steps) {
@@ -1227,9 +1198,9 @@ function render() {
       const suffix = result.errors.length > 3 ? ` (+${result.errors.length - 3} more)` : '';
       warnings.push(`MJML warning: ${msgs.join('; ')}${suffix}`);
     }
-    if (templateError) warnings.unshift(templateError);
-    if (darkModeError) warnings.push(darkModeError);
-    if (promoJsonError && !layout.promoSegHidden) warnings.push(promoJsonError);
+    if (state.templateError) warnings.unshift(state.templateError);
+    if (state.darkModeError) warnings.push(state.darkModeError);
+    if (state.promoJsonError && !layout.promoSegHidden) warnings.push(state.promoJsonError);
     if (promoToggle.isOn() && !layout.promoSegHidden) {
       const promoUrlVal = els.promoUrl.value.trim();
       if (promoUrlVal && isHttpsUrl(promoUrlVal) && !promoUrlVal.includes('utm_')) {
@@ -1238,7 +1209,7 @@ function render() {
     }
     showWarn(warnings.join(' · '));
   } catch (e) {
-    lastHtml = '';
+    state.lastHtml = '';
     els.preview.srcdoc = `<pre style="color:#dc2626;padding:20px;font-family:monospace;">MJML error:\n${escapeHtml(e.message)}</pre>`;
     showWarn('MJML compilation failed. See preview.');
   }
@@ -1246,30 +1217,30 @@ function render() {
 
 function renderPartnerNewsletter() {
   try {
-    const result = buildPartnerNewsletter(els.partnerSource.value, undefined, { issue: partnerIssueDate(partnerFileName, new Date()) });
-    lastPartnerResult = result;
+    const result = buildPartnerNewsletter(els.partnerSource.value, undefined, { issue: partnerIssueDate(state.partnerFileName, new Date()) });
+    state.lastPartnerResult = result;
     if (result.empty) {
-      lastHtml = '';
+      state.lastHtml = '';
       els.preview.srcdoc = '<p style="font-family:Arial,sans-serif;color:#6b7280;padding:24px;">Paste or upload the Sweet James newsletter to preview it here.</p>';
       showWarn('');
     } else if (result.error) {
-      lastHtml = '';
+      state.lastHtml = '';
       els.preview.srcdoc = withPreviewLinkHandler(result.sourceHtml);
       showWarn(result.error);
     } else {
-      lastHtml = result.html;
+      state.lastHtml = result.html;
       els.preview.srcdoc = withPreviewLinkHandler(applyDarkMode(applyTestData(result.html)));
       const warnings = [];
-      if (templateError) warnings.unshift(templateError);
+      if (state.templateError) warnings.unshift(state.templateError);
       warnings.push(...result.notices);
       if (result.lint.length) warnings.push('Partner newsletter: ' + result.lint.length + ' thing' + (result.lint.length === 1 ? '' : 's') + ' in Sweet James\u2019s file look wrong. They\u2019re listed at the top of the link report (Copy HTML) and don\u2019t block copying.');
-      if (darkModeError) warnings.push(darkModeError);
+      if (state.darkModeError) warnings.push(state.darkModeError);
       showWarn(warnings.join(' · '));
     }
-    const note = partnerLoadNote + (result.unwrapped ? ' Outer wrapper document removed.' : '');
+    const note = state.partnerLoadNote + (result.unwrapped ? ' Outer wrapper document removed.' : '');
     els.partnerStatus.textContent = note.trim() ? note.trim() : PARTNER_STATUS_DEFAULT;
   } catch (e) {
-    lastHtml = '';
+    state.lastHtml = '';
     showWarn(humanizePartnerError('internal'));
   }
 }
@@ -1279,12 +1250,12 @@ function renderPartnerNewsletter() {
 // render() triggers. The template form is hidden by a CSS class (not the
 // hidden attribute) so syncTemplateFormLayout()'s own hidden state survives.
 function setPartnerMode(on) {
-  partnerMode = !!on;
-  els.formPanel.classList.toggle('partner-mode', partnerMode);
-  els.partnerSeg.hidden = !partnerMode;
-  if (partnerMode) els.preview.setAttribute('sandbox', PARTNER_SANDBOX_FLAGS);
+  state.partnerMode = !!on;
+  els.formPanel.classList.toggle('partner-mode', state.partnerMode);
+  els.partnerSeg.hidden = !state.partnerMode;
+  if (state.partnerMode) els.preview.setAttribute('sandbox', PARTNER_SANDBOX_FLAGS);
   else els.preview.removeAttribute('sandbox');
-  if (partnerMode) els.copyBtn.setAttribute('title', 'Review links, then copy');
+  if (state.partnerMode) els.copyBtn.setAttribute('title', 'Review links, then copy');
   syncDestinationUi();
   clearAllInvalid();
   render();
@@ -1292,8 +1263,8 @@ function setPartnerMode(on) {
 wireSegControl(document.querySelectorAll('.seg-control button[data-mode]'), btn => setPartnerMode(btn.dataset.mode === 'partner'));
 
 els.partnerSource.addEventListener('input', () => {
-  partnerLoadNote = '';
-  partnerFileName = '';
+  state.partnerLoadNote = '';
+  state.partnerFileName = '';
   els.partnerSource.classList.remove('invalid');
   invalidEls.delete(els.partnerSource);
   scheduleRender();
@@ -1310,8 +1281,8 @@ els.partnerFile.addEventListener('change', () => {
   const reader = new FileReader();
   reader.onload = () => {
     els.partnerSource.value = String(reader.result ?? '');
-    partnerFileName = file.name;
-    partnerLoadNote = 'Loaded ' + file.name + ' (' + (file.size / 1024).toFixed(1) + ' KB).';
+    state.partnerFileName = file.name;
+    state.partnerLoadNote = 'Loaded ' + file.name + ' (' + (file.size / 1024).toFixed(1) + ' KB).';
     render();
   };
   reader.onerror = () => {
@@ -1385,7 +1356,7 @@ try {
   // of aborting the rest of module init.
 }
 function onTestDataToggle(isOn) {
-  testDataEnabled = isOn;
+  state.testDataEnabled = isOn;
   scheduleRender();
 }
 const testDataToggle = createModuleToggle('testData', 'Test data', true, onTestDataToggle);
@@ -1418,12 +1389,12 @@ for (const btn of darkClientControl.querySelectorAll('button[data-dm]')) {
 
 const darkNote = document.getElementById('darkNote');
 function syncDarkNote() {
-  darkNote.hidden = !darkModeEnabled;
-  darkNote.textContent = DARK_MODE_CLIENT_NOTES[darkModeClient] || '';
+  darkNote.hidden = !state.darkModeEnabled;
+  darkNote.textContent = DARK_MODE_CLIENT_NOTES[state.darkModeClient] || '';
 }
 
 function onDarkModeToggle(isOn) {
-  darkModeEnabled = isOn;
+  state.darkModeEnabled = isOn;
   darkClientControl.hidden = !isOn;
   previewStage.classList.toggle('dark', isOn);
   syncDarkNote();
@@ -1437,7 +1408,7 @@ darkModeToggle.element.title = 'Simulate a dark-mode email client in the preview
 previewHeaderLeft.insertBefore(darkModeToggle.element, darkClientControl);
 
 wireSegControl(darkClientControl.querySelectorAll('button[data-dm]'), (btn) => {
-  darkModeClient = btn.dataset.dm;
+  state.darkModeClient = btn.dataset.dm;
   syncDarkNote();
   scheduleRender();
 });
@@ -1505,7 +1476,7 @@ function templateFormLayout(tpl, calloutOn, stepsOn) {
 // Applies templateFormLayout to the live form. Called on template change and
 // whenever a Callout / Steps toggle flips.
 function syncTemplateFormLayout() {
-  const layout = templateFormLayout(templates[els.template.value], calloutEnabled, stepsEnabled);
+  const layout = templateFormLayout(templates[els.template.value], state.calloutEnabled, state.stepsEnabled);
   els.ctaSeg.hidden = layout.ctaSegHidden;
   els.headlineSeg.hidden = layout.headlineSegHidden;
   els.signoffSeg.hidden = layout.signoffSegHidden;
@@ -1531,7 +1502,7 @@ function applyTemplateLayout() {
   syncTemplateFormLayout();
   if (isReferralLayout(tpl) && tpl.referral.defaults) seedReferralDefaults(tpl.referral.defaults);
   if (isLetterheadLayout(tpl)) seedLetterheadDefaults(tpl.letterhead);
-  if (isTurndownLayout(tpl)) seedTurndownDefaults(tpl, turndownOnBehalf);
+  if (isTurndownLayout(tpl)) seedTurndownDefaults(tpl, state.turndownOnBehalf);
   syncDestinationUi();
 }
 
@@ -1543,10 +1514,10 @@ function syncDestinationUi() {
   const dest = templateDestination(templates[els.template.value]);
   const ui = DESTINATION_UI[dest];
   els.preheaderDestHint.textContent = ui.subjectHint;
-  const hideTest = !partnerMode && dest === 'moosend';
+  const hideTest = !state.partnerMode && dest === 'moosend';
   els.testDataSeg.hidden = hideTest;
   testDataToggle.element.hidden = hideTest;
-  if (!partnerMode) {
+  if (!state.partnerMode) {
     if (ui.copyTitle) els.copyBtn.setAttribute('title', ui.copyTitle);
     else els.copyBtn.removeAttribute('title');
   }
@@ -1592,8 +1563,7 @@ els.template.addEventListener('change', applyTemplateLayout);
 // Newsletter block editor. The form is a pure function of newsletterBlocks:
 // structural changes rebuild every card; text edits write props in place.
 const nlEditors = new Map();
-let nlIdSeq = 0;
-function nlNextId() { return 'b' + (++nlIdSeq); }
+function nlNextId() { return 'b' + (++state.nlIdSeq); }
 
 function teardownNewsletterEditors() {
   for (const list of nlEditors.values()) {
@@ -1605,10 +1575,10 @@ function teardownNewsletterEditors() {
 function renderNewsletterBlockForms() {
   teardownNewsletterEditors();
   els.nlBlocks.textContent = '';
-  newsletterBlocks.forEach((block, i) => {
-    els.nlBlocks.appendChild(buildNewsletterBlockCard(block, i, newsletterBlocks.length));
+  state.newsletterBlocks.forEach((block, i) => {
+    els.nlBlocks.appendChild(buildNewsletterBlockCard(block, i, state.newsletterBlocks.length));
   });
-  els.nlBlocksEmpty.hidden = newsletterBlocks.length > 0;
+  els.nlBlocksEmpty.hidden = state.newsletterBlocks.length > 0;
 }
 
 function buildNewsletterBlockCard(block, index, total) {
@@ -1701,12 +1671,12 @@ function buildNewsletterBlockCard(block, index, total) {
   return card;
 }
 
-function nlFindIndex(id) { return newsletterBlocks.findIndex(b => b.id === id); }
+function nlFindIndex(id) { return state.newsletterBlocks.findIndex(b => b.id === id); }
 
 function moveNewsletterBlock(id, delta) {
   const i = nlFindIndex(id);
   if (i < 0) return;
-  newsletterBlocks = nlMoveBlock(newsletterBlocks, i, delta);
+  state.newsletterBlocks = nlMoveBlock(state.newsletterBlocks, i, delta);
   renderNewsletterBlockForms();
   scheduleRender();
   const card = els.nlBlocks.querySelector(`[data-block-id="${id}"]`);
@@ -1720,7 +1690,7 @@ function moveNewsletterBlock(id, delta) {
 function duplicateNewsletterBlock(id) {
   const i = nlFindIndex(id);
   if (i < 0) return;
-  newsletterBlocks = nlDuplicateBlock(newsletterBlocks, i, nlNextId());
+  state.newsletterBlocks = nlDuplicateBlock(state.newsletterBlocks, i, nlNextId());
   renderNewsletterBlockForms();
   scheduleRender();
 }
@@ -1728,7 +1698,7 @@ function duplicateNewsletterBlock(id) {
 function removeNewsletterBlock(id) {
   const i = nlFindIndex(id);
   if (i < 0) return;
-  newsletterBlocks = nlRemoveBlock(newsletterBlocks, i);
+  state.newsletterBlocks = nlRemoveBlock(state.newsletterBlocks, i);
   renderNewsletterBlockForms();
   scheduleRender();
 }
@@ -1736,7 +1706,7 @@ function removeNewsletterBlock(id) {
 function addNewsletterBlock(type) {
   if (!NEWSLETTER_BLOCK_TYPES[type]) return;
   const block = nlCreateBlock(type, nlNextId());
-  newsletterBlocks = newsletterBlocks.concat([block]);
+  state.newsletterBlocks = state.newsletterBlocks.concat([block]);
   renderNewsletterBlockForms();
   const card = els.nlBlocks.querySelector(`[data-block-id="${block.id}"]`);
   if (card) {
@@ -1782,7 +1752,7 @@ function applyNewsletterDraft(draft) {
   els.preheaderCount.textContent = els.preheader.value.length;
   els.nlIssueLabel.value = draft.wrapper.issueLabel;
   els.nlSpanishUrl.value = draft.wrapper.spanishUrl;
-  newsletterBlocks = draft.blocks.map(b => ({ id: nlNextId(), type: b.type, props: { ...b.props } }));
+  state.newsletterBlocks = draft.blocks.map(b => ({ id: nlNextId(), type: b.type, props: { ...b.props } }));
   renderNewsletterBlockForms();
   render();
 }
@@ -1799,7 +1769,7 @@ els.nlDraftSave.addEventListener('click', () => {
     preheader: els.preheader.value.trim(),
     issueLabel: els.nlIssueLabel.value.trim(),
     spanishUrl: els.nlSpanishUrl.value.trim(),
-    blocks: newsletterBlocks,
+    blocks: state.newsletterBlocks,
   });
   const name = `newsletter-draft-${els.template.value}-${nlLocalDateStamp()}.json`;
   const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
@@ -1830,7 +1800,7 @@ els.nlDraftFile.addEventListener('change', () => {
     const r = parseNewsletterDraft(String(reader.result || ''));
     if (!r.ok) {
       els.nlDraftStatus.textContent = humanizeDraftError(r.code, r.detail);
-    } else if (newsletterBlocks.length && !window.confirm('Load this draft? It replaces the current sections, preheader, issue label and Spanish link.')) {
+    } else if (state.newsletterBlocks.length && !window.confirm('Load this draft? It replaces the current sections, preheader, issue label and Spanish link.')) {
       // Cancelled: nothing changes.
     } else {
       applyNewsletterDraft(r.draft);
@@ -1861,14 +1831,12 @@ document.querySelector('.seg-promo .seg-head').appendChild(promoToggle.element);
 
 // Referral Callout / Steps display toggles — collapse their fields and drop
 // the section from the email when OFF (persisted under emailBuilder.module.*).
-// calloutEnabled / stepsEnabled mirror the toggle state (like testDataEnabled
+// state.calloutEnabled / state.stepsEnabled mirror the toggle state (like testDataEnabled
 // and darkModeEnabled): createModuleToggle fires onChange during construction,
 // before the other toggle's const exists, so the shared form sync cannot read
 // calloutToggle/stepsToggle directly. Both must be declared before either toggle.
-let calloutEnabled = true;
-let stepsEnabled = true;
 function onCalloutToggle(isOn) {
-  calloutEnabled = isOn;
+  state.calloutEnabled = isOn;
   els.calloutSegBody.classList.toggle('collapsed', !isOn);
   syncTemplateFormLayout();
   scheduleRender();
@@ -1876,7 +1844,7 @@ function onCalloutToggle(isOn) {
 const calloutToggle = createModuleToggle('callout', 'Callout', true, onCalloutToggle);
 document.querySelector('#calloutSeg .seg-head').appendChild(calloutToggle.element);
 function onStepsToggle(isOn) {
-  stepsEnabled = isOn;
+  state.stepsEnabled = isOn;
   els.stepsSegBody.classList.toggle('collapsed', !isOn);
   syncTemplateFormLayout();
   scheduleRender();
@@ -1889,8 +1857,8 @@ document.querySelector('#stepsSeg .seg-head').appendChild(stepsToggle.element);
 // construction-time onChange call has changed === false, so it never overwrites copy; a real
 // flip always replaces opening, scope and closing with the new variant's defaults.
 function onRecipientToggle(isOn) {
-  const changed = isOn !== turndownOnBehalf;
-  turndownOnBehalf = isOn;
+  const changed = isOn !== state.turndownOnBehalf;
+  state.turndownOnBehalf = isOn;
   const tpl = templates[els.template.value];
   if (changed && isTurndownLayout(tpl)) applyTurndownVariantDefaults(tpl, isOn);
   scheduleRender();
@@ -1974,7 +1942,7 @@ function showCopyError(msg) {
 
 els.copyBtn.addEventListener('click', async () => {
   // Partner mode: the report gates the copy; only its own Copy button writes to the clipboard.
-  if (partnerMode) { openLinkReport(); return; }
+  if (state.partnerMode) { openLinkReport(); return; }
   const result = await runCopyAction();
   if (result === 'copied') flashCopyButton(els.copyBtn, 'Copied', 'copied');
   else if (result === 'copy-failed') flashCopyButton(els.copyBtn, 'Copy failed', null);
@@ -1985,10 +1953,10 @@ els.copyBtn.addEventListener('click', async () => {
 // Shared by the main Copy HTML button and the modal's Copy button.
 async function runCopyAction() {
   clearAllInvalid();
-  if (partnerMode) return runPartnerCopyAction();
+  if (state.partnerMode) return runPartnerCopyAction();
   const newsletter = isNewsletterLayout(templates[els.template.value]);
   const turndown = isTurndownLayout(templates[els.template.value]);
-  const layout = templateFormLayout(templates[els.template.value], calloutEnabled, stepsEnabled);
+  const layout = templateFormLayout(templates[els.template.value], state.calloutEnabled, state.stepsEnabled);
   const missing = [];
   if (!newsletter && !hasRichContent(bodyAboveQuill)) {
     missing.push(turndown ? 'opening copy' : 'body copy');
@@ -2000,7 +1968,7 @@ async function runCopyAction() {
   // that section renders (available and switched on).
   const referral = isReferralLayout(templates[els.template.value]);
   if (referral) {
-    const shownSections = referralSectionsShown(templates[els.template.value].referral, calloutEnabled, stepsEnabled);
+    const shownSections = referralSectionsShown(templates[els.template.value].referral, state.calloutEnabled, state.stepsEnabled);
     if (shownSections.callout) {
       if (!els.calloutHeadline.value.trim()) {
         missing.push('callout headline');
@@ -2083,9 +2051,9 @@ async function runCopyAction() {
     return 'validation-failed';
   }
 
-  if (!lastHtml) { render(); if (!lastHtml) return 'no-html'; }
+  if (!state.lastHtml) { render(); if (!state.lastHtml) return 'no-html'; }
 
-  return copyTextToClipboard(lastHtml);
+  return copyTextToClipboard(state.lastHtml);
 }
 
 // Returns: 'copied' | 'copy-failed'. Shared by the template and partner copy paths.
@@ -2119,7 +2087,7 @@ function validatePartnerCopy() {
     return false;
   }
   render();
-  if (!lastHtml || !lastPartnerResult) {
+  if (!state.lastHtml || !state.lastPartnerResult) {
     showCopyError('Can\u2019t copy yet \u2014 see the message above the preview');
     return false;
   }
@@ -2127,7 +2095,7 @@ function validatePartnerCopy() {
 }
 async function runPartnerCopyAction() {
   if (!validatePartnerCopy()) return 'validation-failed';
-  return copyTextToClipboard(lastHtml);
+  return copyTextToClipboard(state.lastHtml);
 }
 
 function flashCopyButton(btn, label, cls) {
@@ -2155,7 +2123,7 @@ const viewHtmlBtn = document.getElementById('viewHtmlBtn');
 const copyFromModal = document.getElementById('copyFromModal');
 
 function openHtmlModal() {
-  const html = lastHtml || '';
+  const html = state.lastHtml || '';
   rawHtmlEl.value = html;
   const kb = (new Blob([html]).size / 1024).toFixed(1);
   const lines = html ? html.split('\n').length : 0;
@@ -2177,7 +2145,7 @@ const linkReportCopy = document.getElementById('linkReportCopy');
 function openLinkReport() {
   clearAllInvalid();
   if (!validatePartnerCopy()) return;
-  const rep = buildLinkReportHtml(lastPartnerResult.links, lastPartnerResult.lint);
+  const rep = buildLinkReportHtml(state.lastPartnerResult.links, state.lastPartnerResult.lint);
   linkReportBody.innerHTML = rep.html;
   linkReportMeta.textContent = rep.summary;
   linkReportModal.classList.add('visible');
@@ -2243,7 +2211,7 @@ testHarnessEl.addEventListener('click', (e) => {
   if (e.target === testHarnessEl) testHarnessEl.classList.remove('visible');
 });
 copyFromModal.addEventListener('click', async () => {
-  if (partnerMode) { closeHtmlModal(); openLinkReport(); return; }
+  if (state.partnerMode) { closeHtmlModal(); openLinkReport(); return; }
   const result = await runCopyAction();
   if (result === 'copied') flashCopyButton(copyFromModal, 'Copied', 'copied');
   else if (result === 'copy-failed') flashCopyButton(copyFromModal, 'Copy failed', null);
@@ -2910,7 +2878,7 @@ function renderTestHarness() {
   const TRUNCATION_GUARDS = [
     {
       label: 'render() executed: lastHtml is non-empty after initial render',
-      check() { return typeof lastHtml === 'string' && lastHtml.length > 0; },
+      check() { return typeof state.lastHtml === 'string' && state.lastHtml.length > 0; },
       description: 'lastHtml populated means render() ran (script was not truncated before it)',
     },
     {
@@ -2938,12 +2906,12 @@ function renderTestHarness() {
     {
       label: 'applyDarkMode is identity when off',
       check() {
-        const saved = darkModeEnabled;
-        darkModeEnabled = false;
+        const saved = state.darkModeEnabled;
+        state.darkModeEnabled = false;
         try {
           return applyDarkMode('<body>x</body>') === '<body>x</body>';
         } finally {
-          darkModeEnabled = saved;
+          state.darkModeEnabled = saved;
         }
       },
       description: 'applyDarkMode must return its input unchanged when darkModeEnabled is false.',
@@ -2993,25 +2961,25 @@ function renderTestHarness() {
     {
       label: 'Preview-only purity guard: lastHtml never carries EB-DARKSIM (dark mode forced ON)',
       check() {
-        const savedEnabled = darkModeEnabled;
-        const savedClient = darkModeClient;
+        const savedEnabled = state.darkModeEnabled;
+        const savedClient = state.darkModeClient;
         try {
           // Force the condition the invariant is about. A fresh load has dark
           // mode OFF, which makes applyDarkMode the identity function — the
           // pre-TASK-029 version of this fixture passed vacuously on every
           // ordinary harness run (FIND-SPRINT-007-7).
-          darkModeEnabled = true;
-          darkModeClient = 'gmail';
+          state.darkModeEnabled = true;
+          state.darkModeClient = 'gmail';
           render();
           const previewIsTransformed = String(els.preview.srcdoc).indexOf('EB-DARKSIM') !== -1;
-          const exportIsPure = typeof lastHtml === 'string' && lastHtml.length > 0
-            && lastHtml.indexOf('EB-DARKSIM') === -1;
+          const exportIsPure = typeof state.lastHtml === 'string' && state.lastHtml.length > 0
+            && state.lastHtml.indexOf('EB-DARKSIM') === -1;
           // Both halves are required: exportIsPure alone would still pass if
           // the transform silently stopped running.
           return previewIsTransformed && exportIsPure;
         } finally {
-          darkModeEnabled = savedEnabled;
-          darkModeClient = savedClient;
+          state.darkModeEnabled = savedEnabled;
+          state.darkModeClient = savedClient;
           render();
         }
       },
@@ -3211,7 +3179,7 @@ function renderTestHarness() {
     {
       label: 'Drift guard: live compiled output still authors no dark-mode CSS',
       check() {
-        return typeof lastHtml === 'string' && lastHtml.length > 0 && detectAuthorDarkScheme(lastHtml) === 'none';
+        return typeof state.lastHtml === 'string' && state.lastHtml.length > 0 && detectAuthorDarkScheme(state.lastHtml) === 'none';
       },
       description: 'If this fails, buildMjml() now emits dark-mode CSS and the Apple Mail pass-through is no longer faithful — implement the authored branch of appleMailDarkTransform.',
     },
@@ -3292,14 +3260,14 @@ function renderTestHarness() {
         try {
           switchEl.click();
           const onAfterFirst = switchEl.classList.contains('on');
-          const firstClickCorrect = darkModeEnabled === onAfterFirst
+          const firstClickCorrect = state.darkModeEnabled === onAfterFirst
             && picker.hidden === !onAfterFirst
             && stage.classList.contains('dark') === onAfterFirst
             && darkNote.hidden === !onAfterFirst;
           switchEl.click();
           const onAfterSecond = switchEl.classList.contains('on');
           const secondClickCorrect = onAfterSecond === savedOn
-            && darkModeEnabled === onAfterSecond
+            && state.darkModeEnabled === onAfterSecond
             && picker.hidden === !onAfterSecond
             && stage.classList.contains('dark') === onAfterSecond
             && darkNote.hidden === !onAfterSecond;
@@ -3387,7 +3355,7 @@ function renderTestHarness() {
           if (!threw) return false; // stub did not take effect
           loadTestData();
           return els.testData.value === JSON.stringify(SAMPLE_TEST_DATA, null, 2)
-            && testDataValid === true;
+            && state.testDataValid === true;
         } finally {
           Storage.prototype.getItem = origGet;
           els.testData.value = savedValue;
@@ -3424,18 +3392,18 @@ function renderTestHarness() {
     {
       label: 'Caption tracks the toggle and the client selection',
       check() {
-        const savedEnabled = darkModeEnabled;
-        const savedClient = darkModeClient;
+        const savedEnabled = state.darkModeEnabled;
+        const savedClient = state.darkModeClient;
         try {
-          darkModeEnabled = true; darkModeClient = 'applemail'; syncDarkNote();
+          state.darkModeEnabled = true; state.darkModeClient = 'applemail'; syncDarkNote();
           const onApple = darkNote.hidden === false && darkNote.textContent === DARK_MODE_CLIENT_NOTES.applemail;
-          darkModeClient = 'outlook'; syncDarkNote();
+          state.darkModeClient = 'outlook'; syncDarkNote();
           const onOutlook = darkNote.textContent === DARK_MODE_CLIENT_NOTES.outlook;
-          darkModeEnabled = false; syncDarkNote();
+          state.darkModeEnabled = false; syncDarkNote();
           const off = darkNote.hidden === true;
           return onApple && onOutlook && off;
         } finally {
-          darkModeEnabled = savedEnabled; darkModeClient = savedClient; syncDarkNote();
+          state.darkModeEnabled = savedEnabled; state.darkModeClient = savedClient; syncDarkNote();
         }
       },
       description: 'The caption must be hidden when dark mode is off and must swap text on every client change — wiring only one of the two call sites leaves it stale. NOTE: this fixture calls syncDarkNote() itself and mutates state directly, so it cannot detect a broken wireSegControl callback wiring — see the next fixture for that.',
@@ -4317,7 +4285,7 @@ function renderTestHarness() {
       label: 'readReferralContent() reports showCallout / showSteps from the toggle state',
       check() {
         const c = readReferralContent();
-        return c.showCallout === calloutEnabled && c.showSteps === stepsEnabled;
+        return c.showCallout === state.calloutEnabled && c.showSteps === state.stepsEnabled;
       },
       description: 'Toggle state reaches the pure builder only through readReferralContent.',
     },
@@ -5491,20 +5459,20 @@ function renderTestHarness() {
     {
       label: 'Newsletter: readNewsletterContent mirrors the live fields and snapshots newsletterBlocks',
       check() {
-        const savedBlocks = newsletterBlocks;
+        const savedBlocks = state.newsletterBlocks;
         const savedLabel = els.nlIssueLabel.value;
         const savedUrl = els.nlSpanishUrl.value;
         try {
           els.nlIssueLabel.value = '  Probe label ';
           els.nlSpanishUrl.value = ' https://example.com/es ';
-          newsletterBlocks = [{ id: 't1', type: 'probe', props: { a: 1 } }];
+          state.newsletterBlocks = [{ id: 't1', type: 'probe', props: { a: 1 } }];
           const snap = readNewsletterContent();
           snap.blocks[0].props.a = 2;
           return snap.issueLabel === 'Probe label' && snap.spanishUrl === 'https://example.com/es'
             && snap.year === new Date().getFullYear()
-            && newsletterBlocks[0].props.a === 1 && snap.blocks[0].id === 't1' && snap.blocks[0].type === 'probe';
+            && state.newsletterBlocks[0].props.a === 1 && snap.blocks[0].id === 't1' && snap.blocks[0].type === 'probe';
         } finally {
-          newsletterBlocks = savedBlocks;
+          state.newsletterBlocks = savedBlocks;
           els.nlIssueLabel.value = savedLabel;
           els.nlSpanishUrl.value = savedUrl;
           render();
@@ -5521,7 +5489,7 @@ function renderTestHarness() {
           render();
           const src = els.preview.srcdoc;
           return src.includes('#moosend-preview') && !src.includes('*|ARCHIVE|*') && !src.includes('*|UNSUB|*')
-            && lastHtml.includes('href="*|ARCHIVE|*"') && lastHtml.includes('href="*|UNSUB|*"');
+            && state.lastHtml.includes('href="*|ARCHIVE|*"') && state.lastHtml.includes('href="*|UNSUB|*"');
         } finally {
           els.template.value = savedTpl;
           render();
@@ -5533,8 +5501,8 @@ function renderTestHarness() {
       label: 'Newsletter: DOM — #newsletterSeg holds #nlIssueLabel and #nlSpanishUrl; #newsletterSeg / #bodyAboveSeg / #testDataSeg visibility follows the selected template',
       check() {
         const tpl = templates[els.template.value];
-        const lay = templateFormLayout(tpl, calloutEnabled, stepsEnabled);
-        const hideTest = !partnerMode && templateDestination(tpl) === 'moosend';
+        const lay = templateFormLayout(tpl, state.calloutEnabled, state.stepsEnabled);
+        const hideTest = !state.partnerMode && templateDestination(tpl) === 'moosend';
         return els.newsletterSeg.contains(els.nlIssueLabel) && els.newsletterSeg.contains(els.nlSpanishUrl)
           && els.newsletterSeg.hidden === lay.newsletterSegHidden && els.bodyAboveSeg.hidden === lay.bodyAboveSegHidden
           && els.testDataSeg.hidden === hideTest && testDataToggle.element.hidden === hideTest
@@ -5646,10 +5614,10 @@ function renderTestHarness() {
     {
       label: 'Newsletter engine: renderNewsletterBlockForms renders one card per block, numbered, with Move up disabled on the first and Move down on the last',
       check() {
-        const savedBlocks = newsletterBlocks;
-        const savedSeq = nlIdSeq;
+        const savedBlocks = state.newsletterBlocks;
+        const savedSeq = state.nlIdSeq;
         try {
-          newsletterBlocks = [nlHdr('r1', 'A'), nlHdr('r2', 'B')];
+          state.newsletterBlocks = [nlHdr('r1', 'A'), nlHdr('r2', 'B')];
           renderNewsletterBlockForms();
           const cards = els.nlBlocks.querySelectorAll('.nl-block-card');
           const t = i => cards[i].querySelector('.nl-block-title').textContent;
@@ -5659,8 +5627,8 @@ function renderTestHarness() {
             && !act(1, 'up').disabled && act(1, 'down').disabled
             && cards[0].querySelector('input').value === 'A' && els.nlBlocksEmpty.hidden === true;
         } finally {
-          newsletterBlocks = savedBlocks;
-          nlIdSeq = savedSeq;
+          state.newsletterBlocks = savedBlocks;
+          state.nlIdSeq = savedSeq;
           renderNewsletterBlockForms();
         }
       },
@@ -5815,19 +5783,19 @@ function renderTestHarness() {
     {
       label: 'Newsletter blocks: renderNewsletterBlockForms mounts one editor per rich field and drops them on removal',
       check() {
-        const savedBlocks = newsletterBlocks;
-        const savedSeq = nlIdSeq;
+        const savedBlocks = state.newsletterBlocks;
+        const savedSeq = state.nlIdSeq;
         const total = () => [...nlEditors.values()].reduce((n, l) => n + l.length, 0);
         try {
-          newsletterBlocks = [nlCreateBlock('article', 'q1'), nlCreateBlock('introLetter', 'q2')];
+          state.newsletterBlocks = [nlCreateBlock('article', 'q1'), nlCreateBlock('introLetter', 'q2')];
           renderNewsletterBlockForms();
           const before = total();
-          newsletterBlocks = nlRemoveBlock(newsletterBlocks, 0);
+          state.newsletterBlocks = nlRemoveBlock(state.newsletterBlocks, 0);
           renderNewsletterBlockForms();
           return before === 3 && total() === 2 && nlEditors.size === 1;
         } finally {
-          newsletterBlocks = savedBlocks;
-          nlIdSeq = savedSeq;
+          state.newsletterBlocks = savedBlocks;
+          state.nlIdSeq = savedSeq;
           renderNewsletterBlockForms();
         }
       },
@@ -6340,17 +6308,17 @@ function renderTestHarness() {
         const savedPre = els.preheader.value;
         const savedLabel = els.nlIssueLabel.value;
         const savedUrl = els.nlSpanishUrl.value;
-        const savedBlocks = newsletterBlocks;
-        const savedSeq = nlIdSeq;
+        const savedBlocks = state.newsletterBlocks;
+        const savedSeq = state.nlIdSeq;
         try {
-          newsletterBlocks = [nlHdr('old1', 'Old')];
+          state.newsletterBlocks = [nlHdr('old1', 'Old')];
           const evil = '<p>ok <a href="javascript:alert(1)">x</a><img src=x onerror=alert(1)></p>';
           const text = nldText({ version: 1, templateKey: nldKey, preheader: 'Hello', wrapper: { issueLabel: 'Lbl', spanishUrl: 'https://x.test/es' },
             blocks: [{ id: 'old1', type: 'article', props: { headline: 'Rest', bodyHtml: evil } }, { type: 'sectionHeader', props: { label: 'Two' } }] });
           const r = parseNewsletterDraft(text);
           if (!r.ok) return false;
           applyNewsletterDraft(r.draft);
-          const b = newsletterBlocks;
+          const b = state.newsletterBlocks;
           const body0 = b[0].props.bodyHtml;
           return b.length === 2 && b[0].type === 'article' && b[1].props.label === 'Two'
             && b.every(x => x.id !== 'old1' && /^b\d+$/.test(x.id)) && b[0].id !== b[1].id
@@ -6365,8 +6333,8 @@ function renderTestHarness() {
           els.preheaderCount.textContent = savedPre.length;
           els.nlIssueLabel.value = savedLabel;
           els.nlSpanishUrl.value = savedUrl;
-          newsletterBlocks = savedBlocks;
-          nlIdSeq = savedSeq;
+          state.newsletterBlocks = savedBlocks;
+          state.nlIdSeq = savedSeq;
           renderNewsletterBlockForms();
           render();
         }
@@ -6434,7 +6402,7 @@ function renderTestHarness() {
       label: 'Partner: preview iframe sandbox matches the current mode',
       check() {
         const sb = els.preview.getAttribute('sandbox');
-        return partnerMode ? sb === 'allow-scripts allow-popups allow-popups-to-escape-sandbox' : !els.preview.hasAttribute('sandbox');
+        return state.partnerMode ? sb === 'allow-scripts allow-popups allow-popups-to-escape-sandbox' : !els.preview.hasAttribute('sandbox');
       },
       description: 'The preview is sandboxed (no allow-same-origin) only while partner mode is on.',
     },
@@ -7146,31 +7114,31 @@ function renderTestHarness() {
     // Runs `act` with the partner pipeline stubbed, then restores every piece
     // of touched state in finally so later rows are unaffected.
     function withGateState(setup, act) {
-      const saved = { mode: partnerMode, src: els.partnerSource.value, lh: lastHtml, lpr: lastPartnerResult,
+      const saved = { mode: state.partnerMode, src: els.partnerSource.value, lh: state.lastHtml, lpr: state.lastPartnerResult,
         err: copyErrorEl.textContent, vis: copyErrorEl.classList.contains('visible'),
         bpn: buildPartnerNewsletter, wplh: withPreviewLinkHandler, cttc: copyTextToClipboard, srcdoc: els.preview.srcdoc };
       const log = { copied: null, builds: 0 };
       try {
-        partnerMode = true;
+        state.partnerMode = true;
         copyTextToClipboard = (t) => { log.copied = t; return Promise.resolve('copied'); };
         const stub = setup.bpn;
         buildPartnerNewsletter = function () { log.builds++; return stub.apply(this, arguments); };
         if (setup.wplh) withPreviewLinkHandler = setup.wplh;
         els.partnerSource.value = setup.src;
-        lastHtml = setup.lh ?? '';
-        lastPartnerResult = setup.lpr ?? null;
+        state.lastHtml = setup.lh ?? '';
+        state.lastPartnerResult = setup.lpr ?? null;
         copyErrorEl.textContent = ''; clearAllInvalid();
         linkReportModal.classList.remove('visible');
         act();
         log.err = copyErrorEl.textContent;
         log.invalid = els.partnerSource.classList.contains('invalid');
         log.modal = linkReportModal.classList.contains('visible');
-        log.lastHtml = lastHtml;
+        log.lastHtml = state.lastHtml;
         return log;
       } finally {
         clearTimeout(copyErrorTimer); clearAllInvalid(); linkReportModal.classList.remove('visible');
         buildPartnerNewsletter = saved.bpn; withPreviewLinkHandler = saved.wplh; copyTextToClipboard = saved.cttc;
-        partnerMode = saved.mode; els.partnerSource.value = saved.src; lastHtml = saved.lh; lastPartnerResult = saved.lpr;
+        state.partnerMode = saved.mode; els.partnerSource.value = saved.src; state.lastHtml = saved.lh; state.lastPartnerResult = saved.lpr;
         copyErrorEl.textContent = saved.err; copyErrorEl.classList.toggle('visible', saved.vis); els.preview.srcdoc = saved.srcdoc;
       }
     }
