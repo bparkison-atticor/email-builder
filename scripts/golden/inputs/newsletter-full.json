@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "templateKey": "lernerRoweNewsletter",
+  "preheader": "Golden newsletter preheader",
+  "wrapper": {
+    "issueLabel": "Golden Issue · January 2026",
+    "spanishUrl": "https://example.com/es/newsletter"
+  },
+  "blocks": [
+    { "type": "introLetter", "props": { "heroUrl": "https://example.com/hero.jpg", "heroAlt": "Hero alt", "eyebrow": "A note from us", "headline": "Golden intro headline", "para1Html": "<p>First paragraph with <strong>bold</strong> text.</p>", "para2Html": "<p>Second paragraph with a <a href=\"https://example.com/p2\">link</a>.</p>" } },
+    { "type": "sectionHeader", "props": { "label": "Community" } },
+    { "type": "article", "props": { "layout": "imageTop", "imageUrl": "https://example.com/a1.jpg", "imageAlt": "Article one", "kicker": "Kicker one", "headline": "Article one headline", "bodyHtml": "<p>Body one.</p>", "linkStyle": "button", "linkLabel": "Read more", "linkUrl": "https://example.com/a1" } },
+    { "type": "article", "props": { "layout": "imageLeft", "imageUrl": "", "imageAlt": "", "kicker": "Kicker two", "headline": "Article two headline", "bodyHtml": "<p>Body two with <em>italic</em>.</p>", "linkStyle": "button", "linkLabel": "Learn more", "linkUrl": "https://example.com/a2" } },
+    { "type": "article", "props": { "layout": "imageRight", "imageUrl": "https://example.com/a3.jpg", "imageAlt": "Article three", "kicker": "Kicker three", "headline": "Article three headline", "bodyHtml": "<p>Body three.</p>", "linkStyle": "link", "linkLabel": "See details", "linkUrl": "https://example.com/a3" } },
+    { "type": "article", "props": { "layout": "compact", "imageUrl": "", "imageAlt": "", "kicker": "Kicker four", "headline": "Article four headline", "bodyHtml": "<p>Body four.</p>", "linkStyle": "button", "linkLabel": "Call us", "linkUrl": "(555) 123-4567" } },
+    { "type": "statStrip", "props": { "stat1Number": "$1.1M", "stat1Label": "Raised in one day", "stat2Number": "500+", "stat2Label": "Families helped", "stat3Number": "24/7", "stat3Label": "Support line" } },
+    { "type": "promoBand", "props": { "imageMode": "image", "imageUrl": "https://example.com/promo-band.jpg", "imageAlt": "Promo band", "headline": "Promo band headline", "line": "Promo band line", "buttonLabel": "Learn more", "buttonUrl": "https://example.com/promo-band" } },
+    { "type": "promoBand", "props": { "imageMode": "none", "imageUrl": "", "imageAlt": "", "headline": "Promo no image", "line": "Plain promo line", "buttonLabel": "Go", "buttonUrl": "https://example.com/promo-plain" } },
+    { "type": "ctaBand", "props": { "headline": "CTA band headline", "line": "CTA band line", "buttonLabel": "Get in touch", "buttonUrl": "https://example.com/contact" } },
+    { "type": "socialRow", "props": { "headline": "Follow us", "line": "Stay connected" } },
+    { "type": "trustBand", "props": { "tagline": "Trusted tagline", "proof1": "Proof point one", "proof2": "Proof point two", "buttonLabel": "Free consultation", "buttonUrl": "https://example.com/consult" } },
+    { "type": "article", "props": {} }
+  ]
+}
