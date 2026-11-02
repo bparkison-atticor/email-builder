@@ -10777,6 +10777,77 @@ function renderTestHarness() {
     },
   ]);
 
+  // --- Partner copy gate: validatePartnerCopy via runPartnerCopyAction and openLinkReport ---
+  harnessSection(body, 'Partner newsletter — copy gate (validatePartnerCopy)');
+  (function () {
+    const PASTE = 'Paste or upload the partner newsletter';
+    const CANT = 'Can’t copy yet — see the message above the preview';
+    // Runs `act` with the partner pipeline stubbed, then restores every piece
+    // of touched state in finally so later rows are unaffected.
+    function withGateState(setup, act) {
+      const saved = { mode: partnerMode, src: els.partnerSource.value, lh: lastHtml, lpr: lastPartnerResult,
+        err: copyErrorEl.textContent, vis: copyErrorEl.classList.contains('visible'),
+        bpn: buildPartnerNewsletter, wplh: withPreviewLinkHandler, cttc: copyTextToClipboard, srcdoc: els.preview.srcdoc };
+      const log = { copied: null, builds: 0 };
+      try {
+        partnerMode = true;
+        copyTextToClipboard = (t) => { log.copied = t; return Promise.resolve('copied'); };
+        const stub = setup.bpn;
+        buildPartnerNewsletter = function () { log.builds++; return stub.apply(this, arguments); };
+        if (setup.wplh) withPreviewLinkHandler = setup.wplh;
+        els.partnerSource.value = setup.src;
+        lastHtml = setup.lh ?? '';
+        lastPartnerResult = setup.lpr ?? null;
+        copyErrorEl.textContent = ''; clearAllInvalid();
+        linkReportModal.classList.remove('visible');
+        act();
+        log.err = copyErrorEl.textContent;
+        log.invalid = els.partnerSource.classList.contains('invalid');
+        log.modal = linkReportModal.classList.contains('visible');
+        log.lastHtml = lastHtml;
+        return log;
+      } finally {
+        clearTimeout(copyErrorTimer); clearAllInvalid(); linkReportModal.classList.remove('visible');
+        buildPartnerNewsletter = saved.bpn; withPreviewLinkHandler = saved.wplh; copyTextToClipboard = saved.cttc;
+        partnerMode = saved.mode; els.partnerSource.value = saved.src; lastHtml = saved.lh; lastPartnerResult = saved.lpr;
+        copyErrorEl.textContent = saved.err; copyErrorEl.classList.toggle('visible', saved.vis); els.preview.srcdoc = saved.srcdoc;
+      }
+    }
+    const okResult = () => ({ html: '<p>OKHTML</p>', notices: [], lint: [], links: [], unwrapped: false, sourceHtml: '', error: '', empty: false });
+    const errResult = () => ({ html: '', notices: [], lint: [], links: [], unwrapped: false, sourceHtml: '<p>src</p>', error: 'boom', empty: false });
+    const throwing = () => { throw new Error('x'); };
+    const stale = { links: [], lint: [] };
+    const actions = { copy: () => { runPartnerCopyAction().catch(() => {}); }, report: () => { openLinkReport(); } };
+    const cases = [
+      ['empty source with stale lastHtml', { src: '   ', lh: 'STALE', lpr: stale, bpn: okResult },
+        l => l.err === PASTE && l.invalid && l.builds === 0 && l.copied === null && !l.modal],
+      ['render error result', { src: 'x', bpn: errResult },
+        l => l.err === CANT && !l.invalid && l.builds === 1 && l.copied === null && !l.modal && l.lastHtml === ''],
+      ['build throws, stale lastHtml, no previous result', { src: 'x', lh: 'STALE', bpn: throwing },
+        l => l.err === CANT && !l.invalid && l.copied === null && !l.modal && l.lastHtml === ''],
+      ['build throws, stale lastHtml and stale result', { src: 'x', lh: 'STALE', lpr: stale, bpn: throwing },
+        l => l.err === CANT && l.copied === null && !l.modal],
+      ['throw after lastHtml is set', { src: 'x', bpn: okResult, wplh: throwing },
+        l => l.err === CANT && l.copied === null && !l.modal && l.lastHtml === ''],
+      ['success', { src: 'x', bpn: okResult },
+        l => l.err === '' && !l.invalid && l.builds === 1],
+    ];
+    const rows = [];
+    for (const [name, setup, pred] of cases) for (const which of ['copy', 'report']) {
+      rows.push({
+        label: 'Copy gate (' + which + '): ' + name,
+        description: 'Both entry points share validatePartnerCopy: the same message, invalid mark and build count; nothing is copied or opened on failure.',
+        check() {
+          const l = withGateState(setup, actions[which]);
+          if (!pred(l)) return false;
+          if (name !== 'success') return true;
+          return which === 'copy' ? l.copied === '<p>OKHTML</p>' : (l.modal && l.copied === null);
+        },
+      });
+    }
+    renderPredicateFixtures(body, rows);
+  })();
+
   // --- Section 22: Sweet James fixture (async, must stay the LAST section) ---
   // Later partner-newsletter tasks insert their synthetic sections ABOVE this
   // one and push their fixture rows into the `fixtures` array below.
