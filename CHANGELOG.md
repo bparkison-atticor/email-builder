@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-11-02 — Changed: multi-file app layout and Mac bundle folder copy
+
+### Changed
+- IDEA-015 (TASK-066 to TASK-075) is complete: the former single-file app is now `index.html` markup, `css/styles.css` and native ES modules under `js/` with no bundler and no build step. No output or UI change: the golden check is clean for all 87 cases and the Ctrl+Shift+T harness is green at the repo root (total 549, pass 549, fail 0, skip 0).
+- How it got there: a golden-snapshot oracle (`scripts/golden/`) first, then the Pass 1 cleanups, then the module split (`js/templates.js`, `js/helpers.js`, `js/compile.js`, `js/layouts/*.js`, `js/partner.js`, `js/preview.js`, `js/state.js`, `js/editor.js`), then the lazily loaded `js/dev/harness.js` with the anchor-drift guard scanning the static-import closure of `index.html`. See ARCHITECTURE.md "Decisions & Trade-offs".
+- `EmailBuilder-Mac/` is now a folder copy of the app: `index.html`, `css/styles.css`, `js/` (including `js/layouts/` and `js/dev/`) and the three favicons, next to the unchanged `Email Builder.command` launcher (still LF). `fixtures/`, `scripts/` and the docs are not copied. `EmailBuilder-Mac/README.txt` now describes the folder layout. The old bundle shipped no favicons, so its tab icon 404'd; it now has them.
+- `Email Builder.bat` gains one `REM` header line (`index.html`, `css/` and `js/` must sit next to it); no behavior change.
+- Run from the bundle, the harness (`node scripts/golden/golden.mjs harness --root EmailBuilder-Mac`) renders 430 rows with no real failures; the doc-read row and the Sweet James fixture row report SKIPPED by design (the badge still shows FAIL, so the stock runner reports "did not settle").
+- Docs: README (How to run no longer suggests double-clicking `index.html`; Mac bundle and Files list), CLAUDE.md Layout, ARCHITECTURE.md (Entry Points `js/templates.js` importers, bundle bullet, Data Model `state.testData`, new ES-module-split decision), CODE-PATTERNS.md (Doc anchors definition, Async fixture bullet, `--root` limits). Corrected the TASK-073 entry below: four rows, not three, fail when all three hooks are bypassed.
+
 ## 2026-11-02 — Refactor: dev harness lazily loaded; guard scans the static-import closure
 
 ### Changed
@@ -17,7 +27,7 @@
 - No output change: the golden check is clean for all 87 cases and the Ctrl+Shift+T harness is green (total 550, pass 550, fail 0, skip 0).
 - New `js/editor.js` holds all remaining production code: DOM wiring, the Quill editors, the readers, `buildMjml`, `render`, partner mode, the toggles, the newsletter forms, copy actions, both modals and the init sequence. `index.html`'s module script is now only the imports, the dev harness and the single document `keydown` listener (Ctrl+Shift+T and the Escape chain).
 - New `js/state.js` exports `state`, one object for the 18 values that were cross-file module-scope `let`s (`lastHtml`, `partnerMode`, `partnerLoadNote`, `partnerFileName`, `lastPartnerResult`, `promoJsonError`, `testData`, `testDataValid`, `testDataEnabled`, `templateError`, `darkModeEnabled`, `darkModeClient`, `darkModeError`, `newsletterBlocks`, `nlIdSeq`, `calloutEnabled`, `stepsEnabled`, `turndownOnBehalf`) with the same initial values. Imported bindings are read-only, so every read and write is now `state.<name>`, including the harness rows that save and restore them. `localStorage` keys are unchanged.
-- `js/state.js` also exports `hooks` (`buildPartnerNewsletter`, `withPreviewLinkHandler`, `copyTextToClipboard`): the copy-gate harness rows swap these in `try`/`finally`, and `js/editor.js` calls them as `hooks.<name>(...)`. This replaces the `let` aliases and `...Module` import renames in `index.html` from the previous entry. The three rows that stub them still fail when a stub is disabled.
+- `js/state.js` also exports `hooks` (`buildPartnerNewsletter`, `withPreviewLinkHandler`, `copyTextToClipboard`): the copy-gate harness rows swap these in `try`/`finally`, and `js/editor.js` calls them as `hooks.<name>(...)`. This replaces the `let` aliases and `...Module` import renames in `index.html` from the previous entry. Four rows fail when all three hooks are bypassed (each stub is exercised by the rows that depend on it).
 - `js/editor.js` exports small accessors (`getOwnerEditor`, `clearCopyErrorTimer`) so the harness can observe two module-private `let`s without a live binding.
 - Section 16: `PRODUCTION_SOURCE_FLOOR` is now 13; the crawl row lists `index.html`, `css/styles.css`, `js/state.js`, `js/editor.js` and the nine other `js/` files.
 - Docs: ARCHITECTURE.md Data Model names the `state` object (the `newsletterBlocks` anchor is now `newsletterBlocks: [`) and Major Components point at `js/editor.js`; CODE-PATTERNS.md gains a "Shared mutable state" entry, the "Module layering" bullet describes the `hooks` seam, and the moved Location lines name `js/editor.js`.

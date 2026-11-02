@@ -6,7 +6,7 @@ Local MJML wrapper for assembling SendGrid-ready HTML emails from approved copy.
 
 **Simplest:** double-click `Email Builder.bat`. It starts a local server (Python if available, falls back to `npx serve`) and opens your default browser automatically. Leave the terminal window open while you're using it; close the window to stop the server.
 
-**On a Mac:** zip the `EmailBuilder-Mac/` folder, move it over, and unzip. It contains a snapshot of `index.html`, a double-clickable `Email Builder.command` launcher, and a `README.txt` with the one-time first-run steps. If the app has changed since the folder was made, copy the latest `index.html` into it before zipping.
+**On a Mac:** zip the `EmailBuilder-Mac/` folder, move it over, and unzip. It contains a copy of the app (`index.html`, `css/`, `js/` and the favicons), a double-clickable `Email Builder.command` launcher, and a `README.txt` with the one-time first-run steps.
 
 **Manual alternative:** open a terminal in this folder and run one of:
 
@@ -19,7 +19,7 @@ npx serve . -l tcp://127.0.0.1:8080
 
 Then open `http://127.0.0.1:8080/` in a browser.
 
-The server binds to `127.0.0.1` (localhost only) so nothing on your Wi-Fi can reach it. Double-clicking `index.html` directly may work in some browsers, but the ES module imports are more reliable through a real HTTP server.
+The server binds to `127.0.0.1` (localhost only) so nothing on your Wi-Fi can reach it. The app is split into ES modules under `js/`, so it must be served over http://; opening `index.html` directly from disk does not work.
 
 ## Workflow
 
@@ -274,7 +274,7 @@ The other six turn-down entries use the same layout, panel and wording (from `tu
 ## Files
 
 - `Email Builder.bat` — double-click launcher (Windows)
-- `EmailBuilder-Mac/` — zip-and-go Mac bundle: `Email Builder.command` launcher, snapshot of `index.html`, first-run `README.txt`
+- `EmailBuilder-Mac/` — zip-and-go Mac bundle, a folder copy of the app (`index.html`, `css/`, `js/` and the favicons) plus the `Email Builder.command` launcher and the first-run `README.txt`
 - `index.html` — the page markup and a single module script tag that loads `js/editor.js`, where the app itself lives.
 - `css/styles.css` — the app's styles.
 - `js/` — the app as native ES modules, with no build step (`js/templates.js` holds the brand configs). ARCHITECTURE.md is the module map.

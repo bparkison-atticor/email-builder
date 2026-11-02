@@ -19,10 +19,10 @@ Email Builder is a browser app (`index.html` plus `css/styles.css` and native ES
 
 - `index.html` — page markup plus one `<script type="module" src="js/editor.js">` (no inline application script)
 - `css/styles.css` — the app's styles (linked from `index.html`)
-- `js/` — ES modules loaded from `index.html` via `js/editor.js` (`js/templates.js` holds the brand configs; `js/helpers.js`, `js/compile.js`, `js/preview.js`, `js/partner.js` and `js/layouts/*.js` hold the pure code); see ARCHITECTURE.md for the module map
+- `js/` — ES modules loaded from `index.html` via `js/editor.js` (the application: DOM wiring, editors, `render`; `js/state.js` holds the cross-module `state` and the harness `hooks`; `js/templates.js` holds the brand configs; `js/helpers.js`, `js/compile.js`, `js/preview.js`, `js/partner.js` and `js/layouts/*.js` hold the pure code); see ARCHITECTURE.md for the module map
 - `js/dev/` — dev-only Ctrl+Shift+T harness (`harness.js`), lazily `import()`ed on the first keypress; never statically imported
 - `Email Builder.bat` — Windows launcher: starts the local HTTP server and opens the browser
-- `EmailBuilder-Mac/` — zip-and-go Mac bundle (`Email Builder.command` launcher + snapshot copy of `index.html`); the snapshot must be manually refreshed from the root `index.html` before zipping
+- `EmailBuilder-Mac/` — zip-and-go Mac bundle (`Email Builder.command` launcher + a folder copy of `index.html`, `css/`, `js/` and the favicons)
 - `fixtures/` — sample partner newsletter files fetched by the Ctrl+Shift+T harness (not shipped in the Mac bundle)
 - `README.md` — user-facing workflow documentation
 - `CHANGELOG.md` — change history

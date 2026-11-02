@@ -4,6 +4,7 @@ REM  Email Builder launcher
 REM  Double-click this file to start the local server and open the app.
 REM  Leave the terminal window open while you're using the tool.
 REM  Close the window to stop the server.
+REM  index.html, css/ and js/ must sit next to this file.
 REM =====================================================================
 
 setlocal

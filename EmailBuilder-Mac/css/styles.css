@@ -1,0 +1,631 @@
+  :root {
+    --bg: #fafafa;
+    --panel-bg: #ffffff;
+    --border: #e5e5e5;
+    --text: #1a1a1a;
+    --muted: #6b6b6b;
+    --accent: #C2410C;
+    --accent-hover: #9A330A;
+    --success: #10b981;
+    --danger: #dc2626;
+    --radius: 6px;
+    --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: var(--font);
+    background: var(--bg);
+    color: var(--text);
+    font-size: 14px;
+  }
+  .app {
+    display: grid;
+    grid-template-columns: 420px 1fr;
+    height: 100vh;
+  }
+  .panel {
+    overflow-y: auto;
+    background: var(--panel-bg);
+  }
+  .form-panel {
+    padding: 20px;
+    border-right: 1px solid var(--border);
+  }
+  h1 {
+    font-size: 18px;
+    margin: 0;
+    font-weight: 600;
+  }
+  .brand-lockup {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0 0 2px;
+  }
+  .brand-lockup svg { flex-shrink: 0; }
+  .app-subtitle {
+    font-size: 13px;
+    color: var(--muted);
+    margin: 2px 0 18px;
+    padding-left: 38px;
+  }
+  .field { margin-bottom: 12px; }
+  label {
+    display: block;
+    font-weight: 500;
+    margin-bottom: 4px;
+    font-size: 13px;
+  }
+  input[type="text"], textarea, select {
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    font-family: var(--font);
+    font-size: 13px;
+    background: white;
+    color: var(--text);
+  }
+  input[type="text"]:focus, textarea:focus, select:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(194, 65, 12, 0.14);
+  }
+  input[type="text"].invalid,
+  input[type="text"].invalid:focus {
+    border-color: var(--danger);
+    box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.12);
+  }
+  textarea {
+    resize: vertical;
+    min-height: 100px;
+    line-height: 1.5;
+  }
+  textarea.mono-textarea {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 12px;
+    line-height: 1.5;
+    min-height: 60px;
+    white-space: pre;
+    overflow: hidden;
+    resize: none;
+  }
+  .hint.error { color: var(--danger); }
+  .hint.success { color: #047857; }
+  #ctaDestinationLabel,
+  #ctaDestinationHint { transition: opacity 0.12s ease; }
+  #ctaDestinationLabel.fading,
+  #ctaDestinationHint.fading { opacity: 0; }
+  .seg-body { max-height: 1000px; overflow: hidden; transition: max-height 0.2s ease; }
+  .seg-body.collapsed { max-height: 0; }
+  .seg-cta .seg-head .module-toggle { margin-left: auto; }
+  .rich-editor-wrap {
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: white;
+    overflow: hidden;
+  }
+  .rich-editor-wrap:focus-within {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(194, 65, 12, 0.14);
+  }
+  .rich-editor-wrap.invalid,
+  .rich-editor-wrap.invalid:focus-within {
+    border-color: var(--danger);
+    box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.12);
+  }
+  .rich-editor-wrap .ql-toolbar {
+    border: none !important;
+    border-bottom: 1px solid var(--border) !important;
+    background: #fafafa;
+    padding: 6px 8px;
+  }
+  .rich-editor-wrap .ql-container {
+    border: none !important;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 14px;
+  }
+  .rich-editor-wrap .ql-editor {
+    min-height: 120px;
+    padding: 10px 12px;
+    line-height: 1.5;
+  }
+  .rich-editor-wrap .ql-editor.ql-blank::before {
+    font-style: normal;
+    color: #9b9b9b;
+    left: 12px;
+    right: 12px;
+  }
+  /* Compact variant — microcopy is one or two sentences, not body copy. */
+  .rich-editor-wrap.compact .ql-editor { min-height: 64px; }
+  /* buildMicrocopyBlock always compiles microcopy with align: 'center' —
+     the compose field must show the same alignment the output ships with. */
+  #ctaMicrocopy .ql-editor { text-align: center; }
+  .preview-panel {
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+  }
+  .preview-header {
+    padding: 12px 20px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: var(--panel-bg);
+  }
+  button {
+    font-family: var(--font);
+    font-size: 13px;
+    padding: 8px 14px;
+    border: none;
+    border-radius: var(--radius);
+    cursor: pointer;
+    font-weight: 500;
+    transition: background-color 0.15s;
+  }
+  .btn-primary { background: var(--accent); color: white; }
+  .btn-primary:hover { background: var(--accent-hover); }
+  .btn-primary.copied { background: var(--success); }
+  @keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-3px); }
+    75% { transform: translateX(3px); }
+  }
+  .copy-group {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .copy-error {
+    font-size: 12px;
+    color: var(--danger);
+    font-weight: 500;
+    display: none;
+    max-width: 220px;
+    text-align: right;
+    line-height: 1.3;
+  }
+  .copy-error.visible { display: block; }
+  .preview-header-left {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+  .preview-stage {
+    flex: 1;
+    min-height: 0;
+    background: #f0f0f0;
+    display: flex;
+    justify-content: center;
+    overflow: auto;
+  }
+  .preview-iframe {
+    width: 100%;
+    height: 100%;
+    border: none;
+    background: #ffffff;
+    transition: width 0.25s ease;
+  }
+  .preview-stage.mobile .preview-iframe {
+    width: 375px;
+    max-width: 100%;
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
+    margin: 16px 0;
+  }
+  /* SECONDARY signal only. At desktop widths .preview-iframe is
+     width:100%/height:100% with no stage padding, so this surround is
+     fully occluded — measured at 1600x1000: zero #1a1a1a pixels visible.
+     It only shows in the mobile viewport, where the iframe narrows to
+     375px. The PRIMARY disclosure that a simulation is running is the
+     visible #darkNote caption above the stage (DARK_MODE_CLIENT_NOTES),
+     which is also what carries the Apple Mail no-op explanation. */
+  .preview-stage.dark { background: #1a1a1a; }
+  /* Required: the author rule `.seg-control { display: inline-flex; }`
+     beats the UA stylesheet's `[hidden] { display: none }`, so without
+     this the `hidden` attribute on #darkClientControl silently does
+     nothing (TASK-021). */
+  .seg-control[hidden] { display: none; }
+  .hint {
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 4px;
+  }
+  .promo-ops ul { margin: 6px 0 0; padding-left: 18px; }
+  .promo-ops li { margin-bottom: 4px; }
+  .warn {
+    font-size: 12px;
+    color: var(--danger);
+    padding: 10px 20px;
+    background: #fef2f2;
+    border-bottom: 1px solid #fecaca;
+    display: none;
+  }
+  .warn.visible { display: block; }
+
+  /* Primary dark-mode disclosure. Do NOT add a `display` declaration here:
+     visibility is driven by the `hidden` attribute, and an author
+     `display` rule beats the UA stylesheet's `[hidden] { display: none }`
+     — the same trap `.seg-control[hidden]` above exists to work around. */
+  .dark-note {
+    font-size: 12px;
+    color: var(--muted);
+    padding: 8px 20px;
+    background: #f9fafb;
+    border-bottom: 1px solid var(--border);
+  }
+
+  /* ---------- Form panel cards (ENH-001) ---------- */
+  .seg {
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px;
+    margin-bottom: 10px;
+  }
+  .seg.seg-cta  { background: #f7f7f8; border-color: #e0e0e2; }
+  .seg.seg-promo { background: #f7f8fb; border-color: #e0e3ea; }
+  .seg.seg-test { background: #fffaf0; border-color: #fde68a; }
+  .seg.seg-referral { background: #f7f8fb; border-color: #e0e3ea; }
+  .seg.seg-turndown { background: #f7f8fb; border-color: #e0e3ea; }
+  .seg-referral textarea { min-height: 64px; }
+  .seg-referral textarea.invalid,
+  .seg-referral textarea.invalid:focus {
+    border-color: var(--danger);
+    box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.12);
+  }
+  .step-inputs { display: flex; flex-direction: column; gap: 6px; }
+  .seg.seg-meta { background: transparent; border: none; padding: 0; margin-bottom: 18px; }
+  .seg.seg-mode { background: transparent; border: none; padding: 0; margin-bottom: 12px; }
+  .seg.seg-partner { background: #f7f8fb; border-color: #e0e3ea; }
+  #partnerSource { max-height: 260px; overflow: auto; }
+  .seg-partner textarea.invalid,
+  .seg-partner textarea.invalid:focus {
+    border-color: var(--danger);
+    box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.12);
+  }
+  .form-panel.partner-mode > .seg:not(.seg-mode):not(.seg-partner):not(.seg-test) { display: none; }
+  .seg-promo .seg-head .module-toggle { margin-left: auto; }
+  .seg-referral .seg-head .module-toggle { margin-left: auto; }
+  .seg-turndown .seg-head .module-toggle { margin-left: auto; }
+  .seg-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  .nl-blocks-head { margin: 14px 0 4px; }
+  .hint[hidden] { display: none; }
+  .nl-block-card {
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 10px 12px;
+    margin: 10px 0;
+    background: #fff;
+  }
+  .nl-block-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .nl-block-title { font-size: 13px; font-weight: 600; color: var(--text); }
+  .nl-block-actions { display: flex; gap: 4px; }
+  .nl-block-actions button { font-size: 12px; padding: 4px 8px; background: #eef0f3; color: var(--text); }
+  .nl-block-actions button:hover:not(:disabled) { background: #e2e5ea; }
+  .nl-block-actions button:disabled { opacity: 0.4; cursor: not-allowed; }
+  .nl-add { display: flex; gap: 8px; margin-top: 10px; }
+  .nl-add select { flex: 1; }
+  .nl-add .btn-secondary { background: #eef0f3; color: var(--text); }
+  .nl-add .btn-secondary:hover { background: #e2e5ea; }
+  .nl-draft { display: flex; gap: 8px; margin-top: 10px; }
+  .nl-draft .btn-secondary { background: #eef0f3; color: var(--text); cursor: pointer; text-align: center; }
+  .nl-draft .btn-secondary:hover { background: #e2e5ea; }
+  .nl-draft input[hidden] { display: none; }
+  .seg-title {
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--text);
+  }
+  .seg-tag {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    color: var(--muted);
+    background: #f3f4f6;
+    padding: 2px 7px;
+    border-radius: 3px;
+  }
+  .seg.seg-test .seg-tag { background: #fef3c7; color: #b45309; }
+  .seg-desc {
+    font-size: 12px;
+    color: var(--muted);
+    margin-left: auto;
+    font-weight: 500;
+  }
+  .seg.seg-meta .field { margin-bottom: 10px; }
+  .seg.seg-meta .field:last-child { margin-bottom: 0; }
+
+  /* ---------- Segmented control (shared: CTA destination + viewport) ---------- */
+  .seg-control {
+    display: inline-flex;
+    background: #f3f4f6;
+    border-radius: 6px;
+    padding: 2px;
+    gap: 2px;
+    width: 100%;
+  }
+  .seg-control button {
+    flex: 1;
+    background: transparent;
+    border: none;
+    font-size: 12px;
+    font-weight: 500;
+    padding: 7px 10px;
+    border-radius: 4px;
+    cursor: pointer;
+    color: var(--muted);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    transition: background-color 0.15s, color 0.15s;
+    white-space: nowrap;
+  }
+  .seg-control button .ico {
+    width: 13px;
+    height: 13px;
+    color: currentColor;
+    opacity: 0.85;
+  }
+  .seg-control button.active {
+    background: #fff;
+    color: var(--text);
+    box-shadow: 0 1px 2px rgba(0,0,0,0.08);
+  }
+
+  /* ---------- CTA preview chip ---------- */
+  .cta-preview {
+    margin-top: 12px;
+    padding: 10px 12px;
+    background: #fff;
+    border-radius: 6px;
+    border: 1px dashed var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .cta-preview .btn {
+    background: #000;
+    color: #fff;
+    font-weight: 600;
+    font-size: 13px;
+    padding: 10px 22px;
+    border-radius: 4px;
+  }
+
+  /* ---------- Top bar: divider, module toggle, toolbar buttons ---------- */
+  .divider {
+    width: 1px;
+    height: 22px;
+    background: var(--border);
+    flex-shrink: 0;
+  }
+  .module-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--muted);
+    cursor: pointer;
+    user-select: none;
+  }
+  /* Required for the same reason as `.seg-control[hidden]` above: the
+     `display: inline-flex` rule beats the UA `[hidden]` rule. */
+  .module-toggle[hidden] { display: none; }
+  .module-toggle:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+  .module-toggle .track {
+    width: 28px;
+    height: 16px;
+    background: #d4d4d8;
+    border-radius: 999px;
+    position: relative;
+    transition: background 0.15s;
+    flex-shrink: 0;
+  }
+  .module-toggle .track::after {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 12px;
+    height: 12px;
+    background: #fff;
+    border-radius: 50%;
+    transition: transform 0.15s;
+  }
+  .module-toggle.on .track { background: var(--accent); }
+  .module-toggle.on .track::after { transform: translateX(12px); }
+  .module-toggle.on { color: var(--text); }
+
+  .btn-toolbar {
+    font-family: var(--font);
+    font-size: 13px;
+    font-weight: 500;
+    padding: 7px 12px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: #fff;
+    color: var(--text);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: background-color 0.15s;
+  }
+  .btn-toolbar:hover { background: #f5f5f5; }
+  .btn-toolbar .ico { width: 14px; height: 14px; flex-shrink: 0; }
+  .btn-toolbar.primary {
+    background: var(--accent);
+    color: #fff;
+    border-color: var(--accent);
+  }
+  .btn-toolbar.primary:hover { background: var(--accent-hover); }
+  .btn-toolbar.primary.copied {
+    background: var(--success);
+    border-color: var(--success);
+  }
+  .btn-toolbar.primary.error {
+    background: var(--danger);
+    border-color: var(--danger);
+    animation: shake 0.3s ease-in-out;
+  }
+  .btn-toolbar.primary.error:hover { background: var(--danger); }
+
+  /* Raw HTML modal */
+  .modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.45);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 100;
+    padding: 24px;
+  }
+  .modal-overlay.visible { display: flex; }
+  .modal {
+    background: white;
+    border-radius: 8px;
+    width: 100%;
+    max-width: 920px;
+    height: 80vh;
+    max-height: 720px;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.25);
+    overflow: hidden;
+  }
+  .modal-header {
+    padding: 14px 20px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .modal-header h2 {
+    margin: 0;
+    font-size: 14px;
+    color: var(--text);
+    text-transform: none;
+    letter-spacing: normal;
+    font-weight: 600;
+  }
+  .modal-close {
+    background: transparent;
+    border: none;
+    font-size: 22px;
+    cursor: pointer;
+    color: var(--muted);
+    padding: 0;
+    line-height: 1;
+    width: 28px;
+    height: 28px;
+    border-radius: 4px;
+  }
+  .modal-close:hover { background: #f5f5f5; color: var(--text); }
+  .modal-body {
+    flex: 1;
+    min-height: 0;
+    padding: 16px 20px;
+    display: flex;
+  }
+  .modal-body textarea {
+    width: 100%;
+    height: 100%;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 12px;
+    line-height: 1.5;
+    white-space: pre;
+    overflow: auto;
+    resize: none;
+    background: #fafafa;
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 12px;
+  }
+  .modal-footer {
+    padding: 12px 20px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+  }
+  .modal-meta {
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  /* Link report modal (partner mode) */
+  #linkReportModal .modal-body { flex-direction: column; overflow-y: auto; }
+  #linkReportModal .modal-actions { display: flex; gap: 8px; }
+  #linkReportModal .btn-secondary { background: #eef0f3; color: var(--text); }
+  #linkReportModal .btn-secondary:hover { background: #e2e5ea; }
+  .lr-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .lr-table th { text-align: left; font-weight: 600; padding: 6px 8px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: white; }
+  .lr-table td { padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  .lr-table .lr-url { word-break: break-all; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 11px; }
+  .lr-pill { display: inline-block; padding: 1px 8px; border-radius: 10px; background: #eef0f3; white-space: nowrap; }
+  .lr-table tr.lr-skipped td { color: var(--muted); }
+
+  /* Link insert modal overrides */
+  #linkModal .modal {
+    max-width: 440px;
+    height: auto;
+    max-height: none;
+  }
+  #linkModal .modal-body {
+    flex-direction: column;
+    gap: 0;
+  }
+
+  /* Developer test harness — overrides on the shared modal shell */
+  #testHarness .modal-body { flex-direction: column; gap: 12px; overflow-y: auto; }
+  #testHarness .harness-row {
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
+    padding: 10px 14px;
+    font-size: 12px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+  #testHarness .harness-row.pass { background: #f0fdf4; border-color: #86efac; }
+  #testHarness .harness-row.fail { background: #fefce8; border-color: #fde047; }
+  #testHarness .harness-row-label {
+    font-weight: 700; font-family: var(--font); font-size: 13px;
+    margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center;
+  }
+  #testHarness .harness-badge {
+    font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 4px;
+    text-transform: uppercase; letter-spacing: 0.05em;
+  }
+  #testHarness .harness-row.pass .harness-badge { background: #dcfce7; color: #166534; }
+  #testHarness .harness-row.fail .harness-badge { background: #fef08a; color: #713f12; }
+  #testHarness .harness-field { margin-top: 4px; color: var(--muted); }
+  #testHarness .harness-field strong { color: var(--text); }
+  #testHarness .harness-field pre {
+    margin: 2px 0 0 0; white-space: pre-wrap; word-break: break-all;
+    background: rgba(0,0,0,0.03); padding: 4px 6px; border-radius: 4px;
+    font-size: 11px; color: var(--text);
+  }
