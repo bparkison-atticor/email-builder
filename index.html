@@ -4242,16 +4242,10 @@ function buildCtaBlock(cta, tpl, opts = {}) {
 ${microcopyBlock ? microcopyBlock + '\n' : ''}`;
 }
 
-function buildMjml() {
-  const tpl = templates[els.template.value];
-  if (!tpl) return '';
-  if (isReferralLayout(tpl)) return buildReferralMjml(tpl, readReferralContent());
-  if (isLetterheadSMLayout(tpl)) return buildLetterheadSMMjml(tpl, readLetterheadContent());
-  if (isLetterheadLayout(tpl)) return buildLetterheadMjml(tpl, readLetterheadContent());
-  if (isTurndownLayout(tpl)) return buildTurndownMjml(tpl, readTurndownContent(tpl));
-  if (isNewsletterLayout(tpl)) return buildNewsletterMjml(tpl, readNewsletterContent());
-  const promoJsonLd = buildPromoJsonLd();
-  const ctaBlock = buildCtaBlock(readCtaContent(), tpl);
+// Pure. `content` is the shape readStandardContent() returns; content.cta is the
+// shape readCtaContent() returns. The standard layout (banner, body, CTA, footer).
+function buildStandardMjml(tpl, content) {
+  const ctaBlock = buildCtaBlock(content.cta, tpl);
   const bannerHrefAttr = tpl.bannerHref
     ? ` href="${escapeHtml(tpl.bannerHref)}"`
     : '';
@@ -4264,7 +4258,7 @@ function buildMjml() {
 
   return `<mjml>
   <mj-head>
-    ${buildMjmlHeadPreamble((els.preheader.value || '').trim(), promoJsonLd)}
+    ${buildMjmlHeadPreamble(content.preheader, content.promoJsonLd)}
     <mj-attributes>
       <mj-all font-family="${DEFAULT_FONT}" />
       <mj-text font-size="16px" line-height="1.5" color="#333333" />
@@ -4279,8 +4273,8 @@ function buildMjml() {
     </mj-section>
     <mj-section padding="28px 24px 8px 24px" background-color="#ffffff">
       <mj-column>
-${richTextToMjText(bodyAboveQuill.root.innerHTML, tpl)}
-${ctaBlock}${richTextToMjText(bodyBelowQuill.root.innerHTML, tpl)}
+${richTextToMjText(content.bodyAboveHtml, tpl)}
+${ctaBlock}${richTextToMjText(content.bodyBelowHtml, tpl)}
       </mj-column>
     </mj-section>
     <mj-section padding="16px 24px 4px 24px" background-color="#f1f1f1">
@@ -4299,6 +4293,29 @@ ${ctaBlock}${richTextToMjText(bodyBelowQuill.root.innerHTML, tpl)}
     </mj-section>
   </mj-body>
 </mjml>`;
+}
+
+// The only DOM read in the standard-layout path. buildPromoJsonLd() stages
+// promoJsonError, so it must run exactly once per compile.
+function readStandardContent() {
+  return {
+    preheader: (els.preheader.value || '').trim(),
+    promoJsonLd: buildPromoJsonLd(),
+    cta: readCtaContent(),
+    bodyAboveHtml: bodyAboveQuill.root.innerHTML,
+    bodyBelowHtml: bodyBelowQuill.root.innerHTML,
+  };
+}
+
+function buildMjml() {
+  const tpl = templates[els.template.value];
+  if (!tpl) return '';
+  if (isReferralLayout(tpl)) return buildReferralMjml(tpl, readReferralContent());
+  if (isLetterheadSMLayout(tpl)) return buildLetterheadSMMjml(tpl, readLetterheadContent());
+  if (isLetterheadLayout(tpl)) return buildLetterheadMjml(tpl, readLetterheadContent());
+  if (isTurndownLayout(tpl)) return buildTurndownMjml(tpl, readTurndownContent());
+  if (isNewsletterLayout(tpl)) return buildNewsletterMjml(tpl, readNewsletterContent());
+  return buildStandardMjml(tpl, readStandardContent());
 }
 
 // --- Referral layout (templates with layout: 'referral') ---
@@ -4615,6 +4632,49 @@ function buildLetterheadHeaderTable(tpl) {
           </mj-table>`;
 }
 
+// Letterhead chrome shared by buildLetterheadMjml, buildLetterheadSMMjml and
+// buildTurndownMjml (guarded byte-for-byte by the golden snapshots).
+// The 480px side-padding rule, at its 8-space indentation inside <mj-style>.
+const LETTERHEAD_PAD_RULE = '.lh-pad > table > tbody > tr > td { padding-left: 20px !important; padding-right: 20px !important; }';
+
+// Pure. The header row and the 2px ink / 1px accent dividers. Indentation
+// contract: first line unindented, later lines at their absolute indentation
+// (the caller interpolates it after 6 spaces, as with buildMjmlHeadPreamble).
+function buildLetterheadTopSections(tpl, sidePad) {
+  const c = tpl.letterhead.colors;
+  return `<mj-section padding="28px ${sidePad} 0 ${sidePad}" css-class="lh-pad">
+        <mj-column>
+          ${buildLetterheadHeaderTable(tpl)}
+        </mj-column>
+      </mj-section>
+      <mj-section padding="20px ${sidePad} 0 ${sidePad}" css-class="lh-pad">
+        <mj-column>
+          <mj-divider padding="0" border-width="2px" border-color="${c.ink}" />
+          <mj-divider padding="2px 0 0 0" border-width="1px" border-color="${c.accent}" />
+        </mj-column>
+      </mj-section>`;
+}
+
+// Pure. The optional sign-off line, the 20px bold signature in `color`, and
+// the signature lines. Indentation contract: fully indented, every line at its
+// absolute indentation, no trailing newline; the caller interpolates it at
+// column 0.
+function buildLetterheadSignature(tpl, signoff, color) {
+  const l = tpl.letterhead;
+  const c = l.colors;
+  const signoffLine = signoff
+    ? `          <mj-text padding="8px 0 4px 0">${escapeHtml(signoff)}</mj-text>\n`
+    : '';
+  const sigLines = Array.isArray(l.signatureLines) ? l.signatureLines : [];
+  const signaturePad = `${signoff ? '0' : '8px'} 0 ${sigLines.length ? '4px' : '0'} 0`;
+  const signatureLines = sigLines.map((line, i) => richTextToMjText(`<p>${escapeHtml(line)}</p>`, tpl, {
+    fontSize: '14px', color: c.muted, linkColor: c.muted, fontFamily: DEFAULT_FONT,
+    padding: i === sigLines.length - 1 ? '0' : '0 0 2px 0',
+    blockMargin: 0, convertTypedBullets: false,
+  })).join('\n');
+  return `${signoffLine}          <mj-text padding="${signaturePad}" font-size="20px" font-weight="700" line-height="1.3" color="${color}">${escapeHtml(l.signature)}</mj-text>\n${signatureLines}`;
+}
+
 // Pure. `content` is the shape readLetterheadContent() returns; content.cta
 // is the shape readCtaContent() returns. An empty headline emits no headline
 // block; an empty signoff emits no sign-off line (the signature block still
@@ -4631,23 +4691,13 @@ function buildLetterheadMjml(tpl, content) {
     ? `          <mj-text padding="0 0 20px 0" font-family="${LETTERHEAD_SERIF}" font-size="30px" font-weight="400" line-height="1.25" color="${c.ink}">${escapeHtml(content.headline)}</mj-text>\n`
     : '';
 
-  const signoffLine = content.signoff
-    ? `          <mj-text padding="8px 0 4px 0">${escapeHtml(content.signoff)}</mj-text>\n`
-    : '';
-  const sigLines = Array.isArray(l.signatureLines) ? l.signatureLines : [];
-  const signaturePad = `${content.signoff ? '0' : '8px'} 0 ${sigLines.length ? '4px' : '0'} 0`;
-  const signatureLines = sigLines.map((line, i) => richTextToMjText(`<p>${escapeHtml(line)}</p>`, tpl, {
-    fontSize: '14px', color: c.muted, linkColor: c.muted, fontFamily: DEFAULT_FONT,
-    padding: i === sigLines.length - 1 ? '0' : '0 0 2px 0',
-    blockMargin: 0, convertTypedBullets: false,
-  })).join('\n');
 
   return `<mjml>
   <mj-head>
     ${buildMjmlHeadPreamble(content.preheader, content.promoJsonLd)}
     <mj-style>
       @media only screen and (max-width:480px) {
-        .lh-pad > table > tbody > tr > td { padding-left: 20px !important; padding-right: 20px !important; }
+        ${LETTERHEAD_PAD_RULE}
       }
     </mj-style>
     <mj-attributes>
@@ -4658,23 +4708,12 @@ function buildLetterheadMjml(tpl, content) {
   </mj-head>
   <mj-body background-color="${c.canvas}">
     <mj-wrapper padding="0" background-color="#ffffff" border-top="5px solid ${c.ink}">
-      <mj-section padding="28px ${sidePad} 0 ${sidePad}" css-class="lh-pad">
-        <mj-column>
-          ${buildLetterheadHeaderTable(tpl)}
-        </mj-column>
-      </mj-section>
-      <mj-section padding="20px ${sidePad} 0 ${sidePad}" css-class="lh-pad">
-        <mj-column>
-          <mj-divider padding="0" border-width="2px" border-color="${c.ink}" />
-          <mj-divider padding="2px 0 0 0" border-width="1px" border-color="${c.accent}" />
-        </mj-column>
-      </mj-section>
+      ${buildLetterheadTopSections(tpl, sidePad)}
       <mj-section padding="28px ${sidePad} 36px ${sidePad}" css-class="lh-pad">
         <mj-column>
 ${headline}${richTextToMjText(content.bodyAboveHtml, tpl, bodyOpts)}
 ${buildCtaBlock(content.cta, tpl)}${richTextToMjText(content.bodyBelowHtml, tpl, bodyOpts)}
-${signoffLine}          <mj-text padding="${signaturePad}" font-size="20px" font-weight="700" line-height="1.3" color="${c.ink}">${escapeHtml(l.signature)}</mj-text>
-${signatureLines}
+${buildLetterheadSignature(tpl, content.signoff, c.ink)}
         </mj-column>
       </mj-section>
     </mj-wrapper>
@@ -4696,9 +4735,10 @@ ${signatureLines}
 </mjml>`;
 }
 
-// Pure. Same `content` shape as buildLetterheadMjml. The head, header and body
-// are duplicated from buildLetterheadMjml on purpose so Lerner & Rowe v2 output
-// can never change (IDEA-013 Q1); the footer comes from tpl.letterhead.footer
+// Pure. Same `content` shape as buildLetterheadMjml. The chrome is shared
+// through buildLetterheadTopSections / buildLetterheadSignature / LETTERHEAD_PAD_RULE;
+// byte-identity is guarded by the golden snapshots (FIND-SPRINT-018-2,
+// FIND-SPRINT-017-3). The footer comes from tpl.letterhead.footer
 // and sits inside the card, which closes with a 5px ink bottom border. Nothing
 // renders on the canvas after the card.
 function buildLetterheadSMMjml(tpl, content) {
@@ -4717,23 +4757,13 @@ function buildLetterheadSMMjml(tpl, content) {
     ? `          <mj-text padding="0 0 20px 0" font-family="${LETTERHEAD_SERIF}" font-size="30px" font-weight="400" line-height="1.25" color="${c.ink}">${escapeHtml(content.headline)}</mj-text>\n`
     : '';
 
-  const signoffLine = content.signoff
-    ? `          <mj-text padding="8px 0 4px 0">${escapeHtml(content.signoff)}</mj-text>\n`
-    : '';
-  const sigLines = Array.isArray(l.signatureLines) ? l.signatureLines : [];
-  const signaturePad = `${content.signoff ? '0' : '8px'} 0 ${sigLines.length ? '4px' : '0'} 0`;
-  const signatureLines = sigLines.map((line, i) => richTextToMjText(`<p>${escapeHtml(line)}</p>`, tpl, {
-    fontSize: '14px', color: c.muted, linkColor: c.muted, fontFamily: DEFAULT_FONT,
-    padding: i === sigLines.length - 1 ? '0' : '0 0 2px 0',
-    blockMargin: 0, convertTypedBullets: false,
-  })).join('\n');
 
   return `<mjml>
   <mj-head>
     ${buildMjmlHeadPreamble(content.preheader, content.promoJsonLd)}
     <mj-style>
       @media only screen and (max-width:480px) {
-        .lh-pad > table > tbody > tr > td { padding-left: 20px !important; padding-right: 20px !important; }
+        ${LETTERHEAD_PAD_RULE}
         .lh-recog-label, .lh-recog-badges { display: block !important; width: auto !important; text-align: left !important; }
         .lh-recog-label { padding: 0 0 10px 0 !important; }
         .lh-recog-badges table { float: none !important; }
@@ -4749,23 +4779,12 @@ function buildLetterheadSMMjml(tpl, content) {
   </mj-head>
   <mj-body background-color="${c.canvas}">
     <mj-wrapper padding="0" background-color="#ffffff" border-top="5px solid ${c.ink}" border-bottom="5px solid ${c.ink}">
-      <mj-section padding="28px ${sidePad} 0 ${sidePad}" css-class="lh-pad">
-        <mj-column>
-          ${buildLetterheadHeaderTable(tpl)}
-        </mj-column>
-      </mj-section>
-      <mj-section padding="20px ${sidePad} 0 ${sidePad}" css-class="lh-pad">
-        <mj-column>
-          <mj-divider padding="0" border-width="2px" border-color="${c.ink}" />
-          <mj-divider padding="2px 0 0 0" border-width="1px" border-color="${c.accent}" />
-        </mj-column>
-      </mj-section>
+      ${buildLetterheadTopSections(tpl, sidePad)}
       <mj-section padding="28px ${sidePad} 0 ${sidePad}" css-class="lh-pad">
         <mj-column>
 ${headline}${richTextToMjText(content.bodyAboveHtml, tpl, bodyOpts)}
 ${buildCtaBlock(content.cta, tpl)}${richTextToMjText(content.bodyBelowHtml, tpl, bodyOpts)}
-${signoffLine}          <mj-text padding="${signaturePad}" font-size="20px" font-weight="700" line-height="1.3" color="${text}">${escapeHtml(l.signature)}</mj-text>
-${signatureLines}
+${buildLetterheadSignature(tpl, content.signoff, text)}
           <mj-divider padding="32px 0 20px 0" border-width="1px" border-color="${f.ruleColor}" />
 ${badgeRow ? '          ' + badgeRow + '\n' : ''}          <mj-text padding="18px 0 0 0" font-size="15px" line-height="1.5" color="${text}">${escapeHtml(f.proofLine)}</mj-text>
           <mj-text padding="8px 0 0 0" font-family="${DEFAULT_FONT}" font-size="12px" line-height="1.4"><a href="${escapeHtml(f.linkUrl)}" target="_blank" rel="noopener noreferrer" style="color:${c.ink};text-decoration:none;border-bottom:1px solid ${c.accent};padding-bottom:1px;">${escapeHtml(f.linkLabel)}</a></mj-text>
@@ -4883,7 +4902,7 @@ function buildTurndownPanel(tpl, scopeHtml, onBehalf) {
 let turndownOnBehalf = false;
 
 // The only DOM read in the turn-down path.
-function readTurndownContent(tpl) {
+function readTurndownContent() {
   return {
     preheader: (els.preheader.value || '').trim(),
     signoff: (els.signoff.value || '').trim(),
@@ -4935,16 +4954,6 @@ function buildTurndownMjml(tpl, content) {
   // the entry sets it, as in buildLetterheadSMMjml; ink stays on the bars, rules and phone.
   const text = c.text || c.ink;
 
-  const signoffLine = content.signoff
-    ? `          <mj-text padding="8px 0 4px 0">${escapeHtml(content.signoff)}</mj-text>\n`
-    : '';
-  const sigLines = Array.isArray(l.signatureLines) ? l.signatureLines : [];
-  const signaturePad = `${content.signoff ? '0' : '8px'} 0 ${sigLines.length ? '4px' : '0'} 0`;
-  const signatureLines = sigLines.map((line, i) => richTextToMjText(`<p>${escapeHtml(line)}</p>`, tpl, {
-    fontSize: '14px', color: c.muted, linkColor: c.muted, fontFamily: DEFAULT_FONT,
-    padding: i === sigLines.length - 1 ? '0' : '0 0 2px 0',
-    blockMargin: 0, convertTypedBullets: false,
-  })).join('\n');
   const opening = richTextToMjText(content.openingHtml, tpl, { fontSize: '17px', color: text, padding: '0 0 20px 0', blockMargin: 16 });
   const closing = richTextToMjText(content.closingHtml, tpl, { fontSize: '17px', color: text, padding: '0 0 16px 0', blockMargin: 16 });
 
@@ -4953,7 +4962,7 @@ function buildTurndownMjml(tpl, content) {
     ${buildMjmlHeadPreamble(content.preheader, '')}
     <mj-style>
       @media only screen and (max-width:480px) {
-        .lh-pad > table > tbody > tr > td { padding-left: 20px !important; padding-right: 20px !important; }
+        ${LETTERHEAD_PAD_RULE}
         td.lh-panel { padding: 16px 16px 16px 16px !important; }
         td.lh-lbl, td.lh-val { display: block !important; width: 100% !important; }
         td.lh-lbl { padding: 12px 0 0 0 !important; }
@@ -4968,24 +4977,13 @@ function buildTurndownMjml(tpl, content) {
   </mj-head>
   <mj-body background-color="${c.canvas}">
     <mj-wrapper padding="0" background-color="#ffffff" border-top="5px solid ${c.ink}">
-      <mj-section padding="28px ${sidePad} 0 ${sidePad}" css-class="lh-pad">
-        <mj-column>
-          ${buildLetterheadHeaderTable(tpl)}
-        </mj-column>
-      </mj-section>
-      <mj-section padding="20px ${sidePad} 0 ${sidePad}" css-class="lh-pad">
-        <mj-column>
-          <mj-divider padding="0" border-width="2px" border-color="${c.ink}" />
-          <mj-divider padding="2px 0 0 0" border-width="1px" border-color="${c.accent}" />
-        </mj-column>
-      </mj-section>
+      ${buildLetterheadTopSections(tpl, sidePad)}
       <mj-section padding="28px ${sidePad} 36px ${sidePad}" css-class="lh-pad">
         <mj-column>
 ${opening}
           ${buildTurndownPanel(tpl, scope, content.onBehalf)}
 ${closing}
-${signoffLine}          <mj-text padding="${signaturePad}" font-size="20px" font-weight="700" line-height="1.3" color="${text}">${escapeHtml(l.signature)}</mj-text>
-${signatureLines}
+${buildLetterheadSignature(tpl, content.signoff, text)}
         </mj-column>
       </mj-section>
     </mj-wrapper>
@@ -8789,7 +8787,7 @@ function renderTestHarness() {
     {
       label: 'readTurndownContent mirrors the scope editor: scopeHtml equals turndownScopeQuill.root.innerHTML',
       check() {
-        return readTurndownContent(templates.lernerRoweTurnDown).scopeHtml === turndownScopeQuill.root.innerHTML;
+        return readTurndownContent().scopeHtml === turndownScopeQuill.root.innerHTML;
       },
       description: 'The scope paragraph reaches the pure builder only through the content object.',
     },
@@ -8963,7 +8961,7 @@ function renderTestHarness() {
     },
     {
       label: 'readTurndownContent().onBehalf mirrors the toggle',
-      check() { return readTurndownContent(templates.lernerRoweTurnDown).onBehalf === recipientToggle.isOn(); },
+      check() { return readTurndownContent().onBehalf === recipientToggle.isOn(); },
       description: 'The variant reaches the pure builder only through the content object.',
     },
     {

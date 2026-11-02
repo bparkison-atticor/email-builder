@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-02 — Refactor: shared letterhead chrome and a pure standard-layout builder
+
+### Changed
+- No output change: the golden check is clean for all 87 cases and the Ctrl+Shift+T harness is green (total 532, pass 532, fail 0, skip 0).
+- The letterhead header and dividers, sign-off and signature block and 480px padding rule now live once, in `buildLetterheadTopSections`, `buildLetterheadSignature` and `LETTERHEAD_PAD_RULE`, shared by `buildLetterheadMjml`, `buildLetterheadSMMjml` and `buildTurndownMjml`.
+- The standard layout is the pure `buildStandardMjml(tpl, content)`, fed by `readStandardContent()`; `buildMjml` only dispatches.
+- `readTurndownContent` no longer takes an unused parameter.
+
 ## 2026-11-02 — Tooling: golden snapshots and headless harness runner
 
 ### Added
