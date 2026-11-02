@@ -1,7 +1,7 @@
 ---
 sprint: SPRINT-018
-pending_count: 10
-last_updated: "2026-10-28T19:20:00.000Z"
+pending_count: 8
+last_updated: "2026-11-02T21:38:55.215Z"
 ---
 # Findings Queue
 
@@ -21,11 +21,11 @@ SPRINT-018 started with missing infra: maestro; tests deferred.
 - **source:** TASK-062 (code-reviewer)
 - **type:** improvement
 - **severity:** low
-- **status:** open
+- **status:** resolved
 - **location:** index.html:4011 (buildLetterheadMjml), index.html:4092 (buildLetterheadSMMjml), index.html:4284 (buildTurndownMjml)
 - **description:** The letterhead chrome now exists in three hand-copied places: sign-off line / signature / signatureLines block (byte-identical), the header + 2px/1px divider sections, the `mj-attributes` serif defaults and the `.lh-pad` 480px rule. buildLetterheadMjml and buildTurndownMjml also share an identical canvas unsubscribe + disclosure footer. TASK-062 duplicated on purpose (plan decision 8: protect L&R v2 bytes), which was reasonable for one more copy. With three copies, a chrome fix (e.g. signature-line padding, divider colours, the lh-pad breakpoint rule) must be applied by hand in three places, and nothing catches drift between the copies.
 - **suggested_action:** After TASK-063/064 land, extract pure string helpers (e.g. `buildLetterheadSignoffBlock(tpl, signoff)`, `buildLetterheadRuleSection(c, sidePad)`, `buildLetterheadCanvasFooter(tpl)`) and call them from all three builders. Before refactoring, add Ctrl+Shift+T rows that pin full-string equality of buildLetterheadMjml(lernerRoweV2, lhContent) and buildLetterheadSMMjml(sweeneyMerrigan, ...) to snapshots taken before the change, so L&R v2 / SM bytes provably do not change. If the decision is to keep the copies, add a harness row asserting the three sign-off blocks emit identical strings for the same inputs.
-- **resolved_by:** 
+- **resolved_by:** TASK-067 (4bff26f)
 
 ## FIND-SPRINT-018-3
 - **source:** TASK-063 (verifier)
@@ -99,17 +99,21 @@ SPRINT-018 started with missing infra: maestro; tests deferred.
 
 
 
+
+
 Suspected tasks: TASK-062, TASK-064
 
 ## FIND-SPRINT-018-10
 - **source:** SPRINT-018 (sprint-code-reviewer)
 - **type:** improvement
 - **severity:** low
-- **status:** open
+- **status:** resolved
 - **location:** index.html:4313 (function readTurndownContent)
 - **description:** readTurndownContent(tpl) keeps a dead `tpl` parameter. At TASK-062 (b833a6d) it read `scopeHtml: tpl.turndown.defaults.self.scopeHtml`. TASK-063 switched that to `turndownScopeQuill.root.innerHTML`, and TASK-064 made `onBehalf` read `turndownOnBehalf`, so nothing reads `tpl` anymore. Callers still pass it: buildMjml (`readTurndownContent(tpl)`, index.html:3678) and two harness rows (`readTurndownContent(templates.lernerRoweTurnDown)`, index.html:8116, 8262). The signature suggests the function reads template config when it only reads the DOM. Sibling readers (readLetterheadContent(), readNewsletterContent()) take no arguments.
 - **suggested_action:** Change the signature to `readTurndownContent()`, matching readLetterheadContent(). Update the buildMjml dispatch line and the two harness rows. Update the ARCHITECTURE MJML build pipeline bullet if it quotes the parameter (it currently writes `readTurndownContent()`, so it already matches).
-- **resolved_by:** 
+- **resolved_by:** TASK-067 (4bff26f)
+
+
 
 
 Suspected tasks: TASK-062, TASK-063, TASK-064
@@ -121,10 +125,12 @@ Suspected tasks: TASK-062, TASK-063, TASK-064
 - **status:** open
 - **location:** index.html:7931, 8084, 8185 (harness section comments)
 - **description:** The sprint's three harness section markers collide with the existing numbering. Existing markers: `// --- Section 20c2: Keches Law Group (KLG) ESP v2 ...` (7848). Sprint markers: `// --- Section 20c3: Turn-down layout (IDEA-014) ...` (TASK-062, 7931), then `// --- Section 20c-2: Turn-down form (TASK-063) ---` (8084) and `// --- Section 20c-3: Turn-down recipient toggle (TASK-064) ---` (8185). "20c-2" and "20c-3" read as duplicates of 20c2 / 20c3, which belong to different sections. Grepping a section number now finds two unrelated blocks.
-
-Suspected tasks: TASK-063, TASK-064
 - **suggested_action:** Renumber the two later markers to follow 20c3, for example `Section 20c4: Turn-down form` and `Section 20c5: Turn-down recipient toggle`. These are comments only, so no row count or doc anchor changes.
 - **resolved_by:** 
+
+
+
+Suspected tasks: TASK-063, TASK-064
 
 ## FIND-SPRINT-018-12
 - **source:** TASK-065 (verifier)

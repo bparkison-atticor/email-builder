@@ -1,7 +1,7 @@
 ---
 sprint: SPRINT-019
-pending_count: 4
-last_updated: "2026-11-02T21:26:00.000Z"
+pending_count: 6
+last_updated: "2026-11-02T21:38:03.000Z"
 ---
 # Findings Queue
 
@@ -56,3 +56,33 @@ SPRINT-019 started with missing infra: playwright; tests deferred.
 - **description:** This is what remains of FIND-SPRINT-019-4. `node scripts/golden/golden.mjs check --root` (no value after the flag) still crashes with an uncaught `TypeError [ERR_INVALID_ARG_TYPE]` stack trace from `path.resolve(undefined)` in parseArgs and exits 1, not with a usage message and exit 2. The crash happens before any snapshot I/O, so nothing is damaged. The only problems are the exit code and the message. The `--edge` flag with no value is harmless because findEdge filters out falsy candidates.
 - **suggested_action:** In parseArgs, reject `v === undefined` for `--root` (and `--edge`, for consistency) with `die(\`Missing value for ${k}\`, 2)`.
 - **resolved_by:** 
+
+## FIND-SPRINT-019-6
+- **source:** TASK-067 (verifier)
+- **type:** cleanup
+- **severity:** low
+- **status:** resolved
+- **location:** index.html:4693 (buildLetterheadMjml), index.html:4759 (buildLetterheadSMMjml), index.html:2105 (lernerRoweTurnDown config comment)
+- **description:** TASK-067 removed the inline signoffLine/sigLines/signatureLines block from buildLetterheadMjml and buildLetterheadSMMjml but kept the blank lines on both sides of it, so each builder now has two consecutive blank lines before `return \`<mjml>`. The `lernerRoweTurnDown` template entry also still says "Chrome (header, rules, sign-off, footer) is duplicated from the LR v2 letterhead". The header, rules and sign-off are now shared through buildLetterheadTopSections / buildLetterheadSignature, so that comment is half-stale. Neither affects output.
+- **suggested_action:** Collapse the double blank lines to one in both builders. Reword the config comment to say that the chrome comes from the shared letterhead helpers and that only the panel and default copy come from `turndown`. Pass 2 (moving the builders into js/layouts/) is a natural place to do this.
+- **resolved_by:** TASK-067
+
+## FIND-SPRINT-019-7
+- **source:** TASK-067 (verifier)
+- **type:** cleanup
+- **severity:** low
+- **status:** open
+- **location:** ARCHITECTURE.md:28 (MJML build pipeline bullet)
+- **description:** TASK-067 (4bff26f) changed "the standard layout and both letterhead builders share the CTA button block" to "the standard layout and the letterhead builders share the CTA button block". Earlier in the same bullet, buildTurndownMjml is counted among "all three letterhead-family builders", so "the letterhead builders" can now be read as including turn-down. buildTurndownMjml does not call buildCtaBlock. CODE-PATTERNS.md:27 lists the callers correctly (buildStandardMjml, buildLetterheadMjml, buildLetterheadSMMjml, nlButton). This is a prose ambiguity only and does not affect output.
+- **suggested_action:** Name the callers explicitly: "the standard layout, buildLetterheadMjml and buildLetterheadSMMjml share the CTA button block (turn-down renders no CTA)".
+- **resolved_by:**
+
+## FIND-SPRINT-019-8
+- **source:** TASK-067 (code-reviewer)
+- **type:** cleanup
+- **severity:** low
+- **status:** open
+- **location:** CODE-PATTERNS.md:84 (buildMicrocopyBlock entry); CODE-PATTERNS.md:33 and index.html:4659-4662 (buildLetterheadSignature indentation contract)
+- **description:** Two doc-precision slips in prose TASK-067 touched. (1) The buildMicrocopyBlock "Canonical example" line now says the block is emitted "inside the same `ctaToggle.isOn()` branch". buildCtaBlock is pure and gates on `cta.on`; only readCtaContent() reads `ctaToggle.isOn()`. (2) The buildLetterheadSignature contract says it returns "no trailing newline". That holds only when `tpl.letterhead.signatureLines` is non-empty. With an empty or missing array, the return value ends in `</mj-text>\n` (the newline before the empty `${signatureLines}`), so the caller's newline produces a blank line. This matches the pre-extraction bytes, and every current letterhead-family entry has signature lines, so output is unaffected. But a future caller trusting the contract would get a blank line.
+- **suggested_action:** (1) Replace "inside the same `ctaToggle.isOn()` branch" with "only when `cta.on` is true (buildCtaBlock returns '' otherwise)". (2) Either qualify the contract ("no trailing newline when signature lines exist; with none, it ends in a newline") or, in a change allowed to alter output, join with `[sig, ...signatureLines].join('\n')` so the contract always holds.
+- **resolved_by:**
