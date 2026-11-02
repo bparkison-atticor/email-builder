@@ -5986,6 +5986,1899 @@ function humanizeTemplateError(message, field = 'Template') {
   return `${field}: ` + message.split('\n')[0];
 }
 
+// resolveTokenPath(path, data) — walk a dot-separated path through `data`.
+// Returns the leaf value if it exists and is a non-null primitive, or
+// undefined if any segment is missing/null/object-without-the-next-segment.
+// Used by safeAttrHtml to decide whether a {{token}} will resolve to a real
+// value (leave it alone) or produce a missing-key chip (neutralise it).
+function resolveTokenPath(path, data) {
+  const parts = String(path).split('.');
+  let cur = data;
+  for (const part of parts) {
+    if (cur === null || cur === undefined || typeof cur !== 'object') return undefined;
+    cur = cur[part];
+  }
+  // Only consider primitive resolved values (string, number, boolean).
+  // An object node means there are more segments; return undefined to be safe.
+  return (cur !== null && cur !== undefined && typeof cur !== 'object') ? cur : undefined;
+}
+
+// safeAttrHtml — preview pre-processing step.
+// Replace {{token}} patterns that sit inside HTML attribute values (="…") with
+// a benign placeholder (#) when the token would NOT resolve from current test
+// data — i.e. only the tokens that will produce a missing-key chip.
+//
+// Why: the missing-key Proxy returns a SafeString chip containing HTML
+// (e.g. <span style="background:#fef08a;…">[foo — not set]</span>).
+// When that chip lands inside an attribute value (e.g. href="{{eligibilityLink}}")
+// its embedded double-quotes shatter the attribute and the browser discards the
+// element entirely. Replacing the token with # keeps the anchor intact, so the
+// CTA button stays visible while still signalling "no real URL".
+//
+// Tokens that DO resolve in test data (e.g. {{Request.UniqueUrl}}) are left
+// as-is so Handlebars can substitute the real value — the button renders with
+// the correct href.
+//
+// Scope: preview path only. `lastHtml` (used by Copy HTML / modal) is never
+// passed through this function, so the literal {{token}} is preserved there.
+//
+// Implementation: iterate over ="…" attribute-value substrings. Any that
+// contain a {{…}} token are inspected: tokens whose path resolves in `data`
+// are left alone; tokens whose path is missing are replaced with #. The regex
+// avoids crossing tag boundaries by limiting the value to [^"<>]* characters.
+function safeAttrHtml(html, data) {
+  // Match the attribute-value region between double-quotes, excluding " < >
+  // so we stay within one attribute and don't cross tag boundaries.
+  return html.replace(/="([^"<>]*)"/g, (match, val) => {
+    // Quick bail-out: no {{ anywhere in the value.
+    if (!val.includes('{{')) return match;
+    // Process triple-brace tokens FIRST ({{{x}}}) so the inner double-brace
+    // regex does not partially match them and leave stray { } behind.
+    let fixed = val.replace(/\{\{\{([^{}]*)\}\}\}/g, (tok, path) => {
+      if (data && resolveTokenPath(path.trim(), data) !== undefined) return tok;
+      // Missing triple-brace token: replace whole token with # (safe placeholder).
+      return '#';
+    });
+    // Then handle remaining double-brace tokens ({{x}}), excluding triple-brace
+    // sequences: a negative lookbehind/lookahead ensures we don't re-match
+    // the interior of any {{{x}}} that was already handled (or kept) above.
+    fixed = fixed.replace(/(?<!\{)\{\{([^{}]*)\}\}(?!\})/g, (tok, path) => {
+      // If the token resolves to a real primitive in test data, keep it.
+      // Handlebars will substitute the resolved value (e.g. a URL).
+      // Special built-in: Handlebars 'lookup', 'each', etc. — leave alone.
+      if (data && resolveTokenPath(path.trim(), data) !== undefined) return tok;
+      // Missing key: replace with # to prevent chip HTML from shattering the attribute.
+      return '#';
+    });
+    if (fixed === val) return match;
+    return '="' + fixed + '"';
+  });
+}
+
+function applyTestData(html) {
+  if (!testDataEnabled || !testDataValid) {
+    templateError = '';
+    return html;
+  }
+  // Pre-process: neutralise {{tokens}} inside attribute values so the missing-key
+  // chip (which contains HTML with embedded quotes) cannot shatter attribute markup.
+  // Only tokens that would NOT resolve from testData are replaced with #; resolved
+  // tokens are left intact so Handlebars can substitute the real URL.
+  // Body-text {{tokens}} (element-content position) are unaffected and still receive
+  // the yellow chip from buildTestDataContext.
+  //
+  // Use the same seeded root that buildTestDataContext uses so that {{{unsubscribe}}}
+  // (from DEFAULT_UNSUBSCRIBE) is recognised as a resolving token and kept intact
+  // rather than collapsed to {#}.
+  const seededData = Object.assign({}, testData, { unsubscribe: '#unsubscribe-preview' });
+  const previewHtml = safeAttrHtml(html, seededData);
+  let template;
+  try {
+    template = Handlebars.compile(previewHtml);
+  } catch (e) {
+    templateError = humanizeTemplateError(e.message, attributeTemplateError(e.message));
+    return html;
+  }
+  const context = buildTestDataContext(testData);
+  try {
+    const out = template(context);
+    templateError = '';
+    return out;
+  } catch (e) {
+    templateError = humanizeTemplateError(e.message, attributeTemplateError(e.message));
+    return html;
+  }
+}
+
+// Preview-only: intercept link clicks inside the iframe so a click opens the
+// destination in a new browser tab instead of navigating the preview frame
+// (which would replace the rendered email until the next render). In-page
+// anchors (e.g. the seeded #unsubscribe-preview) are swallowed harmlessly.
+// Never injected into lastHtml / the copied + exported HTML.
+const PREVIEW_LINK_HANDLER = `
+<script>
+(function(){
+  document.addEventListener('click', function(e){
+    var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+    if (!a) return;
+    e.preventDefault();
+    var href = a.getAttribute('href');
+    if (!href || href.charAt(0) === '#') return;
+    window.open(href, '_blank', 'noopener');
+  }, true);
+})();
+<\/script>`;
+
+function withPreviewLinkHandler(html) {
+  return html.indexOf('</body>') !== -1
+    ? html.replace('</body>', PREVIEW_LINK_HANDLER + '</body>')
+    : html + PREVIEW_LINK_HANDLER;
+}
+
+// injectPreviewStyle(html, css) — inserts a <style> block carrying `css`
+// into `html`: immediately before </head> when present, else immediately
+// after the opening <body ...> tag when present, else prepended to `html`.
+// Every .replace() call here uses a function replacer (not a string
+// replacement) so that a literal $&, $', $` etc. inside `css` can never be
+// interpreted by the JS engine as a substitution pattern.
+function injectPreviewStyle(html, css) {
+  // Neutralize a literal </style (case-insensitively) inside `css` before
+  // concatenating: without this, an interpolated value carrying that
+  // sequence would terminate the injected <style> element early and have
+  // its remainder parsed as HTML in the preview iframe, which is
+  // same-origin with the app and already hosts an injected <script>
+  // (PREVIEW_LINK_HANDLER). Unexploitable while every caller used a
+  // compile-time literal; TASK-022's outlookDarkTransform is the first
+  // transform whose css could plausibly carry interpolated color values.
+  const safeCss = String(css).replace(/<\/style/gi, '<\\/style');
+  const styleBlock = '<style type="text/css">' + safeCss + '</style>';
+  if (html.indexOf('</head>') !== -1) {
+    return html.replace('</head>', () => styleBlock + '</head>');
+  }
+  const bodyMatch = html.match(/<body[^>]*>/i);
+  if (bodyMatch) {
+    return html.replace(bodyMatch[0], () => bodyMatch[0] + styleBlock);
+  }
+  return styleBlock + html;
+}
+
+// ---------------------------------------------------------------------
+// Dark-mode preview transforms (IDEA-005 / TASK-021, extended by
+// TASK-022, TASK-023). Each picker option simulates ONE NAMED SURFACE,
+// not "the brand's dark mode" — dark-mode behavior splits by platform,
+// not by brand. The surface is disclosed to the marketer via each
+// picker button's `title` tooltip.
+//
+//   Picker option | Simulated surface                 | Why this surface
+//   --------------|------------------------------------|----------------------------
+//   Gmail         | Gmail mobile app, iOS              | Gmail web leaves the email
+//                 |                                    | body untouched (chrome-only
+//                 |                                    | dark mode) — simulating it
+//                 |                                    | would be a no-op that
+//                 |                                    | teaches the marketer
+//                 |                                    | nothing. iOS's full CSS
+//                 |                                    | filter inversion is both
+//                 |                                    | the documented mechanism
+//                 |                                    | and the worst case in the
+//                 |                                    | Gmail family, matching a
+//                 |                                    | risk-spotting preview.
+//   Outlook       | Outlook.com / OWA (web)            | Outlook Windows desktop is
+//                 |                                    | a full invert, which would
+//                 |                                    | render near-identical to
+//                 |                                    | Gmail's — uninformative.
+//                 |                                    | OWA's selective contrast
+//                 |                                    | repair surfaces a different
+//                 |                                    | failure class (dark brand
+//                 |                                    | colors surviving un-inverted
+//                 |                                    | next to newly-darkened
+//                 |                                    | surroundings). Implemented
+//                 |                                    | in TASK-022.
+//   Apple Mail    | Apple Mail macOS 12.4+ / iOS 13+   | The only one of the three
+//                 |                                    | that is opt-in rather than
+//                 |                                    | forced; its honest behavior
+//                 |                                    | against today's compiler
+//                 |                                    | output is "renders
+//                 |                                    | unchanged". Implemented in
+//                 |                                    | TASK-023.
+//
+// These behaviors are community-reverse-engineered, unversioned by the
+// vendors, and should be re-checked against caniemail.com / hteumeuleu's
+// email-bugs repo periodically.
+// ---------------------------------------------------------------------
+
+// gmailDarkTransform(html) — simulates Gmail's iOS app dark mode: a CSS
+// filter double-invert. The whole body is inverted, then media is
+// re-inverted so photos/video/svg render right-side-up and correctly
+// colored — exactly the mechanism Gmail iOS itself uses.
+function gmailDarkTransform(html) {
+  const css = [
+    '/* EB-DARKSIM gmail — preview only, never present in copied HTML */',
+    // (b) The html background is set explicitly: when <html> has no
+    // background of its own, the body's background propagates to the
+    // canvas and escapes the body filter — Firefox in particular then
+    // paints a white canvas behind the inverted body. #0b0b0b is the
+    // inverted equivalent of MJML's default #f4f4f4 body background, so
+    // the seam is invisible.
+    'html { background-color: #0b0b0b !important; }',
+    // (a) hue-rotate(180deg) after invert(100%) restores hue so blues
+    // stay blue instead of flipping to orange.
+    'body { filter: invert(100%) hue-rotate(180deg) !important; }',
+    // (c) Re-applying the identical filter to media cancels the parent
+    // inversion — exactly what Gmail iOS does so photos aren't inverted.
+    'img, video, svg { filter: invert(100%) hue-rotate(180deg) !important; }',
+  ].join('\n');
+  // Not simulated: CSS background-image values cannot be counter-filtered
+  // by this technique (there is no element to target them with), and
+  // Gmail Android is reported to additionally invert small images
+  // (<100px) — a divergence deliberately left out of this simulation.
+  return injectPreviewStyle(html, css);
+}
+
+// ---------------------------------------------------------------------
+// Outlook.com / OWA contrast-repair color primitives (TASK-022).
+// relLuminance and contrastRatio implement the formulas published in
+// W3C WCAG 2.0 technique G18 (https://www.w3.org/TR/WCAG20-TECHS/G18.html).
+//
+// COLOR-SPACE SPLIT — the easiest thing here for a maintainer to get
+// wrong: classification (light vs. dark) and remapping (remapLightness)
+// operate on HSL LIGHTNESS. The 4.5:1 contrast guard (liftForContrast,
+// via contrastRatio/relLuminance) operates on WCAG RELATIVE LUMINANCE.
+// These are different quantities computed by different formulas over
+// the same {r,g,b} — do not conflate them when touching this block.
+// ---------------------------------------------------------------------
+
+// A small named-color map covering what this app and MJML actually
+// emit. Anything not listed here falls through to the hex/rgb parsers
+// in parseCssColor, and anything neither lists nor parses returns null.
+const NAMED_COLORS = {
+  white: { r: 255, g: 255, b: 255 },
+  black: { r: 0, g: 0, b: 0 },
+  red: { r: 255, g: 0, b: 0 },
+  blue: { r: 0, g: 0, b: 255 },
+  green: { r: 0, g: 128, b: 0 },
+  gray: { r: 128, g: 128, b: 128 },
+  grey: { r: 128, g: 128, b: 128 },
+  silver: { r: 192, g: 192, b: 192 },
+};
+
+// parseCssColor(str) — accepts #rgb, #rrggbb, rgb(r,g,b), rgba(r,g,b,a)
+// (alpha ignored), and the NAMED_COLORS map above. Returns null — "leave
+// this value alone" — for transparent/inherit/initial/currentcolor/none
+// and anything else it cannot parse. Conservative by construction: an
+// unrecognized value is never rewritten.
+function parseCssColor(str) {
+  if (typeof str !== 'string') return null;
+  const s = str.trim().toLowerCase();
+  if (!s) return null;
+  if (s === 'transparent' || s === 'inherit' || s === 'initial' || s === 'currentcolor' || s === 'none') return null;
+  if (Object.prototype.hasOwnProperty.call(NAMED_COLORS, s)) {
+    const c = NAMED_COLORS[s];
+    return { r: c.r, g: c.g, b: c.b };
+  }
+  let m = /^#([0-9a-f]{3})$/.exec(s);
+  if (m) {
+    const r = m[1][0], g = m[1][1], b = m[1][2];
+    return { r: parseInt(r + r, 16), g: parseInt(g + g, 16), b: parseInt(b + b, 16) };
+  }
+  m = /^#([0-9a-f]{6})$/.exec(s);
+  if (m) {
+    return {
+      r: parseInt(m[1].slice(0, 2), 16),
+      g: parseInt(m[1].slice(2, 4), 16),
+      b: parseInt(m[1].slice(4, 6), 16),
+    };
+  }
+  m = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*(?:,\s*[\d.]+\s*)?\)$/.exec(s);
+  if (m) {
+    return { r: Number(m[1]), g: Number(m[2]), b: Number(m[3]) };
+  }
+  return null;
+}
+
+// relLuminance({r,g,b}) — WCAG 2.0 G18 relative luminance.
+function relLuminance(rgb) {
+  const chan = (c8) => {
+    const c = c8 / 255;
+    return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * chan(rgb.r) + 0.7152 * chan(rgb.g) + 0.0722 * chan(rgb.b);
+}
+
+// contrastRatio(a, b) — WCAG 2.0 G18 contrast ratio. Accepts either a
+// parsed {r,g,b} object or a raw color string for each argument (both
+// are normalized via parseCssColor internally) so callers can compare
+// a working {r,g,b} value directly against a hex constant such as
+// OUTLOOK_DARK_SURFACE without an extra parse step at every call site.
+function contrastRatio(a, b) {
+  const rgbA = typeof a === 'string' ? parseCssColor(a) : a;
+  const rgbB = typeof b === 'string' ? parseCssColor(b) : b;
+  const la = relLuminance(rgbA);
+  const lb = relLuminance(rgbB);
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+
+// rgbToHsl({r,g,b}) — standard conversion. h in [0,360), s and l in [0,1].
+function rgbToHsl({ r, g, b }) {
+  const rn = r / 255, gn = g / 255, bn = b / 255;
+  const max = Math.max(rn, gn, bn), min = Math.min(rn, gn, bn);
+  const l = (max + min) / 2;
+  const d = max - min;
+  let h = 0, s = 0;
+  if (d !== 0) {
+    s = d / (1 - Math.abs(2 * l - 1));
+    switch (max) {
+      case rn: h = ((gn - bn) / d) % 6; break;
+      case gn: h = (bn - rn) / d + 2; break;
+      default: h = (rn - gn) / d + 4; break;
+    }
+    h *= 60;
+    if (h < 0) h += 360;
+  }
+  return { h, s, l };
+}
+
+// hslToRgb({h,s,l}) — standard conversion, inverse of rgbToHsl. Returns
+// unrounded channel values; callers that need a final hex string go
+// through toHex, which clamps and rounds.
+function hslToRgb({ h, s, l }) {
+  const c = (1 - Math.abs(2 * l - 1)) * s;
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+  const m = l - c / 2;
+  let rp = 0, gp = 0, bp = 0;
+  if (h < 60) { rp = c; gp = x; bp = 0; }
+  else if (h < 120) { rp = x; gp = c; bp = 0; }
+  else if (h < 180) { rp = 0; gp = c; bp = x; }
+  else if (h < 240) { rp = 0; gp = x; bp = c; }
+  else if (h < 300) { rp = x; gp = 0; bp = c; }
+  else { rp = c; gp = 0; bp = x; }
+  return { r: (rp + m) * 255, g: (gp + m) * 255, b: (bp + m) * 255 };
+}
+
+// toHex({r,g,b}) — lowercase '#rrggbb', each channel clamped to 0-255
+// and rounded.
+function toHex({ r, g, b }) {
+  const ch = (v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0');
+  return '#' + ch(r) + ch(g) + ch(b);
+}
+
+// remapLightness({r,g,b}) — preserves hue and saturation; remaps HSL
+// lightness with a clamped piecewise remap (Dark Reader's approach, not
+// an inversion). Used for BOTH directions: a light input (L>=0.5) is
+// pushed dark (background rule), a dark input (L<0.5) is pushed light
+// (foreground rule) — the branch that fires depends on the input alone.
+function remapLightness(rgb) {
+  const hsl = rgbToHsl(rgb);
+  const l2 = hsl.l >= 0.5
+    ? 0.10 + (1 - hsl.l) * 0.40   // white 1.0 -> 0.10; mid 0.5 -> 0.30
+    : 0.90 - hsl.l * 0.40;        // black 0.0 -> 0.90; 0.49 -> 0.70
+  return hslToRgb({ h: hsl.h, s: hsl.s, l: l2 });
+}
+
+// liftForContrast(rgb, bgHex, min) — while contrastRatio(rgb, bgHex) is
+// below `min` and HSL lightness is below 0.97, raises lightness by 0.02
+// and recomputes. Returns `rgb` unchanged if it already passes. The
+// iteration count is hard-capped as a defensive guard against a
+// non-terminating edge case (there should not be one at these step
+// sizes, but the cap costs nothing and removes the possibility).
+function liftForContrast(rgb, bgHex, min) {
+  const MAX_ITERATIONS = 50;
+  let current = rgb;
+  let iterations = 0;
+  while (contrastRatio(current, bgHex) < min) {
+    const hsl = rgbToHsl(current);
+    if (hsl.l >= 0.97 || iterations >= MAX_ITERATIONS) break;
+    current = hslToRgb({ h: hsl.h, s: hsl.s, l: Math.min(0.97, hsl.l + 0.02) });
+    iterations++;
+  }
+  return current;
+}
+
+// OWA's real fingerprint writes data-ogsc/data-ogsb attributes storing
+// the original colors alongside the repaired ones; that is deliberately
+// not reproduced here (see the plan's Rejected Alternatives) — it is
+// invisible to the marketer and requires tag-level parsing this string
+// pass does not do. 4.5:1 is the threshold community reverse-engineering
+// attributes to OWA's behavior; it approximates an unpublished,
+// unversioned algorithm and should be re-checked periodically against
+// caniemail.com and hteumeuleu's email-bugs repo.
+const OUTLOOK_DARK_SURFACE = '#1b1b1b';
+
+// 'bgcolor' is deliberately excluded — it is not a valid style-attribute
+// property (only a real HTML attribute), which remapInlineColors handles
+// separately via its own bgcolor= regex.
+const BACKGROUND_COLOR_PROPS = ['background-color'];
+const FOREGROUND_COLOR_PROPS = ['color', 'border-color', 'border-top-color', 'border-right-color', 'border-bottom-color', 'border-left-color'];
+
+// remapBackgroundValue(value, isShorthand) — shared by remapDeclarations
+// (background-color prop) and the bgcolor attribute replacer in
+// remapInlineColors. When `isShorthand` is true (the `background` prop),
+// any value that is not a single color token (e.g. `#fff url(...)
+// no-repeat`) is left verbatim rather than partially rewritten — cutting
+// just the color out of a multi-token shorthand would desync the
+// declaration. Already-dark backgrounds (HSL lightness < 0.5) survive
+// untouched: that is the whole point of this option.
+function remapBackgroundValue(value, isShorthand) {
+  const trimmed = value.trim();
+  if (isShorthand && /\s/.test(trimmed)) return value;
+  const rgb = parseCssColor(trimmed);
+  if (!rgb) return value;
+  if (rgbToHsl(rgb).l < 0.5) return value;
+  return toHex(remapLightness(rgb));
+}
+
+// remapForegroundValue(value) — already-light foreground colors (HSL
+// lightness >= 0.5) survive untouched; dark ones are lifted via
+// remapLightness and then contrast-checked against OUTLOOK_DARK_SURFACE.
+function remapForegroundValue(value) {
+  const trimmed = value.trim();
+  const rgb = parseCssColor(trimmed);
+  if (!rgb) return value;
+  if (rgbToHsl(rgb).l >= 0.5) return value;
+  return toHex(liftForContrast(remapLightness(rgb), OUTLOOK_DARK_SURFACE, 4.5));
+}
+
+// remapDeclarations(decl) — operates on the contents of one `style`
+// attribute (the part between the quotes). Splits on ';', dispatches
+// each `prop:value` pair to the background or foreground rule by
+// property name, and passes every other property through untouched.
+// Reassembling with the same separators means a declaration the
+// rewriter declines is byte-identical in the output — this is what
+// keeps values like `transparent`, `inherit`, and font-family stacks
+// containing apostrophes intact.
+function remapDeclarations(decl) {
+  return decl.split(';').map((piece) => {
+    const idx = piece.indexOf(':');
+    if (idx === -1) return piece;
+    const rawProp = piece.slice(0, idx);
+    const rawValue = piece.slice(idx + 1);
+    const prop = rawProp.trim().toLowerCase();
+    let newValue = rawValue;
+    if (prop === 'background') {
+      newValue = remapBackgroundValue(rawValue, true);
+    } else if (BACKGROUND_COLOR_PROPS.includes(prop)) {
+      newValue = remapBackgroundValue(rawValue, false);
+    } else if (FOREGROUND_COLOR_PROPS.includes(prop)) {
+      newValue = remapForegroundValue(rawValue);
+    }
+    return rawProp + ':' + newValue;
+  }).join(';');
+}
+
+// remapInlineColors(html) — the markup pass. Rewrites `style="..."`
+// attribute contents and `bgcolor="..."`/`bgcolor='...'` attribute
+// values; every other attribute (including href) is untouched because
+// neither regex can match outside those two attribute shapes.
+//
+// Color literals inside MSO conditional comments (<!--[if mso]> ...
+// <![endif]-->) are also rewritten by these regexes; this is inert
+// because the browser treats the whole block as an HTML comment and
+// never renders it.
+//
+// Colors declared in the compiled <style> block are NOT covered by this
+// pass — today that block holds only `color: inherit` (the Apple
+// data-detector override), so coverage is complete in practice. A
+// future `mj-style` block adding real color declarations would silently
+// escape this remap.
+function remapInlineColors(html) {
+  // style="..." — DOUBLE-QUOTE ONLY, deliberately. MJML emits
+  // font-family:'Helvetica Neue',... inside style attributes; a pattern
+  // that also stopped at ' would truncate mid-value and corrupt the
+  // markup. [^"]* cannot escape the attribute, the same boundary
+  // guarantee safeAttrHtml relies on. Function replacer throughout so a
+  // remapped value's `$` sequences are never treated as substitution
+  // patterns.
+  let out = html.replace(/style="([^"]*)"/gi, (match, decl) => 'style="' + remapDeclarations(decl) + '"');
+  // bgcolor="..." / bgcolor='...' — both quote styles are safe here
+  // since a color value never contains a quote.
+  out = out.replace(/bgcolor=(["'])([^"']*)\1/gi, (match, quote, value) => 'bgcolor=' + quote + remapBackgroundValue(value, false) + quote);
+  return out;
+}
+
+// outlookDarkTransform(html) — simulates Outlook.com / OWA's selective
+// inline-color contrast repair (chosen over Outlook Windows desktop's
+// full invert, which would render near-identical to the Gmail option
+// and make the picker uninformative — see the surface-behavior table
+// above). Light backgrounds darken, already-dark backgrounds (a navy
+// brand band, a brand-colored CTA) survive untouched, dark text is
+// lifted and contrast-checked against the simulated surface, and light
+// text is left alone. The injected canvas rule below darkens the area
+// outside the body box, which the inline remap cannot reach.
+function outlookDarkTransform(html) {
+  const css = [
+    '/* EB-DARKSIM outlook — preview only, never present in copied HTML */',
+    'html { background-color: ' + OUTLOOK_DARK_SURFACE + ' !important; }',
+  ].join('\n');
+  return injectPreviewStyle(remapInlineColors(html), css);
+}
+
+// ---------------------------------------------------------------------
+// Apple Mail CSS-respecting simulation (TASK-023).
+//
+// Apple Mail (macOS 12.4+ / iOS 13+, per caniemail's primary data file)
+// is the ONLY one of the three simulated surfaces that is OPT-IN rather
+// than forced: it honors the `prefers-color-scheme` media query and the
+// `color-scheme` / `supported-color-schemes` meta, and does nothing on
+// its own when neither is present. Mail 12 and earlier used a
+// meta-tag-only mechanism and is out of scope for this simulation.
+//
+// Gmail and Outlook (TASK-021/022) are both "forced" clients: they
+// repaint every email regardless of what the email itself declares.
+// Apple Mail is the "optional dark mode" case in that taxonomy, which is
+// precisely why its faithful simulation can be a no-op.
+//
+// This whole design rests on a premise about THIS APP's compiler:
+// buildMjml() emits no dark-mode CSS today (verified: no
+// prefers-color-scheme / color-scheme in the compiled output), so the
+// honest simulation of "opt-in, nothing to opt into" is identity.
+// Harness Section 10's drift-guard fixture asserts that premise against
+// the live compiled output on every harness run — see its description
+// for the remediation if it ever fails.
+// ---------------------------------------------------------------------
+
+// detectAuthorDarkScheme(html) — classifies an HTML string into one of
+// three author-dark-CSS states: 'authored' (the string
+// `prefers-color-scheme` appears anywhere — today only as an
+// @media (prefers-color-scheme: dark) block), 'meta-only' (a
+// color-scheme / supported-color-schemes signal — either as a meta name,
+// or as a CSS `color-scheme:` property whose value is a recognized
+// keyword (`light` / `dark` / `normal`, optionally prefixed `only`) —
+// with no dark rules behind it), or 'none' (neither).
+//
+// BRANCH ORDER IS LOAD-BEARING: the string `prefers-color-scheme`
+// contains `color-scheme` as a substring, so the 'authored' check MUST
+// run before the 'meta-only' check — swapping these two branches would
+// silently misclassify every authored-dark-CSS input as meta-only. Do
+// not reorder.
+function detectAuthorDarkScheme(html) {
+  if (/prefers-color-scheme/i.test(html)) return 'authored';
+  if (/name=["']?(?:color-scheme|supported-color-schemes)/i.test(html)) return 'meta-only';
+  // Requires a recognized color-scheme keyword value. Without it, ordinary
+  // marketer prose ("Ask about our color-scheme: blue and white") — which
+  // contains no HTML-special characters and so survives escapeHtml verbatim
+  // into the compiled HTML — would flip Apple Mail out of its identity
+  // pass-through into a full partial invert (FIND-SPRINT-007-14). The
+  // [;{"'\s] prefix additionally keeps this from matching inside the
+  // substring "prefers-color-scheme:", belt-and-braces given the authored
+  // check above already short-circuits that case.
+  if (/[;{"'\s]color-scheme\s*:\s*(?:only\s+)?(?:light|dark|normal)\b/i.test(html)) return 'meta-only';
+  return 'none';
+}
+
+// appleMailDarkTransform(html) — see the surface-behavior comment above.
+function appleMailDarkTransform(html) {
+  const scheme = detectAuthorDarkScheme(html);
+  if (scheme === 'none') {
+    // Identity, by design: no marker, no injected stylesheet, nothing.
+    // Apple Mail does not force a transform, and this app's compiler
+    // authors no dark-mode CSS to opt into, so the faithful simulation
+    // is the untouched input. Injecting even the EB-DARKSIM marker here
+    // would make the "renders unchanged" claim false and would break
+    // the strict-identity fixture (Section 10) that pins it.
+    return html;
+  }
+  if (scheme === 'meta-only') {
+    // Apple's documented fallback when color-scheme / supported-color-schemes
+    // is present but no dark rules are authored: a partial invert (light
+    // backgrounds go dark, dark text goes light). remapInlineColors
+    // (TASK-022) already implements exactly that transform, so it is
+    // reused as-is rather than duplicated.
+    return remapInlineColors(html);
+  }
+  // scheme === 'authored' — unreachable today (see the Section 10 drift
+  // guard). Routed to the same partial-invert fallback as a conservative
+  // placeholder so nothing throws if this branch is ever hit ahead of a
+  // real fix.
+  // TODO: the correct behavior is to honor the author's own rules by
+  // unwrapping @media (prefers-color-scheme: dark) blocks into
+  // unconditional CSS, rather than approximating with remapInlineColors.
+  // Not implemented now — brace-balanced CSS parsing here would be
+  // speculative code against a compiler that emits nothing to unwrap
+  // (see the plan's Hardest Decision). The Section 10 drift guard will
+  // fail loudly the moment this branch becomes reachable, which is the
+  // signal to do the real implementation then.
+  return remapInlineColors(html);
+}
+const DARK_MODE_TRANSFORMS = { gmail: gmailDarkTransform, outlook: outlookDarkTransform, applemail: appleMailDarkTransform };
+
+// DARK_MODE_CLIENT_NOTES — the single source of truth for what the
+// preview is currently simulating. Feeds BOTH the visible #darkNote
+// caption and the picker buttons' title attributes, so the two can never
+// drift. Visible text is what makes this reach keyboard and screen-reader
+// users: a title attribute is hover-only and loses the accessible-name
+// computation to the button's own text content (FIND-SPRINT-007-19/20).
+// Keys must stay in sync with DARK_MODE_TRANSFORMS — harness Section 12
+// asserts that.
+const DARK_MODE_CLIENT_NOTES = {
+  gmail: 'Simulating Gmail (iOS app): the whole email is inverted, then images are re-inverted so photos stay right.',
+  outlook: 'Simulating Outlook.com / OWA: light backgrounds are darkened and low-contrast text is lifted; colors that are already dark are left alone.',
+  applemail: 'Simulating Apple Mail: it only goes dark when the email carries its own dark-mode CSS. This email carries none, so the preview is intentionally unchanged.',
+};
+
+// applyDarkMode(html) — preview-only step in the srcdoc transform chain.
+// Returns `html` unchanged when dark mode is off or the selected client
+// has no registered transform. Never applied to lastHtml (Copy HTML /
+// View HTML source) — see render()'s wiring.
+function applyDarkMode(html) {
+  // Both early returns below also clear darkModeError: without this, a
+  // stale "could not be applied" warning from a previous transform throw
+  // stayed pinned in #warn after the marketer switched dark mode back OFF
+  // or picked a client with no registered transform, even though the
+  // preview is the ordinary untransformed email and nothing is wrong.
+  if (!darkModeEnabled) { darkModeError = ''; return html; }
+  const transform = DARK_MODE_TRANSFORMS[darkModeClient];
+  if (!transform) { darkModeError = ''; return html; }
+  try {
+    const result = transform(html);
+    darkModeError = '';
+    return result;
+  } catch (e) {
+    // Do not interpolate e.message — per CLAUDE.md, nothing raw reaches
+    // the marketer, and this string is already action-neutral/complete.
+    darkModeError = 'Dark-mode preview could not be applied — showing the untransformed email.';
+    return html;
+  }
+}
+
+function setTestDataHint(text, kind) {
+  els.testDataHint.textContent = text;
+  els.testDataHint.classList.remove('error', 'success');
+  if (kind) els.testDataHint.classList.add(kind);
+}
+
+// Storage access is best-effort. A hardened browser profile, blocked site
+// data, or an extension stub can make any localStorage call throw, and an
+// unguarded throw during module init aborts the rest of the script — no
+// toggles, no render. Every PRODUCTION read/write goes through these two
+// helpers: a failed read is indistinguishable from an absent key, and a
+// failed write is a silent no-op.
+//
+// The Ctrl+Shift+T harness fixtures deliberately call localStorage
+// directly. They assert real persistence behaviour and would be vacuous
+// if routed through a swallowing helper — do not "clean them up".
+function readStoredValue(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredValue(key, value) {
+  try {
+    localStorage.setItem(key, value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function loadTestData() {
+  const stored = readStoredValue(TEST_DATA_STORAGE_KEY);
+  if (stored !== null) {
+    els.testData.value = stored;
+  } else {
+    els.testData.value = JSON.stringify(SAMPLE_TEST_DATA, null, 2);
+  }
+  parseTestData();
+}
+
+function parseTestData() {
+  const raw = els.testData.value.trim();
+  if (!raw) {
+    testData = {};
+    testDataValid = true;
+    els.testData.classList.remove('invalid');
+    setTestDataHint('Empty — preview will show raw {{tokens}}.', null);
+    return;
+  }
+  try {
+    const parsed = JSON.parse(raw);
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+      throw new Error('Root must be a JSON object');
+    }
+    testData = parsed;
+    testDataValid = true;
+    els.testData.classList.remove('invalid');
+    setTestDataHint('JSON parsed · preview substitution active.', 'success');
+  } catch (e) {
+    testDataValid = false;
+    els.testData.classList.add('invalid');
+    setTestDataHint(`Invalid JSON: ${e.message}`, 'error');
+  }
+}
+
+function autoSizeTestData() {
+  els.testData.style.height = 'auto';
+  els.testData.style.height = els.testData.scrollHeight + 'px';
+}
+
+els.testData.addEventListener('input', () => {
+  autoSizeTestData();
+  parseTestData();
+  writeStoredValue(TEST_DATA_STORAGE_KEY, els.testData.value);
+  scheduleRender();
+});
+
+function showWarn(msg) {
+  if (!msg) { els.warn.classList.remove('visible'); els.warn.textContent = ''; return; }
+  els.warn.textContent = msg;
+  els.warn.classList.add('visible');
+}
+
+function render() {
+  if (partnerMode) { renderPartnerNewsletter(); return; }
+  const mjml = buildMjml();
+  try {
+    const tpl = templates[els.template.value];
+    const result = mjml2html(mjml, { validationLevel: 'soft' });
+    lastHtml = result.html;
+    // Preview gets test-data substitution; lastHtml stays pure for Copy HTML / modal.
+    // Order: applyDarkMode runs after applyTestData so the marketer sees the
+    // dark-mode result of the actual substituted copy, and before
+    // withPreviewLinkHandler so the injected click-handler <script> is never
+    // a target of any dark-mode transform. Moosend templates skip the Handlebars
+    // pass (their tags are *|...|*) and only map the two Moosend tag hrefs to an
+    // inert anchor; lastHtml keeps the raw tags either way.
+    const moosend = templateDestination(tpl) === 'moosend';
+    if (moosend) templateError = '';
+    const previewBase = moosend ? moosendPreviewLinks(result.html) : applyTestData(result.html);
+    els.preview.srcdoc = withPreviewLinkHandler(applyDarkMode(previewBase));
+
+    // Aggregate non-fatal warnings from template state + MJML compiler output.
+    const warnings = [];
+    if (tpl.bannerImageUrl && tpl.bannerImageUrl.startsWith('REPLACE_')) {
+      warnings.push('Banner image URL is a placeholder — edit templates in index.html.');
+    }
+    if ((isLetterheadLayout(tpl) || isTurndownLayout(tpl)) && isPlaceholderAsset(tpl.letterhead.logoUrl)) {
+      warnings.push('Header logo image is a placeholder — add a hosted image URL to this template in index.html.');
+    }
+    if (isReferralLayout(tpl)) {
+      const pending = referralAssetUrls(tpl.referral, stepsEnabled).filter(isPlaceholderAsset).length;
+      if (pending) warnings.push(`${pending} header logo / step icon image${pending === 1 ? ' is a' : 's are'} placeholder${pending === 1 ? '' : 's'} — add hosted image URLs to this template in index.html.`);
+      const shownSections = referralSectionsShown(tpl.referral, calloutEnabled, stepsEnabled);
+      if (!shownSections.callout && !shownSections.steps && hasRichHtml(bodyBelowQuill.root.innerHTML)) {
+        const avail = referralModuleAvailability(tpl.referral);
+        if (!avail.callout && !avail.steps) {
+          warnings.push('This template uses one Body field — the second Body field’s copy is not included in this email. Move it into Body.');
+        } else {
+          warnings.push('The second Body field has copy that is hidden and not included in this email — the callout and steps are off, so only the first Body field is used. Move that copy into Body, or turn the callout or steps back on (or switch to a template that has them) to edit it.');
+        }
+      }
+    }
+    if (isNewsletterLayout(tpl)) warnings.push(...newsletterWarnings(tpl, readNewsletterContent()));
+    if (result.errors && result.errors.length) {
+      // MJML errors in 'soft' mode are warnings — compilation still succeeded.
+      const msgs = result.errors.slice(0, 3).map(e => e.formattedMessage || e.message);
+      const suffix = result.errors.length > 3 ? ` (+${result.errors.length - 3} more)` : '';
+      warnings.push(`MJML warning: ${msgs.join('; ')}${suffix}`);
+    }
+    if (templateError) warnings.unshift(templateError);
+    if (darkModeError) warnings.push(darkModeError);
+    if (promoJsonError && !isTurndownLayout(tpl)) warnings.push(promoJsonError);
+    if (promoToggle.isOn() && !isTurndownLayout(tpl)) {
+      const promoUrlVal = els.promoUrl.value.trim();
+      if (promoUrlVal && isHttpsUrl(promoUrlVal) && !promoUrlVal.includes('utm_')) {
+        warnings.push('Promo card URL has no UTM params — Gmail does not click-track it, so add utm_source/utm_medium for attribution.');
+      }
+    }
+    showWarn(warnings.join(' · '));
+  } catch (e) {
+    lastHtml = '';
+    els.preview.srcdoc = `<pre style="color:#dc2626;padding:20px;font-family:monospace;">MJML error:\n${escapeHtml(e.message)}</pre>`;
+    showWarn('MJML compilation failed. See preview.');
+  }
+}
+
+function renderPartnerNewsletter() {
+  try {
+    const result = buildPartnerNewsletter(els.partnerSource.value, undefined, { issue: partnerIssueDate(partnerFileName, new Date()) });
+    lastPartnerResult = result;
+    if (result.empty) {
+      lastHtml = '';
+      els.preview.srcdoc = '<p style="font-family:Arial,sans-serif;color:#6b7280;padding:24px;">Paste or upload the Sweet James newsletter to preview it here.</p>';
+      showWarn('');
+    } else if (result.error) {
+      lastHtml = '';
+      els.preview.srcdoc = withPreviewLinkHandler(result.sourceHtml);
+      showWarn(result.error);
+    } else {
+      lastHtml = result.html;
+      els.preview.srcdoc = withPreviewLinkHandler(applyDarkMode(applyTestData(result.html)));
+      const warnings = [];
+      if (templateError) warnings.unshift(templateError);
+      warnings.push(...result.notices);
+      if (result.lint.length) warnings.push('Partner newsletter: ' + result.lint.length + ' thing' + (result.lint.length === 1 ? '' : 's') + ' in Sweet James\u2019s file look wrong. They\u2019re listed at the top of the link report (Copy HTML) and don\u2019t block copying.');
+      if (darkModeError) warnings.push(darkModeError);
+      showWarn(warnings.join(' · '));
+    }
+    const note = partnerLoadNote + (result.unwrapped ? ' Outer wrapper document removed.' : '');
+    els.partnerStatus.textContent = note.trim() ? note.trim() : PARTNER_STATUS_DEFAULT;
+  } catch (e) {
+    lastHtml = '';
+    showWarn(humanizePartnerError('internal'));
+  }
+}
+
+// Mode switch. Session-only; render() runs last on purpose: sandbox flags only
+// take effect on the next navigation, which the srcdoc assignment inside
+// render() triggers. The template form is hidden by a CSS class (not the
+// hidden attribute) so syncTemplateFormLayout()'s own hidden state survives.
+function setPartnerMode(on) {
+  partnerMode = !!on;
+  els.formPanel.classList.toggle('partner-mode', partnerMode);
+  els.partnerSeg.hidden = !partnerMode;
+  if (partnerMode) els.preview.setAttribute('sandbox', PARTNER_SANDBOX_FLAGS);
+  else els.preview.removeAttribute('sandbox');
+  if (partnerMode) els.copyBtn.setAttribute('title', 'Review links, then copy');
+  syncDestinationUi();
+  clearAllInvalid();
+  render();
+}
+wireSegControl(document.querySelectorAll('.seg-control button[data-mode]'), btn => setPartnerMode(btn.dataset.mode === 'partner'));
+
+els.partnerSource.addEventListener('input', () => {
+  partnerLoadNote = '';
+  partnerFileName = '';
+  els.partnerSource.classList.remove('invalid');
+  invalidEls.delete(els.partnerSource);
+  scheduleRender();
+});
+els.partnerFile.addEventListener('change', () => {
+  const input = els.partnerFile;
+  const file = input.files && input.files[0];
+  if (!file) return;
+  if (!/\.html?$/i.test(file.name) && file.type !== 'text/html') {
+    els.partnerStatus.textContent = humanizePartnerError('file-not-html');
+    input.value = '';
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = () => {
+    els.partnerSource.value = String(reader.result ?? '');
+    partnerFileName = file.name;
+    partnerLoadNote = 'Loaded ' + file.name + ' (' + (file.size / 1024).toFixed(1) + ' KB).';
+    render();
+  };
+  reader.onerror = () => {
+    els.partnerStatus.textContent = humanizePartnerError('file-read-failed');
+  };
+  reader.readAsText(file);
+  input.value = '';
+});
+
+let renderTimer;
+function scheduleRender() {
+  clearTimeout(renderTimer);
+  renderTimer = setTimeout(render, 150);
+}
+
+['template', 'preheader', 'nlIssueLabel', 'nlSpanishUrl', 'headline', 'signoff', 'ctaText', 'ctaDestination', 'calloutHeadline', 'calloutBody', 'calloutNote',
+ 'referralStep1', 'referralStep2', 'referralStep3', 'referralStep4'].forEach(id => {
+  const el = document.getElementById(id);
+  el.addEventListener('input', scheduleRender);
+  el.addEventListener('change', scheduleRender);
+});
+
+bodyAboveQuill.on('text-change', scheduleRender);
+turndownScopeQuill.on('text-change', scheduleRender);
+bodyBelowQuill.on('text-change', scheduleRender);
+
+function updateMicrocopyCount() {
+  els.ctaMicrocopyCount.textContent = plainTextLength(ctaMicrocopyQuill.getText());
+}
+ctaMicrocopyQuill.on('text-change', () => {
+  updateMicrocopyCount();
+  scheduleRender();
+});
+
+// Viewport toggle (segmented control in the preview top bar)
+const viewportButtons = document.querySelectorAll('.seg-control button[data-vp]');
+const previewStage = document.getElementById('previewStage');
+wireSegControl(viewportButtons, (btn) => {
+  previewStage.classList.toggle('mobile', btn.dataset.vp === 'mobile');
+});
+
+// Preview header, left group. `.preview-header-left`'s static markup ends
+// at the viewport .seg-control plus one <span class="divider">; every
+// control after that divider is appended here at runtime, in source order:
+//   1. Test data toggle          (appendChild, below)
+//   2. dark-mode divider + client picker (insertAdjacentHTML, below)
+//   3. Dark mode toggle          (insertBefore the picker, below)
+const previewHeaderLeft = document.querySelector('.preview-header-left');
+
+// Test-data substitution toggle (preview only — never affects copied HTML).
+// Built via the shared createModuleToggle() factory (below) rather than a
+// hand-rolled switch (TASK-014 consolidation).
+//
+// One-time migration: preserve the pre-TASK-014 saved preference.
+// Old key: emailBuilder.testDataEnabled ; new factory key: emailBuilder.module.testData
+// Deliberately NOT using readStoredValue/writeStoredValue (the canonical path
+// for everything else): the read-copy-remove sequence must be guarded as one
+// unit, or a swallowed failed write would still be followed by a successful
+// removeItem and destroy the legacy value.
+try {
+  if (localStorage.getItem('emailBuilder.module.testData') === null) {
+    const legacy = localStorage.getItem('emailBuilder.testDataEnabled');
+    if (legacy !== null) {
+      localStorage.setItem('emailBuilder.module.testData', legacy);
+      localStorage.removeItem('emailBuilder.testDataEnabled');
+    }
+  }
+} catch {
+  // Storage write blocked (quota exceeded, hardened profile, extension
+  // stub) — degrade to createModuleToggle's own defaultOn value instead
+  // of aborting the rest of module init.
+}
+function onTestDataToggle(isOn) {
+  testDataEnabled = isOn;
+  scheduleRender();
+}
+const testDataToggle = createModuleToggle('testData', 'Test data', true, onTestDataToggle);
+testDataToggle.element.title = 'Substitute {{tokens}} in preview';
+previewHeaderLeft.appendChild(testDataToggle.element);
+
+// Dark-mode preview controls (IDEA-005 / TASK-021, migrated onto the shared
+// factory in TASK-030). Runtime-inserted, same as the Test data toggle above.
+//
+// The client picker is inserted BEFORE the toggle is created, and the toggle
+// element is then insertBefore'd ahead of it. That ordering is load-bearing:
+// createModuleToggle fires onChange once during construction, and
+// onDarkModeToggle reads darkClientControl — so the picker must already
+// exist in the DOM when the factory runs.
+previewHeaderLeft.insertAdjacentHTML('beforeend',
+  '<span class="divider" aria-hidden="true"></span>' +
+  '<div class="seg-control" role="group" aria-label="Dark mode client" id="darkClientControl" style="width:auto" hidden>' +
+    '<button type="button" class="active" data-dm="gmail" aria-pressed="true">Gmail</button>' +
+    '<button type="button" data-dm="outlook" aria-pressed="false">Outlook</button>' +
+    '<button type="button" data-dm="applemail" aria-pressed="false">Apple Mail</button>' +
+  '</div>'
+);
+const darkClientControl = document.getElementById('darkClientControl');
+// Titles and the caption both read DARK_MODE_CLIENT_NOTES — one source,
+// no drift. The titles are supplementary hover detail only; the caption
+// is the disclosure that actually has to work.
+for (const btn of darkClientControl.querySelectorAll('button[data-dm]')) {
+  btn.title = DARK_MODE_CLIENT_NOTES[btn.dataset.dm] || '';
+}
+
+const darkNote = document.getElementById('darkNote');
+function syncDarkNote() {
+  darkNote.hidden = !darkModeEnabled;
+  darkNote.textContent = DARK_MODE_CLIENT_NOTES[darkModeClient] || '';
+}
+
+function onDarkModeToggle(isOn) {
+  darkModeEnabled = isOn;
+  darkClientControl.hidden = !isOn;
+  previewStage.classList.toggle('dark', isOn);
+  syncDarkNote();
+  scheduleRender();
+}
+// persist = false — dark mode is a review-time convenience, not a content
+// decision; IDEA-005 locked it as non-persisting. See CODE-PATTERNS.md.
+const darkModeToggle = createModuleToggle('darkMode', 'Dark mode', false, onDarkModeToggle, false);
+darkModeToggle.element.id = 'darkModeSwitch';
+darkModeToggle.element.title = 'Simulate a dark-mode email client in the preview (preview only)';
+previewHeaderLeft.insertBefore(darkModeToggle.element, darkClientControl);
+
+wireSegControl(darkClientControl.querySelectorAll('button[data-dm]'), (btn) => {
+  darkModeClient = btn.dataset.dm;
+  syncDarkNote();
+  scheduleRender();
+});
+
+// ---------- Reusable module toggle factory ----------
+// Returns { element, isOn } — caller is responsible for DOM insertion.
+// State persists under `emailBuilder.module.<id>` in localStorage unless
+// `persist` is false, in which case the toggle is session-only: it neither
+// reads nor writes storage and always starts at `defaultOn`. The dark-mode
+// toggle is the canonical non-persisting caller (IDEA-005 locked its state
+// as non-persistent) — do NOT hand-roll a module-toggle element to dodge
+// persistence, pass persist: false. Persistence is best-effort: when the
+// storage layer throws, the read degrades to `defaultOn` and the write is a
+// silent no-op, and the toggle remains fully functional for the session
+// (see the readStoredValue helper).
+function createModuleToggle(id, label, defaultOn, onChange, persist = true) {
+  const key = `emailBuilder.module.${id}`;
+  const stored = persist ? readStoredValue(key) : null;
+  // Mirror testDataEnabled init: missing key falls back to defaultOn;
+  // explicit 'false'/'true' overrides regardless of defaultOn.
+  let state;
+  if (stored === null) {
+    state = defaultOn;
+  } else {
+    state = stored !== 'false';
+  }
+
+  // Build DOM: <span class="module-toggle" role="switch" tabindex="0">
+  //              <span class="track"></span>
+  //              label text
+  //            </span>
+  const element = document.createElement('span');
+  element.className = 'module-toggle';
+  element.setAttribute('role', 'switch');
+  element.setAttribute('tabindex', '0');
+  element.setAttribute('aria-checked', String(state));
+
+  const track = document.createElement('span');
+  track.className = 'track';
+  element.appendChild(track);
+  element.appendChild(document.createTextNode(label));
+
+  function sync() {
+    element.classList.toggle('on', state);
+    element.setAttribute('aria-checked', String(state));
+  }
+
+  function flip() {
+    state = !state;
+    if (persist) writeStoredValue(key, String(state));
+    sync();
+    onChange(state);
+  }
+
+  element.addEventListener('click', flip);
+  element.addEventListener('keydown', (e) => {
+    if (e.key === ' ' || e.key === 'Enter') {
+      e.preventDefault();
+      flip();
+    }
+  });
+
+  sync();
+  onChange(state);
+
+  return { element, isOn: () => state };
+}
+
+// CTA preview chip — re-renders on CTA text edits and template switches so the
+// dashed chip mirrors what the email button will look like.
+const ctaPreviewBtn = document.getElementById('ctaPreviewBtn');
+function updateCtaPreview() {
+  const tpl = templates[els.template.value];
+  const text = (els.ctaText.value || '').trim() || 'Click Here';
+  ctaPreviewBtn.textContent = text;
+  if (tpl && tpl.ctaBackgroundColor) ctaPreviewBtn.style.backgroundColor = tpl.ctaBackgroundColor;
+  if (tpl && tpl.ctaTextColor) ctaPreviewBtn.style.color = tpl.ctaTextColor;
+}
+els.ctaText.addEventListener('input', updateCtaPreview);
+els.template.addEventListener('change', updateCtaPreview);
+
+// Pure: which form segments show and how the body editors are labelled,
+// for a template and the two referral toggle states.
+function templateFormLayout(tpl, calloutOn, stepsOn) {
+  // Turn-down: only opening / scope / closing / Sign-off / preheader are edited; the CTA,
+  // Headline, Callout, Steps, Newsletter and Gmail Promo segments are hidden.
+  if (isTurndownLayout(tpl)) {
+    return { ctaSegHidden: true, calloutSegHidden: true, stepsSegHidden: true,
+             headlineSegHidden: true, signoffSegHidden: false,
+             bodyAboveSegHidden: false, bodyBelowSegHidden: false, newsletterSegHidden: true,
+             scopeSegHidden: false, promoSegHidden: true, recipientSegHidden: false,
+             bodyAboveTag: 'opening', bodyBelowTag: 'closing' };
+  }
+  if (isNewsletterLayout(tpl)) {
+    return { ctaSegHidden: true, calloutSegHidden: true, stepsSegHidden: true,
+             headlineSegHidden: true, signoffSegHidden: true,
+             bodyAboveSegHidden: true, bodyBelowSegHidden: true, newsletterSegHidden: false,
+             scopeSegHidden: true, promoSegHidden: false, recipientSegHidden: true,
+             bodyAboveTag: 'above CTA', bodyBelowTag: 'below CTA' };
+  }
+  if (!isReferralLayout(tpl)) {
+    // The Headline and Sign-off segments exist only for the letterhead
+    // layout; standard templates otherwise share its form.
+    return { ctaSegHidden: false, calloutSegHidden: true, stepsSegHidden: true,
+             headlineSegHidden: !isLetterheadLayout(tpl), signoffSegHidden: !isLetterheadLayout(tpl),
+             bodyAboveSegHidden: false, bodyBelowSegHidden: false, newsletterSegHidden: true,
+             scopeSegHidden: true, promoSegHidden: false, recipientSegHidden: true,
+             bodyAboveTag: 'above CTA', bodyBelowTag: 'below CTA' };
+  }
+  const avail = referralModuleAvailability(tpl.referral);
+  const shown = referralSectionsShown(tpl.referral, calloutOn, stepsOn);
+  return {
+    ctaSegHidden: true,
+    headlineSegHidden: true,
+    signoffSegHidden: true,
+    calloutSegHidden: !avail.callout,
+    stepsSegHidden: !avail.steps,
+    bodyAboveSegHidden: false,
+    newsletterSegHidden: true,
+    scopeSegHidden: true,
+    promoSegHidden: false,
+    recipientSegHidden: true,
+    bodyBelowSegHidden: !shown.callout && !shown.steps,
+    bodyAboveTag: shown.callout ? 'above callout' : shown.steps ? 'above steps' : 'above sign-off',
+    bodyBelowTag: 'above sign-off',
+  };
+}
+
+// Applies templateFormLayout to the live form. Called on template change and
+// whenever a Callout / Steps toggle flips.
+function syncTemplateFormLayout() {
+  const layout = templateFormLayout(templates[els.template.value], calloutEnabled, stepsEnabled);
+  els.ctaSeg.hidden = layout.ctaSegHidden;
+  els.headlineSeg.hidden = layout.headlineSegHidden;
+  els.signoffSeg.hidden = layout.signoffSegHidden;
+  els.calloutSeg.hidden = layout.calloutSegHidden;
+  els.stepsSeg.hidden = layout.stepsSegHidden;
+  els.bodyBelowSeg.hidden = layout.bodyBelowSegHidden;
+  els.bodyAboveSeg.hidden = layout.bodyAboveSegHidden;
+  els.newsletterSeg.hidden = layout.newsletterSegHidden;
+  els.scopeSeg.hidden = layout.scopeSegHidden;
+  els.recipientSeg.hidden = layout.recipientSegHidden;
+  els.promoSeg.hidden = layout.promoSegHidden;
+  els.bodyAboveTag.textContent = layout.bodyAboveTag;
+  els.bodyBelowTag.textContent = layout.bodyBelowTag;
+}
+
+// Referral-layout templates swap the CTA module for separate Callout and
+// Steps segments (each with its own display toggle) and relabel the body
+// editors to match where they render. Sections the template's config omits
+// are hidden. The CTA toggle's own state is left alone, so switching back to
+// a standard template restores the CTA exactly as it was.
+function applyTemplateLayout() {
+  const tpl = templates[els.template.value];
+  syncTemplateFormLayout();
+  if (isReferralLayout(tpl) && tpl.referral.defaults) seedReferralDefaults(tpl.referral.defaults);
+  if (isLetterheadLayout(tpl)) seedLetterheadDefaults(tpl.letterhead);
+  if (isTurndownLayout(tpl)) seedTurndownDefaults(tpl, turndownOnBehalf);
+  syncDestinationUi();
+}
+
+// Applies the selected template's destination (DESTINATION_UI): the preheader
+// hint, the Copy button title, and, for Moosend, hiding the Test data card and
+// its preview toggle (the preview skips test data there). Partner mode keeps
+// the Test data card and the Review-links title.
+function syncDestinationUi() {
+  const dest = templateDestination(templates[els.template.value]);
+  const ui = DESTINATION_UI[dest];
+  els.preheaderDestHint.textContent = ui.subjectHint;
+  const hideTest = !partnerMode && dest === 'moosend';
+  els.testDataSeg.hidden = hideTest;
+  testDataToggle.element.hidden = hideTest;
+  if (!partnerMode) {
+    if (ui.copyTitle) els.copyBtn.setAttribute('title', ui.copyTitle);
+    else els.copyBtn.removeAttribute('title');
+  }
+}
+
+// Seeds the Sign-off field from the template's default, only when the field
+// is empty — same policy as seedReferralDefaults, so switching templates
+// never overwrites a line the marketer has already typed.
+function seedLetterheadDefaults(l) {
+  if (!els.signoff.value.trim()) els.signoff.value = l.signoff || '';
+}
+
+// Fills only the fields that are empty, so switching templates never
+// overwrites copy the marketer has already typed.
+function seedReferralDefaults(defaults) {
+  const fill = (el, value) => { if (!el.value.trim()) el.value = value || ''; };
+  fill(els.calloutHeadline, defaults.calloutHeadline);
+  fill(els.calloutBody, defaults.calloutBody);
+  fill(els.calloutNote, defaults.calloutNote);
+  els.referralSteps.forEach((el, i) => fill(el, (defaults.steps || [])[i]));
+}
+// Seeds the turn-down copy from the current variant's defaults (turndownVariantDefaults).
+// Policy matches seedLetterheadDefaults: fill only what is empty, so a template switch never
+// overwrites typed copy. The exceptions are copy that is still exactly what the last seed or
+// Recipient flip wrote (turndownSeededHtml; another firm's default wording), and a Sign-off
+// that still holds some template's seeded default (e.g. "Sincerely," from LR v2).
+function seedTurndownDefaults(tpl, onBehalf = false) {
+  const t = tpl.turndown;
+  const d = turndownVariantDefaults(tpl, onBehalf);
+  [[bodyAboveQuill, d.openingHtml], [turndownScopeQuill, d.scopeHtml], [bodyBelowQuill, d.closingHtml]].forEach(([q, html]) => {
+    if (!hasRichHtml(q.root.innerHTML) || q.root.innerHTML === turndownSeededHtml.get(q)) setTurndownEditorHtml(q, html);
+  });
+  const cur = els.signoff.value.trim();
+  const known = Object.values(templates).map(x => x.letterhead && x.letterhead.signoff).filter(Boolean);
+  if (!cur || (known.includes(cur) && cur !== tpl.letterhead.signoff)) els.signoff.value = tpl.letterhead.signoff || '';
+  if (!els.preheader.value.trim()) {
+    els.preheader.value = t.preheader || '';
+    els.preheaderCount.textContent = els.preheader.value.length;
+  }
+}
+els.template.addEventListener('change', applyTemplateLayout);
+
+// Newsletter block editor. The form is a pure function of newsletterBlocks:
+// structural changes rebuild every card; text edits write props in place.
+const nlEditors = new Map();
+let nlIdSeq = 0;
+function nlNextId() { return 'b' + (++nlIdSeq); }
+
+function teardownNewsletterEditors() {
+  for (const list of nlEditors.values()) {
+    for (const q of list) { if (ownerEditor === q) closeLinkModal(); }
+  }
+  nlEditors.clear();
+}
+
+function renderNewsletterBlockForms() {
+  teardownNewsletterEditors();
+  els.nlBlocks.textContent = '';
+  newsletterBlocks.forEach((block, i) => {
+    els.nlBlocks.appendChild(buildNewsletterBlockCard(block, i, newsletterBlocks.length));
+  });
+  els.nlBlocksEmpty.hidden = newsletterBlocks.length > 0;
+}
+
+function buildNewsletterBlockCard(block, index, total) {
+  const def = NEWSLETTER_BLOCK_TYPES[block.type];
+  const card = document.createElement('div');
+  card.className = 'nl-block-card';
+  card.dataset.blockId = block.id;
+  const head = document.createElement('div');
+  head.className = 'nl-block-head';
+  const title = document.createElement('span');
+  title.className = 'nl-block-title';
+  title.textContent = `${index + 1}. ${def.label}`;
+  head.appendChild(title);
+  const actions = document.createElement('div');
+  actions.className = 'nl-block-actions';
+  const n = index + 1;
+  [
+    ['up', 'Move up', `Move section ${n} up`, index === 0],
+    ['down', 'Move down', `Move section ${n} down`, index === total - 1],
+    ['duplicate', 'Duplicate', `Duplicate section ${n}`, false],
+    ['remove', 'Remove', `Remove section ${n}`, false],
+  ].forEach(([action, text, aria, disabled]) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.dataset.nlAction = action;
+    b.textContent = text;
+    b.setAttribute('aria-label', aria);
+    b.disabled = disabled;
+    actions.appendChild(b);
+  });
+  head.appendChild(actions);
+  card.appendChild(head);
+
+  const editors = [];
+  def.fields.forEach(f => {
+    if (f.showWhen && !f.showWhen(block.props)) return;
+    const id = `nl-${block.id}-${f.key}`;
+    const field = document.createElement('div');
+    field.className = 'field';
+    const label = document.createElement('label');
+    label.id = id + '-label';
+    label.textContent = f.label;
+    field.appendChild(label);
+    if (f.kind === 'rich') {
+      const host = document.createElement('div');
+      host.className = 'rich-editor-wrap';
+      field.appendChild(host);
+      const q = createRichEditor(host, { html: block.props[f.key], placeholder: f.placeholder, labelledBy: label.id });
+      block.props[f.key] = q.root.innerHTML;
+      q.on('text-change', () => { block.props[f.key] = q.root.innerHTML; scheduleRender(); });
+      editors.push(q);
+    } else if (f.kind === 'select') {
+      label.htmlFor = id;
+      const sel = document.createElement('select');
+      sel.id = id;
+      (f.options || []).forEach(([value, text]) => {
+        const o = document.createElement('option');
+        o.value = value;
+        o.textContent = text;
+        sel.appendChild(o);
+      });
+      sel.value = block.props[f.key];
+      sel.addEventListener('change', () => {
+        block.props[f.key] = sel.value;
+        renderNewsletterBlockForms();
+        scheduleRender();
+        const again = document.getElementById(id);
+        if (again) again.focus();
+      });
+      field.appendChild(sel);
+    } else {
+      label.htmlFor = id;
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.id = id;
+      input.value = block.props[f.key] ?? '';
+      if (f.placeholder) input.placeholder = f.placeholder;
+      input.addEventListener('input', () => { block.props[f.key] = input.value; scheduleRender(); });
+      field.appendChild(input);
+    }
+    if (f.hint) {
+      const h = document.createElement('div');
+      h.className = 'hint';
+      h.textContent = f.hint;
+      field.appendChild(h);
+    }
+    card.appendChild(field);
+  });
+  if (editors.length) nlEditors.set(block.id, editors);
+  return card;
+}
+
+function nlFindIndex(id) { return newsletterBlocks.findIndex(b => b.id === id); }
+
+function moveNewsletterBlock(id, delta) {
+  const i = nlFindIndex(id);
+  if (i < 0) return;
+  newsletterBlocks = nlMoveBlock(newsletterBlocks, i, delta);
+  renderNewsletterBlockForms();
+  scheduleRender();
+  const card = els.nlBlocks.querySelector(`[data-block-id="${id}"]`);
+  if (!card) return;
+  const same = card.querySelector(`[data-nl-action="${delta < 0 ? 'up' : 'down'}"]`);
+  const other = card.querySelector(`[data-nl-action="${delta < 0 ? 'down' : 'up'}"]`);
+  const target = same && !same.disabled ? same : other;
+  if (target) target.focus();
+}
+
+function duplicateNewsletterBlock(id) {
+  const i = nlFindIndex(id);
+  if (i < 0) return;
+  newsletterBlocks = nlDuplicateBlock(newsletterBlocks, i, nlNextId());
+  renderNewsletterBlockForms();
+  scheduleRender();
+}
+
+function removeNewsletterBlock(id) {
+  const i = nlFindIndex(id);
+  if (i < 0) return;
+  newsletterBlocks = nlRemoveBlock(newsletterBlocks, i);
+  renderNewsletterBlockForms();
+  scheduleRender();
+}
+
+function addNewsletterBlock(type) {
+  if (!NEWSLETTER_BLOCK_TYPES[type]) return;
+  const block = nlCreateBlock(type, nlNextId());
+  newsletterBlocks = newsletterBlocks.concat([block]);
+  renderNewsletterBlockForms();
+  const card = els.nlBlocks.querySelector(`[data-block-id="${block.id}"]`);
+  if (card) {
+    card.scrollIntoView({ block: 'nearest' });
+    const first = card.querySelector('.field > input, .field > select, .ql-editor');
+    if (first) first.focus();
+  }
+  scheduleRender();
+}
+
+function populateNewsletterAddPicker() {
+  els.nlAddType.textContent = '';
+  Object.entries(NEWSLETTER_BLOCK_TYPES).forEach(([key, def]) => {
+    const o = document.createElement('option');
+    o.value = key;
+    o.textContent = def.label;
+    els.nlAddType.appendChild(o);
+  });
+}
+
+els.nlBlocks.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-nl-action]');
+  const card = btn && btn.closest('[data-block-id]');
+  if (!btn || !card || btn.disabled) return;
+  const id = card.dataset.blockId;
+  const action = btn.dataset.nlAction;
+  if (action === 'up') moveNewsletterBlock(id, -1);
+  else if (action === 'down') moveNewsletterBlock(id, 1);
+  else if (action === 'duplicate') duplicateNewsletterBlock(id);
+  else if (action === 'remove') removeNewsletterBlock(id);
+});
+els.nlAddBtn.addEventListener('click', () => addNewsletterBlock(els.nlAddType.value));
+
+// Replaces template, preheader, wrapper fields and the whole block list from
+// a parsed draft. No confirm in here: the caller decides. The rich HTML from
+// the file is untrusted and is cleaned only by the editor mount inside
+// renderNewsletterBlockForms, so never render before that call. Ids are
+// regenerated; the file's are never used.
+function applyNewsletterDraft(draft) {
+  els.template.value = draft.templateKey;
+  els.template.dispatchEvent(new Event('change'));
+  els.preheader.value = draft.preheader;
+  els.preheaderCount.textContent = els.preheader.value.length;
+  els.nlIssueLabel.value = draft.wrapper.issueLabel;
+  els.nlSpanishUrl.value = draft.wrapper.spanishUrl;
+  newsletterBlocks = draft.blocks.map(b => ({ id: nlNextId(), type: b.type, props: { ...b.props } }));
+  renderNewsletterBlockForms();
+  render();
+}
+
+const NL_DRAFT_STATUS_DEFAULT = els.nlDraftStatus.textContent;
+
+function nlLocalDateStamp() {
+  const d = new Date();
+  const p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+els.nlDraftSave.addEventListener('click', () => {
+  const text = serializeNewsletterDraft({
+    templateKey: els.template.value,
+    preheader: els.preheader.value.trim(),
+    issueLabel: els.nlIssueLabel.value.trim(),
+    spanishUrl: els.nlSpanishUrl.value.trim(),
+    blocks: newsletterBlocks,
+  });
+  const name = `newsletter-draft-${els.template.value}-${nlLocalDateStamp()}.json`;
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+  els.nlDraftStatus.textContent = `Saved ${name}.`;
+});
+
+els.nlDraftFile.addEventListener('change', () => {
+  const file = els.nlDraftFile.files && els.nlDraftFile.files[0];
+  if (!file) return;
+  if (file.size > NEWSLETTER_DRAFT_MAX_BYTES) {
+    els.nlDraftStatus.textContent = humanizeDraftError('too-large');
+    els.nlDraftFile.value = '';
+    return;
+  }
+  const reader = new FileReader();
+  reader.onerror = () => {
+    els.nlDraftStatus.textContent = humanizeDraftError('file-read-failed');
+    els.nlDraftFile.value = '';
+  };
+  reader.onload = () => {
+    const r = parseNewsletterDraft(String(reader.result || ''));
+    if (!r.ok) {
+      els.nlDraftStatus.textContent = humanizeDraftError(r.code, r.detail);
+    } else if (newsletterBlocks.length && !window.confirm('Load this draft? It replaces the current sections, preheader, issue label and Spanish link.')) {
+      // Cancelled: nothing changes.
+    } else {
+      applyNewsletterDraft(r.draft);
+      els.nlDraftStatus.textContent = `Loaded ${file.name} (${r.draft.blocks.length} section${r.draft.blocks.length === 1 ? '' : 's'}).`;
+    }
+    els.nlDraftFile.value = '';
+  };
+  reader.readAsText(file);
+});
+
+// CTA module toggle — collapses the CTA fields and omits mj-button when OFF.
+// Module-scope so buildMjml() can read ctaToggle.isOn().
+function onCtaToggle(isOn) {
+  els.ctaBody.classList.toggle('collapsed', !isOn);
+  scheduleRender();
+}
+const ctaToggle = createModuleToggle('cta', 'Call to action', true, onCtaToggle);
+document.querySelector('.seg-cta .seg-head').appendChild(ctaToggle.element);
+
+// Promo module toggle — collapses the Gmail Promo Tab fields when OFF.
+// Module-scope so TASK-017 and TASK-018 can read promoToggle.isOn().
+function onPromoToggle(isOn) {
+  els.promoBody.classList.toggle('collapsed', !isOn);
+  scheduleRender();
+}
+const promoToggle = createModuleToggle('promo', 'Gmail Promo Tab', false, onPromoToggle);
+document.querySelector('.seg-promo .seg-head').appendChild(promoToggle.element);
+
+// Referral Callout / Steps display toggles — collapse their fields and drop
+// the section from the email when OFF (persisted under emailBuilder.module.*).
+// calloutEnabled / stepsEnabled mirror the toggle state (like testDataEnabled
+// and darkModeEnabled): createModuleToggle fires onChange during construction,
+// before the other toggle's const exists, so the shared form sync cannot read
+// calloutToggle/stepsToggle directly. Both must be declared before either toggle.
+let calloutEnabled = true;
+let stepsEnabled = true;
+function onCalloutToggle(isOn) {
+  calloutEnabled = isOn;
+  els.calloutSegBody.classList.toggle('collapsed', !isOn);
+  syncTemplateFormLayout();
+  scheduleRender();
+}
+const calloutToggle = createModuleToggle('callout', 'Callout', true, onCalloutToggle);
+document.querySelector('#calloutSeg .seg-head').appendChild(calloutToggle.element);
+function onStepsToggle(isOn) {
+  stepsEnabled = isOn;
+  els.stepsSegBody.classList.toggle('collapsed', !isOn);
+  syncTemplateFormLayout();
+  scheduleRender();
+}
+const stepsToggle = createModuleToggle('steps', 'Steps', true, onStepsToggle);
+document.querySelector('#stepsSeg .seg-head').appendChild(stepsToggle.element);
+
+// Turn-down Recipient toggle (A self / B on behalf). Non-persisting by decision (persist=false):
+// the variant resets to A on every load and nothing is written to localStorage. The
+// construction-time onChange call has changed === false, so it never overwrites copy; a real
+// flip always replaces opening, scope and closing with the new variant's defaults.
+function onRecipientToggle(isOn) {
+  const changed = isOn !== turndownOnBehalf;
+  turndownOnBehalf = isOn;
+  const tpl = templates[els.template.value];
+  if (changed && isTurndownLayout(tpl)) applyTurndownVariantDefaults(tpl, isOn);
+  scheduleRender();
+}
+const recipientToggle = createModuleToggle('turndownOnBehalf', 'On behalf of someone else', false, onRecipientToggle, false);
+document.querySelector('#recipientSeg .seg-head').appendChild(recipientToggle.element);
+
+// clearPromoFields — empties the three promo inputs on every load.
+// Toggle state (localStorage) is intentionally NOT touched — only field values reset.
+function clearPromoFields() {
+  els.promoHeadline.value = '';
+  els.promoImageUrl.value = '';
+  els.promoUrl.value = '';
+}
+
+// Copy validation
+function hasRichContent(quill) {
+  return hasRichHtml(quill.root.innerHTML);
+}
+
+function isValidPhone(value) {
+  if (!value) return false;
+  // Allow only phone-appropriate chars (digits, spaces, dashes, dots, parens, optional leading +)
+  if (!/^\+?[\d\s().\-]+$/.test(value)) return false;
+  // 7–15 digits covers US local through international E.164 length.
+  const digits = value.replace(/\D/g, '');
+  return digits.length >= 7 && digits.length <= 15;
+}
+
+function isHttpsUrl(value) {
+  return typeof value === 'string' && /^https:\/\//i.test(value.trim());
+}
+// Returns { missing: string[], formatErrors: string[] } — pure, testable.
+function validatePromoFields({ headline, imageUrl, url }) {
+  const missing = [];
+  const formatErrors = [];
+  if (!headline || !headline.trim()) missing.push('promo headline');
+  if (!imageUrl || !imageUrl.trim()) missing.push('promo image URL');
+  else if (!isHttpsUrl(imageUrl)) formatErrors.push('promo image URL must start with https://');
+  if (!url || !url.trim()) missing.push('promo destination URL');
+  else if (!isHttpsUrl(url)) formatErrors.push('promo destination URL must start with https://');
+  return { missing, formatErrors };
+}
+
+// Invalid-field highlighting
+const bodyAboveWrap = document.getElementById('bodyAbove').closest('.rich-editor-wrap');
+const invalidEls = new Set();
+function markInvalid(el) {
+  if (!el) return;
+  el.classList.add('invalid');
+  invalidEls.add(el);
+}
+function clearAllInvalid() {
+  invalidEls.forEach(el => el.classList.remove('invalid'));
+  invalidEls.clear();
+}
+// Clear a field's invalid state the moment the user starts fixing it.
+els.ctaText.addEventListener('input', () => {
+  els.ctaText.classList.remove('invalid');
+  invalidEls.delete(els.ctaText);
+});
+els.ctaDestination.addEventListener('input', () => {
+  els.ctaDestination.classList.remove('invalid');
+  invalidEls.delete(els.ctaDestination);
+});
+els.promoHeadline.addEventListener('input', () => {
+  els.promoHeadline.classList.remove('invalid');
+  invalidEls.delete(els.promoHeadline);
+});
+els.promoImageUrl.addEventListener('input', () => {
+  els.promoImageUrl.classList.remove('invalid');
+  invalidEls.delete(els.promoImageUrl);
+});
+els.promoUrl.addEventListener('input', () => {
+  els.promoUrl.classList.remove('invalid');
+  invalidEls.delete(els.promoUrl);
+});
+[els.calloutHeadline, els.calloutBody, ...els.referralSteps].forEach(el => {
+  el.addEventListener('input', () => {
+    el.classList.remove('invalid');
+    invalidEls.delete(el);
+  });
+});
+bodyAboveQuill.on('text-change', () => {
+  bodyAboveWrap.classList.remove('invalid');
+  invalidEls.delete(bodyAboveWrap);
+});
+
+const copyErrorEl = document.getElementById('copyError');
+let copyErrorTimer;
+function showCopyError(msg) {
+  clearTimeout(copyErrorTimer);
+  copyErrorEl.textContent = msg;
+  copyErrorEl.classList.add('visible');
+  els.copyBtn.classList.remove('error');
+  // Force reflow so the shake re-triggers on repeated clicks.
+  void els.copyBtn.offsetWidth;
+  els.copyBtn.classList.add('error');
+  copyErrorTimer = setTimeout(() => {
+    copyErrorEl.classList.remove('visible');
+    els.copyBtn.classList.remove('error');
+    clearAllInvalid();
+  }, 4000);
+}
+
+els.copyBtn.addEventListener('click', async () => {
+  // Partner mode: the report gates the copy; only its own Copy button writes to the clipboard.
+  if (partnerMode) { openLinkReport(); return; }
+  const result = await runCopyAction();
+  if (result === 'copied') flashCopyButton(els.copyBtn, 'Copied', 'copied');
+  else if (result === 'copy-failed') flashCopyButton(els.copyBtn, 'Copy failed', null);
+  // 'validation-failed' is already surfaced by showCopyError + field highlights
+});
+
+// Returns: 'copied' | 'validation-failed' | 'copy-failed' | 'no-html'
+// Shared by the main Copy HTML button and the modal's Copy button.
+async function runCopyAction() {
+  clearAllInvalid();
+  if (partnerMode) return runPartnerCopyAction();
+  const newsletter = isNewsletterLayout(templates[els.template.value]);
+  const turndown = isTurndownLayout(templates[els.template.value]);
+  const missing = [];
+  if (!newsletter && !hasRichContent(bodyAboveQuill)) {
+    missing.push(turndown ? 'opening copy' : 'body copy');
+    markInvalid(bodyAboveWrap);
+  }
+
+  // Referral layouts have no CTA button, so the (hidden) CTA fields are not
+  // validated; callout headline/body and all four steps are required only when
+  // that section renders (available and switched on).
+  const referral = isReferralLayout(templates[els.template.value]);
+  if (referral) {
+    const shownSections = referralSectionsShown(templates[els.template.value].referral, calloutEnabled, stepsEnabled);
+    if (shownSections.callout) {
+      if (!els.calloutHeadline.value.trim()) {
+        missing.push('callout headline');
+        markInvalid(els.calloutHeadline);
+      }
+      if (!els.calloutBody.value.trim()) {
+        missing.push('callout body');
+        markInvalid(els.calloutBody);
+      }
+    }
+    if (shownSections.steps) {
+      els.referralSteps.forEach((el, i) => {
+        if (!el.value.trim()) {
+          missing.push(`step ${i + 1}`);
+          markInvalid(el);
+        }
+      });
+    }
+  }
+
+  const ctaOn = !referral && !newsletter && !turndown && ctaToggle.isOn();
+  let phoneFormatError = false;
+  if (ctaOn) {
+    if (!els.ctaText.value.trim()) {
+      missing.push('CTA text');
+      markInvalid(els.ctaText);
+    }
+
+    if (getCtaType() === 'phone') {
+      const ctaDest = els.ctaDestination.value.trim();
+      if (!ctaDest) {
+        missing.push('phone number');
+        markInvalid(els.ctaDestination);
+      } else if (!isValidPhone(ctaDest)) {
+        phoneFormatError = true;
+        markInvalid(els.ctaDestination);
+      }
+    }
+  }
+
+  let promoFormatError = false;
+  let promoFormatMessage = '';
+  if (promoToggle.isOn() && !turndown) {
+    const promoResult = validatePromoFields({
+      headline: els.promoHeadline.value,
+      imageUrl: els.promoImageUrl.value,
+      url: els.promoUrl.value,
+    });
+    const fieldMap = {
+      'promo headline': els.promoHeadline,
+      'promo image URL': els.promoImageUrl,
+      'promo destination URL': els.promoUrl,
+    };
+    for (const label of promoResult.missing) {
+      missing.push(label);
+      markInvalid(fieldMap[label]);
+    }
+    if (promoResult.formatErrors.length) {
+      promoFormatError = true;
+      promoFormatMessage = promoResult.formatErrors[0];
+      // Mark every offending field invalid, even though only the first
+      // message is shown — mirrors the missing[] loop above.
+      for (const err of promoResult.formatErrors) {
+        if (err.startsWith('promo image URL')) markInvalid(els.promoImageUrl);
+        else markInvalid(els.promoUrl);
+      }
+    }
+  }
+
+  if (missing.length) {
+    showCopyError(`Add ${missing.join(' and ')}`);
+    return 'validation-failed';
+  }
+  if (phoneFormatError) {
+    showCopyError('Check phone number format');
+    return 'validation-failed';
+  }
+  if (promoFormatError) {
+    showCopyError(promoFormatMessage);
+    return 'validation-failed';
+  }
+
+  if (!lastHtml) { render(); if (!lastHtml) return 'no-html'; }
+
+  return copyTextToClipboard(lastHtml);
+}
+
+// Returns: 'copied' | 'copy-failed'. Shared by the template and partner copy paths.
+async function copyTextToClipboard(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return 'copied';
+  } catch {
+    // Fallback for non-secure contexts (e.g. file:// in some browsers)
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch {}
+    document.body.removeChild(ta);
+    return ok ? 'copied' : 'copy-failed';
+  }
+}
+
+// Partner-mode copy: exports exactly lastHtml (the partner output), no template validation.
+// Shared copy gate for partner mode: true when the source is non-empty and the
+// render produced output plus a partner result (lastPartnerResult is assigned
+// before lastHtml, so a non-empty lastHtml implies it is set).
+function validatePartnerCopy() {
+  if (!els.partnerSource.value.trim()) {
+    markInvalid(els.partnerSource);
+    showCopyError('Paste or upload the partner newsletter');
+    return false;
+  }
+  render();
+  if (!lastHtml || !lastPartnerResult) {
+    showCopyError('Can\u2019t copy yet \u2014 see the message above the preview');
+    return false;
+  }
+  return true;
+}
+async function runPartnerCopyAction() {
+  if (!validatePartnerCopy()) return 'validation-failed';
+  return copyTextToClipboard(lastHtml);
+}
+
+function flashCopyButton(btn, label, cls) {
+  // Buttons may contain an inline <svg> icon plus a <span class="label">. Update
+  // the label span if present (preserves the icon); otherwise fall back to
+  // textContent for plain-text buttons (e.g. the modal's Copy button).
+  const labelEl = btn.querySelector('.label');
+  const original = labelEl ? labelEl.textContent : 'Copy HTML';
+  if (labelEl) labelEl.textContent = label;
+  else btn.textContent = label;
+  if (cls) btn.classList.add(cls);
+  setTimeout(() => {
+    if (labelEl) labelEl.textContent = original;
+    else btn.textContent = original;
+    if (cls) btn.classList.remove(cls);
+  }, 1500);
+}
+
+// --- Raw HTML inspection modal ---
+const htmlModal = document.getElementById('htmlModal');
+const htmlModalClose = document.getElementById('htmlModalClose');
+const rawHtmlEl = document.getElementById('rawHtml');
+const htmlMeta = document.getElementById('htmlMeta');
+const viewHtmlBtn = document.getElementById('viewHtmlBtn');
+const copyFromModal = document.getElementById('copyFromModal');
+
+function openHtmlModal() {
+  const html = lastHtml || '';
+  rawHtmlEl.value = html;
+  const kb = (new Blob([html]).size / 1024).toFixed(1);
+  const lines = html ? html.split('\n').length : 0;
+  htmlMeta.textContent = `${kb} KB · ${html.length.toLocaleString()} chars · ${lines.toLocaleString()} lines`;
+  htmlModal.classList.add('visible');
+  setTimeout(() => { rawHtmlEl.focus(); rawHtmlEl.setSelectionRange(0, 0); }, 50);
+}
+function closeHtmlModal() {
+  htmlModal.classList.remove('visible');
+}
+// --- Link report (partner mode) ---
+// Copy HTML in partner mode opens this instead of copying; #linkReportCopy is
+// the only control that calls runCopyAction() for a partner newsletter.
+const linkReportModal = document.getElementById('linkReportModal');
+const linkReportBody = document.getElementById('linkReportBody');
+const linkReportMeta = document.getElementById('linkReportMeta');
+const linkReportCopy = document.getElementById('linkReportCopy');
+
+function openLinkReport() {
+  clearAllInvalid();
+  if (!validatePartnerCopy()) return;
+  const rep = buildLinkReportHtml(lastPartnerResult.links, lastPartnerResult.lint);
+  linkReportBody.innerHTML = rep.html;
+  linkReportMeta.textContent = rep.summary;
+  linkReportModal.classList.add('visible');
+  setTimeout(() => linkReportCopy.focus(), 50);
+}
+function closeLinkReport() {
+  linkReportModal.classList.remove('visible');
+}
+document.getElementById('linkReportClose').addEventListener('click', closeLinkReport);
+document.getElementById('linkReportCancel').addEventListener('click', closeLinkReport);
+linkReportModal.addEventListener('click', (e) => {
+  if (e.target === linkReportModal) closeLinkReport();
+});
+linkReportCopy.addEventListener('click', async () => {
+  const result = await runCopyAction();
+  if (result === 'copied') flashCopyButton(linkReportCopy, 'Copied', 'copied');
+  else if (result === 'copy-failed') flashCopyButton(linkReportCopy, 'Copy failed', null);
+  else closeLinkReport();
+});
+
+viewHtmlBtn.addEventListener('click', openHtmlModal);
+htmlModalClose.addEventListener('click', closeHtmlModal);
+htmlModal.addEventListener('click', (e) => {
+  if (e.target === htmlModal) closeHtmlModal();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.ctrlKey && e.shiftKey && (e.key === 'T' || e.key === 't')) {
+    e.preventDefault();
+    const panel = document.getElementById('testHarness');
+    if (panel.classList.contains('visible')) {
+      panel.classList.remove('visible');
+    } else {
+      renderTestHarness();
+      panel.classList.add('visible');
+      // renderTestHarness() runs before .visible is added, so #testHarnessClose
+      // is inside a display:none subtree until this point — focus() only takes
+      // effect once the panel is actually visible. Without this, focus is left
+      // wherever it was (often the hidden CTA microcopy Quill editor, via the
+      // MICROCOPY_DOM_GUARDS link-handler guard) and a stray keystroke types
+      // into the compiled email behind the overlay.
+      document.getElementById('testHarnessClose').focus();
+    }
+    return;
+  }
+  if (e.key === 'Escape') {
+    if (linkModal.classList.contains('visible')) { closeLinkModal(); }
+    else if (linkReportModal.classList.contains('visible')) { closeLinkReport(); }
+    else if (htmlModal.classList.contains('visible')) { closeHtmlModal(); }
+    // #testHarness is a dev-only overlay (Ctrl+Shift+T) that never stacks with
+    // linkModal, linkReportModal or htmlModal, so handling it last in this else
+    // chain is intentional.
+    else {
+      const harness = document.getElementById('testHarness');
+      if (harness.classList.contains('visible')) { harness.classList.remove('visible'); }
+    }
+  }
+});
+document.getElementById('testHarnessClose').addEventListener('click', () => {
+  document.getElementById('testHarness').classList.remove('visible');
+});
+const testHarnessEl = document.getElementById('testHarness');
+testHarnessEl.addEventListener('click', (e) => {
+  if (e.target === testHarnessEl) testHarnessEl.classList.remove('visible');
+});
+copyFromModal.addEventListener('click', async () => {
+  if (partnerMode) { closeHtmlModal(); openLinkReport(); return; }
+  const result = await runCopyAction();
+  if (result === 'copied') flashCopyButton(copyFromModal, 'Copied', 'copied');
+  else if (result === 'copy-failed') flashCopyButton(copyFromModal, 'Copy failed', null);
+  else if (result === 'validation-failed') closeHtmlModal();
+});
+
+loadTestData();
+autoSizeTestData();
+updateCtaPreview();
+populateNewsletterAddPicker();
+applyTemplateLayout();
+updateMicrocopyCount();
+clearPromoFields();
+render();
+
+// ============================================================================
+// ===== DEV TEST HARNESS (Ctrl+Shift+T) =====
+// Contiguous block at the end of the module script: the three fixture tables and
+// renderTestHarness. Only read when the harness runs on a keypress, after the whole
+// module has evaluated, so it may sit below the init sequence.
+// ============================================================================
 // Fixture table for the developer test harness (Ctrl+Shift+T).
 // Each entry exercises one branch of humanizeTemplateError; expected_pattern is
 // matched as a substring so minor wording tweaks don't break the assertion.
@@ -11037,1892 +12930,6 @@ function renderTestHarness() {
   })();
 }
 
-// resolveTokenPath(path, data) — walk a dot-separated path through `data`.
-// Returns the leaf value if it exists and is a non-null primitive, or
-// undefined if any segment is missing/null/object-without-the-next-segment.
-// Used by safeAttrHtml to decide whether a {{token}} will resolve to a real
-// value (leave it alone) or produce a missing-key chip (neutralise it).
-function resolveTokenPath(path, data) {
-  const parts = String(path).split('.');
-  let cur = data;
-  for (const part of parts) {
-    if (cur === null || cur === undefined || typeof cur !== 'object') return undefined;
-    cur = cur[part];
-  }
-  // Only consider primitive resolved values (string, number, boolean).
-  // An object node means there are more segments; return undefined to be safe.
-  return (cur !== null && cur !== undefined && typeof cur !== 'object') ? cur : undefined;
-}
-
-// safeAttrHtml — preview pre-processing step.
-// Replace {{token}} patterns that sit inside HTML attribute values (="…") with
-// a benign placeholder (#) when the token would NOT resolve from current test
-// data — i.e. only the tokens that will produce a missing-key chip.
-//
-// Why: the missing-key Proxy returns a SafeString chip containing HTML
-// (e.g. <span style="background:#fef08a;…">[foo — not set]</span>).
-// When that chip lands inside an attribute value (e.g. href="{{eligibilityLink}}")
-// its embedded double-quotes shatter the attribute and the browser discards the
-// element entirely. Replacing the token with # keeps the anchor intact, so the
-// CTA button stays visible while still signalling "no real URL".
-//
-// Tokens that DO resolve in test data (e.g. {{Request.UniqueUrl}}) are left
-// as-is so Handlebars can substitute the real value — the button renders with
-// the correct href.
-//
-// Scope: preview path only. `lastHtml` (used by Copy HTML / modal) is never
-// passed through this function, so the literal {{token}} is preserved there.
-//
-// Implementation: iterate over ="…" attribute-value substrings. Any that
-// contain a {{…}} token are inspected: tokens whose path resolves in `data`
-// are left alone; tokens whose path is missing are replaced with #. The regex
-// avoids crossing tag boundaries by limiting the value to [^"<>]* characters.
-function safeAttrHtml(html, data) {
-  // Match the attribute-value region between double-quotes, excluding " < >
-  // so we stay within one attribute and don't cross tag boundaries.
-  return html.replace(/="([^"<>]*)"/g, (match, val) => {
-    // Quick bail-out: no {{ anywhere in the value.
-    if (!val.includes('{{')) return match;
-    // Process triple-brace tokens FIRST ({{{x}}}) so the inner double-brace
-    // regex does not partially match them and leave stray { } behind.
-    let fixed = val.replace(/\{\{\{([^{}]*)\}\}\}/g, (tok, path) => {
-      if (data && resolveTokenPath(path.trim(), data) !== undefined) return tok;
-      // Missing triple-brace token: replace whole token with # (safe placeholder).
-      return '#';
-    });
-    // Then handle remaining double-brace tokens ({{x}}), excluding triple-brace
-    // sequences: a negative lookbehind/lookahead ensures we don't re-match
-    // the interior of any {{{x}}} that was already handled (or kept) above.
-    fixed = fixed.replace(/(?<!\{)\{\{([^{}]*)\}\}(?!\})/g, (tok, path) => {
-      // If the token resolves to a real primitive in test data, keep it.
-      // Handlebars will substitute the resolved value (e.g. a URL).
-      // Special built-in: Handlebars 'lookup', 'each', etc. — leave alone.
-      if (data && resolveTokenPath(path.trim(), data) !== undefined) return tok;
-      // Missing key: replace with # to prevent chip HTML from shattering the attribute.
-      return '#';
-    });
-    if (fixed === val) return match;
-    return '="' + fixed + '"';
-  });
-}
-
-function applyTestData(html) {
-  if (!testDataEnabled || !testDataValid) {
-    templateError = '';
-    return html;
-  }
-  // Pre-process: neutralise {{tokens}} inside attribute values so the missing-key
-  // chip (which contains HTML with embedded quotes) cannot shatter attribute markup.
-  // Only tokens that would NOT resolve from testData are replaced with #; resolved
-  // tokens are left intact so Handlebars can substitute the real URL.
-  // Body-text {{tokens}} (element-content position) are unaffected and still receive
-  // the yellow chip from buildTestDataContext.
-  //
-  // Use the same seeded root that buildTestDataContext uses so that {{{unsubscribe}}}
-  // (from DEFAULT_UNSUBSCRIBE) is recognised as a resolving token and kept intact
-  // rather than collapsed to {#}.
-  const seededData = Object.assign({}, testData, { unsubscribe: '#unsubscribe-preview' });
-  const previewHtml = safeAttrHtml(html, seededData);
-  let template;
-  try {
-    template = Handlebars.compile(previewHtml);
-  } catch (e) {
-    templateError = humanizeTemplateError(e.message, attributeTemplateError(e.message));
-    return html;
-  }
-  const context = buildTestDataContext(testData);
-  try {
-    const out = template(context);
-    templateError = '';
-    return out;
-  } catch (e) {
-    templateError = humanizeTemplateError(e.message, attributeTemplateError(e.message));
-    return html;
-  }
-}
-
-// Preview-only: intercept link clicks inside the iframe so a click opens the
-// destination in a new browser tab instead of navigating the preview frame
-// (which would replace the rendered email until the next render). In-page
-// anchors (e.g. the seeded #unsubscribe-preview) are swallowed harmlessly.
-// Never injected into lastHtml / the copied + exported HTML.
-const PREVIEW_LINK_HANDLER = `
-<script>
-(function(){
-  document.addEventListener('click', function(e){
-    var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
-    if (!a) return;
-    e.preventDefault();
-    var href = a.getAttribute('href');
-    if (!href || href.charAt(0) === '#') return;
-    window.open(href, '_blank', 'noopener');
-  }, true);
-})();
-<\/script>`;
-
-function withPreviewLinkHandler(html) {
-  return html.indexOf('</body>') !== -1
-    ? html.replace('</body>', PREVIEW_LINK_HANDLER + '</body>')
-    : html + PREVIEW_LINK_HANDLER;
-}
-
-// injectPreviewStyle(html, css) — inserts a <style> block carrying `css`
-// into `html`: immediately before </head> when present, else immediately
-// after the opening <body ...> tag when present, else prepended to `html`.
-// Every .replace() call here uses a function replacer (not a string
-// replacement) so that a literal $&, $', $` etc. inside `css` can never be
-// interpreted by the JS engine as a substitution pattern.
-function injectPreviewStyle(html, css) {
-  // Neutralize a literal </style (case-insensitively) inside `css` before
-  // concatenating: without this, an interpolated value carrying that
-  // sequence would terminate the injected <style> element early and have
-  // its remainder parsed as HTML in the preview iframe, which is
-  // same-origin with the app and already hosts an injected <script>
-  // (PREVIEW_LINK_HANDLER). Unexploitable while every caller used a
-  // compile-time literal; TASK-022's outlookDarkTransform is the first
-  // transform whose css could plausibly carry interpolated color values.
-  const safeCss = String(css).replace(/<\/style/gi, '<\\/style');
-  const styleBlock = '<style type="text/css">' + safeCss + '</style>';
-  if (html.indexOf('</head>') !== -1) {
-    return html.replace('</head>', () => styleBlock + '</head>');
-  }
-  const bodyMatch = html.match(/<body[^>]*>/i);
-  if (bodyMatch) {
-    return html.replace(bodyMatch[0], () => bodyMatch[0] + styleBlock);
-  }
-  return styleBlock + html;
-}
-
-// ---------------------------------------------------------------------
-// Dark-mode preview transforms (IDEA-005 / TASK-021, extended by
-// TASK-022, TASK-023). Each picker option simulates ONE NAMED SURFACE,
-// not "the brand's dark mode" — dark-mode behavior splits by platform,
-// not by brand. The surface is disclosed to the marketer via each
-// picker button's `title` tooltip.
-//
-//   Picker option | Simulated surface                 | Why this surface
-//   --------------|------------------------------------|----------------------------
-//   Gmail         | Gmail mobile app, iOS              | Gmail web leaves the email
-//                 |                                    | body untouched (chrome-only
-//                 |                                    | dark mode) — simulating it
-//                 |                                    | would be a no-op that
-//                 |                                    | teaches the marketer
-//                 |                                    | nothing. iOS's full CSS
-//                 |                                    | filter inversion is both
-//                 |                                    | the documented mechanism
-//                 |                                    | and the worst case in the
-//                 |                                    | Gmail family, matching a
-//                 |                                    | risk-spotting preview.
-//   Outlook       | Outlook.com / OWA (web)            | Outlook Windows desktop is
-//                 |                                    | a full invert, which would
-//                 |                                    | render near-identical to
-//                 |                                    | Gmail's — uninformative.
-//                 |                                    | OWA's selective contrast
-//                 |                                    | repair surfaces a different
-//                 |                                    | failure class (dark brand
-//                 |                                    | colors surviving un-inverted
-//                 |                                    | next to newly-darkened
-//                 |                                    | surroundings). Implemented
-//                 |                                    | in TASK-022.
-//   Apple Mail    | Apple Mail macOS 12.4+ / iOS 13+   | The only one of the three
-//                 |                                    | that is opt-in rather than
-//                 |                                    | forced; its honest behavior
-//                 |                                    | against today's compiler
-//                 |                                    | output is "renders
-//                 |                                    | unchanged". Implemented in
-//                 |                                    | TASK-023.
-//
-// These behaviors are community-reverse-engineered, unversioned by the
-// vendors, and should be re-checked against caniemail.com / hteumeuleu's
-// email-bugs repo periodically.
-// ---------------------------------------------------------------------
-
-// gmailDarkTransform(html) — simulates Gmail's iOS app dark mode: a CSS
-// filter double-invert. The whole body is inverted, then media is
-// re-inverted so photos/video/svg render right-side-up and correctly
-// colored — exactly the mechanism Gmail iOS itself uses.
-function gmailDarkTransform(html) {
-  const css = [
-    '/* EB-DARKSIM gmail — preview only, never present in copied HTML */',
-    // (b) The html background is set explicitly: when <html> has no
-    // background of its own, the body's background propagates to the
-    // canvas and escapes the body filter — Firefox in particular then
-    // paints a white canvas behind the inverted body. #0b0b0b is the
-    // inverted equivalent of MJML's default #f4f4f4 body background, so
-    // the seam is invisible.
-    'html { background-color: #0b0b0b !important; }',
-    // (a) hue-rotate(180deg) after invert(100%) restores hue so blues
-    // stay blue instead of flipping to orange.
-    'body { filter: invert(100%) hue-rotate(180deg) !important; }',
-    // (c) Re-applying the identical filter to media cancels the parent
-    // inversion — exactly what Gmail iOS does so photos aren't inverted.
-    'img, video, svg { filter: invert(100%) hue-rotate(180deg) !important; }',
-  ].join('\n');
-  // Not simulated: CSS background-image values cannot be counter-filtered
-  // by this technique (there is no element to target them with), and
-  // Gmail Android is reported to additionally invert small images
-  // (<100px) — a divergence deliberately left out of this simulation.
-  return injectPreviewStyle(html, css);
-}
-
-// ---------------------------------------------------------------------
-// Outlook.com / OWA contrast-repair color primitives (TASK-022).
-// relLuminance and contrastRatio implement the formulas published in
-// W3C WCAG 2.0 technique G18 (https://www.w3.org/TR/WCAG20-TECHS/G18.html).
-//
-// COLOR-SPACE SPLIT — the easiest thing here for a maintainer to get
-// wrong: classification (light vs. dark) and remapping (remapLightness)
-// operate on HSL LIGHTNESS. The 4.5:1 contrast guard (liftForContrast,
-// via contrastRatio/relLuminance) operates on WCAG RELATIVE LUMINANCE.
-// These are different quantities computed by different formulas over
-// the same {r,g,b} — do not conflate them when touching this block.
-// ---------------------------------------------------------------------
-
-// A small named-color map covering what this app and MJML actually
-// emit. Anything not listed here falls through to the hex/rgb parsers
-// in parseCssColor, and anything neither lists nor parses returns null.
-const NAMED_COLORS = {
-  white: { r: 255, g: 255, b: 255 },
-  black: { r: 0, g: 0, b: 0 },
-  red: { r: 255, g: 0, b: 0 },
-  blue: { r: 0, g: 0, b: 255 },
-  green: { r: 0, g: 128, b: 0 },
-  gray: { r: 128, g: 128, b: 128 },
-  grey: { r: 128, g: 128, b: 128 },
-  silver: { r: 192, g: 192, b: 192 },
-};
-
-// parseCssColor(str) — accepts #rgb, #rrggbb, rgb(r,g,b), rgba(r,g,b,a)
-// (alpha ignored), and the NAMED_COLORS map above. Returns null — "leave
-// this value alone" — for transparent/inherit/initial/currentcolor/none
-// and anything else it cannot parse. Conservative by construction: an
-// unrecognized value is never rewritten.
-function parseCssColor(str) {
-  if (typeof str !== 'string') return null;
-  const s = str.trim().toLowerCase();
-  if (!s) return null;
-  if (s === 'transparent' || s === 'inherit' || s === 'initial' || s === 'currentcolor' || s === 'none') return null;
-  if (Object.prototype.hasOwnProperty.call(NAMED_COLORS, s)) {
-    const c = NAMED_COLORS[s];
-    return { r: c.r, g: c.g, b: c.b };
-  }
-  let m = /^#([0-9a-f]{3})$/.exec(s);
-  if (m) {
-    const r = m[1][0], g = m[1][1], b = m[1][2];
-    return { r: parseInt(r + r, 16), g: parseInt(g + g, 16), b: parseInt(b + b, 16) };
-  }
-  m = /^#([0-9a-f]{6})$/.exec(s);
-  if (m) {
-    return {
-      r: parseInt(m[1].slice(0, 2), 16),
-      g: parseInt(m[1].slice(2, 4), 16),
-      b: parseInt(m[1].slice(4, 6), 16),
-    };
-  }
-  m = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*(?:,\s*[\d.]+\s*)?\)$/.exec(s);
-  if (m) {
-    return { r: Number(m[1]), g: Number(m[2]), b: Number(m[3]) };
-  }
-  return null;
-}
-
-// relLuminance({r,g,b}) — WCAG 2.0 G18 relative luminance.
-function relLuminance(rgb) {
-  const chan = (c8) => {
-    const c = c8 / 255;
-    return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
-  };
-  return 0.2126 * chan(rgb.r) + 0.7152 * chan(rgb.g) + 0.0722 * chan(rgb.b);
-}
-
-// contrastRatio(a, b) — WCAG 2.0 G18 contrast ratio. Accepts either a
-// parsed {r,g,b} object or a raw color string for each argument (both
-// are normalized via parseCssColor internally) so callers can compare
-// a working {r,g,b} value directly against a hex constant such as
-// OUTLOOK_DARK_SURFACE without an extra parse step at every call site.
-function contrastRatio(a, b) {
-  const rgbA = typeof a === 'string' ? parseCssColor(a) : a;
-  const rgbB = typeof b === 'string' ? parseCssColor(b) : b;
-  const la = relLuminance(rgbA);
-  const lb = relLuminance(rgbB);
-  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
-}
-
-// rgbToHsl({r,g,b}) — standard conversion. h in [0,360), s and l in [0,1].
-function rgbToHsl({ r, g, b }) {
-  const rn = r / 255, gn = g / 255, bn = b / 255;
-  const max = Math.max(rn, gn, bn), min = Math.min(rn, gn, bn);
-  const l = (max + min) / 2;
-  const d = max - min;
-  let h = 0, s = 0;
-  if (d !== 0) {
-    s = d / (1 - Math.abs(2 * l - 1));
-    switch (max) {
-      case rn: h = ((gn - bn) / d) % 6; break;
-      case gn: h = (bn - rn) / d + 2; break;
-      default: h = (rn - gn) / d + 4; break;
-    }
-    h *= 60;
-    if (h < 0) h += 360;
-  }
-  return { h, s, l };
-}
-
-// hslToRgb({h,s,l}) — standard conversion, inverse of rgbToHsl. Returns
-// unrounded channel values; callers that need a final hex string go
-// through toHex, which clamps and rounds.
-function hslToRgb({ h, s, l }) {
-  const c = (1 - Math.abs(2 * l - 1)) * s;
-  const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
-  const m = l - c / 2;
-  let rp = 0, gp = 0, bp = 0;
-  if (h < 60) { rp = c; gp = x; bp = 0; }
-  else if (h < 120) { rp = x; gp = c; bp = 0; }
-  else if (h < 180) { rp = 0; gp = c; bp = x; }
-  else if (h < 240) { rp = 0; gp = x; bp = c; }
-  else if (h < 300) { rp = x; gp = 0; bp = c; }
-  else { rp = c; gp = 0; bp = x; }
-  return { r: (rp + m) * 255, g: (gp + m) * 255, b: (bp + m) * 255 };
-}
-
-// toHex({r,g,b}) — lowercase '#rrggbb', each channel clamped to 0-255
-// and rounded.
-function toHex({ r, g, b }) {
-  const ch = (v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0');
-  return '#' + ch(r) + ch(g) + ch(b);
-}
-
-// remapLightness({r,g,b}) — preserves hue and saturation; remaps HSL
-// lightness with a clamped piecewise remap (Dark Reader's approach, not
-// an inversion). Used for BOTH directions: a light input (L>=0.5) is
-// pushed dark (background rule), a dark input (L<0.5) is pushed light
-// (foreground rule) — the branch that fires depends on the input alone.
-function remapLightness(rgb) {
-  const hsl = rgbToHsl(rgb);
-  const l2 = hsl.l >= 0.5
-    ? 0.10 + (1 - hsl.l) * 0.40   // white 1.0 -> 0.10; mid 0.5 -> 0.30
-    : 0.90 - hsl.l * 0.40;        // black 0.0 -> 0.90; 0.49 -> 0.70
-  return hslToRgb({ h: hsl.h, s: hsl.s, l: l2 });
-}
-
-// liftForContrast(rgb, bgHex, min) — while contrastRatio(rgb, bgHex) is
-// below `min` and HSL lightness is below 0.97, raises lightness by 0.02
-// and recomputes. Returns `rgb` unchanged if it already passes. The
-// iteration count is hard-capped as a defensive guard against a
-// non-terminating edge case (there should not be one at these step
-// sizes, but the cap costs nothing and removes the possibility).
-function liftForContrast(rgb, bgHex, min) {
-  const MAX_ITERATIONS = 50;
-  let current = rgb;
-  let iterations = 0;
-  while (contrastRatio(current, bgHex) < min) {
-    const hsl = rgbToHsl(current);
-    if (hsl.l >= 0.97 || iterations >= MAX_ITERATIONS) break;
-    current = hslToRgb({ h: hsl.h, s: hsl.s, l: Math.min(0.97, hsl.l + 0.02) });
-    iterations++;
-  }
-  return current;
-}
-
-// OWA's real fingerprint writes data-ogsc/data-ogsb attributes storing
-// the original colors alongside the repaired ones; that is deliberately
-// not reproduced here (see the plan's Rejected Alternatives) — it is
-// invisible to the marketer and requires tag-level parsing this string
-// pass does not do. 4.5:1 is the threshold community reverse-engineering
-// attributes to OWA's behavior; it approximates an unpublished,
-// unversioned algorithm and should be re-checked periodically against
-// caniemail.com and hteumeuleu's email-bugs repo.
-const OUTLOOK_DARK_SURFACE = '#1b1b1b';
-
-// 'bgcolor' is deliberately excluded — it is not a valid style-attribute
-// property (only a real HTML attribute), which remapInlineColors handles
-// separately via its own bgcolor= regex.
-const BACKGROUND_COLOR_PROPS = ['background-color'];
-const FOREGROUND_COLOR_PROPS = ['color', 'border-color', 'border-top-color', 'border-right-color', 'border-bottom-color', 'border-left-color'];
-
-// remapBackgroundValue(value, isShorthand) — shared by remapDeclarations
-// (background-color prop) and the bgcolor attribute replacer in
-// remapInlineColors. When `isShorthand` is true (the `background` prop),
-// any value that is not a single color token (e.g. `#fff url(...)
-// no-repeat`) is left verbatim rather than partially rewritten — cutting
-// just the color out of a multi-token shorthand would desync the
-// declaration. Already-dark backgrounds (HSL lightness < 0.5) survive
-// untouched: that is the whole point of this option.
-function remapBackgroundValue(value, isShorthand) {
-  const trimmed = value.trim();
-  if (isShorthand && /\s/.test(trimmed)) return value;
-  const rgb = parseCssColor(trimmed);
-  if (!rgb) return value;
-  if (rgbToHsl(rgb).l < 0.5) return value;
-  return toHex(remapLightness(rgb));
-}
-
-// remapForegroundValue(value) — already-light foreground colors (HSL
-// lightness >= 0.5) survive untouched; dark ones are lifted via
-// remapLightness and then contrast-checked against OUTLOOK_DARK_SURFACE.
-function remapForegroundValue(value) {
-  const trimmed = value.trim();
-  const rgb = parseCssColor(trimmed);
-  if (!rgb) return value;
-  if (rgbToHsl(rgb).l >= 0.5) return value;
-  return toHex(liftForContrast(remapLightness(rgb), OUTLOOK_DARK_SURFACE, 4.5));
-}
-
-// remapDeclarations(decl) — operates on the contents of one `style`
-// attribute (the part between the quotes). Splits on ';', dispatches
-// each `prop:value` pair to the background or foreground rule by
-// property name, and passes every other property through untouched.
-// Reassembling with the same separators means a declaration the
-// rewriter declines is byte-identical in the output — this is what
-// keeps values like `transparent`, `inherit`, and font-family stacks
-// containing apostrophes intact.
-function remapDeclarations(decl) {
-  return decl.split(';').map((piece) => {
-    const idx = piece.indexOf(':');
-    if (idx === -1) return piece;
-    const rawProp = piece.slice(0, idx);
-    const rawValue = piece.slice(idx + 1);
-    const prop = rawProp.trim().toLowerCase();
-    let newValue = rawValue;
-    if (prop === 'background') {
-      newValue = remapBackgroundValue(rawValue, true);
-    } else if (BACKGROUND_COLOR_PROPS.includes(prop)) {
-      newValue = remapBackgroundValue(rawValue, false);
-    } else if (FOREGROUND_COLOR_PROPS.includes(prop)) {
-      newValue = remapForegroundValue(rawValue);
-    }
-    return rawProp + ':' + newValue;
-  }).join(';');
-}
-
-// remapInlineColors(html) — the markup pass. Rewrites `style="..."`
-// attribute contents and `bgcolor="..."`/`bgcolor='...'` attribute
-// values; every other attribute (including href) is untouched because
-// neither regex can match outside those two attribute shapes.
-//
-// Color literals inside MSO conditional comments (<!--[if mso]> ...
-// <![endif]-->) are also rewritten by these regexes; this is inert
-// because the browser treats the whole block as an HTML comment and
-// never renders it.
-//
-// Colors declared in the compiled <style> block are NOT covered by this
-// pass — today that block holds only `color: inherit` (the Apple
-// data-detector override), so coverage is complete in practice. A
-// future `mj-style` block adding real color declarations would silently
-// escape this remap.
-function remapInlineColors(html) {
-  // style="..." — DOUBLE-QUOTE ONLY, deliberately. MJML emits
-  // font-family:'Helvetica Neue',... inside style attributes; a pattern
-  // that also stopped at ' would truncate mid-value and corrupt the
-  // markup. [^"]* cannot escape the attribute, the same boundary
-  // guarantee safeAttrHtml relies on. Function replacer throughout so a
-  // remapped value's `$` sequences are never treated as substitution
-  // patterns.
-  let out = html.replace(/style="([^"]*)"/gi, (match, decl) => 'style="' + remapDeclarations(decl) + '"');
-  // bgcolor="..." / bgcolor='...' — both quote styles are safe here
-  // since a color value never contains a quote.
-  out = out.replace(/bgcolor=(["'])([^"']*)\1/gi, (match, quote, value) => 'bgcolor=' + quote + remapBackgroundValue(value, false) + quote);
-  return out;
-}
-
-// outlookDarkTransform(html) — simulates Outlook.com / OWA's selective
-// inline-color contrast repair (chosen over Outlook Windows desktop's
-// full invert, which would render near-identical to the Gmail option
-// and make the picker uninformative — see the surface-behavior table
-// above). Light backgrounds darken, already-dark backgrounds (a navy
-// brand band, a brand-colored CTA) survive untouched, dark text is
-// lifted and contrast-checked against the simulated surface, and light
-// text is left alone. The injected canvas rule below darkens the area
-// outside the body box, which the inline remap cannot reach.
-function outlookDarkTransform(html) {
-  const css = [
-    '/* EB-DARKSIM outlook — preview only, never present in copied HTML */',
-    'html { background-color: ' + OUTLOOK_DARK_SURFACE + ' !important; }',
-  ].join('\n');
-  return injectPreviewStyle(remapInlineColors(html), css);
-}
-
-// ---------------------------------------------------------------------
-// Apple Mail CSS-respecting simulation (TASK-023).
-//
-// Apple Mail (macOS 12.4+ / iOS 13+, per caniemail's primary data file)
-// is the ONLY one of the three simulated surfaces that is OPT-IN rather
-// than forced: it honors the `prefers-color-scheme` media query and the
-// `color-scheme` / `supported-color-schemes` meta, and does nothing on
-// its own when neither is present. Mail 12 and earlier used a
-// meta-tag-only mechanism and is out of scope for this simulation.
-//
-// Gmail and Outlook (TASK-021/022) are both "forced" clients: they
-// repaint every email regardless of what the email itself declares.
-// Apple Mail is the "optional dark mode" case in that taxonomy, which is
-// precisely why its faithful simulation can be a no-op.
-//
-// This whole design rests on a premise about THIS APP's compiler:
-// buildMjml() emits no dark-mode CSS today (verified: no
-// prefers-color-scheme / color-scheme in the compiled output), so the
-// honest simulation of "opt-in, nothing to opt into" is identity.
-// Harness Section 10's drift-guard fixture asserts that premise against
-// the live compiled output on every harness run — see its description
-// for the remediation if it ever fails.
-// ---------------------------------------------------------------------
-
-// detectAuthorDarkScheme(html) — classifies an HTML string into one of
-// three author-dark-CSS states: 'authored' (the string
-// `prefers-color-scheme` appears anywhere — today only as an
-// @media (prefers-color-scheme: dark) block), 'meta-only' (a
-// color-scheme / supported-color-schemes signal — either as a meta name,
-// or as a CSS `color-scheme:` property whose value is a recognized
-// keyword (`light` / `dark` / `normal`, optionally prefixed `only`) —
-// with no dark rules behind it), or 'none' (neither).
-//
-// BRANCH ORDER IS LOAD-BEARING: the string `prefers-color-scheme`
-// contains `color-scheme` as a substring, so the 'authored' check MUST
-// run before the 'meta-only' check — swapping these two branches would
-// silently misclassify every authored-dark-CSS input as meta-only. Do
-// not reorder.
-function detectAuthorDarkScheme(html) {
-  if (/prefers-color-scheme/i.test(html)) return 'authored';
-  if (/name=["']?(?:color-scheme|supported-color-schemes)/i.test(html)) return 'meta-only';
-  // Requires a recognized color-scheme keyword value. Without it, ordinary
-  // marketer prose ("Ask about our color-scheme: blue and white") — which
-  // contains no HTML-special characters and so survives escapeHtml verbatim
-  // into the compiled HTML — would flip Apple Mail out of its identity
-  // pass-through into a full partial invert (FIND-SPRINT-007-14). The
-  // [;{"'\s] prefix additionally keeps this from matching inside the
-  // substring "prefers-color-scheme:", belt-and-braces given the authored
-  // check above already short-circuits that case.
-  if (/[;{"'\s]color-scheme\s*:\s*(?:only\s+)?(?:light|dark|normal)\b/i.test(html)) return 'meta-only';
-  return 'none';
-}
-
-// appleMailDarkTransform(html) — see the surface-behavior comment above.
-function appleMailDarkTransform(html) {
-  const scheme = detectAuthorDarkScheme(html);
-  if (scheme === 'none') {
-    // Identity, by design: no marker, no injected stylesheet, nothing.
-    // Apple Mail does not force a transform, and this app's compiler
-    // authors no dark-mode CSS to opt into, so the faithful simulation
-    // is the untouched input. Injecting even the EB-DARKSIM marker here
-    // would make the "renders unchanged" claim false and would break
-    // the strict-identity fixture (Section 10) that pins it.
-    return html;
-  }
-  if (scheme === 'meta-only') {
-    // Apple's documented fallback when color-scheme / supported-color-schemes
-    // is present but no dark rules are authored: a partial invert (light
-    // backgrounds go dark, dark text goes light). remapInlineColors
-    // (TASK-022) already implements exactly that transform, so it is
-    // reused as-is rather than duplicated.
-    return remapInlineColors(html);
-  }
-  // scheme === 'authored' — unreachable today (see the Section 10 drift
-  // guard). Routed to the same partial-invert fallback as a conservative
-  // placeholder so nothing throws if this branch is ever hit ahead of a
-  // real fix.
-  // TODO: the correct behavior is to honor the author's own rules by
-  // unwrapping @media (prefers-color-scheme: dark) blocks into
-  // unconditional CSS, rather than approximating with remapInlineColors.
-  // Not implemented now — brace-balanced CSS parsing here would be
-  // speculative code against a compiler that emits nothing to unwrap
-  // (see the plan's Hardest Decision). The Section 10 drift guard will
-  // fail loudly the moment this branch becomes reachable, which is the
-  // signal to do the real implementation then.
-  return remapInlineColors(html);
-}
-const DARK_MODE_TRANSFORMS = { gmail: gmailDarkTransform, outlook: outlookDarkTransform, applemail: appleMailDarkTransform };
-
-// DARK_MODE_CLIENT_NOTES — the single source of truth for what the
-// preview is currently simulating. Feeds BOTH the visible #darkNote
-// caption and the picker buttons' title attributes, so the two can never
-// drift. Visible text is what makes this reach keyboard and screen-reader
-// users: a title attribute is hover-only and loses the accessible-name
-// computation to the button's own text content (FIND-SPRINT-007-19/20).
-// Keys must stay in sync with DARK_MODE_TRANSFORMS — harness Section 12
-// asserts that.
-const DARK_MODE_CLIENT_NOTES = {
-  gmail: 'Simulating Gmail (iOS app): the whole email is inverted, then images are re-inverted so photos stay right.',
-  outlook: 'Simulating Outlook.com / OWA: light backgrounds are darkened and low-contrast text is lifted; colors that are already dark are left alone.',
-  applemail: 'Simulating Apple Mail: it only goes dark when the email carries its own dark-mode CSS. This email carries none, so the preview is intentionally unchanged.',
-};
-
-// applyDarkMode(html) — preview-only step in the srcdoc transform chain.
-// Returns `html` unchanged when dark mode is off or the selected client
-// has no registered transform. Never applied to lastHtml (Copy HTML /
-// View HTML source) — see render()'s wiring.
-function applyDarkMode(html) {
-  // Both early returns below also clear darkModeError: without this, a
-  // stale "could not be applied" warning from a previous transform throw
-  // stayed pinned in #warn after the marketer switched dark mode back OFF
-  // or picked a client with no registered transform, even though the
-  // preview is the ordinary untransformed email and nothing is wrong.
-  if (!darkModeEnabled) { darkModeError = ''; return html; }
-  const transform = DARK_MODE_TRANSFORMS[darkModeClient];
-  if (!transform) { darkModeError = ''; return html; }
-  try {
-    const result = transform(html);
-    darkModeError = '';
-    return result;
-  } catch (e) {
-    // Do not interpolate e.message — per CLAUDE.md, nothing raw reaches
-    // the marketer, and this string is already action-neutral/complete.
-    darkModeError = 'Dark-mode preview could not be applied — showing the untransformed email.';
-    return html;
-  }
-}
-
-function setTestDataHint(text, kind) {
-  els.testDataHint.textContent = text;
-  els.testDataHint.classList.remove('error', 'success');
-  if (kind) els.testDataHint.classList.add(kind);
-}
-
-// Storage access is best-effort. A hardened browser profile, blocked site
-// data, or an extension stub can make any localStorage call throw, and an
-// unguarded throw during module init aborts the rest of the script — no
-// toggles, no render. Every PRODUCTION read/write goes through these two
-// helpers: a failed read is indistinguishable from an absent key, and a
-// failed write is a silent no-op.
-//
-// The Ctrl+Shift+T harness fixtures deliberately call localStorage
-// directly. They assert real persistence behaviour and would be vacuous
-// if routed through a swallowing helper — do not "clean them up".
-function readStoredValue(key) {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-
-function writeStoredValue(key, value) {
-  try {
-    localStorage.setItem(key, value);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function loadTestData() {
-  const stored = readStoredValue(TEST_DATA_STORAGE_KEY);
-  if (stored !== null) {
-    els.testData.value = stored;
-  } else {
-    els.testData.value = JSON.stringify(SAMPLE_TEST_DATA, null, 2);
-  }
-  parseTestData();
-}
-
-function parseTestData() {
-  const raw = els.testData.value.trim();
-  if (!raw) {
-    testData = {};
-    testDataValid = true;
-    els.testData.classList.remove('invalid');
-    setTestDataHint('Empty — preview will show raw {{tokens}}.', null);
-    return;
-  }
-  try {
-    const parsed = JSON.parse(raw);
-    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-      throw new Error('Root must be a JSON object');
-    }
-    testData = parsed;
-    testDataValid = true;
-    els.testData.classList.remove('invalid');
-    setTestDataHint('JSON parsed · preview substitution active.', 'success');
-  } catch (e) {
-    testDataValid = false;
-    els.testData.classList.add('invalid');
-    setTestDataHint(`Invalid JSON: ${e.message}`, 'error');
-  }
-}
-
-function autoSizeTestData() {
-  els.testData.style.height = 'auto';
-  els.testData.style.height = els.testData.scrollHeight + 'px';
-}
-
-els.testData.addEventListener('input', () => {
-  autoSizeTestData();
-  parseTestData();
-  writeStoredValue(TEST_DATA_STORAGE_KEY, els.testData.value);
-  scheduleRender();
-});
-
-function showWarn(msg) {
-  if (!msg) { els.warn.classList.remove('visible'); els.warn.textContent = ''; return; }
-  els.warn.textContent = msg;
-  els.warn.classList.add('visible');
-}
-
-function render() {
-  if (partnerMode) { renderPartnerNewsletter(); return; }
-  const mjml = buildMjml();
-  try {
-    const tpl = templates[els.template.value];
-    const result = mjml2html(mjml, { validationLevel: 'soft' });
-    lastHtml = result.html;
-    // Preview gets test-data substitution; lastHtml stays pure for Copy HTML / modal.
-    // Order: applyDarkMode runs after applyTestData so the marketer sees the
-    // dark-mode result of the actual substituted copy, and before
-    // withPreviewLinkHandler so the injected click-handler <script> is never
-    // a target of any dark-mode transform. Moosend templates skip the Handlebars
-    // pass (their tags are *|...|*) and only map the two Moosend tag hrefs to an
-    // inert anchor; lastHtml keeps the raw tags either way.
-    const moosend = templateDestination(tpl) === 'moosend';
-    if (moosend) templateError = '';
-    const previewBase = moosend ? moosendPreviewLinks(result.html) : applyTestData(result.html);
-    els.preview.srcdoc = withPreviewLinkHandler(applyDarkMode(previewBase));
-
-    // Aggregate non-fatal warnings from template state + MJML compiler output.
-    const warnings = [];
-    if (tpl.bannerImageUrl && tpl.bannerImageUrl.startsWith('REPLACE_')) {
-      warnings.push('Banner image URL is a placeholder — edit templates in index.html.');
-    }
-    if ((isLetterheadLayout(tpl) || isTurndownLayout(tpl)) && isPlaceholderAsset(tpl.letterhead.logoUrl)) {
-      warnings.push('Header logo image is a placeholder — add a hosted image URL to this template in index.html.');
-    }
-    if (isReferralLayout(tpl)) {
-      const pending = referralAssetUrls(tpl.referral, stepsEnabled).filter(isPlaceholderAsset).length;
-      if (pending) warnings.push(`${pending} header logo / step icon image${pending === 1 ? ' is a' : 's are'} placeholder${pending === 1 ? '' : 's'} — add hosted image URLs to this template in index.html.`);
-      const shownSections = referralSectionsShown(tpl.referral, calloutEnabled, stepsEnabled);
-      if (!shownSections.callout && !shownSections.steps && hasRichHtml(bodyBelowQuill.root.innerHTML)) {
-        const avail = referralModuleAvailability(tpl.referral);
-        if (!avail.callout && !avail.steps) {
-          warnings.push('This template uses one Body field — the second Body field’s copy is not included in this email. Move it into Body.');
-        } else {
-          warnings.push('The second Body field has copy that is hidden and not included in this email — the callout and steps are off, so only the first Body field is used. Move that copy into Body, or turn the callout or steps back on (or switch to a template that has them) to edit it.');
-        }
-      }
-    }
-    if (isNewsletterLayout(tpl)) warnings.push(...newsletterWarnings(tpl, readNewsletterContent()));
-    if (result.errors && result.errors.length) {
-      // MJML errors in 'soft' mode are warnings — compilation still succeeded.
-      const msgs = result.errors.slice(0, 3).map(e => e.formattedMessage || e.message);
-      const suffix = result.errors.length > 3 ? ` (+${result.errors.length - 3} more)` : '';
-      warnings.push(`MJML warning: ${msgs.join('; ')}${suffix}`);
-    }
-    if (templateError) warnings.unshift(templateError);
-    if (darkModeError) warnings.push(darkModeError);
-    if (promoJsonError && !isTurndownLayout(tpl)) warnings.push(promoJsonError);
-    if (promoToggle.isOn() && !isTurndownLayout(tpl)) {
-      const promoUrlVal = els.promoUrl.value.trim();
-      if (promoUrlVal && isHttpsUrl(promoUrlVal) && !promoUrlVal.includes('utm_')) {
-        warnings.push('Promo card URL has no UTM params — Gmail does not click-track it, so add utm_source/utm_medium for attribution.');
-      }
-    }
-    showWarn(warnings.join(' · '));
-  } catch (e) {
-    lastHtml = '';
-    els.preview.srcdoc = `<pre style="color:#dc2626;padding:20px;font-family:monospace;">MJML error:\n${escapeHtml(e.message)}</pre>`;
-    showWarn('MJML compilation failed. See preview.');
-  }
-}
-
-function renderPartnerNewsletter() {
-  try {
-    const result = buildPartnerNewsletter(els.partnerSource.value, undefined, { issue: partnerIssueDate(partnerFileName, new Date()) });
-    lastPartnerResult = result;
-    if (result.empty) {
-      lastHtml = '';
-      els.preview.srcdoc = '<p style="font-family:Arial,sans-serif;color:#6b7280;padding:24px;">Paste or upload the Sweet James newsletter to preview it here.</p>';
-      showWarn('');
-    } else if (result.error) {
-      lastHtml = '';
-      els.preview.srcdoc = withPreviewLinkHandler(result.sourceHtml);
-      showWarn(result.error);
-    } else {
-      lastHtml = result.html;
-      els.preview.srcdoc = withPreviewLinkHandler(applyDarkMode(applyTestData(result.html)));
-      const warnings = [];
-      if (templateError) warnings.unshift(templateError);
-      warnings.push(...result.notices);
-      if (result.lint.length) warnings.push('Partner newsletter: ' + result.lint.length + ' thing' + (result.lint.length === 1 ? '' : 's') + ' in Sweet James\u2019s file look wrong. They\u2019re listed at the top of the link report (Copy HTML) and don\u2019t block copying.');
-      if (darkModeError) warnings.push(darkModeError);
-      showWarn(warnings.join(' · '));
-    }
-    const note = partnerLoadNote + (result.unwrapped ? ' Outer wrapper document removed.' : '');
-    els.partnerStatus.textContent = note.trim() ? note.trim() : PARTNER_STATUS_DEFAULT;
-  } catch (e) {
-    lastHtml = '';
-    showWarn(humanizePartnerError('internal'));
-  }
-}
-
-// Mode switch. Session-only; render() runs last on purpose: sandbox flags only
-// take effect on the next navigation, which the srcdoc assignment inside
-// render() triggers. The template form is hidden by a CSS class (not the
-// hidden attribute) so syncTemplateFormLayout()'s own hidden state survives.
-function setPartnerMode(on) {
-  partnerMode = !!on;
-  els.formPanel.classList.toggle('partner-mode', partnerMode);
-  els.partnerSeg.hidden = !partnerMode;
-  if (partnerMode) els.preview.setAttribute('sandbox', PARTNER_SANDBOX_FLAGS);
-  else els.preview.removeAttribute('sandbox');
-  if (partnerMode) els.copyBtn.setAttribute('title', 'Review links, then copy');
-  syncDestinationUi();
-  clearAllInvalid();
-  render();
-}
-wireSegControl(document.querySelectorAll('.seg-control button[data-mode]'), btn => setPartnerMode(btn.dataset.mode === 'partner'));
-
-els.partnerSource.addEventListener('input', () => {
-  partnerLoadNote = '';
-  partnerFileName = '';
-  els.partnerSource.classList.remove('invalid');
-  invalidEls.delete(els.partnerSource);
-  scheduleRender();
-});
-els.partnerFile.addEventListener('change', () => {
-  const input = els.partnerFile;
-  const file = input.files && input.files[0];
-  if (!file) return;
-  if (!/\.html?$/i.test(file.name) && file.type !== 'text/html') {
-    els.partnerStatus.textContent = humanizePartnerError('file-not-html');
-    input.value = '';
-    return;
-  }
-  const reader = new FileReader();
-  reader.onload = () => {
-    els.partnerSource.value = String(reader.result ?? '');
-    partnerFileName = file.name;
-    partnerLoadNote = 'Loaded ' + file.name + ' (' + (file.size / 1024).toFixed(1) + ' KB).';
-    render();
-  };
-  reader.onerror = () => {
-    els.partnerStatus.textContent = humanizePartnerError('file-read-failed');
-  };
-  reader.readAsText(file);
-  input.value = '';
-});
-
-let renderTimer;
-function scheduleRender() {
-  clearTimeout(renderTimer);
-  renderTimer = setTimeout(render, 150);
-}
-
-['template', 'preheader', 'nlIssueLabel', 'nlSpanishUrl', 'headline', 'signoff', 'ctaText', 'ctaDestination', 'calloutHeadline', 'calloutBody', 'calloutNote',
- 'referralStep1', 'referralStep2', 'referralStep3', 'referralStep4'].forEach(id => {
-  const el = document.getElementById(id);
-  el.addEventListener('input', scheduleRender);
-  el.addEventListener('change', scheduleRender);
-});
-
-bodyAboveQuill.on('text-change', scheduleRender);
-turndownScopeQuill.on('text-change', scheduleRender);
-bodyBelowQuill.on('text-change', scheduleRender);
-
-function updateMicrocopyCount() {
-  els.ctaMicrocopyCount.textContent = plainTextLength(ctaMicrocopyQuill.getText());
-}
-ctaMicrocopyQuill.on('text-change', () => {
-  updateMicrocopyCount();
-  scheduleRender();
-});
-
-// Viewport toggle (segmented control in the preview top bar)
-const viewportButtons = document.querySelectorAll('.seg-control button[data-vp]');
-const previewStage = document.getElementById('previewStage');
-wireSegControl(viewportButtons, (btn) => {
-  previewStage.classList.toggle('mobile', btn.dataset.vp === 'mobile');
-});
-
-// Preview header, left group. `.preview-header-left`'s static markup ends
-// at the viewport .seg-control plus one <span class="divider">; every
-// control after that divider is appended here at runtime, in source order:
-//   1. Test data toggle          (appendChild, below)
-//   2. dark-mode divider + client picker (insertAdjacentHTML, below)
-//   3. Dark mode toggle          (insertBefore the picker, below)
-const previewHeaderLeft = document.querySelector('.preview-header-left');
-
-// Test-data substitution toggle (preview only — never affects copied HTML).
-// Built via the shared createModuleToggle() factory (below) rather than a
-// hand-rolled switch (TASK-014 consolidation).
-//
-// One-time migration: preserve the pre-TASK-014 saved preference.
-// Old key: emailBuilder.testDataEnabled ; new factory key: emailBuilder.module.testData
-// Deliberately NOT using readStoredValue/writeStoredValue (the canonical path
-// for everything else): the read-copy-remove sequence must be guarded as one
-// unit, or a swallowed failed write would still be followed by a successful
-// removeItem and destroy the legacy value.
-try {
-  if (localStorage.getItem('emailBuilder.module.testData') === null) {
-    const legacy = localStorage.getItem('emailBuilder.testDataEnabled');
-    if (legacy !== null) {
-      localStorage.setItem('emailBuilder.module.testData', legacy);
-      localStorage.removeItem('emailBuilder.testDataEnabled');
-    }
-  }
-} catch {
-  // Storage write blocked (quota exceeded, hardened profile, extension
-  // stub) — degrade to createModuleToggle's own defaultOn value instead
-  // of aborting the rest of module init.
-}
-function onTestDataToggle(isOn) {
-  testDataEnabled = isOn;
-  scheduleRender();
-}
-const testDataToggle = createModuleToggle('testData', 'Test data', true, onTestDataToggle);
-testDataToggle.element.title = 'Substitute {{tokens}} in preview';
-previewHeaderLeft.appendChild(testDataToggle.element);
-
-// Dark-mode preview controls (IDEA-005 / TASK-021, migrated onto the shared
-// factory in TASK-030). Runtime-inserted, same as the Test data toggle above.
-//
-// The client picker is inserted BEFORE the toggle is created, and the toggle
-// element is then insertBefore'd ahead of it. That ordering is load-bearing:
-// createModuleToggle fires onChange once during construction, and
-// onDarkModeToggle reads darkClientControl — so the picker must already
-// exist in the DOM when the factory runs.
-previewHeaderLeft.insertAdjacentHTML('beforeend',
-  '<span class="divider" aria-hidden="true"></span>' +
-  '<div class="seg-control" role="group" aria-label="Dark mode client" id="darkClientControl" style="width:auto" hidden>' +
-    '<button type="button" class="active" data-dm="gmail" aria-pressed="true">Gmail</button>' +
-    '<button type="button" data-dm="outlook" aria-pressed="false">Outlook</button>' +
-    '<button type="button" data-dm="applemail" aria-pressed="false">Apple Mail</button>' +
-  '</div>'
-);
-const darkClientControl = document.getElementById('darkClientControl');
-// Titles and the caption both read DARK_MODE_CLIENT_NOTES — one source,
-// no drift. The titles are supplementary hover detail only; the caption
-// is the disclosure that actually has to work.
-for (const btn of darkClientControl.querySelectorAll('button[data-dm]')) {
-  btn.title = DARK_MODE_CLIENT_NOTES[btn.dataset.dm] || '';
-}
-
-const darkNote = document.getElementById('darkNote');
-function syncDarkNote() {
-  darkNote.hidden = !darkModeEnabled;
-  darkNote.textContent = DARK_MODE_CLIENT_NOTES[darkModeClient] || '';
-}
-
-function onDarkModeToggle(isOn) {
-  darkModeEnabled = isOn;
-  darkClientControl.hidden = !isOn;
-  previewStage.classList.toggle('dark', isOn);
-  syncDarkNote();
-  scheduleRender();
-}
-// persist = false — dark mode is a review-time convenience, not a content
-// decision; IDEA-005 locked it as non-persisting. See CODE-PATTERNS.md.
-const darkModeToggle = createModuleToggle('darkMode', 'Dark mode', false, onDarkModeToggle, false);
-darkModeToggle.element.id = 'darkModeSwitch';
-darkModeToggle.element.title = 'Simulate a dark-mode email client in the preview (preview only)';
-previewHeaderLeft.insertBefore(darkModeToggle.element, darkClientControl);
-
-wireSegControl(darkClientControl.querySelectorAll('button[data-dm]'), (btn) => {
-  darkModeClient = btn.dataset.dm;
-  syncDarkNote();
-  scheduleRender();
-});
-
-// ---------- Reusable module toggle factory ----------
-// Returns { element, isOn } — caller is responsible for DOM insertion.
-// State persists under `emailBuilder.module.<id>` in localStorage unless
-// `persist` is false, in which case the toggle is session-only: it neither
-// reads nor writes storage and always starts at `defaultOn`. The dark-mode
-// toggle is the canonical non-persisting caller (IDEA-005 locked its state
-// as non-persistent) — do NOT hand-roll a module-toggle element to dodge
-// persistence, pass persist: false. Persistence is best-effort: when the
-// storage layer throws, the read degrades to `defaultOn` and the write is a
-// silent no-op, and the toggle remains fully functional for the session
-// (see the readStoredValue helper).
-function createModuleToggle(id, label, defaultOn, onChange, persist = true) {
-  const key = `emailBuilder.module.${id}`;
-  const stored = persist ? readStoredValue(key) : null;
-  // Mirror testDataEnabled init: missing key falls back to defaultOn;
-  // explicit 'false'/'true' overrides regardless of defaultOn.
-  let state;
-  if (stored === null) {
-    state = defaultOn;
-  } else {
-    state = stored !== 'false';
-  }
-
-  // Build DOM: <span class="module-toggle" role="switch" tabindex="0">
-  //              <span class="track"></span>
-  //              label text
-  //            </span>
-  const element = document.createElement('span');
-  element.className = 'module-toggle';
-  element.setAttribute('role', 'switch');
-  element.setAttribute('tabindex', '0');
-  element.setAttribute('aria-checked', String(state));
-
-  const track = document.createElement('span');
-  track.className = 'track';
-  element.appendChild(track);
-  element.appendChild(document.createTextNode(label));
-
-  function sync() {
-    element.classList.toggle('on', state);
-    element.setAttribute('aria-checked', String(state));
-  }
-
-  function flip() {
-    state = !state;
-    if (persist) writeStoredValue(key, String(state));
-    sync();
-    onChange(state);
-  }
-
-  element.addEventListener('click', flip);
-  element.addEventListener('keydown', (e) => {
-    if (e.key === ' ' || e.key === 'Enter') {
-      e.preventDefault();
-      flip();
-    }
-  });
-
-  sync();
-  onChange(state);
-
-  return { element, isOn: () => state };
-}
-
-// CTA preview chip — re-renders on CTA text edits and template switches so the
-// dashed chip mirrors what the email button will look like.
-const ctaPreviewBtn = document.getElementById('ctaPreviewBtn');
-function updateCtaPreview() {
-  const tpl = templates[els.template.value];
-  const text = (els.ctaText.value || '').trim() || 'Click Here';
-  ctaPreviewBtn.textContent = text;
-  if (tpl && tpl.ctaBackgroundColor) ctaPreviewBtn.style.backgroundColor = tpl.ctaBackgroundColor;
-  if (tpl && tpl.ctaTextColor) ctaPreviewBtn.style.color = tpl.ctaTextColor;
-}
-els.ctaText.addEventListener('input', updateCtaPreview);
-els.template.addEventListener('change', updateCtaPreview);
-
-// Pure: which form segments show and how the body editors are labelled,
-// for a template and the two referral toggle states.
-function templateFormLayout(tpl, calloutOn, stepsOn) {
-  // Turn-down: only opening / scope / closing / Sign-off / preheader are edited; the CTA,
-  // Headline, Callout, Steps, Newsletter and Gmail Promo segments are hidden.
-  if (isTurndownLayout(tpl)) {
-    return { ctaSegHidden: true, calloutSegHidden: true, stepsSegHidden: true,
-             headlineSegHidden: true, signoffSegHidden: false,
-             bodyAboveSegHidden: false, bodyBelowSegHidden: false, newsletterSegHidden: true,
-             scopeSegHidden: false, promoSegHidden: true, recipientSegHidden: false,
-             bodyAboveTag: 'opening', bodyBelowTag: 'closing' };
-  }
-  if (isNewsletterLayout(tpl)) {
-    return { ctaSegHidden: true, calloutSegHidden: true, stepsSegHidden: true,
-             headlineSegHidden: true, signoffSegHidden: true,
-             bodyAboveSegHidden: true, bodyBelowSegHidden: true, newsletterSegHidden: false,
-             scopeSegHidden: true, promoSegHidden: false, recipientSegHidden: true,
-             bodyAboveTag: 'above CTA', bodyBelowTag: 'below CTA' };
-  }
-  if (!isReferralLayout(tpl)) {
-    // The Headline and Sign-off segments exist only for the letterhead
-    // layout; standard templates otherwise share its form.
-    return { ctaSegHidden: false, calloutSegHidden: true, stepsSegHidden: true,
-             headlineSegHidden: !isLetterheadLayout(tpl), signoffSegHidden: !isLetterheadLayout(tpl),
-             bodyAboveSegHidden: false, bodyBelowSegHidden: false, newsletterSegHidden: true,
-             scopeSegHidden: true, promoSegHidden: false, recipientSegHidden: true,
-             bodyAboveTag: 'above CTA', bodyBelowTag: 'below CTA' };
-  }
-  const avail = referralModuleAvailability(tpl.referral);
-  const shown = referralSectionsShown(tpl.referral, calloutOn, stepsOn);
-  return {
-    ctaSegHidden: true,
-    headlineSegHidden: true,
-    signoffSegHidden: true,
-    calloutSegHidden: !avail.callout,
-    stepsSegHidden: !avail.steps,
-    bodyAboveSegHidden: false,
-    newsletterSegHidden: true,
-    scopeSegHidden: true,
-    promoSegHidden: false,
-    recipientSegHidden: true,
-    bodyBelowSegHidden: !shown.callout && !shown.steps,
-    bodyAboveTag: shown.callout ? 'above callout' : shown.steps ? 'above steps' : 'above sign-off',
-    bodyBelowTag: 'above sign-off',
-  };
-}
-
-// Applies templateFormLayout to the live form. Called on template change and
-// whenever a Callout / Steps toggle flips.
-function syncTemplateFormLayout() {
-  const layout = templateFormLayout(templates[els.template.value], calloutEnabled, stepsEnabled);
-  els.ctaSeg.hidden = layout.ctaSegHidden;
-  els.headlineSeg.hidden = layout.headlineSegHidden;
-  els.signoffSeg.hidden = layout.signoffSegHidden;
-  els.calloutSeg.hidden = layout.calloutSegHidden;
-  els.stepsSeg.hidden = layout.stepsSegHidden;
-  els.bodyBelowSeg.hidden = layout.bodyBelowSegHidden;
-  els.bodyAboveSeg.hidden = layout.bodyAboveSegHidden;
-  els.newsletterSeg.hidden = layout.newsletterSegHidden;
-  els.scopeSeg.hidden = layout.scopeSegHidden;
-  els.recipientSeg.hidden = layout.recipientSegHidden;
-  els.promoSeg.hidden = layout.promoSegHidden;
-  els.bodyAboveTag.textContent = layout.bodyAboveTag;
-  els.bodyBelowTag.textContent = layout.bodyBelowTag;
-}
-
-// Referral-layout templates swap the CTA module for separate Callout and
-// Steps segments (each with its own display toggle) and relabel the body
-// editors to match where they render. Sections the template's config omits
-// are hidden. The CTA toggle's own state is left alone, so switching back to
-// a standard template restores the CTA exactly as it was.
-function applyTemplateLayout() {
-  const tpl = templates[els.template.value];
-  syncTemplateFormLayout();
-  if (isReferralLayout(tpl) && tpl.referral.defaults) seedReferralDefaults(tpl.referral.defaults);
-  if (isLetterheadLayout(tpl)) seedLetterheadDefaults(tpl.letterhead);
-  if (isTurndownLayout(tpl)) seedTurndownDefaults(tpl, turndownOnBehalf);
-  syncDestinationUi();
-}
-
-// Applies the selected template's destination (DESTINATION_UI): the preheader
-// hint, the Copy button title, and, for Moosend, hiding the Test data card and
-// its preview toggle (the preview skips test data there). Partner mode keeps
-// the Test data card and the Review-links title.
-function syncDestinationUi() {
-  const dest = templateDestination(templates[els.template.value]);
-  const ui = DESTINATION_UI[dest];
-  els.preheaderDestHint.textContent = ui.subjectHint;
-  const hideTest = !partnerMode && dest === 'moosend';
-  els.testDataSeg.hidden = hideTest;
-  testDataToggle.element.hidden = hideTest;
-  if (!partnerMode) {
-    if (ui.copyTitle) els.copyBtn.setAttribute('title', ui.copyTitle);
-    else els.copyBtn.removeAttribute('title');
-  }
-}
-
-// Seeds the Sign-off field from the template's default, only when the field
-// is empty — same policy as seedReferralDefaults, so switching templates
-// never overwrites a line the marketer has already typed.
-function seedLetterheadDefaults(l) {
-  if (!els.signoff.value.trim()) els.signoff.value = l.signoff || '';
-}
-
-// Fills only the fields that are empty, so switching templates never
-// overwrites copy the marketer has already typed.
-function seedReferralDefaults(defaults) {
-  const fill = (el, value) => { if (!el.value.trim()) el.value = value || ''; };
-  fill(els.calloutHeadline, defaults.calloutHeadline);
-  fill(els.calloutBody, defaults.calloutBody);
-  fill(els.calloutNote, defaults.calloutNote);
-  els.referralSteps.forEach((el, i) => fill(el, (defaults.steps || [])[i]));
-}
-// Seeds the turn-down copy from the current variant's defaults (turndownVariantDefaults).
-// Policy matches seedLetterheadDefaults: fill only what is empty, so a template switch never
-// overwrites typed copy. The exceptions are copy that is still exactly what the last seed or
-// Recipient flip wrote (turndownSeededHtml; another firm's default wording), and a Sign-off
-// that still holds some template's seeded default (e.g. "Sincerely," from LR v2).
-function seedTurndownDefaults(tpl, onBehalf = false) {
-  const t = tpl.turndown;
-  const d = turndownVariantDefaults(tpl, onBehalf);
-  [[bodyAboveQuill, d.openingHtml], [turndownScopeQuill, d.scopeHtml], [bodyBelowQuill, d.closingHtml]].forEach(([q, html]) => {
-    if (!hasRichHtml(q.root.innerHTML) || q.root.innerHTML === turndownSeededHtml.get(q)) setTurndownEditorHtml(q, html);
-  });
-  const cur = els.signoff.value.trim();
-  const known = Object.values(templates).map(x => x.letterhead && x.letterhead.signoff).filter(Boolean);
-  if (!cur || (known.includes(cur) && cur !== tpl.letterhead.signoff)) els.signoff.value = tpl.letterhead.signoff || '';
-  if (!els.preheader.value.trim()) {
-    els.preheader.value = t.preheader || '';
-    els.preheaderCount.textContent = els.preheader.value.length;
-  }
-}
-els.template.addEventListener('change', applyTemplateLayout);
-
-// Newsletter block editor. The form is a pure function of newsletterBlocks:
-// structural changes rebuild every card; text edits write props in place.
-const nlEditors = new Map();
-let nlIdSeq = 0;
-function nlNextId() { return 'b' + (++nlIdSeq); }
-
-function teardownNewsletterEditors() {
-  for (const list of nlEditors.values()) {
-    for (const q of list) { if (ownerEditor === q) closeLinkModal(); }
-  }
-  nlEditors.clear();
-}
-
-function renderNewsletterBlockForms() {
-  teardownNewsletterEditors();
-  els.nlBlocks.textContent = '';
-  newsletterBlocks.forEach((block, i) => {
-    els.nlBlocks.appendChild(buildNewsletterBlockCard(block, i, newsletterBlocks.length));
-  });
-  els.nlBlocksEmpty.hidden = newsletterBlocks.length > 0;
-}
-
-function buildNewsletterBlockCard(block, index, total) {
-  const def = NEWSLETTER_BLOCK_TYPES[block.type];
-  const card = document.createElement('div');
-  card.className = 'nl-block-card';
-  card.dataset.blockId = block.id;
-  const head = document.createElement('div');
-  head.className = 'nl-block-head';
-  const title = document.createElement('span');
-  title.className = 'nl-block-title';
-  title.textContent = `${index + 1}. ${def.label}`;
-  head.appendChild(title);
-  const actions = document.createElement('div');
-  actions.className = 'nl-block-actions';
-  const n = index + 1;
-  [
-    ['up', 'Move up', `Move section ${n} up`, index === 0],
-    ['down', 'Move down', `Move section ${n} down`, index === total - 1],
-    ['duplicate', 'Duplicate', `Duplicate section ${n}`, false],
-    ['remove', 'Remove', `Remove section ${n}`, false],
-  ].forEach(([action, text, aria, disabled]) => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.dataset.nlAction = action;
-    b.textContent = text;
-    b.setAttribute('aria-label', aria);
-    b.disabled = disabled;
-    actions.appendChild(b);
-  });
-  head.appendChild(actions);
-  card.appendChild(head);
-
-  const editors = [];
-  def.fields.forEach(f => {
-    if (f.showWhen && !f.showWhen(block.props)) return;
-    const id = `nl-${block.id}-${f.key}`;
-    const field = document.createElement('div');
-    field.className = 'field';
-    const label = document.createElement('label');
-    label.id = id + '-label';
-    label.textContent = f.label;
-    field.appendChild(label);
-    if (f.kind === 'rich') {
-      const host = document.createElement('div');
-      host.className = 'rich-editor-wrap';
-      field.appendChild(host);
-      const q = createRichEditor(host, { html: block.props[f.key], placeholder: f.placeholder, labelledBy: label.id });
-      block.props[f.key] = q.root.innerHTML;
-      q.on('text-change', () => { block.props[f.key] = q.root.innerHTML; scheduleRender(); });
-      editors.push(q);
-    } else if (f.kind === 'select') {
-      label.htmlFor = id;
-      const sel = document.createElement('select');
-      sel.id = id;
-      (f.options || []).forEach(([value, text]) => {
-        const o = document.createElement('option');
-        o.value = value;
-        o.textContent = text;
-        sel.appendChild(o);
-      });
-      sel.value = block.props[f.key];
-      sel.addEventListener('change', () => {
-        block.props[f.key] = sel.value;
-        renderNewsletterBlockForms();
-        scheduleRender();
-        const again = document.getElementById(id);
-        if (again) again.focus();
-      });
-      field.appendChild(sel);
-    } else {
-      label.htmlFor = id;
-      const input = document.createElement('input');
-      input.type = 'text';
-      input.id = id;
-      input.value = block.props[f.key] ?? '';
-      if (f.placeholder) input.placeholder = f.placeholder;
-      input.addEventListener('input', () => { block.props[f.key] = input.value; scheduleRender(); });
-      field.appendChild(input);
-    }
-    if (f.hint) {
-      const h = document.createElement('div');
-      h.className = 'hint';
-      h.textContent = f.hint;
-      field.appendChild(h);
-    }
-    card.appendChild(field);
-  });
-  if (editors.length) nlEditors.set(block.id, editors);
-  return card;
-}
-
-function nlFindIndex(id) { return newsletterBlocks.findIndex(b => b.id === id); }
-
-function moveNewsletterBlock(id, delta) {
-  const i = nlFindIndex(id);
-  if (i < 0) return;
-  newsletterBlocks = nlMoveBlock(newsletterBlocks, i, delta);
-  renderNewsletterBlockForms();
-  scheduleRender();
-  const card = els.nlBlocks.querySelector(`[data-block-id="${id}"]`);
-  if (!card) return;
-  const same = card.querySelector(`[data-nl-action="${delta < 0 ? 'up' : 'down'}"]`);
-  const other = card.querySelector(`[data-nl-action="${delta < 0 ? 'down' : 'up'}"]`);
-  const target = same && !same.disabled ? same : other;
-  if (target) target.focus();
-}
-
-function duplicateNewsletterBlock(id) {
-  const i = nlFindIndex(id);
-  if (i < 0) return;
-  newsletterBlocks = nlDuplicateBlock(newsletterBlocks, i, nlNextId());
-  renderNewsletterBlockForms();
-  scheduleRender();
-}
-
-function removeNewsletterBlock(id) {
-  const i = nlFindIndex(id);
-  if (i < 0) return;
-  newsletterBlocks = nlRemoveBlock(newsletterBlocks, i);
-  renderNewsletterBlockForms();
-  scheduleRender();
-}
-
-function addNewsletterBlock(type) {
-  if (!NEWSLETTER_BLOCK_TYPES[type]) return;
-  const block = nlCreateBlock(type, nlNextId());
-  newsletterBlocks = newsletterBlocks.concat([block]);
-  renderNewsletterBlockForms();
-  const card = els.nlBlocks.querySelector(`[data-block-id="${block.id}"]`);
-  if (card) {
-    card.scrollIntoView({ block: 'nearest' });
-    const first = card.querySelector('.field > input, .field > select, .ql-editor');
-    if (first) first.focus();
-  }
-  scheduleRender();
-}
-
-function populateNewsletterAddPicker() {
-  els.nlAddType.textContent = '';
-  Object.entries(NEWSLETTER_BLOCK_TYPES).forEach(([key, def]) => {
-    const o = document.createElement('option');
-    o.value = key;
-    o.textContent = def.label;
-    els.nlAddType.appendChild(o);
-  });
-}
-
-els.nlBlocks.addEventListener('click', (e) => {
-  const btn = e.target.closest('[data-nl-action]');
-  const card = btn && btn.closest('[data-block-id]');
-  if (!btn || !card || btn.disabled) return;
-  const id = card.dataset.blockId;
-  const action = btn.dataset.nlAction;
-  if (action === 'up') moveNewsletterBlock(id, -1);
-  else if (action === 'down') moveNewsletterBlock(id, 1);
-  else if (action === 'duplicate') duplicateNewsletterBlock(id);
-  else if (action === 'remove') removeNewsletterBlock(id);
-});
-els.nlAddBtn.addEventListener('click', () => addNewsletterBlock(els.nlAddType.value));
-
-// Replaces template, preheader, wrapper fields and the whole block list from
-// a parsed draft. No confirm in here: the caller decides. The rich HTML from
-// the file is untrusted and is cleaned only by the editor mount inside
-// renderNewsletterBlockForms, so never render before that call. Ids are
-// regenerated; the file's are never used.
-function applyNewsletterDraft(draft) {
-  els.template.value = draft.templateKey;
-  els.template.dispatchEvent(new Event('change'));
-  els.preheader.value = draft.preheader;
-  els.preheaderCount.textContent = els.preheader.value.length;
-  els.nlIssueLabel.value = draft.wrapper.issueLabel;
-  els.nlSpanishUrl.value = draft.wrapper.spanishUrl;
-  newsletterBlocks = draft.blocks.map(b => ({ id: nlNextId(), type: b.type, props: { ...b.props } }));
-  renderNewsletterBlockForms();
-  render();
-}
-
-const NL_DRAFT_STATUS_DEFAULT = els.nlDraftStatus.textContent;
-
-function nlLocalDateStamp() {
-  const d = new Date();
-  const p = n => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-}
-
-els.nlDraftSave.addEventListener('click', () => {
-  const text = serializeNewsletterDraft({
-    templateKey: els.template.value,
-    preheader: els.preheader.value.trim(),
-    issueLabel: els.nlIssueLabel.value.trim(),
-    spanishUrl: els.nlSpanishUrl.value.trim(),
-    blocks: newsletterBlocks,
-  });
-  const name = `newsletter-draft-${els.template.value}-${nlLocalDateStamp()}.json`;
-  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 0);
-  els.nlDraftStatus.textContent = `Saved ${name}.`;
-});
-
-els.nlDraftFile.addEventListener('change', () => {
-  const file = els.nlDraftFile.files && els.nlDraftFile.files[0];
-  if (!file) return;
-  if (file.size > NEWSLETTER_DRAFT_MAX_BYTES) {
-    els.nlDraftStatus.textContent = humanizeDraftError('too-large');
-    els.nlDraftFile.value = '';
-    return;
-  }
-  const reader = new FileReader();
-  reader.onerror = () => {
-    els.nlDraftStatus.textContent = humanizeDraftError('file-read-failed');
-    els.nlDraftFile.value = '';
-  };
-  reader.onload = () => {
-    const r = parseNewsletterDraft(String(reader.result || ''));
-    if (!r.ok) {
-      els.nlDraftStatus.textContent = humanizeDraftError(r.code, r.detail);
-    } else if (newsletterBlocks.length && !window.confirm('Load this draft? It replaces the current sections, preheader, issue label and Spanish link.')) {
-      // Cancelled: nothing changes.
-    } else {
-      applyNewsletterDraft(r.draft);
-      els.nlDraftStatus.textContent = `Loaded ${file.name} (${r.draft.blocks.length} section${r.draft.blocks.length === 1 ? '' : 's'}).`;
-    }
-    els.nlDraftFile.value = '';
-  };
-  reader.readAsText(file);
-});
-
-// CTA module toggle — collapses the CTA fields and omits mj-button when OFF.
-// Module-scope so buildMjml() can read ctaToggle.isOn().
-function onCtaToggle(isOn) {
-  els.ctaBody.classList.toggle('collapsed', !isOn);
-  scheduleRender();
-}
-const ctaToggle = createModuleToggle('cta', 'Call to action', true, onCtaToggle);
-document.querySelector('.seg-cta .seg-head').appendChild(ctaToggle.element);
-
-// Promo module toggle — collapses the Gmail Promo Tab fields when OFF.
-// Module-scope so TASK-017 and TASK-018 can read promoToggle.isOn().
-function onPromoToggle(isOn) {
-  els.promoBody.classList.toggle('collapsed', !isOn);
-  scheduleRender();
-}
-const promoToggle = createModuleToggle('promo', 'Gmail Promo Tab', false, onPromoToggle);
-document.querySelector('.seg-promo .seg-head').appendChild(promoToggle.element);
-
-// Referral Callout / Steps display toggles — collapse their fields and drop
-// the section from the email when OFF (persisted under emailBuilder.module.*).
-// calloutEnabled / stepsEnabled mirror the toggle state (like testDataEnabled
-// and darkModeEnabled): createModuleToggle fires onChange during construction,
-// before the other toggle's const exists, so the shared form sync cannot read
-// calloutToggle/stepsToggle directly. Both must be declared before either toggle.
-let calloutEnabled = true;
-let stepsEnabled = true;
-function onCalloutToggle(isOn) {
-  calloutEnabled = isOn;
-  els.calloutSegBody.classList.toggle('collapsed', !isOn);
-  syncTemplateFormLayout();
-  scheduleRender();
-}
-const calloutToggle = createModuleToggle('callout', 'Callout', true, onCalloutToggle);
-document.querySelector('#calloutSeg .seg-head').appendChild(calloutToggle.element);
-function onStepsToggle(isOn) {
-  stepsEnabled = isOn;
-  els.stepsSegBody.classList.toggle('collapsed', !isOn);
-  syncTemplateFormLayout();
-  scheduleRender();
-}
-const stepsToggle = createModuleToggle('steps', 'Steps', true, onStepsToggle);
-document.querySelector('#stepsSeg .seg-head').appendChild(stepsToggle.element);
-
-// Turn-down Recipient toggle (A self / B on behalf). Non-persisting by decision (persist=false):
-// the variant resets to A on every load and nothing is written to localStorage. The
-// construction-time onChange call has changed === false, so it never overwrites copy; a real
-// flip always replaces opening, scope and closing with the new variant's defaults.
-function onRecipientToggle(isOn) {
-  const changed = isOn !== turndownOnBehalf;
-  turndownOnBehalf = isOn;
-  const tpl = templates[els.template.value];
-  if (changed && isTurndownLayout(tpl)) applyTurndownVariantDefaults(tpl, isOn);
-  scheduleRender();
-}
-const recipientToggle = createModuleToggle('turndownOnBehalf', 'On behalf of someone else', false, onRecipientToggle, false);
-document.querySelector('#recipientSeg .seg-head').appendChild(recipientToggle.element);
-
-// clearPromoFields — empties the three promo inputs on every load.
-// Toggle state (localStorage) is intentionally NOT touched — only field values reset.
-function clearPromoFields() {
-  els.promoHeadline.value = '';
-  els.promoImageUrl.value = '';
-  els.promoUrl.value = '';
-}
-
-// Copy validation
-function hasRichContent(quill) {
-  return hasRichHtml(quill.root.innerHTML);
-}
-
-function isValidPhone(value) {
-  if (!value) return false;
-  // Allow only phone-appropriate chars (digits, spaces, dashes, dots, parens, optional leading +)
-  if (!/^\+?[\d\s().\-]+$/.test(value)) return false;
-  // 7–15 digits covers US local through international E.164 length.
-  const digits = value.replace(/\D/g, '');
-  return digits.length >= 7 && digits.length <= 15;
-}
-
-function isHttpsUrl(value) {
-  return typeof value === 'string' && /^https:\/\//i.test(value.trim());
-}
-// Returns { missing: string[], formatErrors: string[] } — pure, testable.
-function validatePromoFields({ headline, imageUrl, url }) {
-  const missing = [];
-  const formatErrors = [];
-  if (!headline || !headline.trim()) missing.push('promo headline');
-  if (!imageUrl || !imageUrl.trim()) missing.push('promo image URL');
-  else if (!isHttpsUrl(imageUrl)) formatErrors.push('promo image URL must start with https://');
-  if (!url || !url.trim()) missing.push('promo destination URL');
-  else if (!isHttpsUrl(url)) formatErrors.push('promo destination URL must start with https://');
-  return { missing, formatErrors };
-}
-
-// Invalid-field highlighting
-const bodyAboveWrap = document.getElementById('bodyAbove').closest('.rich-editor-wrap');
-const invalidEls = new Set();
-function markInvalid(el) {
-  if (!el) return;
-  el.classList.add('invalid');
-  invalidEls.add(el);
-}
-function clearAllInvalid() {
-  invalidEls.forEach(el => el.classList.remove('invalid'));
-  invalidEls.clear();
-}
-// Clear a field's invalid state the moment the user starts fixing it.
-els.ctaText.addEventListener('input', () => {
-  els.ctaText.classList.remove('invalid');
-  invalidEls.delete(els.ctaText);
-});
-els.ctaDestination.addEventListener('input', () => {
-  els.ctaDestination.classList.remove('invalid');
-  invalidEls.delete(els.ctaDestination);
-});
-els.promoHeadline.addEventListener('input', () => {
-  els.promoHeadline.classList.remove('invalid');
-  invalidEls.delete(els.promoHeadline);
-});
-els.promoImageUrl.addEventListener('input', () => {
-  els.promoImageUrl.classList.remove('invalid');
-  invalidEls.delete(els.promoImageUrl);
-});
-els.promoUrl.addEventListener('input', () => {
-  els.promoUrl.classList.remove('invalid');
-  invalidEls.delete(els.promoUrl);
-});
-[els.calloutHeadline, els.calloutBody, ...els.referralSteps].forEach(el => {
-  el.addEventListener('input', () => {
-    el.classList.remove('invalid');
-    invalidEls.delete(el);
-  });
-});
-bodyAboveQuill.on('text-change', () => {
-  bodyAboveWrap.classList.remove('invalid');
-  invalidEls.delete(bodyAboveWrap);
-});
-
-const copyErrorEl = document.getElementById('copyError');
-let copyErrorTimer;
-function showCopyError(msg) {
-  clearTimeout(copyErrorTimer);
-  copyErrorEl.textContent = msg;
-  copyErrorEl.classList.add('visible');
-  els.copyBtn.classList.remove('error');
-  // Force reflow so the shake re-triggers on repeated clicks.
-  void els.copyBtn.offsetWidth;
-  els.copyBtn.classList.add('error');
-  copyErrorTimer = setTimeout(() => {
-    copyErrorEl.classList.remove('visible');
-    els.copyBtn.classList.remove('error');
-    clearAllInvalid();
-  }, 4000);
-}
-
-els.copyBtn.addEventListener('click', async () => {
-  // Partner mode: the report gates the copy; only its own Copy button writes to the clipboard.
-  if (partnerMode) { openLinkReport(); return; }
-  const result = await runCopyAction();
-  if (result === 'copied') flashCopyButton(els.copyBtn, 'Copied', 'copied');
-  else if (result === 'copy-failed') flashCopyButton(els.copyBtn, 'Copy failed', null);
-  // 'validation-failed' is already surfaced by showCopyError + field highlights
-});
-
-// Returns: 'copied' | 'validation-failed' | 'copy-failed' | 'no-html'
-// Shared by the main Copy HTML button and the modal's Copy button.
-async function runCopyAction() {
-  clearAllInvalid();
-  if (partnerMode) return runPartnerCopyAction();
-  const newsletter = isNewsletterLayout(templates[els.template.value]);
-  const turndown = isTurndownLayout(templates[els.template.value]);
-  const missing = [];
-  if (!newsletter && !hasRichContent(bodyAboveQuill)) {
-    missing.push(turndown ? 'opening copy' : 'body copy');
-    markInvalid(bodyAboveWrap);
-  }
-
-  // Referral layouts have no CTA button, so the (hidden) CTA fields are not
-  // validated; callout headline/body and all four steps are required only when
-  // that section renders (available and switched on).
-  const referral = isReferralLayout(templates[els.template.value]);
-  if (referral) {
-    const shownSections = referralSectionsShown(templates[els.template.value].referral, calloutEnabled, stepsEnabled);
-    if (shownSections.callout) {
-      if (!els.calloutHeadline.value.trim()) {
-        missing.push('callout headline');
-        markInvalid(els.calloutHeadline);
-      }
-      if (!els.calloutBody.value.trim()) {
-        missing.push('callout body');
-        markInvalid(els.calloutBody);
-      }
-    }
-    if (shownSections.steps) {
-      els.referralSteps.forEach((el, i) => {
-        if (!el.value.trim()) {
-          missing.push(`step ${i + 1}`);
-          markInvalid(el);
-        }
-      });
-    }
-  }
-
-  const ctaOn = !referral && !newsletter && !turndown && ctaToggle.isOn();
-  let phoneFormatError = false;
-  if (ctaOn) {
-    if (!els.ctaText.value.trim()) {
-      missing.push('CTA text');
-      markInvalid(els.ctaText);
-    }
-
-    if (getCtaType() === 'phone') {
-      const ctaDest = els.ctaDestination.value.trim();
-      if (!ctaDest) {
-        missing.push('phone number');
-        markInvalid(els.ctaDestination);
-      } else if (!isValidPhone(ctaDest)) {
-        phoneFormatError = true;
-        markInvalid(els.ctaDestination);
-      }
-    }
-  }
-
-  let promoFormatError = false;
-  let promoFormatMessage = '';
-  if (promoToggle.isOn() && !turndown) {
-    const promoResult = validatePromoFields({
-      headline: els.promoHeadline.value,
-      imageUrl: els.promoImageUrl.value,
-      url: els.promoUrl.value,
-    });
-    const fieldMap = {
-      'promo headline': els.promoHeadline,
-      'promo image URL': els.promoImageUrl,
-      'promo destination URL': els.promoUrl,
-    };
-    for (const label of promoResult.missing) {
-      missing.push(label);
-      markInvalid(fieldMap[label]);
-    }
-    if (promoResult.formatErrors.length) {
-      promoFormatError = true;
-      promoFormatMessage = promoResult.formatErrors[0];
-      // Mark every offending field invalid, even though only the first
-      // message is shown — mirrors the missing[] loop above.
-      for (const err of promoResult.formatErrors) {
-        if (err.startsWith('promo image URL')) markInvalid(els.promoImageUrl);
-        else markInvalid(els.promoUrl);
-      }
-    }
-  }
-
-  if (missing.length) {
-    showCopyError(`Add ${missing.join(' and ')}`);
-    return 'validation-failed';
-  }
-  if (phoneFormatError) {
-    showCopyError('Check phone number format');
-    return 'validation-failed';
-  }
-  if (promoFormatError) {
-    showCopyError(promoFormatMessage);
-    return 'validation-failed';
-  }
-
-  if (!lastHtml) { render(); if (!lastHtml) return 'no-html'; }
-
-  return copyTextToClipboard(lastHtml);
-}
-
-// Returns: 'copied' | 'copy-failed'. Shared by the template and partner copy paths.
-async function copyTextToClipboard(text) {
-  try {
-    await navigator.clipboard.writeText(text);
-    return 'copied';
-  } catch {
-    // Fallback for non-secure contexts (e.g. file:// in some browsers)
-    const ta = document.createElement('textarea');
-    ta.value = text;
-    ta.style.position = 'fixed';
-    ta.style.opacity = '0';
-    document.body.appendChild(ta);
-    ta.select();
-    let ok = false;
-    try { ok = document.execCommand('copy'); } catch {}
-    document.body.removeChild(ta);
-    return ok ? 'copied' : 'copy-failed';
-  }
-}
-
-// Partner-mode copy: exports exactly lastHtml (the partner output), no template validation.
-// Shared copy gate for partner mode: true when the source is non-empty and the
-// render produced output plus a partner result (lastPartnerResult is assigned
-// before lastHtml, so a non-empty lastHtml implies it is set).
-function validatePartnerCopy() {
-  if (!els.partnerSource.value.trim()) {
-    markInvalid(els.partnerSource);
-    showCopyError('Paste or upload the partner newsletter');
-    return false;
-  }
-  render();
-  if (!lastHtml || !lastPartnerResult) {
-    showCopyError('Can\u2019t copy yet \u2014 see the message above the preview');
-    return false;
-  }
-  return true;
-}
-async function runPartnerCopyAction() {
-  if (!validatePartnerCopy()) return 'validation-failed';
-  return copyTextToClipboard(lastHtml);
-}
-
-function flashCopyButton(btn, label, cls) {
-  // Buttons may contain an inline <svg> icon plus a <span class="label">. Update
-  // the label span if present (preserves the icon); otherwise fall back to
-  // textContent for plain-text buttons (e.g. the modal's Copy button).
-  const labelEl = btn.querySelector('.label');
-  const original = labelEl ? labelEl.textContent : 'Copy HTML';
-  if (labelEl) labelEl.textContent = label;
-  else btn.textContent = label;
-  if (cls) btn.classList.add(cls);
-  setTimeout(() => {
-    if (labelEl) labelEl.textContent = original;
-    else btn.textContent = original;
-    if (cls) btn.classList.remove(cls);
-  }, 1500);
-}
-
-// --- Raw HTML inspection modal ---
-const htmlModal = document.getElementById('htmlModal');
-const htmlModalClose = document.getElementById('htmlModalClose');
-const rawHtmlEl = document.getElementById('rawHtml');
-const htmlMeta = document.getElementById('htmlMeta');
-const viewHtmlBtn = document.getElementById('viewHtmlBtn');
-const copyFromModal = document.getElementById('copyFromModal');
-
-function openHtmlModal() {
-  const html = lastHtml || '';
-  rawHtmlEl.value = html;
-  const kb = (new Blob([html]).size / 1024).toFixed(1);
-  const lines = html ? html.split('\n').length : 0;
-  htmlMeta.textContent = `${kb} KB · ${html.length.toLocaleString()} chars · ${lines.toLocaleString()} lines`;
-  htmlModal.classList.add('visible');
-  setTimeout(() => { rawHtmlEl.focus(); rawHtmlEl.setSelectionRange(0, 0); }, 50);
-}
-function closeHtmlModal() {
-  htmlModal.classList.remove('visible');
-}
-// --- Link report (partner mode) ---
-// Copy HTML in partner mode opens this instead of copying; #linkReportCopy is
-// the only control that calls runCopyAction() for a partner newsletter.
-const linkReportModal = document.getElementById('linkReportModal');
-const linkReportBody = document.getElementById('linkReportBody');
-const linkReportMeta = document.getElementById('linkReportMeta');
-const linkReportCopy = document.getElementById('linkReportCopy');
-
-function openLinkReport() {
-  clearAllInvalid();
-  if (!validatePartnerCopy()) return;
-  const rep = buildLinkReportHtml(lastPartnerResult.links, lastPartnerResult.lint);
-  linkReportBody.innerHTML = rep.html;
-  linkReportMeta.textContent = rep.summary;
-  linkReportModal.classList.add('visible');
-  setTimeout(() => linkReportCopy.focus(), 50);
-}
-function closeLinkReport() {
-  linkReportModal.classList.remove('visible');
-}
-document.getElementById('linkReportClose').addEventListener('click', closeLinkReport);
-document.getElementById('linkReportCancel').addEventListener('click', closeLinkReport);
-linkReportModal.addEventListener('click', (e) => {
-  if (e.target === linkReportModal) closeLinkReport();
-});
-linkReportCopy.addEventListener('click', async () => {
-  const result = await runCopyAction();
-  if (result === 'copied') flashCopyButton(linkReportCopy, 'Copied', 'copied');
-  else if (result === 'copy-failed') flashCopyButton(linkReportCopy, 'Copy failed', null);
-  else closeLinkReport();
-});
-
-viewHtmlBtn.addEventListener('click', openHtmlModal);
-htmlModalClose.addEventListener('click', closeHtmlModal);
-htmlModal.addEventListener('click', (e) => {
-  if (e.target === htmlModal) closeHtmlModal();
-});
-document.addEventListener('keydown', (e) => {
-  if (e.ctrlKey && e.shiftKey && (e.key === 'T' || e.key === 't')) {
-    e.preventDefault();
-    const panel = document.getElementById('testHarness');
-    if (panel.classList.contains('visible')) {
-      panel.classList.remove('visible');
-    } else {
-      renderTestHarness();
-      panel.classList.add('visible');
-      // renderTestHarness() runs before .visible is added, so #testHarnessClose
-      // is inside a display:none subtree until this point — focus() only takes
-      // effect once the panel is actually visible. Without this, focus is left
-      // wherever it was (often the hidden CTA microcopy Quill editor, via the
-      // MICROCOPY_DOM_GUARDS link-handler guard) and a stray keystroke types
-      // into the compiled email behind the overlay.
-      document.getElementById('testHarnessClose').focus();
-    }
-    return;
-  }
-  if (e.key === 'Escape') {
-    if (linkModal.classList.contains('visible')) { closeLinkModal(); }
-    else if (linkReportModal.classList.contains('visible')) { closeLinkReport(); }
-    else if (htmlModal.classList.contains('visible')) { closeHtmlModal(); }
-    // #testHarness is a dev-only overlay (Ctrl+Shift+T) that never stacks with
-    // linkModal, linkReportModal or htmlModal, so handling it last in this else
-    // chain is intentional.
-    else {
-      const harness = document.getElementById('testHarness');
-      if (harness.classList.contains('visible')) { harness.classList.remove('visible'); }
-    }
-  }
-});
-document.getElementById('testHarnessClose').addEventListener('click', () => {
-  document.getElementById('testHarness').classList.remove('visible');
-});
-const testHarnessEl = document.getElementById('testHarness');
-testHarnessEl.addEventListener('click', (e) => {
-  if (e.target === testHarnessEl) testHarnessEl.classList.remove('visible');
-});
-copyFromModal.addEventListener('click', async () => {
-  if (partnerMode) { closeHtmlModal(); openLinkReport(); return; }
-  const result = await runCopyAction();
-  if (result === 'copied') flashCopyButton(copyFromModal, 'Copied', 'copied');
-  else if (result === 'copy-failed') flashCopyButton(copyFromModal, 'Copy failed', null);
-  else if (result === 'validation-failed') closeHtmlModal();
-});
-
-loadTestData();
-autoSizeTestData();
-updateCtaPreview();
-populateNewsletterAddPicker();
-applyTemplateLayout();
-updateMicrocopyCount();
-clearPromoFields();
-render();
 </script>
 </body>
 </html>
