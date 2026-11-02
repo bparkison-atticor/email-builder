@@ -2102,8 +2102,8 @@ const templates = {
   lernerRoweTurnDown: {
     name: "Lerner & Rowe (LR) - ENG - Turn Down",
     layout: 'turndown',
-    // Chrome (header, rules, sign-off, footer) is duplicated from the LR v2 letterhead; the summary
-    // panel and default copy come from `turndown`. No CTA renders; the cta* keys keep shape parity.
+    // Chrome (header, rules, sign-off, footer) is shared with the LR v2 letterhead through the
+    // buildLetterhead* helpers; the summary panel and default copy come from `turndown`. No CTA renders; the cta* keys keep shape parity.
     ctaBackgroundColor: "#FFF200",
     ctaTextColor: "#000000",
     ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
@@ -4691,7 +4691,6 @@ function buildLetterheadMjml(tpl, content) {
     ? `          <mj-text padding="0 0 20px 0" font-family="${LETTERHEAD_SERIF}" font-size="30px" font-weight="400" line-height="1.25" color="${c.ink}">${escapeHtml(content.headline)}</mj-text>\n`
     : '';
 
-
   return `<mjml>
   <mj-head>
     ${buildMjmlHeadPreamble(content.preheader, content.promoJsonLd)}
@@ -4756,7 +4755,6 @@ function buildLetterheadSMMjml(tpl, content) {
   const headline = content.headline
     ? `          <mj-text padding="0 0 20px 0" font-family="${LETTERHEAD_SERIF}" font-size="30px" font-weight="400" line-height="1.25" color="${c.ink}">${escapeHtml(content.headline)}</mj-text>\n`
     : '';
-
 
   return `<mjml>
   <mj-head>
@@ -4826,8 +4824,10 @@ function buildLetterheadBadgeRow(tpl) {
 }
 
 // --- Turn-down layout (templates with layout: 'turndown') ---
-// Letterhead-family chrome (duplicated from buildLetterheadMjml on purpose, so L&R v2 output
-// can never change) with the body split into opening copy, a summary panel and closing copy.
+// Letterhead-family chrome is shared with the letterhead builders through
+// buildLetterheadTopSections / buildLetterheadSignature / LETTERHEAD_PAD_RULE (byte-identity is
+// guarded by the golden snapshots), with the body split into opening copy, a summary panel and
+// closing copy.
 // Every panel colour, font, label, row and default copy string comes from tpl.turndown.
 function isTurndownLayout(tpl) {
   return !!tpl && tpl.layout === 'turndown';
