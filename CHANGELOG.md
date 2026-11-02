@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-11-02 — Refactor: pure code split into ES modules
+
+### Changed
+- No output change: the golden check is clean for all 87 cases and the Ctrl+Shift+T harness is green (total 548, pass 548, fail 0, skip 0).
+- Eight new modules hold every top-level binding that touches no app DOM element, Quill instance, toggle or module-scope `let`: `js/helpers.js`, `js/compile.js`, `js/preview.js`, `js/partner.js`, `js/layouts/referral.js`, `js/layouts/letterhead.js`, `js/layouts/turndown.js` and `js/layouts/newsletter.js`. Code moved verbatim apart from `export` and `import`; the inline script imports what it uses. Imports run one way: helpers, then compile, then the layouts, with `turndown.js` the only layout importing another (`letterhead.js`); `partner.js` also imports `referral.js`.
+- `PassthroughLink.sanitize` now delegates to a new pure `sanitizeLinkUrl` in `js/helpers.js` (with `LINK_SCHEME_ALLOWLIST`), so `nlHref` no longer reads the Quill-bound class. Same results for every input.
+- Imported bindings are read-only, so `buildPartnerNewsletter` and `withPreviewLinkHandler` (which the copy-gate harness rows stub by reassignment) are imported under `...Module` aliases and re-declared as `let` in `index.html`.
+- Section 16: `PRODUCTION_SOURCE_FLOOR` is now 11; the crawl row lists `index.html`, `css/styles.css`, `js/templates.js` and the eight new files.
+- Docs: CODE-PATTERNS.md Location lines name the new files and gain a "Module layering" bullet; ARCHITECTURE.md Major Components name the module for each moved component; the CLAUDE.md `humanizeTemplateError` convention points at `js/helpers.js`.
+
 ## 2026-11-02 — Refactor: stylesheet and brand configs extracted
 
 ### Changed

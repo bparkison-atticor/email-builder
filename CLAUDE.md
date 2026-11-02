@@ -19,7 +19,7 @@ Email Builder is a browser app (`index.html` plus `css/styles.css` and native ES
 
 - `index.html` — page markup plus the main `<script type="module">`
 - `css/styles.css` — the app's styles (linked from `index.html`)
-- `js/` — ES modules imported by `index.html` (`js/templates.js` holds the brand configs); see ARCHITECTURE.md for the module map
+- `js/` — ES modules imported by `index.html` (`js/templates.js` holds the brand configs; `js/helpers.js`, `js/compile.js`, `js/preview.js`, `js/partner.js` and `js/layouts/*.js` hold the pure code); see ARCHITECTURE.md for the module map
 - `Email Builder.bat` — Windows launcher: starts the local HTTP server and opens the browser
 - `EmailBuilder-Mac/` — zip-and-go Mac bundle (`Email Builder.command` launcher + snapshot copy of `index.html`); the snapshot must be manually refreshed from the root `index.html` before zipping
 - `fixtures/` — sample partner newsletter files fetched by the Ctrl+Shift+T harness (not shipped in the Mac bundle)
@@ -34,7 +34,7 @@ Email Builder is a browser app (`index.html` plus `css/styles.css` and native ES
 
 ## Conventions
 
-- **Library errors must be humanized before display.** Never show raw exception messages from Handlebars, MJML, or other CDN libraries to the user. Use a named function (following the `humanizeTemplateError` pattern in `index.html` — grep `function humanizeTemplateError`) that pattern-matches known error shapes and returns plain-English action-oriented messages. Line numbers that refer to compiled HTML the marketer never sees must be stripped. Compiler tokens (`CLOSE_BLOCK`, `EOF`, `ID`) must be translated to concrete instructions.
+- **Library errors must be humanized before display.** Never show raw exception messages from Handlebars, MJML, or other CDN libraries to the user. Use a named function (following the `humanizeTemplateError` pattern in `js/helpers.js` — grep `function humanizeTemplateError`) that pattern-matches known error shapes and returns plain-English action-oriented messages. Line numbers that refer to compiled HTML the marketer never sees must be stripped. Compiler tokens (`CLOSE_BLOCK`, `EOF`, `ID`) must be translated to concrete instructions.
 
 - **Behavior changes ship with their docs, in the same commit.** If a change alters a shared helper's signature, adds or removes a UI control, or changes what reads/writes `localStorage`, it must also add a dated CHANGELOG.md entry and correct the affected ARCHITECTURE.md bullet (*Major Components / Layers* or *Data Model*). The Ctrl+Shift+T anchor-drift guard will not catch stale prose — see "Documentation Conventions" in [CODE-PATTERNS.md](CODE-PATTERNS.md).
 
