@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-11-02 — Refactor: dead code, layout-derived CTA/Promo gates, harness block regrouped
+
+### Changed
+- No output change: the golden check is clean for all 87 cases and the Ctrl+Shift+T harness is green (total 547, pass 547, fail 0, skip 0; the one extra row is the new `function quillSearchText` doc anchor).
+- Dead code removed: `NL_DRAFT_STATUS_DEFAULT` (one reference, its declaration). The scan found no other unreferenced top-level binding; the three fixture tables are referenced only from the harness and were kept.
+- `render()` and `runCopyAction()` derive Promo and CTA applicability from `templateFormLayout` (`promoSegHidden`, `ctaSegHidden`) instead of four hand-written layout gates.
+- `setRichEditorHtml(q, html, source = 'api')` is the one sanitizing mount; `createRichEditor` calls it with `'silent'`.
+- `quillSearchText` replaces the three copies of the `innerHTML + getText()` expression in `TEMPLATE_ERROR_SOURCES`.
+- The dev harness (`HUMANIZE_FIXTURES`, `SAFE_ATTR_FIXTURES`, `LINK_SANITIZE_FIXTURES`, `renderTestHarness`) now sits in one contiguous block at the end of the module script, after the init sequence. The two turn-down harness section markers are renumbered `20c4` and `20c5` so they no longer collide with the `20c-` sections.
+
 ## 2026-11-02 — Refactor: partner pipeline dedupe
 
 ### Changed
