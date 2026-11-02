@@ -27,10 +27,15 @@ function parseArgs(argv) {
   for (let i = 1; i < argv.length; i++) {
     const k = argv[i];
     const v = argv[i + 1];
+    const num = () => {
+      const n = Number(v);
+      if (v === undefined || !Number.isFinite(n) || n <= 0) die(`Invalid value for ${k}: ${v} (expected a positive number)`, 2);
+      return n;
+    };
     if (k === '--root') { o.root = path.resolve(v); i++; }
-    else if (k === '--batch') { o.batch = Math.max(1, Number(v)); i++; }
-    else if (k === '--budget') { o.budget = Number(v); i++; }
-    else if (k === '--timeout') { o.timeout = Number(v); i++; }
+    else if (k === '--batch') { o.batch = Math.max(1, Math.floor(num())); i++; }
+    else if (k === '--budget') { o.budget = num(); i++; }
+    else if (k === '--timeout') { o.timeout = num(); i++; }
     else if (k === '--edge') { o.edge = v; i++; }
     else die(`Unknown argument: ${k}`, 2);
   }
@@ -164,6 +169,10 @@ function checkAgainstGit() {
 
 async function harness(ctx) {
   const r = await run(ctx, 'mode=harness');
+  if (!r.settled) {
+    console.log(`Harness did not settle within 60s (rows: ${r.total}); async sections may not have rendered.`);
+    return 1;
+  }
   console.log(`total ${r.total}  pass ${r.pass}  fail ${r.fail}  skip ${r.skip}`);
   for (const l of r.failing || []) console.log('FAIL: ' + l);
   for (const l of r.skipped || []) console.log('SKIPPED: ' + l);

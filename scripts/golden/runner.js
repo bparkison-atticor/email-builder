@@ -23,12 +23,13 @@ async function loadApp() {
   });
   const win = frame.contentWindow;
   const doc = frame.contentDocument;
-  for (let i = 0; i < 40; i++) {
+  const ready = () => {
     const sel = doc.getElementById('template');
     const prev = doc.getElementById('preview');
-    if (sel && sel.options.length && prev && prev.srcdoc) break;
-    await sleep(50);
-  }
+    return !!(sel && sel.options.length && prev && prev.srcdoc);
+  };
+  for (let i = 0; i < 40 && !ready(); i++) await sleep(50);
+  if (!ready()) throw new Error('app did not become ready within 2s');
   return { doc, win };
 }
 
@@ -152,17 +153,17 @@ async function runHarness() {
   doc.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'T', ctrlKey: true, shiftKey: true, bubbles: true }));
   const rows = () => Array.from(doc.querySelectorAll('#testHarnessBody .harness-row'));
   const skipped = r => r.classList.contains('fail') && /^\s*SKIPPED/.test((r.querySelector('.harness-badge') || {}).textContent || '');
-  let last = -1, stable = 0;
+  let last = -1, stable = 0, settled = false;
   for (let t = 0; t < 120; t++) {
     await sleep(500);
     const rs = rows();
     stable = rs.length === last ? stable + 1 : 0;
     last = rs.length;
     const labels = rs.map(r => (r.querySelector('.harness-row-label') || r).textContent);
-    if (stable >= 6 && (labels.some(l => l.includes(' -> ')) || rs.some(skipped))) break;
+    if (stable >= 6 && (labels.some(l => l.includes(' -> ')) || rs.some(skipped))) { settled = true; break; }
   }
   const rs = rows();
-  const res = { total: rs.length, pass: 0, fail: 0, skip: 0, failing: [], skipped: [] };
+  const res = { settled, total: rs.length, pass: 0, fail: 0, skip: 0, failing: [], skipped: [] };
   for (const r of rs) {
     const label = ((r.querySelector('.harness-row-label') || r).textContent || '').trim().slice(0, 200);
     if (skipped(r)) { res.skip++; res.skipped.push(label); }
