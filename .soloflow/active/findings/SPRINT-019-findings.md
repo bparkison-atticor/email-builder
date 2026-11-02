@@ -1,7 +1,7 @@
 ---
 sprint: SPRINT-019
-pending_count: 6
-last_updated: "2026-11-02T21:38:03.000Z"
+pending_count: 8
+last_updated: "2026-11-02T22:30:00.000Z"
 ---
 # Findings Queue
 
@@ -85,4 +85,24 @@ SPRINT-019 started with missing infra: playwright; tests deferred.
 - **location:** CODE-PATTERNS.md:84 (buildMicrocopyBlock entry); CODE-PATTERNS.md:33 and index.html:4659-4662 (buildLetterheadSignature indentation contract)
 - **description:** Two doc-precision slips in prose TASK-067 touched. (1) The buildMicrocopyBlock "Canonical example" line now says the block is emitted "inside the same `ctaToggle.isOn()` branch". buildCtaBlock is pure and gates on `cta.on`; only readCtaContent() reads `ctaToggle.isOn()`. (2) The buildLetterheadSignature contract says it returns "no trailing newline". That holds only when `tpl.letterhead.signatureLines` is non-empty. With an empty or missing array, the return value ends in `</mj-text>\n` (the newline before the empty `${signatureLines}`), so the caller's newline produces a blank line. This matches the pre-extraction bytes, and every current letterhead-family entry has signature lines, so output is unaffected. But a future caller trusting the contract would get a blank line.
 - **suggested_action:** (1) Replace "inside the same `ctaToggle.isOn()` branch" with "only when `cta.on` is true (buildCtaBlock returns '' otherwise)". (2) Either qualify the contract ("no trailing newline when signature lines exist; with none, it ends in a newline") or, in a change allowed to alter output, join with `[sig, ...signatureLines].join('\n')` so the contract always holds.
+- **resolved_by:**
+
+## FIND-SPRINT-019-9
+- **source:** TASK-068 (verifier)
+- **type:** cleanup
+- **severity:** low
+- **status:** open
+- **location:** CHANGELOG.md:9 (2026-11-02 newsletter helpers entry)
+- **description:** The entry says `nlStr` / `nlLink` "replace 17 copies of the trim expression". Counting expressions rather than lines, the pre-task file had 19 `?? '').trim()` occurrences (the stat-strip map line holds two); minus classifyPartnerHref that is 18 in the newsletter region, matching the plan's "replace 18 copies". Prose-only miscount; no code impact.
+- **suggested_action:** Change "17 copies" to "18 copies" in the next commit that touches CHANGELOG.md.
+- **resolved_by:**
+
+## FIND-SPRINT-019-10
+- **source:** TASK-068 (code-reviewer)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** index.html — grep `function newsletterWarnings` (the three `content.blocks.filter/some` callbacks)
+- **description:** `newsletterWarnings` now calls `nlResolveBlock(b)` separately in each of its three passes (empty count, image count, hasSocial), so every block's `defaults()` merge and `nlBlockIsEmpty` check runs three times per warning refresh. Same cost as before the refactor (it was three inline merges), so not a regression, but the helper makes a single pass trivial. The hasSocial guard also carries a redundant `b &&` (a non-null `r` already implies `b`).
+- **suggested_action:** Resolve once at the top: `const resolved = content.blocks.map(b => ({ b, r: nlResolveBlock(b) })).filter(x => x.r);` then derive `k` from `x.r.empty`, `m` from `!x.r.empty && x.r.def.imageUrls && ...`, and `hasSocial` from `x.b.type === 'socialRow' && !x.r.empty`. Output-neutral; golden warn.txt covers it.
 - **resolved_by:**

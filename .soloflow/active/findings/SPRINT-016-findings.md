@@ -1,7 +1,7 @@
 ---
 sprint: SPRINT-016
-pending_count: 41
-last_updated: "2026-10-13T18:24:26.340Z"
+pending_count: 38
+last_updated: "2026-11-02T21:45:45.540Z"
 ---
 # Findings Queue
 
@@ -307,11 +307,11 @@ SPRINT-016 started with missing infra: playwright; tests deferred.
 - **source:** TASK-058 (code-reviewer)
 - **type:** cleanup
 - **severity:** low
-- **status:** open
+- **status:** resolved
 - **location:** index.html:4445-4469 (newsletterWarnings) / index.html:4359 (buildNewsletterBlock)
 - **description:** The pattern "look up def, merge `{ ...def.defaults(), ...(b.props || {}) }`, test `nlBlockIsEmpty`" now appears four times: three times in `newsletterWarnings` (empty count, image count and the new `hasSocial`) and once in `buildNewsletterBlock`. The new `hasSocial` predicate also checks `b && b.type === 'socialRow' && def`, and `def` is always truthy at that point. TASK-059's draft-load path will need the same resolved-props and renders logic for deserialized blocks (unknown types, missing props keys from older drafts), which would make five copies.
 - **suggested_action:** Add a pure `nlResolveBlock(block)` that returns `{ def, props, empty }` (or `null` for an unknown type). Use it in `buildNewsletterBlock`, in the three `newsletterWarnings` filters (`hasSocial` becomes `content.blocks.some(b => b?.type === 'socialRow' && nlResolveBlock(b)?.empty === false)`), and in TASK-059's loader.
-- **resolved_by:** 
+- **resolved_by:** TASK-068 (7c31aa1)
 
 ## FIND-SPRINT-016-31
 - **source:** TASK-059 (verifier)
@@ -400,6 +400,9 @@ SPRINT-016 started with missing infra: playwright; tests deferred.
 
 
 
+
+
+
 Suspected tasks: TASK-054, TASK-055, TASK-057, TASK-058
 
 ## FIND-SPRINT-016-39
@@ -411,6 +414,9 @@ Suspected tasks: TASK-054, TASK-055, TASK-057, TASK-058
 - **description:** Newsletter text styles and colors are hard-coded per builder instead of coming from one token set, so a second newsletter brand cannot be added by config alone. Headline mj-text exists in five shapes: nlTextStack 22px/30px pad 12; promo 24px pad 10; CTA 26px pad 10 centered; social 24px pad 8 centered; trust 26px pad 0 #ffffff. The plain 'line' is 16px (promo), 17px (CTA), 16px muted (social). Caps labels drift too: eyebrow 12px/2px spacing, section header 14px/3px, issue label 12px/3px, stat label 11px/1.5px. The newsletter region carries nine literal colors outside `tpl.newsletter.colors`: `#ffffff` x4 (CTA button, trust tagline/proofs/phone link), `#000000` x2 (social placeholder), `#cccccc` (trust phone line), `#bbbbbb` (NL_DOT), `#555555` (state nav), and `#9A968E`/`#DAD7D0`/`#6b6b6b` in nlImage. The colors object's comments still describe `card`/`cardBorder` as 'state nav card' and `band` as 'masthead band' although every card and the trust band now use them. FIND-27 (headline variants), FIND-18 part 2 (nlImage palette) and FIND-29 part 1 (44/40/2 social magic numbers) are three symptoms of this one missing token layer.
 - **suggested_action:** One refactor: (1) extend `lernerRoweNewsletter.newsletter.colors` with the missing roles (`onBand` #ffffff, `onBandMuted` #cccccc, `divider` #bbbbbb, `nav` #555555, `placeholderBorder`, `placeholderFill`, `iconFill`) and correct the role comments; (2) add pure `nlHeadline(text, c, { size, align, color, pad })` and `nlLine(text, c, { size, align, color, pad })` helpers, have nlTextStack use nlHeadline, and replace the hand-written pairs in promo/CTA/social/trust; (3) put the size scale in one module constant (e.g. `NL_TYPE = { h1: 30, h2: 26, h3: 24, h4: 22, line: 16, caps: 12 }`) and pick a single value where the drift was accidental (line 16 vs 17); (4) declare ICON/GAP in buildNlSocialRow per FIND-29. Close FIND-27, FIND-18 part 2 and FIND-29 part 1 against this item. Add a harness row asserting no `#xxxxxx` literal appears inside the buildNl* function sources except via `c.`.
 - **resolved_by:** 
+
+
+
 
 
 
@@ -435,6 +441,9 @@ Suspected tasks: TASK-053, TASK-055, TASK-057, TASK-058
 
 
 
+
+
+
 Suspected tasks: TASK-055, TASK-057, TASK-058
 
 ## FIND-SPRINT-016-41
@@ -446,6 +455,9 @@ Suspected tasks: TASK-055, TASK-057, TASK-058
 - **description:** Security hardening, end-to-end seam: untrusted draft-file content now reaches a same-origin, unsandboxed preview. ARCHITECTURE.md:35 states the rule: the preview is unsandboxed in Template mode, and Partner mode sandboxes it (allow-scripts allow-popups allow-popups-to-escape-sandbox, no allow-same-origin) 'because the content is an untrusted partner file'. TASK-059 added a second untrusted-file input (Load draft) in Template mode, but the sandbox decision still keys only on partnerMode:
 - **suggested_action:** Apply the partner sandbox flags whenever the preview shows a newsletter-layout template (or always, after confirming no Template-mode harness row or feature needs same-origin access). Put the decision in one helper, e.g. syncPreviewSandbox(), called from setPartnerMode and applyTemplateLayout before render() (sandbox changes take effect on the next srcdoc navigation). Update harness row 'Partner: preview iframe sandbox matches the current mode' and ARCHITECTURE.md:35 to the new rule: any preview fed by file-loaded content is sandboxed without allow-same-origin.
 - **resolved_by:** 
+
+
+
 
 
 
@@ -469,6 +481,9 @@ Suspected tasks: TASK-053, TASK-059
 
 
 
+
+
+
 Suspected tasks: TASK-053, TASK-054, TASK-055, TASK-056, TASK-057, TASK-058, TASK-059
 
 ## FIND-SPRINT-016-43
@@ -483,17 +498,23 @@ Suspected tasks: TASK-053, TASK-054, TASK-055, TASK-056, TASK-057, TASK-058, TAS
 
 
 
+
+
+
 Suspected tasks: TASK-053, TASK-055, TASK-057, TASK-058, TASK-059
 
 ## FIND-SPRINT-016-44
 - **source:** SPRINT-016 (sprint-code-reviewer)
 - **type:** improvement
 - **severity:** low
-- **status:** open
+- **status:** resolved
 - **location:** index.html:3912-4676 (newsletter pure region)
 - **description:** The newsletter pure region (~765 lines) is contiguous, but its internal order follows task order rather than a reading order: config/destination -> nlHref and link helpers -> registry -> shared helpers -> seven builders -> buildNlSectionHeader (the first block type, TASK-054, sits last) -> mutable 'let newsletterBlocks = []' (session state inside a section otherwise marked Pure) -> emptiness and list ops -> nlResolveBlock -> draft schema/parse/humanize (TASK-059) -> buildNewsletterBlock -> readNewsletterContent -> buildNewsletterMjml -> newsletterWarnings. The draft I/O block splits the build path between nlResolveBlock and buildNewsletterBlock. The DOM half (nlEditors, card rendering, draft buttons, ~250 lines from index.html:10351) follows the file's existing 'wiring at the bottom' convention and is fine.
 - **suggested_action:** Reorder without changing behaviour: config/destination -> link helpers -> shared block helpers -> builders in registry order (section header first) -> registry -> emptiness/resolve -> buildNewsletterBlock, buildNewsletterMjml, newsletterWarnings -> pure list ops -> draft schema/parse/humanize. Move 'let newsletterBlocks' beside nlEditors/nlIdSeq in the DOM section. Do it in the same commit as the FIND-38/39 refactors so the same lines are not rewritten twice.
-- **resolved_by:** 
+- **resolved_by:** TASK-068 (7c31aa1) reorder; newsletterBlocks-beside-nlEditors clause deferred to TASK-073
+
+
+
 
 
 Suspected tasks: TASK-054, TASK-058, TASK-059
@@ -502,10 +523,13 @@ Suspected tasks: TASK-054, TASK-058, TASK-059
 - **source:** SPRINT-016 (sprint-code-reviewer)
 - **type:** improvement
 - **severity:** low
-- **status:** open
+- **status:** resolved
 - **location:** index.html:4091-4115 (nlButton, nlTextLink) and the buildNl* builders
 - **description:** The trim-to-string normalisation String(x ?? EMPTY).trim() appears 18 times in the newsletter region (nlButton, nlTextLink, nlTextStack, stat strip, promo, CTA, social, trust). nlButton and nlTextLink open with the same four-line guard: trim label, trim url, return empty unless both are set, then nlHref(url). The 'needs both label and URL' rule is encoded twice, and nlBlockIsEmpty applies the opposite rule (label alone counts), which is how FIND-16 and FIND-23 arose.
+- **suggested_action:** Add a one-line nlStr(v) trim helper and a pure nlLink(label, url) returning null or { text, href, isPhone }. Have nlButton and nlTextLink call it, and have the FIND-40 button-group emptiness rule call the same function so the rendering rule and the emptiness rule cannot disagree.
+- **resolved_by:** TASK-068 (7c31aa1)
+
+
+
 
 Suspected tasks: TASK-055, TASK-057, TASK-058
-- **suggested_action:** Add a one-line nlStr(v) trim helper and a pure nlLink(label, url) returning null or { text, href, isPhone }. Have nlButton and nlTextLink call it, and have the FIND-40 button-group emptiness rule call the same function so the rendering rule and the emptiness rule cannot disagree.
-- **resolved_by:** 
