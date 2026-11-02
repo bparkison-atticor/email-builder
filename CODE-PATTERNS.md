@@ -204,5 +204,23 @@ to a canonical example — read those for the actual implementation.
 
 - **Behavioral claims must cite the deciding construct.** When a doc states what the app *does* (which characters become a bullet, which formats survive paste, which attributes an anchor carries), name the function or constant that decides it — e.g. "the characters in `BULLET_PREFIX` — grep `const BULLET_PREFIX`" — rather than asserting the behavior in prose alone. A prose-only claim can only be checked against itself; dash and glyph variants (en vs em dash) have drifted between doc and regex before.
 
+## Golden snapshots and the headless harness
+
+`scripts/golden/golden.mjs` is a dependency-free Node CLI (Node 18+, Microsoft Edge, internet for the CDNs). It serves the repo on 127.0.0.1 (OS-assigned port), runs headless Edge with `--dump-dom`, and drives the app only through its DOM, so it survives code moving between files.
+
+- `node scripts/golden/golden.mjs capture` empties `scripts/golden/snapshots/` and rewrites every case.
+- `node scripts/golden/golden.mjs check` captures, then runs `git status --porcelain` on the snapshots. Anything printed means a regression (exit 1); the clean tree must be restored with `git checkout -- scripts/golden/snapshots && git clean -fd scripts/golden/snapshots`.
+- `node scripts/golden/golden.mjs harness` opens the Ctrl+Shift+T panel, waits until the async rows (Section 16 doc-anchor rows, Sweet James fixture rows) have rendered, and prints `total / pass / fail / skip`. Exit 1 on any fail or zero rows. A SKIPPED row is a `.fail` row whose badge starts with SKIPPED; it is reported, not failed.
+- Options: `--root <dir>` serves another checkout (for example a worktree of the task base commit), `--batch`, `--budget`, `--timeout`, `--edge`. The tool kills only the PID tree it spawned and deletes its temp Edge profile.
+
+**Case matrix** (derived from the live form, so a new template adds cases with no edits): per `#template` option `--default` and `--full`; `--onbehalf` where the Recipient segment is visible; `--callout-off`, `--steps-off`, `--both-off` for referral templates with those sections; for `kellerPostman` also `--cta-phone`, `--cta-off`, `--testdata-off`, `--dark-gmail`, `--dark-outlook`, `--dark-applemail`; and `partner--sj-fixture`. Each case holds `compiled.html` (the View HTML text) and `warn.txt`; `--default` adds `form.html` and `form-values.json`; every other case adds `preview.html`; the partner case adds `linkreport.html`. Recipes live in `cases.js`; the newsletter payload is `inputs/newsletter-full.json`.
+
+**Normalization** (`normalize.mjs`, one named rule per volatile source, each commented with the producing code): the newsletter copyright year becomes `{{YEAR}}`. Add a rule only after two back-to-back captures differ. Never collapse whitespace, reorder attributes or strip markup. Snapshot bytes are stored exactly (`.gitattributes` marks them `-text`).
+
+**Rules**
+- A zero-behavior-change task never commits snapshot changes. If `check` reports a diff, fix the code, not the snapshot.
+- A task that changes output on purpose recaptures and commits the diff together with the change.
+- CDN-drift re-baseline: if `check` fails on a task that should not change output, run `capture` on the task's base commit in a temporary `git worktree` (use `--root` or run the CLI from inside it). If the same diff appears there, the drift is environmental (for example the floating `quill@2` CDN changing `form.html` toolbar markup). Commit a separate `chore(golden): re-baseline (CDN drift)` before continuing.
+
 `/sf:compound` will append patterns extracted from completed sprints to
 this file over time.

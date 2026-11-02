@@ -10,7 +10,7 @@ Email Builder is a single-file browser app (`index.html`) that compiles MJML tem
 
 - **Language(s):** JavaScript (ES modules, browser), HTML, CSS
 - **Package manager:** _none_ — all dependencies loaded from CDN at runtime
-- **Test:** _no test command detected_
+- **Test:** `node scripts/golden/golden.mjs check` (compiled output + form DOM vs committed snapshots) and `node scripts/golden/golden.mjs harness` (Ctrl+Shift+T panel; needs Edge and internet)
 - **Type-check:** _n/a_
 - **Lint:** _n/a_
 - **Dev / build:** `python -m http.server 8080 --bind 127.0.0.1` or `npx serve . -l tcp://127.0.0.1:8080`

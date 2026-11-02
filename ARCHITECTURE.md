@@ -14,6 +14,7 @@ Email Builder is a local, single-file browser tool that lets marketers assemble 
 - **`index.html`** — single-file app: HTML markup, `<style>` block, `<script type="module">`. All logic lives here.
 - **`Email Builder.bat`** — server launcher for Windows users.
 - **`fixtures/`** — sample partner newsletter files (e.g. `fixtures/SJ-Newsletter-100126.html`) fetched over HTTP by the Ctrl+Shift+T harness. Not shipped in the Mac bundle, so the harness's fixture section SKIPs there by design.
+- **`scripts/golden/`** — dev-only oracle, not shipped: `golden.mjs` (Node CLI, no dependencies) drives headless Edge through the app's DOM to write or check golden snapshots (`snapshots/`) and to run the Ctrl+Shift+T harness. See CODE-PATTERNS.md "Golden snapshots and the headless harness".
 - **`README.md`** — end-user workflow docs; also documents the template config schema.
 - **`CHANGELOG.md`** — change log with detailed diffs per entry.
 - **`Claude Design Handoff - UI ENH-001/`** — mid-fidelity React/JSX prototypes used as design references for the panel/top-bar redesign; reference only, not production code.

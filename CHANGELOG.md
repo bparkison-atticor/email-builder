@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-02 — Tooling: golden snapshots and headless harness runner
+
+### Added
+- `scripts/golden/golden.mjs`, a dependency-free Node CLI with `capture`, `check` and `harness` modes. It runs headless Edge against the app and compares compiled HTML, preview HTML, warnings, form DOM and the partner link report with committed snapshots in `scripts/golden/snapshots/` (87 cases: every template default and full, 13 on-behalf, referral and Keller Postman variants, and the Sweet James partner fixture).
+- `harness` mode runs the Ctrl+Shift+T panel headlessly and counts rows after the async sections settle. Baseline total: 528 pass, 0 fail, 0 skip.
+- `.gitattributes` stores snapshot bytes exactly (`-text`). `index.html` is unchanged.
+
 ## 2026-11-02 — New template: Sweeney Merrigan (SM) - ESP - Turn Down
 
 ### Added
