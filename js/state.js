@@ -1,3 +1,6 @@
+import { buildPartnerNewsletter } from './partner.js';
+import { withPreviewLinkHandler } from './preview.js';
+
 // Cross-module mutable state. ES modules cannot assign an imported binding, so every
 // value that is written in one module and read in another (or written by the dev
 // harness) is a key of this one object, never an exported `let`. Read and write it as
@@ -51,4 +54,18 @@ export const state = {
 
   // Mirrors the Recipient toggle (same reason as calloutEnabled).
   turndownOnBehalf: false,
+};
+
+// Call-through seam for the three functions the dev harness stubs (Section 16 copy-gate
+// rows). Those rows swap a function out and restore it in try/finally, but an imported
+// binding is read-only, so the stubbed callers (render, the partner preview path and the
+// copy actions in js/editor.js) call these as hooks.<name>(...) and the harness assigns
+// hooks.<name>. Initialised to the real functions: the first two are imported here
+// (partner.js and preview.js import nothing from state.js, so the layering stays acyclic);
+// js/editor.js assigns copyTextToClipboard where it is defined. Kept apart from `state`
+// because these are functions, not session data.
+export const hooks = {
+  buildPartnerNewsletter,
+  withPreviewLinkHandler,
+  copyTextToClipboard: null,
 };

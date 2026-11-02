@@ -449,14 +449,9 @@ import { isLetterheadLayout, isLetterheadSMLayout, buildLetterheadMjml, buildLet
 import { isNewsletterLayout, templateDestination, DESTINATION_UI, moosendPreviewLinks, nlHref, NEWSLETTER_BLOCK_TYPES, buildNewsletterBlock, buildNewsletterMjml, newsletterWarnings, nlCreateBlock, nlMoveBlock, nlRemoveBlock, nlDuplicateBlock, NEWSLETTER_DRAFT_VERSION, NEWSLETTER_DRAFT_MAX_BYTES, serializeNewsletterDraft, parseNewsletterDraft, humanizeDraftError } from './js/layouts/newsletter.js';
 import { isReferralLayout, referralModuleAvailability, referralSectionsShown, referralAssetUrls, buildReferralHeaderTable, buildReferralMjml } from './js/layouts/referral.js';
 import { isTurndownLayout, buildTurndownPanel, turndownVariantDefaults, buildTurndownMjml } from './js/layouts/turndown.js';
-import { SWEET_JAMES_PARTNER, humanizePartnerError, unwrapPartnerHtml, partnerSentenceHtml, buildPartnerHeaderMjml, getPartnerHeaderHtml, injectPartnerHeader, findHtmlCommentRanges, findElementRange, findEnclosingElement, findPartnerHrefs, removeMailchimpArtifacts, PARTNER_DISCLAIMER_SLOT, buildPartnerFooterMjml, getPartnerFooterHtml, pnFindDisclaimer, classifyPartnerHref, rewritePartnerUtm, slugifyPartnerLabel, rewritePartnerLinks, buildLinkReportHtml, partnerIssueDate, lintPartnerSource, buildPartnerNewsletter as buildPartnerNewsletterModule } from './js/partner.js';
-import { state } from './js/state.js';
-import { TEST_DATA_STORAGE_KEY, SAMPLE_TEST_DATA, buildTestDataContext, safeAttrHtml, withPreviewLinkHandler as withPreviewLinkHandlerModule, injectPreviewStyle, gmailDarkTransform, parseCssColor, relLuminance, contrastRatio, rgbToHsl, remapLightness, liftForContrast, OUTLOOK_DARK_SURFACE, remapInlineColors, outlookDarkTransform, detectAuthorDarkScheme, appleMailDarkTransform, DARK_MODE_TRANSFORMS, DARK_MODE_CLIENT_NOTES } from './js/preview.js';
-
-// The harness stubs these two (Section 16 copy-gate rows) by reassigning them, and an
-// imported binding is read-only, so the inline code calls these `let` aliases instead.
-let buildPartnerNewsletter = buildPartnerNewsletterModule;
-let withPreviewLinkHandler = withPreviewLinkHandlerModule;
+import { SWEET_JAMES_PARTNER, humanizePartnerError, unwrapPartnerHtml, partnerSentenceHtml, buildPartnerHeaderMjml, getPartnerHeaderHtml, injectPartnerHeader, findHtmlCommentRanges, findElementRange, findEnclosingElement, findPartnerHrefs, removeMailchimpArtifacts, PARTNER_DISCLAIMER_SLOT, buildPartnerFooterMjml, getPartnerFooterHtml, pnFindDisclaimer, classifyPartnerHref, rewritePartnerUtm, slugifyPartnerLabel, rewritePartnerLinks, buildLinkReportHtml, partnerIssueDate, lintPartnerSource, buildPartnerNewsletter } from './js/partner.js';
+import { state, hooks } from './js/state.js';
+import { TEST_DATA_STORAGE_KEY, SAMPLE_TEST_DATA, buildTestDataContext, safeAttrHtml, injectPreviewStyle, gmailDarkTransform, parseCssColor, relLuminance, contrastRatio, rgbToHsl, remapLightness, liftForContrast, OUTLOOK_DARK_SURFACE, remapInlineColors, outlookDarkTransform, detectAuthorDarkScheme, appleMailDarkTransform, DARK_MODE_TRANSFORMS, DARK_MODE_CLIENT_NOTES } from './js/preview.js';
 
 // Populate template dropdown, alphabetically by label. Sorting here rather than
 // reordering the `templates` literal keeps the map grouped by how it is edited
@@ -1168,7 +1163,7 @@ function render() {
     const moosend = templateDestination(tpl) === 'moosend';
     if (moosend) state.templateError = '';
     const previewBase = moosend ? moosendPreviewLinks(result.html) : applyTestData(result.html);
-    els.preview.srcdoc = withPreviewLinkHandler(applyDarkMode(previewBase));
+    els.preview.srcdoc = hooks.withPreviewLinkHandler(applyDarkMode(previewBase));
 
     // Aggregate non-fatal warnings from template state + MJML compiler output.
     const warnings = [];
@@ -1217,7 +1212,7 @@ function render() {
 
 function renderPartnerNewsletter() {
   try {
-    const result = buildPartnerNewsletter(els.partnerSource.value, undefined, { issue: partnerIssueDate(state.partnerFileName, new Date()) });
+    const result = hooks.buildPartnerNewsletter(els.partnerSource.value, undefined, { issue: partnerIssueDate(state.partnerFileName, new Date()) });
     state.lastPartnerResult = result;
     if (result.empty) {
       state.lastHtml = '';
@@ -1225,11 +1220,11 @@ function renderPartnerNewsletter() {
       showWarn('');
     } else if (result.error) {
       state.lastHtml = '';
-      els.preview.srcdoc = withPreviewLinkHandler(result.sourceHtml);
+      els.preview.srcdoc = hooks.withPreviewLinkHandler(result.sourceHtml);
       showWarn(result.error);
     } else {
       state.lastHtml = result.html;
-      els.preview.srcdoc = withPreviewLinkHandler(applyDarkMode(applyTestData(result.html)));
+      els.preview.srcdoc = hooks.withPreviewLinkHandler(applyDarkMode(applyTestData(result.html)));
       const warnings = [];
       if (state.templateError) warnings.unshift(state.templateError);
       warnings.push(...result.notices);
@@ -2053,7 +2048,7 @@ async function runCopyAction() {
 
   if (!state.lastHtml) { render(); if (!state.lastHtml) return 'no-html'; }
 
-  return copyTextToClipboard(state.lastHtml);
+  return hooks.copyTextToClipboard(state.lastHtml);
 }
 
 // Returns: 'copied' | 'copy-failed'. Shared by the template and partner copy paths.
@@ -2075,6 +2070,7 @@ async function copyTextToClipboard(text) {
     return ok ? 'copied' : 'copy-failed';
   }
 }
+hooks.copyTextToClipboard = copyTextToClipboard;
 
 // Partner-mode copy: exports exactly lastHtml (the partner output), no template validation.
 // Shared copy gate for partner mode: true when the source is non-empty and the
@@ -2095,7 +2091,7 @@ function validatePartnerCopy() {
 }
 async function runPartnerCopyAction() {
   if (!validatePartnerCopy()) return 'validation-failed';
-  return copyTextToClipboard(state.lastHtml);
+  return hooks.copyTextToClipboard(state.lastHtml);
 }
 
 function flashCopyButton(btn, label, cls) {
@@ -7116,14 +7112,14 @@ function renderTestHarness() {
     function withGateState(setup, act) {
       const saved = { mode: state.partnerMode, src: els.partnerSource.value, lh: state.lastHtml, lpr: state.lastPartnerResult,
         err: copyErrorEl.textContent, vis: copyErrorEl.classList.contains('visible'),
-        bpn: buildPartnerNewsletter, wplh: withPreviewLinkHandler, cttc: copyTextToClipboard, srcdoc: els.preview.srcdoc };
+        bpn: hooks.buildPartnerNewsletter, wplh: hooks.withPreviewLinkHandler, cttc: hooks.copyTextToClipboard, srcdoc: els.preview.srcdoc };
       const log = { copied: null, builds: 0 };
       try {
         state.partnerMode = true;
-        copyTextToClipboard = (t) => { log.copied = t; return Promise.resolve('copied'); };
+        hooks.copyTextToClipboard = (t) => { log.copied = t; return Promise.resolve('copied'); };
         const stub = setup.bpn;
-        buildPartnerNewsletter = function () { log.builds++; return stub.apply(this, arguments); };
-        if (setup.wplh) withPreviewLinkHandler = setup.wplh;
+        hooks.buildPartnerNewsletter = function () { log.builds++; return stub.apply(this, arguments); };
+        if (setup.wplh) hooks.withPreviewLinkHandler = setup.wplh;
         els.partnerSource.value = setup.src;
         state.lastHtml = setup.lh ?? '';
         state.lastPartnerResult = setup.lpr ?? null;
@@ -7137,7 +7133,7 @@ function renderTestHarness() {
         return log;
       } finally {
         clearTimeout(copyErrorTimer); clearAllInvalid(); linkReportModal.classList.remove('visible');
-        buildPartnerNewsletter = saved.bpn; withPreviewLinkHandler = saved.wplh; copyTextToClipboard = saved.cttc;
+        hooks.buildPartnerNewsletter = saved.bpn; hooks.withPreviewLinkHandler = saved.wplh; hooks.copyTextToClipboard = saved.cttc;
         state.partnerMode = saved.mode; els.partnerSource.value = saved.src; state.lastHtml = saved.lh; state.lastPartnerResult = saved.lpr;
         copyErrorEl.textContent = saved.err; copyErrorEl.classList.toggle('visible', saved.vis); els.preview.srcdoc = saved.srcdoc;
       }
