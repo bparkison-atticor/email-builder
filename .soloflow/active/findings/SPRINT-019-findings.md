@@ -1,7 +1,7 @@
 ---
 sprint: SPRINT-019
-pending_count: 13
-last_updated: "2026-11-02T23:45:00.000Z"
+pending_count: 16
+last_updated: "2026-11-02T23:59:30.000Z"
 ---
 # Findings Queue
 
@@ -155,4 +155,34 @@ SPRINT-019 started with missing infra: playwright; tests deferred.
 - **location:** index.html:2629-2634 (`const PARTNER_MARKER_RE` between the `injectPartnerHeader(html, headerHtml) -> { html, error }` doc comment and the function)
 - **description:** TASK-069 hoisted `PARTNER_MARKER_RE` to a module const but placed it between `injectPartnerHeader`'s five-line doc comment and the function declaration, so the comment now reads as describing the regex. The const is also used by `pnExpandRemovalRange`, which makes this spot misleading for a shared constant. No output effect.
 - **suggested_action:** Move the const above the doc comment (or next to `PN_TAG_SRC` / the other `pn*` partner constants) and give it a one-line comment saying it is intentionally non-global so `.test` stays stateless.
+- **resolved_by:**
+
+## FIND-SPRINT-019-16
+- **source:** TASK-070 (verifier)
+- **type:** cleanup
+- **severity:** low
+- **status:** open
+- **location:** index.html:3213-3216 (`function findNearestHeading`)
+- **description:** `findNearestHeading(html, offset)` is dead production code. Its only other occurrence in the repo (index.html, scripts/, *.md; the EmailBuilder-Mac snapshot aside) is its own one-line doc comment directly above it; `rewritePartnerLinks` calls `pnCollectHeadings` once and then `pnNearestHeadingIn` directly. TASK-070's dead-code scan counted every textual occurrence (rule: remove only at count 1), so the comment kept it alive at count 2. The plan anticipated this as a safe miss, but the CHANGELOG line "The scan found no other unreferenced top-level binding" overstates it. A comment-stripped re-scan of all 351 column-0 bindings above the harness banner found no other binding with zero code references.
+- **suggested_action:** Remove `findNearestHeading` and its doc comment in TASK-071 or a later code-health pass (no harness row or doc anchor names it). Future dead-code scans should strip `//` comments before counting, and should split lines on CRLF so a `//.*$` strip matches.
+- **resolved_by:**
+
+## FIND-SPRINT-019-17
+- **source:** TASK-070 (code-reviewer)
+- **type:** cleanup
+- **severity:** low
+- **status:** open
+- **location:** CODE-PATTERNS.md:129-130 (`### createRichEditor`, "Use it for" and "Canonical example" bullets)
+- **description:** TASK-070 added to the "Use it for" bullet that later programmatic reseeds call `setRichEditorHtml` with the default `'api'` so `text-change` re-renders. The "Canonical example" bullet directly below already said the same thing ("Seed such an editor programmatically with `setRichEditorHtml(q, html)` ... with source `'api'` so `text-change` re-renders"), so the entry now states the reseed contract twice. The new sentence "this is the single place it runs" is true for production code only; the harness still inlines `q.setContents(q.clipboard.convert(...), 'silent')` at about eight sites (by design, see FIND-SPRINT-018-5).
+- **suggested_action:** Drop the reseed sentence from one of the two bullets, and qualify "single place it runs" as "single production call site".
+- **resolved_by:**
+
+## FIND-SPRINT-019-18
+- **source:** TASK-070 (code-reviewer)
+- **type:** cleanup
+- **severity:** low
+- **status:** open
+- **location:** index.html:7606-7620 (`async function runCopyAction`)
+- **description:** `runCopyAction` reads `templates[els.template.value]` five times: `newsletter`, `turndown`, the new `layout`, `referral`, and the `referralSectionsShown(...)` call. `render()` hoists the same lookup into `const tpl`. `newsletter` is also now just `layout.bodyAboveSegHidden` (the flag is true only for the newsletter layout), so the function mixes two sources for layout applicability.
+- **suggested_action:** Hoist `const tpl = templates[els.template.value];` at the top of `runCopyAction` and pass `tpl` to every predicate call. Optionally drop the `newsletter` local in favor of `layout.bodyAboveSegHidden`. Good fit for the Pass 2 module split.
 - **resolved_by:**

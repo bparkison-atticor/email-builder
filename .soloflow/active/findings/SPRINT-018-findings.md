@@ -1,7 +1,7 @@
 ---
 sprint: SPRINT-018
-pending_count: 8
-last_updated: "2026-11-02T21:38:55.215Z"
+pending_count: 5
+last_updated: "2026-11-02T22:05:40.338Z"
 ---
 # Findings Queue
 
@@ -41,21 +41,21 @@ SPRINT-018 started with missing infra: maestro; tests deferred.
 - **source:** TASK-063 (code-reviewer)
 - **type:** improvement
 - **severity:** low
-- **status:** open
+- **status:** resolved
 - **location:** index.html:11754 (runCopyAction `promoToggle.isOn() && !turndown`), index.html:10868-10869 (render promoJsonError / UTM warning gates), index.html:11167 (templateFormLayout promoSegHidden)
 - **description:** Whether the Gmail Promo module applies to the selected template is now encoded in four places: templateFormLayout's `promoSegHidden`, the runCopyAction promo-validation gate, and two separate `!isTurndownLayout(tpl)` gates in render(). The same split already exists for the CTA (`ctaSegHidden` vs. `!referral && !newsletter && !turndown` in runCopyAction). A future layout that hides Promo (or a change to which layouts carry it) must update all sites by hand; missing the render() gates shows a stale promoJsonError from the previous template, missing the runCopyAction gate blocks Copy HTML on hidden fields.
 - **suggested_action:** Derive a single predicate, e.g. `const promoApplies = !templateFormLayout(tpl, calloutEnabled, stepsEnabled).promoSegHidden;` (or a small `layoutCarriesPromo(tpl)` helper that templateFormLayout also uses), and use it in runCopyAction and both render() gates. Same treatment for `ctaOn` via `ctaSegHidden`.
-- **resolved_by:** 
+- **resolved_by:** TASK-070
 
 ## FIND-SPRINT-018-5
 - **source:** TASK-063 (code-reviewer)
 - **type:** cleanup
 - **severity:** low
-- **status:** open
+- **status:** resolved
 - **location:** index.html:3134 (createRichEditor mount line), index.html:3140 (setRichEditorHtml), index.html:8095 / 8101 (turn-down seeding harness row)
 - **description:** setRichEditorHtml(q, html) is the documented sanitizing seeding path (CODE-PATTERNS createRichEditor entry), but createRichEditor's own mount line repeats the identical `q.setContents(q.clipboard.convert({ html: String(... || '') }), ...)` expression with source 'silent', and the new harness row also inlines `clipboard.convert` twice for its 'silent' writes. Two copies of the sanitizing mount expression can drift (e.g. if the clipboard matcher setup or the String coercion changes).
 - **suggested_action:** Add an optional third parameter `source = 'api'` to setRichEditorHtml, call `setRichEditorHtml(q, opts.html, 'silent')` from createRichEditor, and use it in the harness row's typed-copy setup and finally-restore. Update the CODE-PATTERNS entry if the signature changes.
-- **resolved_by:** 
+- **resolved_by:** TASK-070
 
 ## FIND-SPRINT-018-6
 - **source:** TASK-064 (verifier)
@@ -101,6 +101,9 @@ SPRINT-018 started with missing infra: maestro; tests deferred.
 
 
 
+
+
+
 Suspected tasks: TASK-062, TASK-064
 
 ## FIND-SPRINT-018-10
@@ -116,17 +119,23 @@ Suspected tasks: TASK-062, TASK-064
 
 
 
+
+
+
 Suspected tasks: TASK-062, TASK-063, TASK-064
 
 ## FIND-SPRINT-018-11
 - **source:** SPRINT-018 (sprint-code-reviewer)
 - **type:** improvement
 - **severity:** low
-- **status:** open
+- **status:** resolved
 - **location:** index.html:7931, 8084, 8185 (harness section comments)
 - **description:** The sprint's three harness section markers collide with the existing numbering. Existing markers: `// --- Section 20c2: Keches Law Group (KLG) ESP v2 ...` (7848). Sprint markers: `// --- Section 20c3: Turn-down layout (IDEA-014) ...` (TASK-062, 7931), then `// --- Section 20c-2: Turn-down form (TASK-063) ---` (8084) and `// --- Section 20c-3: Turn-down recipient toggle (TASK-064) ---` (8185). "20c-2" and "20c-3" read as duplicates of 20c2 / 20c3, which belong to different sections. Grepping a section number now finds two unrelated blocks.
 - **suggested_action:** Renumber the two later markers to follow 20c3, for example `Section 20c4: Turn-down form` and `Section 20c5: Turn-down recipient toggle`. These are comments only, so no row count or doc anchor changes.
-- **resolved_by:** 
+- **resolved_by:** TASK-070
+
+
+
 
 
 
