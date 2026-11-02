@@ -1,7 +1,7 @@
 ---
 sprint: SPRINT-019
-pending_count: 8
-last_updated: "2026-11-02T22:30:00.000Z"
+pending_count: 13
+last_updated: "2026-11-02T23:45:00.000Z"
 ---
 # Findings Queue
 
@@ -105,4 +105,54 @@ SPRINT-019 started with missing infra: playwright; tests deferred.
 - **location:** index.html — grep `function newsletterWarnings` (the three `content.blocks.filter/some` callbacks)
 - **description:** `newsletterWarnings` now calls `nlResolveBlock(b)` separately in each of its three passes (empty count, image count, hasSocial), so every block's `defaults()` merge and `nlBlockIsEmpty` check runs three times per warning refresh. Same cost as before the refactor (it was three inline merges), so not a regression, but the helper makes a single pass trivial. The hasSocial guard also carries a redundant `b &&` (a non-null `r` already implies `b`).
 - **suggested_action:** Resolve once at the top: `const resolved = content.blocks.map(b => ({ b, r: nlResolveBlock(b) })).filter(x => x.r);` then derive `k` from `x.r.empty`, `m` from `!x.r.empty && x.r.def.imageUrls && ...`, and `hasSocial` from `x.b.type === 'socialRow' && !x.r.empty`. Output-neutral; golden warn.txt covers it.
+- **resolved_by:**
+
+## FIND-SPRINT-019-11
+- **source:** TASK-069 (verifier)
+- **type:** cleanup
+- **severity:** low
+- **status:** open
+- **location:** index.html — grep `// Partner-mode copy: exports exactly lastHtml`
+- **description:** The comment `// Partner-mode copy: exports exactly lastHtml (the partner output), no template validation.` described `runPartnerCopyAction`. When `validatePartnerCopy` was extracted it stayed above the new function's own comment block. It now sits on top of `validatePartnerCopy` (which exports nothing), and `runPartnerCopyAction` has no comment.
+- **suggested_action:** Move that line down so it sits directly above `async function runPartnerCopyAction()`.
+- **resolved_by:**
+
+## FIND-SPRINT-019-12
+- **source:** TASK-069 (verifier)
+- **type:** cleanup
+- **severity:** low
+- **status:** open
+- **location:** CODE-PATTERNS.md — `findElementRange` "Use it for" bullet
+- **description:** The companions list reads "...comment ranges with a `conditional` flag for Outlook `[if` comments) `pnElementInnerRange` (...)". The comma between the `findHtmlCommentRanges` item and the new `pnElementInnerRange` item is missing.
+- **suggested_action:** Insert ", " after "`[if` comments)".
+- **resolved_by:**
+
+## FIND-SPRINT-019-13
+- **source:** TASK-069 (verifier)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** index.html — grep `function isMailchimpArtifactHref`; grep `function openLinkReport`
+- **description:** Some of the duplication from FIND-SPRINT-014-20 and FIND-SPRINT-014-18 is still there after TASK-069. (a) `pnHrefHost` unified the URL host parsing, but `isMailchimpArtifactHref` still inlines `host === h || host.endsWith('.' + h)` instead of calling `pnHostMatches(host, MAILCHIMP_ARTIFACT_HOSTS)`. FIND-014-20's "two copies of the host-allowlist logic" therefore still applies to the suffix match. (b) The report-gated copy still runs the full partner pipeline twice: `render()` runs in `openLinkReport` and again in `runPartnerCopyAction`. Plan step 7 kept this on purpose. (c) FIND-014-26's footer-builder global read and the asymmetric `parts` contract were also kept on purpose.
+- **suggested_action:** For (a), replace the inline `.some(...)` with `pnHostMatches(host, MAILCHIMP_ARTIFACT_HOSTS)`. This is output-neutral and the golden partner case covers it. When updating SPRINT-014-findings, mark 014-18, 014-20 and 014-26 as partially resolved, not fully resolved.
+- **resolved_by:**
+
+## FIND-SPRINT-019-14
+- **source:** TASK-069 (verifier)
+- **type:** claude-md
+- **severity:** medium
+- **status:** open
+- **location:** scripts/golden/golden.mjs:17-18 (`REPO`, `SNAP` derive from the script's own directory)
+- **description:** `node scripts/golden/golden.mjs check --root <copy>` serves the copy, but it still writes captured snapshots into the repo's `scripts/golden/snapshots` and runs `git status` against the repo. A mutation probe run from a scratch copy therefore overwrites the real snapshots. During verification the repo's partner snapshots were overwritten and had to be restored with `git checkout -- scripts/golden/snapshots`. Separately, `harness --root <copy>` never settles ("did not settle within 60s") unless the copy also contains the root *.md docs, because the doc-anchor rows fetch them. Neither behavior is documented.
+- **suggested_action:** Document both points in CODE-PATTERNS.md (golden section): to probe from a copy, run the copy's own `scripts/golden/golden.mjs` and include the *.md files. Alternatively, make SNAP and the git cwd follow `--root`.
+- **resolved_by:**
+
+## FIND-SPRINT-019-15
+- **source:** TASK-069 (code-reviewer)
+- **type:** cleanup
+- **severity:** low
+- **status:** open
+- **location:** index.html:2629-2634 (`const PARTNER_MARKER_RE` between the `injectPartnerHeader(html, headerHtml) -> { html, error }` doc comment and the function)
+- **description:** TASK-069 hoisted `PARTNER_MARKER_RE` to a module const but placed it between `injectPartnerHeader`'s five-line doc comment and the function declaration, so the comment now reads as describing the regex. The const is also used by `pnExpandRemovalRange`, which makes this spot misleading for a shared constant. No output effect.
+- **suggested_action:** Move the const above the doc comment (or next to `PN_TAG_SRC` / the other `pn*` partner constants) and give it a one-line comment saying it is intentionally non-global so `.test` stays stateless.
 - **resolved_by:**

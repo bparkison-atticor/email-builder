@@ -1,7 +1,7 @@
 ---
 sprint: SPRINT-014
-pending_count: 27
-last_updated: "2026-10-03T19:04:15.200Z"
+pending_count: 26
+last_updated: "2026-11-02T21:56:06.210Z"
 ---
 # Findings Queue
 
@@ -191,11 +191,11 @@ SPRINT-014 started with missing infra: maestro, playwright; tests deferred.
 - **source:** TASK-050 (code-reviewer)
 - **type:** cleanup
 - **severity:** low
-- **status:** open
+- **status:** resolved
 - **location:** index.html:7968 (Escape keydown chain comment)
 - **description:** TASK-050 put `linkReportModal` into the Escape else-chain, but the comment just below it still says `#testHarness` "never stacks with linkModal/htmlModal". The chain now handles three modals ahead of the harness, so the comment no longer gives the full justification for handling the harness last.
 - **suggested_action:** Change the comment to "never stacks with linkModal/linkReportModal/htmlModal".
-- **resolved_by:** 
+- **resolved_by:** TASK-069 (ab3bac6)
 
 ## FIND-SPRINT-014-20
 - **source:** TASK-050 (code-reviewer)
