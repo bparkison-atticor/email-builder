@@ -303,6 +303,7 @@
   .seg.seg-promo { background: #f7f8fb; border-color: #e0e3ea; }
   .seg.seg-test { background: #fffaf0; border-color: #fde68a; }
   .seg.seg-referral { background: #f7f8fb; border-color: #e0e3ea; }
+  .seg.seg-turndown { background: #f7f8fb; border-color: #e0e3ea; }
   .seg-referral textarea { min-height: 64px; }
   .seg-referral textarea.invalid,
   .seg-referral textarea.invalid:focus {
@@ -322,6 +323,7 @@
   .form-panel.partner-mode > .seg:not(.seg-mode):not(.seg-partner):not(.seg-test) { display: none; }
   .seg-promo .seg-head .module-toggle { margin-left: auto; }
   .seg-referral .seg-head .module-toggle { margin-left: auto; }
+  .seg-turndown .seg-head .module-toggle { margin-left: auto; }
   .seg-head {
     display: flex;
     align-items: center;
@@ -773,6 +775,15 @@
       </div>
     </div>
 
+    <div class="seg seg-turndown" id="recipientSeg" hidden>
+      <div class="seg-head">
+        <span class="seg-title">Recipient</span>
+        <span class="seg-tag">turn-down</span>
+        <!-- The "On behalf of someone else" toggle is appended here by JS (recipientToggle). -->
+      </div>
+      <div class="hint" id="recipientHint">Off: the recipient is the injured party (Case type, Injured party, Status). On: they contacted us on someone else's behalf, which adds the Relationship row. Flipping it replaces the opening, scope and closing copy with that version's default.</div>
+    </div>
+
     <div class="seg" id="bodyAboveSeg">
       <div class="seg-head">
         <span class="seg-title" id="bodyAboveLabel">Body</span>
@@ -781,6 +792,18 @@
       <div class="rich-editor-wrap">
         <div id="bodyAbove"></div>
       </div>
+    </div>
+
+    <!-- Scope paragraph is shown only for turn-down templates; templateFormLayout decides
+         (grep applyTemplateLayout) -->
+    <div class="seg seg-turndown" id="scopeSeg" hidden>
+      <div class="seg-head">
+        <span class="seg-title" id="scopeLabel">Scope paragraph</span>
+        <span class="seg-tag">in panel</span>
+        <span class="seg-desc">optional</span>
+      </div>
+      <div class="rich-editor-wrap compact" id="scopeEditorWrap"></div>
+      <div class="hint">Shown under the rule inside the summary panel. Bold the first sentence. Leave it empty to drop the rule and the paragraph.</div>
     </div>
 
     <!-- Callout and Steps are shown only for referral-layout templates whose config
@@ -1188,6 +1211,70 @@ const DEFAULT_UNSUBSCRIBE = `<a href="{{{unsubscribe}}}" style="color:#6b6b6b;te
 const DEFAULT_CTA_MICROCOPY_FONT_SIZE = '13px';
 const DEFAULT_CTA_MICROCOPY_COLOR = '#6b6b6b';
 
+// The `turndown` object every 'turndown' entry shares, so the panel and default copy read
+// the same for every firm. `firm` is trusted HTML (write & as &amp;); `phone` is the display
+// string for the closing's "call us" paragraph, which is left out when it is empty; `caseType`
+// is the tenant's case-type merge token (the one its promotional disclosure uses) for the opening
+// copy. The panel's Case type row is {{Case.CaseType}} for every tenant.
+// Optional panel keys: barColor, background, labelColor, valueColor, ruleColor, labelFont,
+// valueFont. They fall back to letterhead.colors accent / canvas / muted / text-or-ink / ink,
+// DEFAULT_FONT and LETTERHEAD_SERIF (declared after this map, so they are not named here).
+function turndownConfig({ firm, phone = '', caseType = '{{CaseType.FriendlyName}}' }) {
+  const callUs = phone ? `<p>If you have questions about this message, call us at ${phone}.</p>` : '';
+  const thanks = `<p>Thank you again for considering ${firm}.</p><p><em>This message is general information and is not legal advice about your situation.</em></p>`;
+  return {
+    panel: { labelWidth: 104 },
+    rows: [
+      { label: "Case type", value: "{{Case.CaseType}}" },
+      { label: "Injured party", value: "{{InjuredParty.First}}" },
+      { label: "Relationship", value: "{{Matter.IPRelationship}}", onBehalfOnly: true }
+    ],
+    status: { label: "Status", text: "We are unable to assist with this case" },
+    preheader: "This applies only to this case. Any other case or consultation with us is not affected.",
+    defaults: {
+      self: {
+        openingHtml: `<p>Dear {{Client.FirstName}},</p><p>Thank you for contacting ${firm} about your ${caseType} case. After reviewing the information you provided, we are not able to take on this case.</p>`,
+        scopeHtml: `<p><strong>This decision applies only to the case above.</strong> If you have another case with ${firm}, or have requested a consultation about a different matter, those are not affected.</p>`,
+        closingHtml: `<p>This does not mean you don't have a valid claim. Every firm uses its own criteria to decide which cases it can take, and we encourage you to speak with another attorney for a second opinion.</p><p>Please be aware that legal claims are subject to strict time limits, and depending on your situation, those deadlines may be short. If you want to pursue this matter, we encourage you to contact another attorney as soon as possible so you do not lose any rights you may have.</p>${callUs}${thanks}`
+      },
+      onBehalf: {
+        openingHtml: `<p>Dear {{Client.FirstName}},</p><p>Thank you for contacting ${firm} about the ${caseType} case for {{InjuredParty.First}}. After reviewing the information provided, we are not able to take on this case.</p>`,
+        scopeHtml: `<p><strong>This decision applies only to the case above.</strong> If you or {{InjuredParty.First}} have another case with ${firm}, or have requested a consultation about a different matter, those are not affected.</p>`,
+        closingHtml: `<p>This does not mean {{InjuredParty.First}} doesn't have a valid claim. Every firm uses its own criteria to decide which cases it can take, and we encourage you to speak with another attorney for a second opinion.</p><p>Please be aware that legal claims are subject to strict time limits, and depending on the situation, those deadlines may be short. If you want to pursue this matter, we encourage you to contact another attorney as soon as possible so that no rights are lost.</p>${callUs}${thanks}`
+      }
+    }
+  };
+}
+
+// Spanish counterpart of turndownConfig: same shape and arguments. Labels are 2-3 words longer
+// than the English ones, so the label column is wider ("Parte lesionada" fits on one line).
+function turndownConfigEs({ firm, phone = '', caseType = '{{CaseType.FriendlyName}}' }) {
+  const callUs = phone ? `<p>Si tiene preguntas sobre este mensaje, llámenos al ${phone}.</p>` : '';
+  const thanks = `<p>Gracias nuevamente por considerar a ${firm}.</p><p><em>Este mensaje contiene información general y no constituye asesoramiento legal sobre su situación.</em></p>`;
+  return {
+    panel: { labelWidth: 124 },
+    rows: [
+      { label: "Tipo de caso", value: "{{Case.CaseType}}" },
+      { label: "Parte lesionada", value: "{{InjuredParty.First}}" },
+      { label: "Relación", value: "{{Matter.IPRelationship}}", onBehalfOnly: true }
+    ],
+    status: { label: "Estado", text: "No podemos ayudar con este caso" },
+    preheader: "Esto se aplica únicamente a este caso. No afecta ningún otro caso ni consulta con nosotros.",
+    defaults: {
+      self: {
+        openingHtml: `<p>Estimado/a {{Client.FirstName}},</p><p>Gracias por comunicarse con ${firm} en relación con su caso de ${caseType}. Después de revisar la información que nos proporcionó, no podemos aceptar este caso.</p>`,
+        scopeHtml: `<p><strong>Esta decisión se aplica únicamente al caso indicado anteriormente.</strong> Si tiene otro caso con ${firm} o ha solicitado una consulta sobre otro asunto, estos no se verán afectados.</p>`,
+        closingHtml: `<p>Esto no significa que usted no tenga una reclamación válida. Cada firma utiliza sus propios criterios para decidir qué casos puede aceptar, y le recomendamos que consulte con otro abogado para obtener una segunda opinión.</p><p>Tenga en cuenta que las reclamaciones legales están sujetas a plazos estrictos y que, dependiendo de su situación, dichos plazos pueden ser breves. Si desea continuar con este asunto, le recomendamos que se comunique con otro abogado lo antes posible para no perder ninguno de los derechos que pudiera tener.</p>${callUs}${thanks}`
+      },
+      onBehalf: {
+        openingHtml: `<p>Estimado/a {{Client.FirstName}},</p><p>Gracias por comunicarse con ${firm} en relación con el caso de ${caseType} de {{InjuredParty.First}}. Después de revisar la información proporcionada, no podemos aceptar este caso.</p>`,
+        scopeHtml: `<p><strong>Esta decisión se aplica únicamente al caso indicado anteriormente.</strong> Si usted o {{InjuredParty.First}} tienen otro caso con ${firm} o han solicitado una consulta sobre otro asunto, estos no se verán afectados.</p>`,
+        closingHtml: `<p>Esto no significa que {{InjuredParty.First}} no tenga una reclamación válida. Cada firma utiliza sus propios criterios para decidir qué casos puede aceptar, y le recomendamos que consulte con otro abogado para obtener una segunda opinión.</p><p>Tenga en cuenta que las reclamaciones legales están sujetas a plazos estrictos y que, dependiendo de la situación, dichos plazos pueden ser breves. Si desea continuar con este asunto, le recomendamos que se comunique con otro abogado lo antes posible para no perder ningún derecho.</p>${callUs}${thanks}`
+      }
+    }
+  };
+}
+
 const templates = {
   postmanLaw: {
     name: "Postman Law (PL) - ENG - Promotional",
@@ -1212,9 +1299,9 @@ const templates = {
     `
   },
   nationalDisabilityCenter: {
-    name: "National Disability Center (NDC) - ENG - Promotional",
+    name: "National Disability (ND) - ENG - Promotional",
     bannerImageUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/9e0b2f4d-4afb-4e1b-9963-fcdb65c3dccb/587x185.png",
-    bannerAlt: "National Disability Center",
+    bannerAlt: "National Disability",
     bannerWidth: "600px",
     ctaBackgroundColor: "#333333",
     ctaTextColor: "#ffffff",
@@ -1222,14 +1309,14 @@ const templates = {
     ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
     unsubscribeHtml: DEFAULT_UNSUBSCRIBE,
     disclosureHtml: `
-      <p style="margin:0 0 10px 0;">You are receiving this email because you contacted Disability Benefit Center about a potential {{CaseType.CaseName}} claim. Use the unsubscribe link above to opt out at any time.</p>
+      <p style="margin:0 0 10px 0;">You are receiving this email because you contacted National Disability about a potential {{Case.CaseType}} claim. Use the unsubscribe link above to opt out at any time.</p>
       <p style="margin:0 0 4px 0;">This message was sent to: {{Client.Email}}</p>
-      <p style="margin:0 0 4px 0;">This message was sent by: Disability Benefit Center</p>
+      <p style="margin:0 0 4px 0;">This message was sent by: National Disability</p>
       <p style="margin:0;">100 Grandview Pl, Suite 530, Birmingham, AL 35243</p>
     `
   },
   ndcWkReferral: {
-    name: "NDC WK - ENG - Referral",
+    name: "ND WK - ENG - Referral",
     layout: 'referral',
     // No CTA button in this layout. ctaBackgroundColor is unused here and
     // kept so every brand entry carries the same keys.
@@ -1240,7 +1327,7 @@ const templates = {
     // merge field and no "you contacted us about a potential claim" line —
     // the recipient has already signed (harness Section 18 guards this).
     disclosureHtml: `
-      <p style="font-size:14px;color:#1B2A47;margin:0 0 2px 0;"><strong>Disability Benefit Center</strong></p>
+      <p style="font-size:14px;color:#1B2A47;margin:0 0 2px 0;"><strong>National Disability</strong></p>
       <p style="margin:0 0 12px 0;">100 Grandview Pl, Suite 530, Birmingham, AL 35243</p>
       <p style="margin:0 0 12px 0;">Our partner firm: Wettermark Keith Law Firm, LLC</p>
       <p style="font-size:12px;margin:0;">This message was sent to: {{Client.Email}}</p>
@@ -1274,7 +1361,7 @@ const templates = {
         { url: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/178b06e6-e22c-4cc3-80d4-6643b88cbc68/558x559.png", placeholder: "CAL" }
       ],
       signoff: "Sincerely,",
-      signature: "The Disability Benefit Center Team",
+      signature: "The National Disability Team",
       // Seeded into the empty callout/step fields when this template is picked.
       defaults: {
         calloutHeadline: "Expect a call from a (205) area code.",
@@ -1288,6 +1375,86 @@ const templates = {
         ]
       }
     }
+  },
+  nationalDisabilityCenterTurnDown: {
+    name: "National Disability (ND) - ENG - Turn Down",
+    layout: 'turndown',
+    // Same format as lernerRoweTurnDown. The copy names National Disability (the name on
+    // nationdisability.com), keeps the ndcWkReferral DBC lockup and uses the NDC promotional
+    // disclosure's {{Case.CaseType}} token. Phone is the 24/7 line on nationdisability.com.
+    ctaBackgroundColor: "#1B2A47",
+    ctaTextColor: "#ffffff",
+    ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
+    ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
+    disclosureHtml: `
+      <p style="margin:0 0 10px 0;">You are receiving this email because you contacted National Disability about a potential {{Case.CaseType}} claim. If you no longer wish to receive these messages, please contact us immediately.</p>
+      <p style="margin:0 0 4px 0;">This message was sent to: {{Client.Email}}</p>
+      <p style="margin:0 0 4px 0;">This message was sent by: National Disability</p>
+      <p style="margin:0;">100 Grandview Pl, Suite 530, Birmingham, AL 35243</p>
+    `,
+    letterhead: {
+      // ndcWkReferral palette; canvas is the navy at ~7% over white.
+      colors: {
+        ink: "#1B2A47",
+        accent: "#E3B437",
+        muted: "#4A5872",
+        canvas: "#EEF1F5"
+      },
+      // ndcWkReferral's 1907x612 DBC lockup, rendered at 240x77 (its own aspect ratio).
+      logoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/bdc8acc3-4739-4c4d-bda8-8ab6c7f2e9d1/1907x612.png",
+      logoAlt: "Disability Benefit Center",
+      logoWidth: 240,
+      logoHeight: 77,
+      logoPlaceholder: "DBC logo",
+      contactLabel: "Call Now",
+      phone: "(833) 922-2799",   // the 24/7 line on nationdisability.com
+      signoff: "Take care,",
+      signature: "The National Disability Team",
+      signatureLines: [
+        "National Disability",
+        "(833) 922-2799"
+      ]
+    },
+    turndown: turndownConfig({ firm: "National Disability", phone: "(833) 922-2799", caseType: "{{Case.CaseType}}" })
+  },
+  nationalDisabilityCenterTurnDownEs: {
+    name: "National Disability (ND) - ESP - Turn Down",
+    layout: 'turndown',
+    // Spanish clone of nationalDisabilityCenterTurnDown. ND has no Spanish line, so the phone
+    // is the main line (README "Spanish phone lines"). ND has no ESP promotional entry, so the disclosure is the English
+    // turn-down's, worded like the other ESP disclosures (lernerRoweEs, parrishDevaughnEs).
+    ctaBackgroundColor: "#1B2A47",
+    ctaTextColor: "#ffffff",
+    ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
+    ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
+    disclosureHtml: `
+      <p style="margin:0 0 10px 0;">Usted ha recibido este correo electr&oacute;nico porque se comunic&oacute; con National Disability sobre un posible caso de {{Case.CaseType}}. Si ya no desea recibir estos mensajes, comun&iacute;quese con nosotros de inmediato.</p>
+      <p style="margin:0 0 4px 0;">Este mensaje fue enviado a: {{Client.Email}}</p>
+      <p style="margin:0 0 4px 0;">Este mensaje fue enviado por: National Disability</p>
+      <p style="margin:0;">100 Grandview Pl, Suite 530, Birmingham, AL 35243</p>
+    `,
+    letterhead: {
+      colors: {
+        ink: "#1B2A47",
+        accent: "#E3B437",
+        muted: "#4A5872",
+        canvas: "#EEF1F5"
+      },
+      logoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/bdc8acc3-4739-4c4d-bda8-8ab6c7f2e9d1/1907x612.png",
+      logoAlt: "Disability Benefit Center",
+      logoWidth: 240,
+      logoHeight: 77,
+      logoPlaceholder: "DBC logo",
+      contactLabel: "Llame ahora",
+      phone: "(833) 922-2799",   // main line; ND has no Spanish line (README "Spanish phone lines")
+      signoff: "Atentamente,",
+      signature: "El equipo de National Disability",
+      signatureLines: [
+        "National Disability",
+        "(833) 922-2799"
+      ]
+    },
+    turndown: turndownConfigEs({ firm: "National Disability", phone: "(833) 922-2799", caseType: "{{Case.CaseType}}" })
   },
   kellerPostman: {
     name: "Keller Postman (KP) - ENG - Transactional",
@@ -1381,6 +1548,47 @@ const templates = {
       ]
     }
   },
+  kellerPostmanTurnDown: {
+    name: "Keller Postman (KP) - ENG - Turn Down",
+    layout: 'turndown',
+    // Same format as lernerRoweTurnDown with the kpSweetJamesReferral palette and logo.
+    // The disclosure is kellerPostmanLead's lead-stage legal lines without the firm blurb.
+    ctaBackgroundColor: "#0A1D40",
+    ctaTextColor: "#ffffff",
+    ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
+    ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
+    disclosureHtml: `
+      <p style="margin:0 0 10px 0;">You are receiving this email because you contacted Keller Postman about a potential {{CaseType.FriendlyName}} claim. If you no longer wish to receive these messages, please contact us immediately.</p>
+      <p style="margin:0 0 4px 0;">This message was sent to: {{Client.Email}}</p>
+      <p style="margin:0 0 4px 0;">This message was sent by: Keller Postman LLC</p>
+      <p style="margin:0;">150 North Riverside Plaza, Suite 4100, Chicago, IL 60606</p>
+    `,
+    letterhead: {
+      // KP site navy / green / slate; canvas is the partner-header note tint.
+      colors: {
+        ink: "#0A1D40",
+        accent: "#20CE9C",
+        muted: "#49545F",
+        canvas: "#EEF2F7"
+      },
+      // kpSweetJamesReferral's 307x56 logo, rendered at 240x44 (its own aspect ratio).
+      logoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/81677f52-aaa5-4147-b219-7b3cdee9a029/307x56.png",
+      logoAlt: "Keller Postman",
+      logoWidth: 240,
+      logoHeight: 44,
+      logoPlaceholder: "KP logo",
+      logoHref: "https://www.kellerpostman.com",
+      contactLabel: "Call Now",
+      phone: "(833) 633-0118",   // the number on kellerpostman.com
+      signoff: "Take care,",
+      signature: "The Keller Postman Team",
+      signatureLines: [
+        "Keller Postman LLC",
+        "(833) 633-0118"
+      ]
+    },
+    turndown: turndownConfig({ firm: "Keller Postman", phone: "(833) 633-0118" })
+  },
   wettermarkKeith: {
     name: "Wettermark Keith (WK) - ENG - Promotional",
     bannerImageUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/e7e3bc1e-0aa2-4716-9f6c-94dc32b0072b/3750x938.png",
@@ -1401,6 +1609,88 @@ const templates = {
       <p style="margin:0;">100 Grandview Pl, Suite 530, Birmingham AL 35243</p>
     `
   },
+  wettermarkKeithTurnDown: {
+    name: "Wettermark Keith (WK) - ENG - Turn Down",
+    layout: 'turndown',
+    // Same format as lernerRoweTurnDown. The disclosure is wettermarkKeith's legal lines
+    // without the firm blurb; its {{Case.CaseType}} token is used in the copy too.
+    ctaBackgroundColor: "#000000",
+    ctaTextColor: "#ffffff",
+    ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
+    ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
+    disclosureHtml: `
+      <p style="margin:0 0 10px 0;">You have received this email because you contacted Wettermark Keith to represent you in a potential {{Case.CaseType}} claim. If you no longer wish to receive these messages, please contact us immediately.</p>
+      <p style="margin:0 0 4px 0;">This message was sent to: {{Client.Email}}</p>
+      <p style="margin:0 0 4px 0;">This message was sent by: Wettermark Keith</p>
+      <p style="margin:0;">100 Grandview Pl, Suite 530, Birmingham AL 35243</p>
+    `,
+    letterhead: {
+      // Sampled from the colour logo file: lettering black, rule gold. Canvas is the gold
+      // at ~10% over white.
+      colors: {
+        ink: "#040707",
+        accent: "#DDC35E",
+        muted: "#6b6b6b",
+        canvas: "#F8F5EA"
+      },
+      // ndcWkReferral's 2285x561 colour (dark-lettering) logo, rendered at 220x54.
+      logoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/3550bb97-b472-4771-be35-717d0632f07c/2285x561.png",
+      logoAlt: "Wettermark Keith Personal Injury Lawyers",
+      logoWidth: 220,
+      logoHeight: 54,
+      logoPlaceholder: "WK logo",
+      logoHref: "https://wkfirm.com",
+      contactLabel: "Call Now",
+      phone: "(833) 588-9009",   // the number on wkfirm.com
+      signoff: "Take care,",
+      signature: "The Wettermark Keith Team",
+      signatureLines: [
+        "Wettermark Keith Personal Injury Lawyers",
+        "(833) 588-9009"
+      ]
+    },
+    turndown: turndownConfig({ firm: "Wettermark Keith", phone: "(833) 588-9009", caseType: "{{Case.CaseType}}" })
+  },
+  wettermarkKeithTurnDownEs: {
+    name: "Wettermark Keith (WK) - ESP - Turn Down",
+    layout: 'turndown',
+    // Spanish clone of wettermarkKeithTurnDown. WK has no ESP promotional entry, so the
+    // disclosure is wettermarkKeithTurnDown's, worded like the other ESP disclosures
+    // (lernerRoweEs, parrishDevaughnEs). No Spanish line: the phone is the main line.
+    ctaBackgroundColor: "#000000",
+    ctaTextColor: "#ffffff",
+    ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
+    ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
+    disclosureHtml: `
+      <p style="margin:0 0 10px 0;">Usted ha recibido este correo electr&oacute;nico porque se comunic&oacute; con Wettermark Keith para que lo represente en un posible caso de {{Case.CaseType}}. Si ya no desea recibir estos mensajes, comun&iacute;quese con nosotros de inmediato.</p>
+      <p style="margin:0 0 4px 0;">Este mensaje fue enviado a: {{Client.Email}}</p>
+      <p style="margin:0 0 4px 0;">Este mensaje fue enviado por: Wettermark Keith</p>
+      <p style="margin:0;">100 Grandview Pl, Suite 530, Birmingham AL 35243</p>
+    `,
+    letterhead: {
+      colors: {
+        ink: "#040707",
+        accent: "#DDC35E",
+        muted: "#6b6b6b",
+        canvas: "#F8F5EA"
+      },
+      logoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/3550bb97-b472-4771-be35-717d0632f07c/2285x561.png",
+      logoAlt: "Wettermark Keith Personal Injury Lawyers",
+      logoWidth: 220,
+      logoHeight: 54,
+      logoPlaceholder: "WK logo",
+      logoHref: "https://wkfirm.com",
+      contactLabel: "Llame ahora",
+      phone: "(833) 588-9009",   // main line; WK has no Spanish line (README "Spanish phone lines")
+      signoff: "Atentamente,",
+      signature: "El equipo de Wettermark Keith",
+      signatureLines: [
+        "Wettermark Keith Personal Injury Lawyers",
+        "(833) 588-9009"
+      ]
+    },
+    turndown: turndownConfigEs({ firm: "Wettermark Keith", phone: "(833) 588-9009", caseType: "{{Case.CaseType}}" })
+  },
   nationalJusticeCenter: {
     name: "National Justice Center (NJC) - ENG - Promotional",
     bannerHtml: `<div style="padding: 24px 20px;"><div style="font-family: inherit; padding-right: 10px; border-left-width: 1px; border-bottom-color: rgb(255, 255, 255); padding-left: 10px; border-bottom-right-radius: 5px; border-bottom-width: 1px; border-image-outset: initial; padding-bottom: 10px; border-top-color: rgb(255, 255, 255); border-left-style: solid; border-top-width: 1px; border-image-source: initial; border-image-repeat: initial; border-bottom-style: solid; border-right-color: rgb(255, 255, 255); border-image-width: initial; border-right-width: 1px; border-bottom-left-radius: 5px; text-align: center; border-top-style: solid; padding-top: 10px; border-top-right-radius: 5px; border-left-color: rgb(255, 255, 255); border-top-left-radius: 5px; border-image-slice: initial; border-right-style: solid"><span style="font-size: 24px; color: #ffffff">NATIONAL JUSTICE CENTER</span></div></div>`,
@@ -1420,10 +1710,7 @@ const templates = {
   },
   parrishDevaughn: {
     name: "Parrish DeVaughn (PDV) - ENG - Promotional",
-    bannerImageUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/a7031e5d-4bfe-4571-9056-d8b64aadf7e3/587x185.png",
-    bannerAlt: "Parrish DeVaughn Injury Lawyers",
-    bannerWidth: "600px",
-    bannerHref: "https://parrishdevaughn.com",
+    bannerHtml: `<div style="padding:28px 0;"><a href="https://parrishdevaughn.com" target="_blank" style="text-decoration:none;"><img src="https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/49e64f09-08fe-42b8-9b9b-c795188fd424/697x193.png" alt="Parrish DeVaughn Injury Lawyers" width="380" style="display:block;margin:0 auto;width:380px;max-width:70%;height:auto;border:0;" /></a></div>`,
     ctaBackgroundColor: "#ED1C24",
     ctaTextColor: "#ffffff",
     ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
@@ -1442,10 +1729,7 @@ const templates = {
   },
   parrishDevaughnEs: {
     name: "Parrish DeVaughn (PDV) - ESP - Promotional",
-    bannerImageUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/a7031e5d-4bfe-4571-9056-d8b64aadf7e3/587x185.png",
-    bannerAlt: "Parrish DeVaughn Injury Lawyers",
-    bannerWidth: "600px",
-    bannerHref: "https://parrishdevaughn.com",
+    bannerHtml: `<div style="padding:28px 0;"><a href="https://parrishdevaughn.com" target="_blank" style="text-decoration:none;"><img src="https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/49e64f09-08fe-42b8-9b9b-c795188fd424/697x193.png" alt="Parrish DeVaughn Injury Lawyers" width="380" style="display:block;margin:0 auto;width:380px;max-width:70%;height:auto;border:0;" /></a></div>`,
     ctaBackgroundColor: "#ED1C24",
     ctaTextColor: "#ffffff",
     ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
@@ -1461,6 +1745,86 @@ const templates = {
       <p style="margin:0 0 4px 0;">Este mensaje fue enviado por: Parrish DeVaughn Injury Lawyers</p>
       <p style="margin:0;">2761 E. Skelly Drive, Suite 300, Tulsa, OK 74105</p>
     `
+  },
+  parrishDevaughnTurnDown: {
+    name: "Parrish DeVaughn (PDV) - ENG - Turn Down",
+    layout: 'turndown',
+    // Same format as lernerRoweTurnDown. The disclosure is parrishDevaughn's legal lines
+    // without the firm blurb.
+    ctaBackgroundColor: "#ED1C24",
+    ctaTextColor: "#ffffff",
+    ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
+    ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
+    disclosureHtml: `
+      <p style="margin:0 0 10px 0;">You have received this email because you contacted Parrish DeVaughn to represent you in a potential {{CaseType.FriendlyName}} claim. If you no longer wish to receive these messages, please contact us immediately.</p>
+      <p style="margin:0 0 4px 0;">This message was sent to: {{Client.Email}}</p>
+      <p style="margin:0 0 4px 0;">This message was sent by: Parrish DeVaughn Injury Lawyers</p>
+      <p style="margin:0;">2761 E. Skelly Drive, Suite 300, Tulsa, OK 74105</p>
+    `,
+    letterhead: {
+      // Ink is the logo's "Injury Lawyers" band grey, accent the brand red (CTA colour).
+      colors: {
+        ink: "#383A35",
+        accent: "#ED1C24",
+        muted: "#6b6b6b",
+        canvas: "#F4F3F1"
+      },
+      // The same tight-cropped, transparent logo as the promotional banners.
+      logoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/49e64f09-08fe-42b8-9b9b-c795188fd424/697x193.png",
+      logoAlt: "Parrish DeVaughn Injury Lawyers",
+      logoWidth: 260,
+      logoHeight: 72,
+      logoPlaceholder: "PDV logo",
+      logoHref: "https://parrishdevaughn.com",
+      contactLabel: "Call 24/7",
+      phone: "(405) 232-1985",   // the header number on parrishdevaughn.com
+      signoff: "Take care,",
+      signature: "The Parrish DeVaughn Team",
+      signatureLines: [
+        "Parrish DeVaughn Injury Lawyers",
+        "(405) 232-1985"
+      ]
+    },
+    turndown: turndownConfig({ firm: "Parrish DeVaughn", phone: "(405) 232-1985" })
+  },
+  parrishDevaughnTurnDownEs: {
+    name: "Parrish DeVaughn (PDV) - ESP - Turn Down",
+    layout: 'turndown',
+    // Spanish clone of parrishDevaughnTurnDown. The disclosure is parrishDevaughnEs's legal
+    // lines without the firm blurb.
+    ctaBackgroundColor: "#ED1C24",
+    ctaTextColor: "#ffffff",
+    ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
+    ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
+    disclosureHtml: `
+      <p style="margin:0 0 10px 0;">Usted ha recibido este correo electr&oacute;nico porque se comunic&oacute; con Parrish DeVaughn para que lo represente en un posible caso de {{CaseType.FriendlyName}}. Si ya no desea recibir estos mensajes, comun&iacute;quese con nosotros de inmediato.</p>
+      <p style="margin:0 0 4px 0;">Este mensaje fue enviado a: {{Client.Email}}</p>
+      <p style="margin:0 0 4px 0;">Este mensaje fue enviado por: Parrish DeVaughn Injury Lawyers</p>
+      <p style="margin:0;">2761 E. Skelly Drive, Suite 300, Tulsa, OK 74105</p>
+    `,
+    letterhead: {
+      colors: {
+        ink: "#383A35",
+        accent: "#ED1C24",
+        muted: "#6b6b6b",
+        canvas: "#F4F3F1"
+      },
+      logoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/49e64f09-08fe-42b8-9b9b-c795188fd424/697x193.png",
+      logoAlt: "Parrish DeVaughn Injury Lawyers",
+      logoWidth: 260,
+      logoHeight: 72,
+      logoPlaceholder: "PDV logo",
+      logoHref: "https://parrishdevaughn.com",
+      contactLabel: "Llame 24/7",
+      phone: "(405) 877-5533",   // the firm's Spanish line (README "Spanish phone lines")
+      signoff: "Atentamente,",
+      signature: "El equipo de Parrish DeVaughn",
+      signatureLines: [
+        "Parrish DeVaughn Injury Lawyers",
+        "(405) 877-5533"
+      ]
+    },
+    turndown: turndownConfigEs({ firm: "Parrish DeVaughn", phone: "(405) 877-5533" })
   },
   kechesLead: {
     name: "Keches Law Group (KLG) - ENG - Promotional",
@@ -1539,13 +1903,13 @@ const templates = {
       logoPlaceholder: "KLG logo",
       logoHref: "https://kecheslaw.com/es/",
       contactLabel: "Llame ahora",
-      phone: "(508) 403-7715",   // the Spanish / Portuguese line shown on kecheslaw.com/es/
+      phone: "(508) 715-8819",   // the firm's Spanish line (README "Spanish phone lines")
       signoff: "Atentamente,",
       signature: "El equipo de Keches Law",
       // Lines under the signature; phone numbers auto-link. No logo here by design.
       signatureLines: [
         "Keches Law Injury Attorneys",
-        "(508) 403-7715"
+        "(508) 715-8819"
       ],
       // The in-card footer (buildLetterheadSMMjml). Fixed brand copy: no form fields.
       // proofLine, linkLabel, recognizedLabel, signature and signatureLines pass
@@ -1580,8 +1944,90 @@ const templates = {
       }
     }
   },
+  kechesTurnDown: {
+    name: "Keches Law Group (KLG) - ENG - Turn Down",
+    layout: 'turndown',
+    // Same format as lernerRoweTurnDown with kechesLeadEsV2's palette and lockup. The
+    // disclosure is kechesLead's legal lines without the firm blurb.
+    ctaBackgroundColor: "#245280",
+    ctaTextColor: "#ffffff",
+    ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
+    ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
+    disclosureHtml: `
+      <p style="margin:0 0 10px 0;">You are receiving this email because you contacted Keches Law Group about a potential {{CaseType.FriendlyName}} claim. If you no longer wish to receive these messages, please contact us immediately.</p>
+      <p style="margin:0 0 4px 0;">This message was sent to: {{Client.Email}}</p>
+      <p style="margin:0 0 4px 0;">This message was sent by: Keches Law Group</p>
+      <p style="margin:0;">2 Lakeshore Center, Suite 3, Bridgewater, MA 02324</p>
+    `,
+    letterhead: {
+      // kechesLeadEsV2 palette: dark blue on the bars, rules and phone; brand black on the
+      // running text (colors.text) so the letter does not read in blue.
+      colors: {
+        ink: "#245280",
+        text: "#333132",
+        accent: "#3279BB",
+        muted: "#6b6b6b",
+        canvas: "#EDF1F5"
+      },
+      logoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/eec4956e-ae86-43f3-94ae-ee6742ba046d/680x155.png",
+      logoAlt: "Keches Law Injury Attorneys",
+      logoWidth: 240,
+      logoHeight: 55,
+      logoPlaceholder: "KLG logo",
+      logoHref: "https://kecheslaw.com",
+      contactLabel: "Call Now",
+      phone: "(617) 898-0808",   // the main 24/7 number on kecheslaw.com
+      signoff: "Take care,",
+      signature: "The Keches Law Team",
+      signatureLines: [
+        "Keches Law Group",
+        "(617) 898-0808"
+      ]
+    },
+    turndown: turndownConfig({ firm: "Keches Law Group", phone: "(617) 898-0808" })
+  },
+  kechesTurnDownEs: {
+    name: "Keches Law Group (KLG) - ESP - Turn Down",
+    layout: 'turndown',
+    // Spanish clone of kechesTurnDown. The disclosure is kechesLeadEs's legal lines without
+    // the firm blurb, ending in the LR ESP "comuníquese con nosotros" line (no unsubscribe link).
+    ctaBackgroundColor: "#245280",
+    ctaTextColor: "#ffffff",
+    ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
+    ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
+    disclosureHtml: `
+      <p style="margin:0 0 10px 0;">Usted est&aacute; recibiendo este correo electr&oacute;nico porque se comunic&oacute; con Keches Law Group sobre un posible caso de {{CaseType.FriendlyName}}. Si ya no desea recibir estos mensajes, comun&iacute;quese con nosotros de inmediato.</p>
+      <p style="margin:0 0 4px 0;">Este mensaje fue enviado a: {{Client.Email}}</p>
+      <p style="margin:0 0 4px 0;">Este mensaje fue enviado por: Keches Law Group</p>
+      <p style="margin:0;">2 Lakeshore Center, Suite 3, Bridgewater, MA 02324</p>
+    `,
+    letterhead: {
+      colors: {
+        ink: "#245280",
+        text: "#333132",
+        accent: "#3279BB",
+        muted: "#6b6b6b",
+        canvas: "#EDF1F5"
+      },
+      logoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/eec4956e-ae86-43f3-94ae-ee6742ba046d/680x155.png",
+      logoAlt: "Keches Law Injury Attorneys",
+      logoWidth: 240,
+      logoHeight: 55,
+      logoPlaceholder: "KLG logo",
+      logoHref: "https://kecheslaw.com/es/",
+      contactLabel: "Llame ahora",
+      phone: "(508) 715-8819",   // the firm's Spanish line (README "Spanish phone lines")
+      signoff: "Atentamente,",
+      signature: "El equipo de Keches Law",
+      signatureLines: [
+        "Keches Law Group",
+        "(508) 715-8819"
+      ]
+    },
+    turndown: turndownConfigEs({ firm: "Keches Law Group", phone: "(508) 715-8819" })
+  },
   lernerRowe: {
-    name: "Lerner and Rowe (LR) - ENG - Promotional",
+    name: "Lerner & Rowe (LR) - ENG - Promotional",
     bannerHtml: `<div style="padding:28px 0;"><img src="https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/699e1bba-1db6-4852-9378-b6664f350b89/536x193.png" alt="Lerner and Rowe Injury Attorneys" width="322" style="display:block;margin:0 auto;width:322px;max-width:70%;height:auto;border:0;" /></div>`,
     ctaBackgroundColor: "#FFF200",
     ctaTextColor: "#000000",
@@ -1596,7 +2042,7 @@ const templates = {
     `
   },
   lernerRoweEs: {
-    name: "Lerner and Rowe (LR) - ESP - Promotional",
+    name: "Lerner & Rowe (LR) - ESP - Promotional",
     bannerHtml: `<div style="padding:28px 0;"><img src="https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/699e1bba-1db6-4852-9378-b6664f350b89/536x193.png" alt="Lerner and Rowe Injury Attorneys" width="322" style="display:block;margin:0 auto;width:322px;max-width:70%;height:auto;border:0;" /></div>`,
     ctaBackgroundColor: "#FFF200",
     ctaTextColor: "#000000",
@@ -1645,13 +2091,91 @@ const templates = {
       contactLabel: "Call Now",
       phone: "844-977-1900",
       signoff: "Sincerely,",
-      signature: "The Lerner & Rowe Team",
+      signature: "The Lerner and Rowe Team",
       // Lines under the signature; phone numbers auto-link. No logo here by design.
       signatureLines: [
-        "Lerner & Rowe Injury Attorneys",
+        "Lerner and Rowe Injury Attorneys",
         "844-977-1900"
       ]
     }
+  },
+  lernerRoweTurnDown: {
+    name: "Lerner & Rowe (LR) - ENG - Turn Down",
+    layout: 'turndown',
+    // Chrome (header, rules, sign-off, footer) is duplicated from the LR v2 letterhead; the summary
+    // panel and default copy come from `turndown`. No CTA renders; the cta* keys keep shape parity.
+    ctaBackgroundColor: "#FFF200",
+    ctaTextColor: "#000000",
+    ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
+    ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
+    disclosureHtml: `
+      <p style="margin:0 0 10px 0;">You have received this email because you contacted Lerner and Rowe to represent you in a potential {{CaseType.FriendlyName}} claim. If you no longer wish to receive these messages, please contact us immediately.</p>
+      <p style="margin:0 0 4px 0;">This message was sent to: {{Client.Email}}</p>
+      <p style="margin:0 0 4px 0;">This message was sent by: Lerner and Rowe</p>
+      <p style="margin:0;">11811 N. Tatum Blvd., Suite 1030, Phoenix, AZ 85028</p>
+    `,
+    letterhead: {
+      colors: {
+        ink: "#000000",
+        accent: "#FFF200",
+        muted: "#6b6b6b",
+        canvas: "#F4F2EE"
+      },
+      logoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/699e1bba-1db6-4852-9378-b6664f350b89/536x193.png",
+      logoAlt: "Lerner and Rowe Injury Attorneys",
+      logoWidth: 200,
+      logoHeight: 72,
+      logoPlaceholder: "LR logo",
+      logoHref: "https://lernerandrowe.com",
+      contactLabel: "Call Now",
+      phone: "844-977-1900",
+      signoff: "Take care,",
+      signature: "The Lerner and Rowe Team",
+      signatureLines: [
+        "Lerner and Rowe Injury Attorneys",
+        "844-977-1900"
+      ]
+    },
+    turndown: turndownConfig({ firm: "Lerner and Rowe", phone: "(844) 977-1900" })
+  },
+  lernerRoweTurnDownEs: {
+    name: "Lerner & Rowe (LR) - ESP - Turn Down",
+    layout: 'turndown',
+    // Spanish clone of lernerRoweTurnDown: the footer is lernerRoweEs's disclosure, and the
+    // phone everywhere is the firm's Spanish line (README "Spanish phone lines").
+    ctaBackgroundColor: "#FFF200",
+    ctaTextColor: "#000000",
+    ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
+    ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
+    disclosureHtml: `
+      <p style="margin:0 0 10px 0;">Usted ha recibido este correo electr&oacute;nico porque se comunic&oacute; con Lerner and Rowe para que lo represente en un posible caso de {{CaseType.FriendlyName}}. Si ya no desea recibir estos mensajes, comun&iacute;quese con nosotros de inmediato.</p>
+      <p style="margin:0 0 4px 0;">Este mensaje fue enviado a: {{Client.Email}}</p>
+      <p style="margin:0 0 4px 0;">Este mensaje fue enviado por: Lerner and Rowe</p>
+      <p style="margin:0;">11811 N. Tatum Blvd., Suite 1030, Phoenix, AZ 85028</p>
+    `,
+    letterhead: {
+      colors: {
+        ink: "#000000",
+        accent: "#FFF200",
+        muted: "#6b6b6b",
+        canvas: "#F4F2EE"
+      },
+      logoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/699e1bba-1db6-4852-9378-b6664f350b89/536x193.png",
+      logoAlt: "Lerner and Rowe Injury Attorneys",
+      logoWidth: 200,
+      logoHeight: 72,
+      logoPlaceholder: "LR logo",
+      logoHref: "https://lernerandrowe.com",
+      contactLabel: "Llame ahora",
+      phone: "520-357-9776",
+      signoff: "Atentamente,",
+      signature: "El equipo de Lerner and Rowe",
+      signatureLines: [
+        "Lerner and Rowe Injury Attorneys",
+        "520-357-9776"
+      ]
+    },
+    turndown: turndownConfigEs({ firm: "Lerner and Rowe", phone: "(520) 357-9776" })
   },
   lernerRoweNewsletter: {
     name: "Lerner & Rowe (LR) - ENG - Newsletter",
@@ -1693,12 +2217,12 @@ const templates = {
       // Needs the yellow-on-black artwork: the existing LR logo is dark
       // artwork made for white backgrounds.
       logoUrl: "REPLACE_LR_NEWSLETTER_LOGO",
-      logoAlt: "Lerner & Rowe Injury Attorneys",
+      logoAlt: "Lerner and Rowe Injury Attorneys",
       logoWidth: 180,
       logoHeight: 54,
       logoPlaceholder: "LR logo (yellow on black)",
       logoHref: "https://lernerandrowe.com",
-      firmName: "Lerner & Rowe Injury Attorneys",
+      firmName: "Lerner and Rowe Injury Attorneys",
       siteUrl: "https://lernerandrowe.com",
       siteLabel: "lernerandrowe.com",
       phone: "844-977-1900",
@@ -1725,7 +2249,7 @@ const templates = {
         { label: "Nashville, TN office", url: "https://lernerandrowe.com" }
       ],
       // Copy taken from the Direction C design; confirm with legal.
-      disclaimer: "Lerner & Rowe Injury Attorneys practices in Arizona, Nevada, California, Colorado, Florida, Illinois, Indiana, New Mexico, Tennessee, Washington and Oregon. Individual attorneys are licensed only in the states listed on their profiles and do not practice outside those states. Prior results do not guarantee a similar outcome. This email is not legal advice and does not create an attorney-client relationship."
+      disclaimer: "Lerner and Rowe Injury Attorneys practices in Arizona, Nevada, California, Colorado, Florida, Illinois, Indiana, New Mexico, Tennessee, Washington and Oregon. Individual attorneys are licensed only in the states listed on their profiles and do not practice outside those states. Prior results do not guarantee a similar outcome. This email is not legal advice and does not create an attorney-client relationship."
     }
   },
   sweeneyMerrigan: {
@@ -1790,6 +2314,142 @@ const templates = {
         `
       }
     }
+  },
+  sweeneyMerriganEs: {
+    name: "Sweeney Merrigan (SM) - ESP - Promotional",
+    layout: 'letterheadSM',
+    // Spanish-language clone of sweeneyMerrigan (same builder, palette, logo, badges and
+    // links). Copy from the firm's "Email Template - Traducción Spanish (MX)" doc. Firm
+    // branding stays English: the sign-off seed, signature block, "Personal Injury
+    // Lawyers" in the sent-by line and the badge alts. Only the header label, footer
+    // label / proof line / link label and legal block are translated.
+    ctaBackgroundColor: "#1A1818",
+    ctaTextColor: "#ffffff",
+    ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
+    ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
+    // No unsubscribeHtml / disclosureHtml on purpose (same contract as sweeneyMerrigan).
+    letterhead: {
+      colors: {
+        ink: "#1A1818",
+        accent: "#EB150D",
+        muted: "#6b6b6b",
+        canvas: "#F4F2EE"
+      },
+      logoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/b23e9e7c-2d32-42dc-8e32-84fbabb697d6/1561x552.png",
+      logoAlt: "Sweeney Merrigan",
+      logoWidth: 200,
+      logoHeight: 71,
+      logoPlaceholder: "SM logo",
+      logoHref: "https://www.sweeneymerrigan.com",
+      contactLabel: "Llame ahora",
+      phone: "(617) 391-9001",
+      signoff: "Sincerely,",
+      signature: "The Sweeney Merrigan Team",
+      signatureLines: [
+        "Sweeney Merrigan Personal Injury Lawyers",
+        "(617) 391-9001"
+      ],
+      // proofLine, linkLabel and recognizedLabel pass through escapeHtml, so they hold
+      // literal UTF-8 characters; only legalHtml is trusted HTML and uses entities.
+      footer: {
+        ruleColor: "#E6E2DC",
+        recognizedLabel: "Reconocidos por",
+        badges: [
+          { url: "https://www.sweeneymerrigan.com/wp-content/uploads/2025/09/Best-Lawyers-Firm-Logos-300x91.jpg", alt: "Best Lawyers", width: 99, height: 30 },
+          { url: "https://www.sweeneymerrigan.com/wp-content/uploads/2025/09/big-Super-Lawyers-Mobile_1588086942-300x119.gif", alt: "Super Lawyers", width: 76, height: 30 },
+          { url: "https://www.sweeneymerrigan.com/wp-content/uploads/2025/09/BBB-A-Accreditted-Logo-copy-scaleds-300x92.jpg", alt: "BBB A+ Accredited", width: 98, height: 30 }
+        ],
+        proofLine: "Más de $84 millones recuperados en un solo caso. Más de 100 años de experiencia combinada. Más de 250 opiniones en Google.",
+        linkLabel: "Ver resultados de casos",
+        linkUrl: "https://www.sweeneymerrigan.com/about-our-law-firm/case-results/",
+        // No {{CaseType.FriendlyName}}: the case-type value is English and would land mid-sentence.
+        legalHtml: `
+          <p style="margin:0 0 6px 0;">Ud. ha recibido este correo electr&oacute;nico porque se puso en contacto con Sweeney Merrigan para que le represente en una posible reclamaci&oacute;n. Si ya no desea recibir estos mensajes, comun&iacute;quese con nosotros de inmediato.</p>
+          <p style="margin:0 0 6px 0;">Este mensaje fue enviado a: {{Client.Email}}<br>Este mensaje fue enviado por: Sweeney Merrigan Personal Injury Lawyers, 268 Summer Street, LL, Boston, MA 02210</p>
+          <p style="margin:0;"><a href="{{{unsubscribe}}}" style="color:#1A1818;text-decoration:underline;">Cancelar suscripci&oacute;n</a></p>
+        `
+      }
+    }
+  },
+  sweeneyMerriganTurnDown: {
+    name: "Sweeney Merrigan (SM) - ENG - Turn Down",
+    layout: 'turndown',
+    // Same format as lernerRoweTurnDown (canvas footer, not the in-card letterheadSM footer)
+    // with sweeneyMerrigan's header assets. The disclosure is that entry's legalHtml split
+    // into the standard four lines. Turn-downs carry no unsubscribe link.
+    ctaBackgroundColor: "#1A1818",
+    ctaTextColor: "#ffffff",
+    ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
+    ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
+    disclosureHtml: `
+      <p style="margin:0 0 10px 0;">You have received this email because you contacted Sweeney Merrigan to represent you in a potential {{CaseType.FriendlyName}} claim. If you no longer wish to receive these messages, please contact us immediately.</p>
+      <p style="margin:0 0 4px 0;">This message was sent to: {{Client.Email}}</p>
+      <p style="margin:0 0 4px 0;">This message was sent by: Sweeney Merrigan Personal Injury Lawyers</p>
+      <p style="margin:0;">268 Summer Street, LL, Boston, MA 02210</p>
+    `,
+    letterhead: {
+      colors: {
+        ink: "#1A1818",
+        accent: "#EB150D",
+        muted: "#6b6b6b",
+        canvas: "#F4F2EE"
+      },
+      logoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/b23e9e7c-2d32-42dc-8e32-84fbabb697d6/1561x552.png",
+      logoAlt: "Sweeney Merrigan",
+      logoWidth: 200,
+      logoHeight: 71,
+      logoPlaceholder: "SM logo",
+      logoHref: "https://www.sweeneymerrigan.com",
+      contactLabel: "Call Now",
+      phone: "(617) 391-9001",
+      signoff: "Take care,",
+      signature: "The Sweeney Merrigan Team",
+      signatureLines: [
+        "Sweeney Merrigan Personal Injury Lawyers",
+        "(617) 391-9001"
+      ]
+    },
+    turndown: turndownConfig({ firm: "Sweeney Merrigan", phone: "(617) 391-9001" })
+  },
+  sweeneyMerriganTurnDownEs: {
+    name: "Sweeney Merrigan (SM) - ESP - Turn Down",
+    layout: 'turndown',
+    // Spanish clone of sweeneyMerriganTurnDown. The disclosure is sweeneyMerriganEs's legal lines
+    // split into the standard four lines, without the unsubscribe link. No Spanish line: the
+    // header is the English entry's, with the label translated.
+    ctaBackgroundColor: "#1A1818",
+    ctaTextColor: "#ffffff",
+    ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
+    ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
+    disclosureHtml: `
+      <p style="margin:0 0 10px 0;">Ud. ha recibido este correo electr&oacute;nico porque se puso en contacto con Sweeney Merrigan para que le represente en una posible reclamaci&oacute;n. Si ya no desea recibir estos mensajes, comun&iacute;quese con nosotros de inmediato.</p>
+      <p style="margin:0 0 4px 0;">Este mensaje fue enviado a: {{Client.Email}}</p>
+      <p style="margin:0 0 4px 0;">Este mensaje fue enviado por: Sweeney Merrigan Personal Injury Lawyers</p>
+      <p style="margin:0;">268 Summer Street, LL, Boston, MA 02210</p>
+    `,
+    letterhead: {
+      colors: {
+        ink: "#1A1818",
+        accent: "#EB150D",
+        muted: "#6b6b6b",
+        canvas: "#F4F2EE"
+      },
+      logoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/b23e9e7c-2d32-42dc-8e32-84fbabb697d6/1561x552.png",
+      logoAlt: "Sweeney Merrigan",
+      logoWidth: 200,
+      logoHeight: 71,
+      logoPlaceholder: "SM logo",
+      logoHref: "https://www.sweeneymerrigan.com",
+      contactLabel: "Llame ahora",
+      phone: "(617) 391-9001",   // main line; SM has no Spanish line (README "Spanish phone lines")
+      signoff: "Atentamente,",
+      signature: "El equipo de Sweeney Merrigan",
+      signatureLines: [
+        "Sweeney Merrigan Personal Injury Lawyers",
+        "(617) 391-9001"
+      ]
+    },
+    turndown: turndownConfigEs({ firm: "Sweeney Merrigan", phone: "(617) 391-9001" })
   }
 };
 // ============================================================
@@ -2795,6 +3455,9 @@ Object.entries(templates)
 
 const els = {
   template: templateSelect,
+  scopeSeg: document.getElementById('scopeSeg'),
+  recipientSeg: document.getElementById('recipientSeg'),
+  promoSeg: document.querySelector('.seg-promo'),
   preheader: document.getElementById('preheader'),
   preheaderCount: document.getElementById('preheaderCount'),
   ctaText: document.getElementById('ctaText'),
@@ -3055,6 +3718,19 @@ function createRichEditor(host, opts = {}) {
   q.setContents(q.clipboard.convert({ html: String(opts.html || '') }), 'silent');
   return q;
 }
+
+// Sanitizing mount path for programmatic seeding (Quill's clipboard converter drops
+// anything outside the editor's formats). Source 'api' so text-change re-renders.
+function setRichEditorHtml(q, html) {
+  q.setContents(q.clipboard.convert({ html: String(html || '') }), 'api');
+}
+
+const turndownScopeQuill = createRichEditor(document.getElementById('scopeEditorWrap'), {
+  placeholder: 'Optional. One short paragraph inside the panel.',
+  labelledBy: 'scopeLabel',
+  toolbar: microcopyToolbar,
+  formats: microcopyFormats,
+});
 
 // Link modal close affordances
 document.getElementById('linkModalClose').addEventListener('click', closeLinkModal);
@@ -3572,6 +4248,7 @@ function buildMjml() {
   if (isReferralLayout(tpl)) return buildReferralMjml(tpl, readReferralContent());
   if (isLetterheadSMLayout(tpl)) return buildLetterheadSMMjml(tpl, readLetterheadContent());
   if (isLetterheadLayout(tpl)) return buildLetterheadMjml(tpl, readLetterheadContent());
+  if (isTurndownLayout(tpl)) return buildTurndownMjml(tpl, readTurndownContent(tpl));
   if (isNewsletterLayout(tpl)) return buildNewsletterMjml(tpl, readNewsletterContent());
   const promoJsonLd = buildPromoJsonLd();
   const ctaBlock = buildCtaBlock(readCtaContent(), tpl);
@@ -4127,6 +4804,200 @@ function buildLetterheadBadgeRow(tpl) {
               </td>
             </tr>
           </mj-table>`;
+}
+
+// --- Turn-down layout (templates with layout: 'turndown') ---
+// Letterhead-family chrome (duplicated from buildLetterheadMjml on purpose, so L&R v2 output
+// can never change) with the body split into opening copy, a summary panel and closing copy.
+// Every panel colour, font, label, row and default copy string comes from tpl.turndown.
+function isTurndownLayout(tpl) {
+  return !!tpl && tpl.layout === 'turndown';
+}
+
+// Pure. Resolves the panel's visual tokens from tpl.turndown.panel, falling back to the
+// letterhead colours and fonts.
+function turndownPanelTokens(tpl) {
+  const p = (tpl.turndown && tpl.turndown.panel) || {};
+  const c = tpl.letterhead.colors;
+  return {
+    bar: p.barColor || c.accent,
+    background: p.background || c.canvas,
+    label: p.labelColor || c.muted,
+    value: p.valueColor || c.text || c.ink,
+    rule: p.ruleColor || c.ink,
+    labelFont: p.labelFont || DEFAULT_FONT,
+    valueFont: p.valueFont || LETTERHEAD_SERIF,
+    labelWidth: p.labelWidth || 104,
+  };
+}
+
+// Pure. The scope paragraph sits inside raw panel table markup, where <mj-text> is not
+// allowed, so reuse richTextToMjText's normalisation and slice its inner HTML out of the
+// wrapper (shape pinned by the richTextToMjText fixtures).
+function turndownScopeHtml(html, tpl, k) {
+  if (!hasRichHtml(html)) return '';
+  const mj = richTextToMjText(html, tpl, { padding: '0', blockMargin: 16, convertTypedBullets: false });
+  const start = mj.indexOf('>\n');
+  const end = mj.lastIndexOf('\n        </mj-text>');
+  if (start === -1 || end === -1 || end < start) return '';
+  const inner = mj.slice(start + 2, end).trim();
+  return `<div style="font-family:${k.valueFont};font-size:17px;line-height:1.55;text-align:left;color:${k.value};">${inner}</div>`;
+}
+
+// Pure. The summary panel as an <mj-table>: 4px bar cell + lh-panel cell holding label/value
+// rows, a 1px rule and the scope paragraph. First line unindented, like buildLetterheadHeaderTable.
+// The lh-* classes feed the 480px stack rules in buildTurndownMjml's mj-style.
+function buildTurndownPanel(tpl, scopeHtml, onBehalf) {
+  const k = turndownPanelTokens(tpl);
+  const td = tpl.turndown;
+  const fieldRows = (td.rows || []).filter(r => onBehalf || !r.onBehalfOnly).map(r => ({ label: r.label, value: r.value, status: false }));
+  const rows = fieldRows.concat([{ label: td.status.label, value: td.status.text, status: true }]);
+  const rowHtml = rows.map((r, i) => {
+    const first = i === 0;
+    const lblCls = first ? 'lh-lbl lh-first' : 'lh-lbl';
+    const valSize = r.status ? 'font-size:17px;line-height:1.5;' : 'font-size:17px;font-weight:700;line-height:1.5;';
+    return `<tr>
+                    <td class="${lblCls}" width="${k.labelWidth}" style="width:${k.labelWidth}px;padding:${first ? '4px 12px 0 0' : '14px 12px 0 0'};vertical-align:top;font-family:${k.labelFont};font-size:13px;line-height:1.4;color:${k.label};">${escapeHtml(r.label)}</td>
+                    <td class="lh-val" style="padding:${first ? '0' : '10px 0 0 0'};vertical-align:top;font-family:${k.valueFont};${valSize}color:${k.value};">${escapeHtml(r.value)}</td>
+                  </tr>`;
+  }).join('\n                  ');
+  const scope = scopeHtml
+    ? `
+                  <tr><td colspan="2" style="padding:18px 0 0 0;"><div style="border-top:1px solid ${k.rule};font-size:0;line-height:0;">&nbsp;</div></td></tr>
+                  <tr><td colspan="2" style="padding:14px 0 0 0;">${scopeHtml}</td></tr>`
+    : '';
+  return `<mj-table padding="0 0 24px 0" cellpadding="0" cellspacing="0">
+            <tr>
+              <td width="4" bgcolor="${k.bar}" style="width:4px;background-color:${k.bar};font-size:0;line-height:0;">&nbsp;</td>
+              <td class="lh-panel" bgcolor="${k.background}" style="background-color:${k.background};padding:20px 20px 20px 20px;">
+                <table cellpadding="0" cellspacing="0" border="0" width="100%" role="presentation" style="width:100%;">
+                  ${rowHtml}${scope}
+                </table>
+              </td>
+            </tr>
+          </mj-table>`;
+}
+
+// Mirrors the Recipient toggle (same reason as calloutEnabled: createModuleToggle fires
+// onChange during construction, before recipientToggle exists).
+let turndownOnBehalf = false;
+
+// The only DOM read in the turn-down path.
+function readTurndownContent(tpl) {
+  return {
+    preheader: (els.preheader.value || '').trim(),
+    signoff: (els.signoff.value || '').trim(),
+    openingHtml: bodyAboveQuill.root.innerHTML,
+    scopeHtml: turndownScopeQuill.root.innerHTML,
+    closingHtml: bodyBelowQuill.root.innerHTML,
+    onBehalf: turndownOnBehalf,
+  };
+}
+
+// Pure. The default copy block for the A (self) or B (on behalf) variant.
+function turndownVariantDefaults(tpl, onBehalf) {
+  const d = tpl.turndown.defaults;
+  return (onBehalf ? d.onBehalf : d.self) || {};
+}
+
+// What each turn-down editor held right after its last seed or Recipient flip. Copy still equal
+// to it is a default, not typed copy, so switching to another firm's turn-down replaces it
+// instead of carrying the first firm's name into the second firm's letter.
+const turndownSeededHtml = new WeakMap();
+function setTurndownEditorHtml(q, html) {
+  setRichEditorHtml(q, html);
+  turndownSeededHtml.set(q, q.root.innerHTML);
+}
+
+// Always overwrites the opening, scope and closing editors with the variant's defaults
+// (the Recipient toggle's flip; unlike seedTurndownDefaults it does not check for typed copy).
+function applyTurndownVariantDefaults(tpl, onBehalf) {
+  const d = turndownVariantDefaults(tpl, onBehalf);
+  setTurndownEditorHtml(bodyAboveQuill, d.openingHtml);
+  setTurndownEditorHtml(turndownScopeQuill, d.scopeHtml);
+  setTurndownEditorHtml(bodyBelowQuill, d.closingHtml);
+  // Undo must not restore the other variant's wording under the new panel. Quill 2 records
+  // 'silent' writes in history too, so the history.clear() below (not the write source) is
+  // what keeps undo from bringing the other variant back.
+  [bodyAboveQuill, turndownScopeQuill, bodyBelowQuill].forEach(q => q.history.clear());
+}
+
+// Pure. `content` is the shape readTurndownContent() returns. No headline, CTA, title,
+// promo JSON-LD or unsubscribe link (turn-downs are transactional notices). An empty scope
+// drops the panel's rule and scope rows.
+function buildTurndownMjml(tpl, content) {
+  const l = tpl.letterhead;
+  const c = l.colors;
+  const k = turndownPanelTokens(tpl);
+  const sidePad = '32px';
+  const scope = turndownScopeHtml(content.scopeHtml, tpl, k);
+  // Running text (opening, closing, sign-off, signature, panel values) takes colors.text when
+  // the entry sets it, as in buildLetterheadSMMjml; ink stays on the bars, rules and phone.
+  const text = c.text || c.ink;
+
+  const signoffLine = content.signoff
+    ? `          <mj-text padding="8px 0 4px 0">${escapeHtml(content.signoff)}</mj-text>\n`
+    : '';
+  const sigLines = Array.isArray(l.signatureLines) ? l.signatureLines : [];
+  const signaturePad = `${content.signoff ? '0' : '8px'} 0 ${sigLines.length ? '4px' : '0'} 0`;
+  const signatureLines = sigLines.map((line, i) => richTextToMjText(`<p>${escapeHtml(line)}</p>`, tpl, {
+    fontSize: '14px', color: c.muted, linkColor: c.muted, fontFamily: DEFAULT_FONT,
+    padding: i === sigLines.length - 1 ? '0' : '0 0 2px 0',
+    blockMargin: 0, convertTypedBullets: false,
+  })).join('\n');
+  const opening = richTextToMjText(content.openingHtml, tpl, { fontSize: '17px', color: text, padding: '0 0 20px 0', blockMargin: 16 });
+  const closing = richTextToMjText(content.closingHtml, tpl, { fontSize: '17px', color: text, padding: '0 0 16px 0', blockMargin: 16 });
+
+  return `<mjml>
+  <mj-head>
+    ${buildMjmlHeadPreamble(content.preheader, '')}
+    <mj-style>
+      @media only screen and (max-width:480px) {
+        .lh-pad > table > tbody > tr > td { padding-left: 20px !important; padding-right: 20px !important; }
+        td.lh-panel { padding: 16px 16px 16px 16px !important; }
+        td.lh-lbl, td.lh-val { display: block !important; width: 100% !important; }
+        td.lh-lbl { padding: 12px 0 0 0 !important; }
+        td.lh-first { padding-top: 0 !important; }
+        td.lh-val { padding: 2px 0 0 0 !important; }
+      }
+    </mj-style>
+    <mj-attributes>
+      <mj-all font-family="${LETTERHEAD_SERIF}" />
+      <mj-text font-size="17px" line-height="1.55" color="${text}" />
+    </mj-attributes>
+  </mj-head>
+  <mj-body background-color="${c.canvas}">
+    <mj-wrapper padding="0" background-color="#ffffff" border-top="5px solid ${c.ink}">
+      <mj-section padding="28px ${sidePad} 0 ${sidePad}" css-class="lh-pad">
+        <mj-column>
+          ${buildLetterheadHeaderTable(tpl)}
+        </mj-column>
+      </mj-section>
+      <mj-section padding="20px ${sidePad} 0 ${sidePad}" css-class="lh-pad">
+        <mj-column>
+          <mj-divider padding="0" border-width="2px" border-color="${c.ink}" />
+          <mj-divider padding="2px 0 0 0" border-width="1px" border-color="${c.accent}" />
+        </mj-column>
+      </mj-section>
+      <mj-section padding="28px ${sidePad} 36px ${sidePad}" css-class="lh-pad">
+        <mj-column>
+${opening}
+          ${buildTurndownPanel(tpl, scope, content.onBehalf)}
+${closing}
+${signoffLine}          <mj-text padding="${signaturePad}" font-size="20px" font-weight="700" line-height="1.3" color="${text}">${escapeHtml(l.signature)}</mj-text>
+${signatureLines}
+        </mj-column>
+      </mj-section>
+    </mj-wrapper>
+    <mj-section padding="16px 24px 24px 24px">
+      <mj-column>
+        <mj-text font-family="${DEFAULT_FONT}" font-size="11px" color="#6b6b6b" align="center" line-height="1.6" padding="12px 0">
+          ${tpl.disclosureHtml}
+        </mj-text>
+      </mj-column>
+    </mj-section>
+  </mj-body>
+</mjml>`;
 }
 
 // --- Newsletter layout (templates with layout: 'newsletter') ---
@@ -4885,6 +5756,12 @@ const SAMPLE_TEST_DATA = {
   },
   Case: {
     CaseType: "personal injury"
+  },
+  InjuredParty: {
+    First: "Sofia"
+  },
+  Matter: {
+    IPRelationship: "Child"
   }
 };
 
@@ -5367,6 +6244,18 @@ function renderTestHarness() {
   // in a fresh render gets a smaller top margin than the rest — that is a
   // property of body.children.length at call time, not a caller-supplied
   // flag, so callers never need to know whether they are first.
+  // Harness hygiene: Quill 2 records 'silent' setContents in history, so a row that writes to
+  // the live editors and restores them would leave a stray undo entry (a later Ctrl+Z would
+  // replay the row's fixture content). snapshotEditorHistory(qs) returns a function that puts
+  // each editor's undo/redo stacks back; call it in `finally` AFTER the content restore.
+  function snapshotEditorHistory(qs) {
+    const snap = qs.map(q => ({ undo: q.history.stack.undo.slice(), redo: q.history.stack.redo.slice() }));
+    return () => qs.forEach((q, i) => {
+      q.history.stack = { undo: snap[i].undo.slice(), redo: snap[i].redo.slice() };
+      q.history.lastRecorded = 0;
+    });
+  }
+
   function harnessSection(body, title) {
     const h = document.createElement('h3');
     const topMargin = body.children.length === 0 ? '0' : '12px';
@@ -6779,13 +7668,13 @@ function renderTestHarness() {
       // needle literals here is safe: this function's own body is excluded
       // from prodSrc by construction (see the prodSrc build above), so a
       // literal here can never satisfy the check it grades.
-      const PROD_NEEDLE_FLOORS = { "createModuleToggle('": 6 };
+      const PROD_NEEDLE_FLOORS = { "createModuleToggle('": 7 };
       for (const [needle, floor] of Object.entries(PROD_NEEDLE_FLOORS)) {
         const actualCount = countIn(prodSrc, needle);
         fixtures.push({
           label: needle + ': at least ' + floor + ' production call sites (found ' + actualCount + ')',
           check: () => seen.has(needle) && actualCount >= floor,
-          description: 'Six production callers are expected for this needle: CTA, Promo, Callout, Steps, Test data, and Dark mode. A FAIL below the floor means a caller was deleted — lower the value in PROD_NEEDLE_FLOORS in the same commit if the removal was deliberate. A FAIL because the needle is no longer a doc anchor at all means it was pruned from the docs — remove this table entry in that case instead.',
+          description: 'Seven production callers are expected for this needle: CTA, Promo, Callout, Steps, Test data, Dark mode, and Recipient. A FAIL below the floor means a caller was deleted — lower the value in PROD_NEEDLE_FLOORS in the same commit if the removal was deliberate. A FAIL because the needle is no longer a doc anchor at all means it was pruned from the docs — remove this table entry in that case instead.',
         });
       }
 
@@ -6878,7 +7767,7 @@ function renderTestHarness() {
       check() {
         return !buildReferralMjml(referralTpl, referralContent).includes('CaseType');
       },
-      description: 'The referral goes to a client who has already signed, so its footer must not carry the lead-stage "you contacted us about a potential {{CaseType.CaseName}} claim" disclosure the NDC promotional template uses. Checks the whole compiled MJML, not just disclosureHtml.',
+      description: 'The referral goes to a client who has already signed, so its footer must not carry the lead-stage "you contacted us about a potential {{Case.CaseType}} claim" disclosure the NDC promotional template uses. Checks the whole compiled MJML, not just disclosureHtml.',
     },
     {
       label: 'ndcWkReferral compiles with zero MJML warnings and emits no CTA button',
@@ -7473,11 +8362,13 @@ function renderTestHarness() {
       description: 'Form state reaches the pure builder only through the content object.',
     },
     {
-      label: 'DOM: #headlineSeg holds #headline, #signoffSeg holds #signoff; both are hidden unless a letterhead template is selected',
+      label: 'DOM: #headlineSeg holds #headline, #signoffSeg holds #signoff; Headline is shown only for letterhead templates, Sign-off for letterhead or turn-down',
       check() {
-        const letterhead = isLetterheadLayout(templates[els.template.value]);
+        const sel = templates[els.template.value];
+        const letterhead = isLetterheadLayout(sel);
+        const signoffShown = letterhead || isTurndownLayout(sel);
         return document.getElementById('headlineSeg').contains(els.headline) && document.getElementById('signoffSeg').contains(els.signoff)
-          && els.headlineSeg.hidden === !letterhead && els.signoffSeg.hidden === !letterhead;
+          && els.headlineSeg.hidden === !letterhead && els.signoffSeg.hidden === !signoffShown;
       },
       description: 'Read-only DOM row; the selected template is never changed here.',
     },
@@ -7507,10 +8398,10 @@ function renderTestHarness() {
           && header.includes('699e1bba-1db6-4852-9378-b6664f350b89/536x193.png') && header.includes('width="200" height="72"')
           && header.includes('href="https://lernerandrowe.com"') && header.includes('>Call Now</div>')
           && (header.match(lrPhoneLink) || []).length === 1 && (sig.match(lrPhoneLink) || []).length === 1
-          && sig.includes('The Lerner &amp; Rowe Team') && sig.includes('Lerner &amp; Rowe Injury Attorneys')
+          && sig.includes('The Lerner and Rowe Team') && sig.includes('Lerner and Rowe Injury Attorneys')
           && (m.match(/<img /g) || []).length === 1;
       },
-      description: 'Same letterhead format as Sweeney Merrigan with the Lerner & Rowe logo file the standard LR banner already uses. Ampersands in the sign-off are HTML-escaped by the builder.',
+      description: 'Same letterhead format as Sweeney Merrigan with the Lerner and Rowe logo file the standard LR banner already uses.',
     },
     {
       label: 'LR v2 palette: ink #000000 and accent #FFF200 from the logo; CTA keeps the yellow fill with black text',
@@ -7538,9 +8429,9 @@ function renderTestHarness() {
   // --- Section 20c2: Keches Law Group (KLG) ESP v2 — second letterheadSM entry ---
   harnessSection(body, 'Letterhead template — Keches Law Group (KLG) ESP v2 (letterheadSM)');
   const klgV2 = templates.kechesLeadEsV2;
-  const klgContent = { ...lhContent, signoff: 'Atentamente,', cta: { on: true, text: 'Llame <ahora>', href: 'tel:5084037715', isPhone: true, microcopyHtml: '' } };
+  const klgContent = { ...lhContent, signoff: 'Atentamente,', cta: { on: true, text: 'Llame <ahora>', href: 'tel:5087158819', isPhone: true, microcopyHtml: '' } };
   const klgV2Mjml = () => buildLetterheadSMMjml(klgV2, klgContent);
-  const klgPhoneLink = /<a [^>]*href="tel:5084037715"[^>]*>\(508\) 403-7715<\/a>/g;
+  const klgPhoneLink = /<a [^>]*href="tel:5087158819"[^>]*>\(508\) 715-8819<\/a>/g;
   renderPredicateFixtures(body, [
     {
       label: 'kechesLeadEsV2 is in the template picker as Keches Law Group (KLG) - ESP - Promotional v2, layout letterheadSM with no unsubscribeHtml / disclosureHtml; the kechesLeadEs banner entry beside it is untouched',
@@ -7554,7 +8445,7 @@ function renderTestHarness() {
       description: 'The picker is built from the templates map, so the entry must exist with exactly this display name and the letterheadSM layout flag; its legal copy lives in letterhead.footer like sweeneyMerrigan. The original ESP banner entry keeps its banner, layout-less shape and shared unsubscribe.',
     },
     {
-      label: 'KLG v2 compiles with zero MJML errors; header has the CDN lockup (240x55, linked to kecheslaw.com/es/), "Llame ahora" and a tel: link to (508) 403-7715; sign-off is El equipo de Keches Law / Keches Law Injury Attorneys / auto-linked phone; the logo is the only <img> above the footer rule and the email has exactly four',
+      label: 'KLG v2 compiles with zero MJML errors; header has the CDN lockup (240x55, linked to kecheslaw.com/es/), "Llame ahora" and a tel: link to (508) 715-8819; sign-off is El equipo de Keches Law / Keches Law Injury Attorneys / auto-linked phone; the logo is the only <img> above the footer rule and the email has exactly four',
       check() {
         const m = klgV2Mjml();
         const header = m.slice(0, m.indexOf('<mj-divider'));
@@ -7618,6 +8509,472 @@ function renderTestHarness() {
     },
   ]);
 
+  // --- Section 20c2b: Sweeney Merrigan (SM) ESP — Spanish clone of sweeneyMerrigan ---
+  harnessSection(body, 'Letterhead template — Sweeney Merrigan (SM) ESP (letterheadSM)');
+  const smEs = templates.sweeneyMerriganEs;
+  const smEsMjml = () => buildLetterheadSMMjml(smEs, lhContent);
+  renderPredicateFixtures(body, [
+    {
+      label: 'sweeneyMerriganEs is in the template picker as Sweeney Merrigan (SM) - ESP - Promotional, layout letterheadSM with no unsubscribeHtml / disclosureHtml; colors, logo, phone, badges and links match sweeneyMerrigan',
+      check() {
+        const en = lhTpl.letterhead, es = smEs.letterhead;
+        return isLetterheadSMLayout(smEs) && !('unsubscribeHtml' in smEs) && !('disclosureHtml' in smEs)
+          && [...templateSelect.options].some(o => o.value === 'sweeneyMerriganEs' && o.textContent === 'Sweeney Merrigan (SM) - ESP - Promotional')
+          && JSON.stringify(es.colors) === JSON.stringify(en.colors) && smEs.ctaBackgroundColor === lhTpl.ctaBackgroundColor
+          && es.logoUrl === en.logoUrl && es.logoHref === en.logoHref && es.phone === en.phone
+          && JSON.stringify(es.footer.badges) === JSON.stringify(en.footer.badges) && es.footer.linkUrl === en.footer.linkUrl;
+      },
+      description: 'A translation clone: only the copy changes, never the brand assets or destinations.',
+    },
+    {
+      label: 'SM ESP compiles with zero MJML errors; "Llame ahora" header label, "Reconocidos por", the Spanish proof line, "Ver resultados de casos", the Spanish legal block and a "Cancelar suscripción" link last; no English footer copy left',
+      check() {
+        const m = smEsMjml();
+        const header = m.slice(0, m.indexOf('<mj-divider'));
+        const link = m.indexOf('>Ver resultados de casos</a>');
+        const legal = m.indexOf('Ud. ha recibido este correo electr&oacute;nico porque se puso en contacto con Sweeney Merrigan para que le represente en una posible reclamaci&oacute;n.');
+        const unsub = m.indexOf('<a href="{{{unsubscribe}}}" style="color:#1A1818;text-decoration:underline;">Cancelar suscripci&oacute;n</a>');
+        return mjml2html(m, { validationLevel: 'soft' }).errors.length === 0
+          && header.includes('>Llame ahora</div>') && !header.includes('Call Now')
+          && m.includes('>Reconocidos por</td>')
+          && m.includes('>Más de $84 millones recuperados en un solo caso. Más de 100 años de experiencia combinada. Más de 250 opiniones en Google.</mj-text>')
+          && link > 0 && legal > link && unsub > legal
+          && m.includes('Este mensaje fue enviado a: {{Client.Email}}<br>Este mensaje fue enviado por: Sweeney Merrigan Personal Injury Lawyers, 268 Summer Street, LL, Boston, MA 02210')
+          && m.indexOf('{{{unsubscribe}}}') === m.lastIndexOf('{{{unsubscribe}}}')
+          && !m.includes('Recognized by') && !m.includes('See case results') && !m.includes('>Unsubscribe<')
+          && !m.includes('You have received') && !m.includes('This message was sent');
+      },
+      description: 'Translated slots come from the firm\'s Spanish (MX) template doc. The proof line is escaped by the builder, so its accents are literal UTF-8; legalHtml keeps entities.',
+    },
+    {
+      label: 'SM ESP keeps the branding and builder-field defaults English: "Sincerely," sign-off seed, The Sweeney Merrigan Team / Sweeney Merrigan Personal Injury Lawyers signature block; legal block has no {{CaseType.FriendlyName}}',
+      check() {
+        const m = smEsMjml();
+        const sig = m.slice(m.indexOf('Sincerely,'));
+        return smEs.letterhead.signoff === 'Sincerely,'
+          && sig.includes('>The Sweeney Merrigan Team</mj-text>') && sig.includes('Sweeney Merrigan Personal Injury Lawyers')
+          && !smEs.letterhead.footer.legalHtml.includes('{{CaseType') && !m.includes('{{CaseType');
+      },
+      description: 'The sign-off is a builder field (seeded from letterhead.signoff) and the signature is firm branding, so neither is translated. The case-type value renders in English, so the Spanish disclosure leaves it out.',
+    },
+  ]);
+
+  // --- Section 20c3: Turn-down layout (IDEA-014) — buildTurndownMjml ---
+  harnessSection(body, 'Turn-down layout — buildTurndownMjml (Lerner & Rowe)');
+  const tdTpl = templates.lernerRoweTurnDown;
+  const tdA = { preheader: '', signoff: 'Take care,', openingHtml: tdTpl.turndown.defaults.self.openingHtml, scopeHtml: tdTpl.turndown.defaults.self.scopeHtml, closingHtml: tdTpl.turndown.defaults.self.closingHtml, onBehalf: false };
+  const tdB = { preheader: '', signoff: 'Take care,', openingHtml: tdTpl.turndown.defaults.onBehalf.openingHtml, scopeHtml: tdTpl.turndown.defaults.onBehalf.scopeHtml, closingHtml: tdTpl.turndown.defaults.onBehalf.closingHtml, onBehalf: true };
+  const tdMjmlA = () => buildTurndownMjml(tdTpl, tdA);
+  const tdMjmlB = () => buildTurndownMjml(tdTpl, tdB);
+  const tdCount = (s, needle) => s.split(needle).length - 1;
+  renderPredicateFixtures(body, [
+    {
+      label: 'lernerRoweTurnDown is in the template picker as Lerner & Rowe (LR) - ENG - Turn Down, layout turndown (not letterhead), sendgrid destination',
+      check() {
+        return isTurndownLayout(tdTpl) && !isLetterheadLayout(tdTpl) && !isTurndownLayout(templates.lernerRoweV2) && !isTurndownLayout(undefined)
+          && templateDestination(tdTpl) === 'sendgrid'
+          && [...templateSelect.options].some(o => o.value === 'lernerRoweTurnDown' && o.textContent === 'Lerner & Rowe (LR) - ENG - Turn Down');
+      },
+      description: 'The picker is built from the templates map; the layout predicates keep turn-down out of the letterhead form branch.',
+    },
+    {
+      label: 'turn-down config shape: letterhead + turndown objects; rows / status / preheader; both defaults objects carry three non-empty strings; sign-off seeds Take care,',
+      check() {
+        const t = tdTpl.turndown;
+        const three = d => ['openingHtml', 'scopeHtml', 'closingHtml'].every(p => typeof d[p] === 'string' && d[p].length > 0);
+        return !!tdTpl.letterhead && !!t && Array.isArray(t.rows) && t.rows.length === 3 && typeof t.status.text === 'string' && typeof t.status.label === 'string'
+          && typeof t.preheader === 'string' && t.preheader.length > 0 && three(t.defaults.self) && three(t.defaults.onBehalf)
+          && tdTpl.letterhead.signoff === 'Take care,';
+      },
+      description: 'Every panel row, status copy and default paragraph lives on the entry so a second brand needs only a new entry.',
+    },
+    {
+      label: 'turn-down A and B compile with zero MJML errors (A and B)',
+      check() {
+        return mjml2html(tdMjmlA(), { validationLevel: 'soft' }).errors.length === 0
+          && mjml2html(tdMjmlB(), { validationLevel: 'soft' }).errors.length === 0;
+      },
+      description: 'The nested table inside mj-table must pass MJML validation in both variants.',
+    },
+    {
+      label: 'turn-down panel hooks: one lh-panel, one lh-lbl lh-first, lh-lbl / lh-val on every row (3 for A, 4 for B), 104px label width, 4px accent bar, 1px ink rule, in the MJML and the compiled HTML',
+      check() {
+        const a = tdMjmlA(), b = tdMjmlB();
+        const ah = mjml2html(a, { validationLevel: 'soft' }).html, bh = mjml2html(b, { validationLevel: 'soft' }).html;
+        const ok = (s, n) => tdCount(s, 'class="lh-panel"') === 1 && tdCount(s, 'class="lh-lbl lh-first"') === 1
+          && tdCount(s, 'class="lh-lbl') === n && tdCount(s, 'class="lh-val"') === n
+          && s.includes('width="104" style="width:104px;') && s.includes('width="4" bgcolor="#FFF200" style="width:4px;background-color:#FFF200;')
+          && s.includes('border-top:1px solid #000000;');
+        return ok(a, 3) && ok(b, 4) && ok(ah, 3) && ok(bh, 4);
+      },
+      description: 'The four class hooks drive the 480px stack rules; they must survive MJML compilation.',
+    },
+    {
+      label: 'turn-down panel field values are 17px bold (line-height 1.5), one per field row (2 for A, 3 for B; Status stays regular weight), and the panel has no 19px',
+      check() {
+        const sz = 'font-size:17px;font-weight:700;line-height:1.5;';
+        const pa = buildTurndownPanel(tdTpl, tdA.scopeHtml, false), pb = buildTurndownPanel(tdTpl, tdB.scopeHtml, true);
+        const st = 'font-size:17px;line-height:1.5;';
+        return tdCount(pa, sz) === 2 && tdCount(pb, sz) === 3 && tdCount(pa, st) === 1 && tdCount(pb, st) === 1 && !pa.includes('font-size:19px') && !pb.includes('font-size:19px');
+      },
+      description: 'Field values match the 17px turn-down body text; labels stay 13px and the status row stays regular weight.',
+    },
+    {
+      label: 'turn-down five mobile rules inside the single 480px block, after the .lh-pad rule, in spec order',
+      check() {
+        const m = tdMjmlA();
+        const order = [
+          '.lh-pad > table > tbody > tr > td { padding-left: 20px !important; padding-right: 20px !important; }',
+          'td.lh-panel { padding: 16px 16px 16px 16px !important; }',
+          'td.lh-lbl, td.lh-val { display: block !important; width: 100% !important; }',
+          'td.lh-lbl { padding: 12px 0 0 0 !important; }',
+          'td.lh-first { padding-top: 0 !important; }',
+          'td.lh-val { padding: 2px 0 0 0 !important; }',
+        ].map(s => m.indexOf(s));
+        const mediaAt = m.indexOf('@media only screen and (max-width:480px)');
+        return (m.match(/max-width:480px/g) || []).length === 1 && order.every((v, i) => v > -1 && (i === 0 || v > order[i - 1]))
+          && mediaAt > -1 && mediaAt < order[0] && m.indexOf('</mj-style>', mediaAt) > order[5];
+      },
+      description: 'One media block, so the stack rules cannot be shadowed by a second block.',
+    },
+    {
+      label: 'turn-down variant B row order: Injured party, then Relationship ({{Matter.IPRelationship}}), then Status; variant A has no Relationship row',
+      check() {
+        const a = tdMjmlA(), b = tdMjmlB();
+        const i = b.indexOf('>Injured party<'), r = b.indexOf('>Relationship<'), s = b.indexOf('>Status<');
+        return i > -1 && r > i && s > r && b.includes('{{Matter.IPRelationship}}')
+          && !a.includes('Relationship');
+      },
+      description: 'The onBehalfOnly flag on the row config decides whether the row renders.',
+    },
+    {
+      label: 'turn-down no CTA / title / promo, raw tokens: no mj-button, mj-title or JSON-LD; merge tokens stay raw; scope is bold; an empty scope drops the rule row and the scope row',
+      check() {
+        const a = tdMjmlA(), b = tdMjmlB();
+        const empty = buildTurndownMjml(tdTpl, { ...tdA, scopeHtml: '' });
+        return !a.includes('<mj-button') && !a.includes('mj-title') && !a.includes('application/ld+json')
+          && a.includes('{{Client.FirstName}}') && a.includes('{{CaseType.FriendlyName}}') && b.includes('{{InjuredParty.First}}')
+          && a.includes('<strong>This decision applies only to the case above.</strong>')
+          && !empty.includes('border-top:1px solid') && !empty.includes('<strong>This decision')
+          && mjml2html(empty, { validationLevel: 'soft' }).errors.length === 0;
+      },
+      description: 'Turn-down mail has no call to action; the panel rule and scope paragraph go together.',
+    },
+    {
+      label: 'turn-down chrome + footer match LR v2: 5px ink top border, 2px ink then 1px accent rule, identical disclosure, no {{{unsubscribe}}}, sign-off Take care, / The Lerner and Rowe Team / Lerner and Rowe Injury Attorneys, logo the only <img>',
+      check() {
+        const m = tdMjmlA();
+        const two = m.indexOf('border-width="2px" border-color="#000000"'), one = m.indexOf('border-width="1px" border-color="#FFF200"');
+        const sig = m.slice(m.indexOf('Take care,'));
+        return m.includes('border-top="5px solid #000000"') && two > -1 && one > two
+          && tdTpl.disclosureHtml === templates.lernerRoweV2.disclosureHtml && !('unsubscribeHtml' in tdTpl)
+          && tdCount(m, '{{{unsubscribe}}}') === 0
+          && m.includes('Take care,') && sig.indexOf('The Lerner and Rowe Team') > -1
+          && sig.indexOf('The Lerner and Rowe Team') < sig.indexOf('Lerner and Rowe Injury Attorneys')
+          && !m.includes('Lerner &amp; Rowe')
+          && (sig.match(lrPhoneLink) || []).length === 1
+          && tdCount(m, '<img ') === 1;
+      },
+      description: 'Structural parity with the LR v2 letterhead chrome; only the body row differs.',
+    },
+    {
+      label: 'turn-down brand tokens are config-only: forced letterhead.colors / turndown.panel / row label overrides change the emitted values and still compile clean',
+      check() {
+        const forced = {
+          ...tdTpl,
+          letterhead: { ...tdTpl.letterhead, colors: { ...tdTpl.letterhead.colors, accent: '#123456' } },
+          turndown: { ...tdTpl.turndown, panel: { background: '#ABCDEF', labelWidth: 120 }, rows: tdTpl.turndown.rows.map((r, i) => i === 0 ? { ...r, label: 'Matter' } : r) },
+        };
+        const m = buildTurndownMjml(forced, tdA);
+        return m.includes('width="4" bgcolor="#123456"') && m.includes('bgcolor="#ABCDEF"') && m.includes('width="120" style="width:120px;')
+          && m.includes('>Matter<') && !m.includes('>Case type<') && !m.includes('width="104"')
+          && mjml2html(m, { validationLevel: 'soft' }).errors.length === 0;
+      },
+      description: 'A second brand needs only a new template entry; no builder edits.',
+    },
+    {
+      label: 'turn-down tenants: all 13 turn-down entries compile A and B with zero MJML errors, no unsubscribe link or wording, and {{Case.CaseType}} in the panel Case type row; the 11 non-LR entries never mention Lerner, 844-977-1900 or #FFF200 and carry their own turndownConfig copy; the ESP entries (LR, KLG, PDV, WK, NDC, SM) carry the Spanish panel and copy with no English body copy, and LR / KLG / PDV no English phone',
+      check() {
+        const keys = Object.keys(templates).filter(k => isTurndownLayout(templates[k]));
+        if (keys.length !== 13) return false;
+        return keys.every(k => {
+          const t = templates[k];
+          return [false, true].every(onBehalf => {
+            const d = turndownVariantDefaults(t, onBehalf);
+            const m = buildTurndownMjml(t, { preheader: '', signoff: t.letterhead.signoff, ...d, onBehalf });
+            if (mjml2html(m, { validationLevel: 'soft' }).errors.length !== 0) return false;
+            if ('unsubscribeHtml' in t || /unsubscribe/i.test(m)) return false;
+            if (t.turndown.rows[0].value !== '{{Case.CaseType}}' || !m.includes('{{Case.CaseType}}</td>')) return false;
+            const es = k.endsWith('Es');
+            if (es && !(m.includes('>Tipo de caso<') && m.includes('>Estado<') && m.includes('>Relación<') === onBehalf
+              && !/Thank you|Dear |Case type|This message|977-1900|898-0808|232-1985/.test(m))) return false;
+            if (k === 'lernerRoweTurnDown') return true;
+            if (k === 'lernerRoweTurnDownEs') return d.openingHtml.includes('Gracias por comunicarse con Lerner and Rowe');
+            return !/Lerner|844-977-1900|977-1900|#FFF200/i.test(m) && d.openingHtml.includes(es ? 'Gracias por comunicarse con' : 'Thank you for contacting') && !d.openingHtml.includes('Lerner');
+          });
+        });
+      },
+      description: 'Every tenant entry shares turndownConfig; a copy-paste leak of L&R branding fails here.',
+    },
+    {
+      label: 'turn-down colors.text: Keches running text and panel values use #333132 while the top border, rules and phone stay #245280; LR (no text token) keeps ink',
+      check() {
+        const t = templates.kechesTurnDown;
+        const m = buildTurndownMjml(t, { preheader: '', signoff: 'Take care,', ...turndownVariantDefaults(t, false), onBehalf: false });
+        return m.includes('<mj-text font-size="17px" line-height="1.55" color="#333132" />') && m.includes('font-weight:700;line-height:1.5;color:#333132;')
+          && m.includes('border-top="5px solid #245280"') && m.includes('border-color="#245280"') && !tdMjmlA().includes('#333132');
+      },
+      description: 'Same optional token as buildLetterheadSMMjml; entries without it render exactly as before.',
+    },
+    {
+      label: 'turn-down buildMjml dispatch: lernerRoweTurnDown routes to the turn-down builder',
+      check() {
+        const before = els.template.value;
+        try {
+          els.template.value = 'lernerRoweTurnDown';
+          const m = buildMjml();
+          return m.includes('class="lh-panel"') && !m.includes('<mj-button');
+        } finally {
+          els.template.value = before;
+        }
+      },
+      description: 'No change event fires, so nothing re-renders; the live selection is restored.',
+    },
+    {
+      label: 'turn-down L&R v2 MJML carries no turn-down hooks and exactly one 480px block',
+      check() {
+        const m = buildLetterheadMjml(templates.lernerRoweV2, lhContent);
+        return !m.includes('lh-panel') && !m.includes('lh-lbl') && (m.match(/max-width:480px/g) || []).length === 1;
+      },
+      description: 'The turn-down builder duplicates the chrome rather than editing the shared letterhead builder.',
+    },
+    {
+      label: 'turn-down SAMPLE_TEST_DATA seeds InjuredParty.First Sofia and Matter.IPRelationship Child',
+      check() {
+        return !!SAMPLE_TEST_DATA.InjuredParty && SAMPLE_TEST_DATA.InjuredParty.First === 'Sofia' && !!SAMPLE_TEST_DATA.Matter && SAMPLE_TEST_DATA.Matter.IPRelationship === 'Child';
+      },
+      description: 'The preview substitutes {{InjuredParty.First}} and {{Matter.IPRelationship}} from the first-run sample data.',
+    },
+  ]);
+
+  // --- Section 20c-2: Turn-down form (TASK-063) ---
+  harnessSection(body, 'Turn-down form — templateFormLayout, scope editor and seeding');
+  renderPredicateFixtures(body, [
+    {
+      label: 'templateFormLayout: turn-down form hides CTA/Headline/Callout/Steps/Newsletter/Promo, shows Body segments, Sign-off and scope with opening/closing tags; every other template has scopeSegHidden true and promoSegHidden false',
+      check() {
+        const l = templateFormLayout(templates.lernerRoweTurnDown, false, false);
+        const want = { ctaSegHidden: true, calloutSegHidden: true, stepsSegHidden: true, headlineSegHidden: true, signoffSegHidden: false,
+          bodyAboveSegHidden: false, bodyBelowSegHidden: false, newsletterSegHidden: true, scopeSegHidden: false, promoSegHidden: true, recipientSegHidden: false,
+          bodyAboveTag: 'opening', bodyBelowTag: 'closing' };
+        if (JSON.stringify(Object.keys(want).sort()) !== JSON.stringify(Object.keys(l).sort())) return false;
+        if (!Object.keys(want).every(k => l[k] === want[k])) return false;
+        return Object.keys(templates).filter(k => !isTurndownLayout(templates[k])).every(k => {
+          const o = templateFormLayout(templates[k], false, false);
+          return o.scopeSegHidden === true && o.promoSegHidden === false;
+        });
+      },
+      description: 'Pins the turn-down branch and proves no other template gains the scope segment or loses the Promo segment.',
+    },
+    {
+      label: 'DOM: #scopeSeg holds a compact .rich-editor-wrap containing turndownScopeQuill.root, hidden unless a turn-down template is selected; Promo segment hidden for turn-down only',
+      check() {
+        const seg = document.getElementById('scopeSeg');
+        const wrap = seg && seg.querySelector('.rich-editor-wrap.compact');
+        const td = isTurndownLayout(templates[els.template.value]);
+        return !!wrap && wrap.contains(turndownScopeQuill.root) && seg.hidden === !td && els.promoSeg.hidden === td;
+      },
+      description: 'Read-only DOM row; the selected template is never changed here.',
+    },
+    {
+      label: 'readTurndownContent mirrors the scope editor: scopeHtml equals turndownScopeQuill.root.innerHTML',
+      check() {
+        return readTurndownContent(templates.lernerRoweTurnDown).scopeHtml === turndownScopeQuill.root.innerHTML;
+      },
+      description: 'The scope paragraph reaches the pure builder only through the content object.',
+    },
+    {
+      label: 'seedTurndownDefaults fill-only-if-empty: seeds empty editors, preheader and Sign-off "Take care,"; replaces another template default Sign-off; leaves typed copy alone',
+      check() {
+        const tpl = templates.lernerRoweTurnDown;
+        const qs = [bodyAboveQuill, turndownScopeQuill, bodyBelowQuill];
+        const saved = qs.map(q => q.root.innerHTML);
+        const restoreHistory = snapshotEditorHistory(qs);
+        const savedSign = els.signoff.value, savedPre = els.preheader.value;
+        try {
+          qs.forEach(q => q.setContents([], 'silent'));
+          els.signoff.value = ''; els.preheader.value = '';
+          seedTurndownDefaults(tpl);
+          const seeded = bodyAboveQuill.root.innerHTML.includes('Dear {{Client.FirstName}}')
+            && turndownScopeQuill.root.innerHTML.includes('This decision applies only to the case above.')
+            && bodyBelowQuill.root.innerHTML.includes('second opinion')
+            && els.preheader.value.startsWith('This applies only to this case.')
+            && els.signoff.value === 'Take care,';
+          if (!seeded) return false;
+          els.signoff.value = 'Sincerely,';
+          seedTurndownDefaults(tpl);
+          if (els.signoff.value !== 'Take care,') return false;
+          els.signoff.value = 'Kind regards,';
+          bodyAboveQuill.setContents(bodyAboveQuill.clipboard.convert({ html: '<p>Typed</p>' }), 'silent');
+          els.preheader.value = 'Typed';
+          const openBefore = bodyAboveQuill.root.innerHTML;
+          seedTurndownDefaults(tpl);
+          return els.signoff.value === 'Kind regards,' && els.preheader.value === 'Typed' && bodyAboveQuill.root.innerHTML === openBefore;
+        } finally {
+          qs.forEach((q, i) => q.setContents(q.clipboard.convert({ html: saved[i] }), 'silent'));
+          restoreHistory();
+          els.signoff.value = savedSign; els.preheader.value = savedPre;
+          els.preheaderCount.textContent = els.preheader.value.length;
+        }
+      },
+      description: 'Mutates live fields, so every one is saved and restored in finally.',
+    },
+    {
+      label: 'seedTurndownDefaults firm switch: LR-seeded copy is replaced by Keller Postman copy on a KP turn-down seed; an edited editor keeps its copy',
+      check() {
+        const qs = [bodyAboveQuill, turndownScopeQuill, bodyBelowQuill];
+        const saved = qs.map(q => q.root.innerHTML);
+        const restoreHistory = snapshotEditorHistory(qs);
+        const savedSign = els.signoff.value, savedPre = els.preheader.value;
+        try {
+          qs.forEach(q => q.setContents([], 'silent'));
+          seedTurndownDefaults(templates.lernerRoweTurnDown);
+          if (!bodyAboveQuill.root.innerHTML.includes('Lerner')) return false;
+          seedTurndownDefaults(templates.kellerPostmanTurnDown);
+          const swapped = qs.every(q => !q.root.innerHTML.includes('Lerner')) && bodyAboveQuill.root.innerHTML.includes('Keller Postman')
+            && bodyBelowQuill.root.innerHTML.includes('(833) 633-0118');
+          if (!swapped) return false;
+          bodyAboveQuill.insertText(0, 'Edited. ', 'silent');
+          const edited = bodyAboveQuill.root.innerHTML;
+          seedTurndownDefaults(templates.sweeneyMerriganTurnDown);
+          return bodyAboveQuill.root.innerHTML === edited && bodyBelowQuill.root.innerHTML.includes('Sweeney Merrigan');
+        } finally {
+          qs.forEach((q, i) => q.setContents(q.clipboard.convert({ html: saved[i] }), 'silent'));
+          restoreHistory();
+          els.signoff.value = savedSign; els.preheader.value = savedPre;
+          els.preheaderCount.textContent = els.preheader.value.length;
+        }
+      },
+      description: 'Untouched default wording is not typed copy, so it must not carry one firm\'s name into another firm\'s letter.',
+    },
+    {
+      label: 'runCopyAction turn-down gating: empty opening copy fails validation with exactly "Add opening copy" (no CTA/promo/body-copy wording) and never reaches the clipboard',
+      check() {
+        const savedTpl = els.template.value;
+        const savedHtml = bodyAboveQuill.root.innerHTML;
+        const restoreHistory = snapshotEditorHistory([bodyAboveQuill]);
+        const savedErr = copyErrorEl.textContent, savedVisible = copyErrorEl.classList.contains('visible');
+        try {
+          els.template.value = 'lernerRoweTurnDown';
+          if (els.template.value !== 'lernerRoweTurnDown') return false;
+          bodyAboveQuill.setContents([], 'silent');
+          // The validation-failure path has no await before returning, so the error is set synchronously.
+          const p = runCopyAction();
+          p.catch(() => {});
+          return copyErrorEl.textContent === 'Add opening copy' && copyErrorEl.classList.contains('visible');
+        } finally {
+          clearTimeout(copyErrorTimer);
+          clearAllInvalid();
+          els.template.value = savedTpl;
+          bodyAboveQuill.setContents(bodyAboveQuill.clipboard.convert({ html: savedHtml }), 'silent');
+          restoreHistory();
+          copyErrorEl.textContent = savedErr;
+          copyErrorEl.classList.toggle('visible', savedVisible);
+        }
+      },
+      description: 'Sets the select value without dispatching change, so no render/seed runs; the failure path returns before copyTextToClipboard. Restores template, opening copy and error banner in finally.',
+    },
+  ]);
+
+  // --- Section 20c-3: Turn-down recipient toggle (TASK-064) ---
+  harnessSection(body, 'Turn-down recipient toggle (A / B)');
+  renderPredicateFixtures(body, [
+    {
+      label: 'turndownVariantDefaults returns defaults.self for false and defaults.onBehalf for true (B opening has "case for {{InjuredParty.First}}", A has "about your {{CaseType.FriendlyName}} case")',
+      check() {
+        const tpl = templates.lernerRoweTurnDown;
+        const a = turndownVariantDefaults(tpl, false), b = turndownVariantDefaults(tpl, true);
+        return a === tpl.turndown.defaults.self && b === tpl.turndown.defaults.onBehalf
+          && b.openingHtml.includes('case for {{InjuredParty.First}}') && a.openingHtml.includes('about your {{CaseType.FriendlyName}} case');
+      },
+      description: 'Pure helper: the variant picks the defaults block.',
+    },
+    {
+      label: 'applyTurndownVariantDefaults overwrites all three editors (typed copy replaced by B, then A; undo history cleared)',
+      check() {
+        const tpl = templates.lernerRoweTurnDown;
+        const qs = [bodyAboveQuill, turndownScopeQuill, bodyBelowQuill];
+        const saved = qs.map(q => q.root.innerHTML);
+        const restoreHistory = snapshotEditorHistory(qs);
+        try {
+          qs.forEach(q => q.setContents(q.clipboard.convert({ html: '<p>Typed</p>' }), 'silent'));
+          applyTurndownVariantDefaults(tpl, true);
+          const bOk = bodyAboveQuill.root.innerHTML.includes('case for {{InjuredParty.First}}')
+            && turndownScopeQuill.root.innerHTML.includes('If you or {{InjuredParty.First}} have another case')
+            && bodyBelowQuill.root.innerHTML.includes('This does not mean {{InjuredParty.First}}')
+            && qs.every(q => !q.root.innerHTML.includes('Typed'));
+          if (!bOk || !qs.every(q => q.history.stack.undo.length === 0)) return false;
+          applyTurndownVariantDefaults(tpl, false);
+          return bodyAboveQuill.root.innerHTML.includes('about your {{CaseType.FriendlyName}} case')
+            && turndownScopeQuill.root.innerHTML.includes('If you have another case with Lerner')
+            && bodyBelowQuill.root.innerHTML.includes('This does not mean you don')
+            && qs.every(q => !q.root.innerHTML.includes('InjuredParty.First'));
+        } finally {
+          qs.forEach((q, i) => q.setContents(q.clipboard.convert({ html: saved[i] }), 'silent'));
+          restoreHistory();
+        }
+      },
+      description: 'Mutates the three live editors; content and undo/redo stacks are saved and restored in finally (Quill 2 records silent writes, so the restore would otherwise leave an undo entry that inserts variant-A defaults).',
+    },
+    {
+      label: 'harness hygiene: snapshotEditorHistory restores undo/redo stacks after a silent content write and an applyTurndownVariantDefaults flip (no stray variant-A undo entry)',
+      check() {
+        const tpl = templates.lernerRoweTurnDown;
+        const qs = [bodyAboveQuill, turndownScopeQuill, bodyBelowQuill];
+        const saved = qs.map(q => q.root.innerHTML);
+        const before = qs.map(q => [q.history.stack.undo.length, q.history.stack.redo.length]);
+        const restoreHistory = snapshotEditorHistory(qs);
+        let ok;
+        try {
+          applyTurndownVariantDefaults(tpl, false);
+          qs.forEach(q => q.setContents(q.clipboard.convert({ html: '<p>Typed</p>' }), 'silent'));
+        } finally {
+          qs.forEach((q, i) => q.setContents(q.clipboard.convert({ html: saved[i] }), 'silent'));
+          restoreHistory();
+          ok = qs.every((q, i) => q.history.stack.undo.length === before[i][0] && q.history.stack.redo.length === before[i][1]);
+        }
+        return ok;
+      },
+      description: 'Quill 2 records silent writes in history; the harness rows that touch the live editors must leave the user undo history exactly as found (FIND-SPRINT-018-8).',
+    },
+    {
+      label: 'DOM: #recipientSeg carries the recipient toggle (role=switch) in its head and is hidden unless a turn-down template is selected',
+      check() {
+        const seg = document.getElementById('recipientSeg');
+        const t = seg && seg.querySelector('.seg-head .module-toggle');
+        return !!t && t.getAttribute('role') === 'switch' && seg.hidden === !isTurndownLayout(templates[els.template.value]);
+      },
+      description: 'Read-only DOM row.',
+    },
+    {
+      label: 'recipient toggle never writes emailBuilder.module.turndownOnBehalf',
+      check() { return localStorage.getItem('emailBuilder.module.turndownOnBehalf') === null; },
+      description: 'persist=false: the variant is session-only. Reads localStorage directly, per the harness convention for persistence probes.',
+    },
+    {
+      label: 'readTurndownContent().onBehalf mirrors the toggle',
+      check() { return readTurndownContent(templates.lernerRoweTurnDown).onBehalf === recipientToggle.isOn(); },
+      description: 'The variant reaches the pure builder only through the content object.',
+    },
+    {
+      label: 'templateFormLayout: recipientSegHidden is false only for turn-down templates',
+      check() {
+        return Object.keys(templates).every(k => templateFormLayout(templates[k], true, true).recipientSegHidden === !isTurndownLayout(templates[k]));
+      },
+      description: 'Covers every template key, so no other form gains the Recipient segment.',
+    },
+  ]);
+
   // --- Section 20d: Newsletter layout (IDEA-012) — wrapper ---
   harnessSection(body, 'Newsletter layout — wrapper and Moosend destination (Lerner & Rowe)');
   const nlTpl = templates.lernerRoweNewsletter;
@@ -7676,7 +9033,7 @@ function renderTestHarness() {
           && n.states.every(s => nlCount(m, '>' + s.label + '</a>') === 2)
           && n.offices.every(o => nlCount(m, '>' + o.label + '</a>') === 1)
           && m.includes('Lawyer Advertising Material') && m.includes('href="*|UNSUB|*"')
-          && m.includes('&copy; 2026 Lerner &amp; Rowe Injury Attorneys') && m.includes('href="tel:8449771900"')
+          && m.includes('&copy; 2026 Lerner and Rowe Injury Attorneys') && m.includes('href="tel:8449771900"')
           && m.includes(escapeHtml(n.disclaimer));
       },
       description: 'The state nav appears above the issue and again in the footer; the legal footer is fixed.',
@@ -10351,7 +11708,7 @@ function render() {
     if (tpl.bannerImageUrl && tpl.bannerImageUrl.startsWith('REPLACE_')) {
       warnings.push('Banner image URL is a placeholder — edit templates in index.html.');
     }
-    if (isLetterheadLayout(tpl) && isPlaceholderAsset(tpl.letterhead.logoUrl)) {
+    if ((isLetterheadLayout(tpl) || isTurndownLayout(tpl)) && isPlaceholderAsset(tpl.letterhead.logoUrl)) {
       warnings.push('Header logo image is a placeholder — add a hosted image URL to this template in index.html.');
     }
     if (isReferralLayout(tpl)) {
@@ -10376,8 +11733,8 @@ function render() {
     }
     if (templateError) warnings.unshift(templateError);
     if (darkModeError) warnings.push(darkModeError);
-    if (promoJsonError) warnings.push(promoJsonError);
-    if (promoToggle.isOn()) {
+    if (promoJsonError && !isTurndownLayout(tpl)) warnings.push(promoJsonError);
+    if (promoToggle.isOn() && !isTurndownLayout(tpl)) {
       const promoUrlVal = els.promoUrl.value.trim();
       if (promoUrlVal && isHttpsUrl(promoUrlVal) && !promoUrlVal.includes('utm_')) {
         warnings.push('Promo card URL has no UTM params — Gmail does not click-track it, so add utm_source/utm_medium for attribution.');
@@ -10482,6 +11839,7 @@ function scheduleRender() {
 });
 
 bodyAboveQuill.on('text-change', scheduleRender);
+turndownScopeQuill.on('text-change', scheduleRender);
 bodyBelowQuill.on('text-change', scheduleRender);
 
 function updateMicrocopyCount() {
@@ -10668,10 +12026,20 @@ els.template.addEventListener('change', updateCtaPreview);
 // Pure: which form segments show and how the body editors are labelled,
 // for a template and the two referral toggle states.
 function templateFormLayout(tpl, calloutOn, stepsOn) {
+  // Turn-down: only opening / scope / closing / Sign-off / preheader are edited; the CTA,
+  // Headline, Callout, Steps, Newsletter and Gmail Promo segments are hidden.
+  if (isTurndownLayout(tpl)) {
+    return { ctaSegHidden: true, calloutSegHidden: true, stepsSegHidden: true,
+             headlineSegHidden: true, signoffSegHidden: false,
+             bodyAboveSegHidden: false, bodyBelowSegHidden: false, newsletterSegHidden: true,
+             scopeSegHidden: false, promoSegHidden: true, recipientSegHidden: false,
+             bodyAboveTag: 'opening', bodyBelowTag: 'closing' };
+  }
   if (isNewsletterLayout(tpl)) {
     return { ctaSegHidden: true, calloutSegHidden: true, stepsSegHidden: true,
              headlineSegHidden: true, signoffSegHidden: true,
              bodyAboveSegHidden: true, bodyBelowSegHidden: true, newsletterSegHidden: false,
+             scopeSegHidden: true, promoSegHidden: false, recipientSegHidden: true,
              bodyAboveTag: 'above CTA', bodyBelowTag: 'below CTA' };
   }
   if (!isReferralLayout(tpl)) {
@@ -10680,6 +12048,7 @@ function templateFormLayout(tpl, calloutOn, stepsOn) {
     return { ctaSegHidden: false, calloutSegHidden: true, stepsSegHidden: true,
              headlineSegHidden: !isLetterheadLayout(tpl), signoffSegHidden: !isLetterheadLayout(tpl),
              bodyAboveSegHidden: false, bodyBelowSegHidden: false, newsletterSegHidden: true,
+             scopeSegHidden: true, promoSegHidden: false, recipientSegHidden: true,
              bodyAboveTag: 'above CTA', bodyBelowTag: 'below CTA' };
   }
   const avail = referralModuleAvailability(tpl.referral);
@@ -10692,6 +12061,9 @@ function templateFormLayout(tpl, calloutOn, stepsOn) {
     stepsSegHidden: !avail.steps,
     bodyAboveSegHidden: false,
     newsletterSegHidden: true,
+    scopeSegHidden: true,
+    promoSegHidden: false,
+    recipientSegHidden: true,
     bodyBelowSegHidden: !shown.callout && !shown.steps,
     bodyAboveTag: shown.callout ? 'above callout' : shown.steps ? 'above steps' : 'above sign-off',
     bodyBelowTag: 'above sign-off',
@@ -10710,6 +12082,9 @@ function syncTemplateFormLayout() {
   els.bodyBelowSeg.hidden = layout.bodyBelowSegHidden;
   els.bodyAboveSeg.hidden = layout.bodyAboveSegHidden;
   els.newsletterSeg.hidden = layout.newsletterSegHidden;
+  els.scopeSeg.hidden = layout.scopeSegHidden;
+  els.recipientSeg.hidden = layout.recipientSegHidden;
+  els.promoSeg.hidden = layout.promoSegHidden;
   els.bodyAboveTag.textContent = layout.bodyAboveTag;
   els.bodyBelowTag.textContent = layout.bodyBelowTag;
 }
@@ -10724,6 +12099,7 @@ function applyTemplateLayout() {
   syncTemplateFormLayout();
   if (isReferralLayout(tpl) && tpl.referral.defaults) seedReferralDefaults(tpl.referral.defaults);
   if (isLetterheadLayout(tpl)) seedLetterheadDefaults(tpl.letterhead);
+  if (isTurndownLayout(tpl)) seedTurndownDefaults(tpl, turndownOnBehalf);
   syncDestinationUi();
 }
 
@@ -10759,6 +12135,25 @@ function seedReferralDefaults(defaults) {
   fill(els.calloutBody, defaults.calloutBody);
   fill(els.calloutNote, defaults.calloutNote);
   els.referralSteps.forEach((el, i) => fill(el, (defaults.steps || [])[i]));
+}
+// Seeds the turn-down copy from the current variant's defaults (turndownVariantDefaults).
+// Policy matches seedLetterheadDefaults: fill only what is empty, so a template switch never
+// overwrites typed copy. The exceptions are copy that is still exactly what the last seed or
+// Recipient flip wrote (turndownSeededHtml; another firm's default wording), and a Sign-off
+// that still holds some template's seeded default (e.g. "Sincerely," from LR v2).
+function seedTurndownDefaults(tpl, onBehalf = false) {
+  const t = tpl.turndown;
+  const d = turndownVariantDefaults(tpl, onBehalf);
+  [[bodyAboveQuill, d.openingHtml], [turndownScopeQuill, d.scopeHtml], [bodyBelowQuill, d.closingHtml]].forEach(([q, html]) => {
+    if (!hasRichHtml(q.root.innerHTML) || q.root.innerHTML === turndownSeededHtml.get(q)) setTurndownEditorHtml(q, html);
+  });
+  const cur = els.signoff.value.trim();
+  const known = Object.values(templates).map(x => x.letterhead && x.letterhead.signoff).filter(Boolean);
+  if (!cur || (known.includes(cur) && cur !== tpl.letterhead.signoff)) els.signoff.value = tpl.letterhead.signoff || '';
+  if (!els.preheader.value.trim()) {
+    els.preheader.value = t.preheader || '';
+    els.preheaderCount.textContent = els.preheader.value.length;
+  }
 }
 els.template.addEventListener('change', applyTemplateLayout);
 
@@ -11059,6 +12454,20 @@ function onStepsToggle(isOn) {
 const stepsToggle = createModuleToggle('steps', 'Steps', true, onStepsToggle);
 document.querySelector('#stepsSeg .seg-head').appendChild(stepsToggle.element);
 
+// Turn-down Recipient toggle (A self / B on behalf). Non-persisting by decision (persist=false):
+// the variant resets to A on every load and nothing is written to localStorage. The
+// construction-time onChange call has changed === false, so it never overwrites copy; a real
+// flip always replaces opening, scope and closing with the new variant's defaults.
+function onRecipientToggle(isOn) {
+  const changed = isOn !== turndownOnBehalf;
+  turndownOnBehalf = isOn;
+  const tpl = templates[els.template.value];
+  if (changed && isTurndownLayout(tpl)) applyTurndownVariantDefaults(tpl, isOn);
+  scheduleRender();
+}
+const recipientToggle = createModuleToggle('turndownOnBehalf', 'On behalf of someone else', false, onRecipientToggle, false);
+document.querySelector('#recipientSeg .seg-head').appendChild(recipientToggle.element);
+
 // clearPromoFields — empties the three promo inputs on every load.
 // Toggle state (localStorage) is intentionally NOT touched — only field values reset.
 function clearPromoFields() {
@@ -11172,9 +12581,10 @@ async function runCopyAction() {
   clearAllInvalid();
   if (partnerMode) return runPartnerCopyAction();
   const newsletter = isNewsletterLayout(templates[els.template.value]);
+  const turndown = isTurndownLayout(templates[els.template.value]);
   const missing = [];
   if (!newsletter && !hasRichContent(bodyAboveQuill)) {
-    missing.push('body copy');
+    missing.push(turndown ? 'opening copy' : 'body copy');
     markInvalid(bodyAboveWrap);
   }
 
@@ -11204,7 +12614,7 @@ async function runCopyAction() {
     }
   }
 
-  const ctaOn = !referral && !newsletter && ctaToggle.isOn();
+  const ctaOn = !referral && !newsletter && !turndown && ctaToggle.isOn();
   let phoneFormatError = false;
   if (ctaOn) {
     if (!els.ctaText.value.trim()) {
@@ -11226,7 +12636,7 @@ async function runCopyAction() {
 
   let promoFormatError = false;
   let promoFormatMessage = '';
-  if (promoToggle.isOn()) {
+  if (promoToggle.isOn() && !turndown) {
     const promoResult = validatePromoFields({
       headline: els.promoHeadline.value,
       imageUrl: els.promoImageUrl.value,

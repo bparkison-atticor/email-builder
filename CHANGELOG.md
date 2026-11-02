@@ -1,5 +1,146 @@
 # Changelog
 
+## 2026-11-02 — New template: Sweeney Merrigan (SM) - ESP - Turn Down
+
+### Added
+- `sweeneyMerriganTurnDownEs` ("Sweeney Merrigan (SM) - ESP - Turn Down"), a Spanish clone of `sweeneyMerriganTurnDown` placed right after it, built with `turndownConfigEs`. Header "Llame ahora", sign-off seed "Atentamente,", signature "El equipo de Sweeney Merrigan / Sweeney Merrigan Personal Injury Lawyers". SM has no Spanish line, so the header, signature and closing use the main line, (617) 391-9001.
+- The disclosure is the `sweeneyMerriganEs` legal lines split into the standard four lines, without the unsubscribe link (no case-type token, same as that entry).
+- Harness: the all-tenants turn-down row now expects 13 entries. Row count unchanged (528). A headless Edge run passes all 528.
+
+## 2026-10-30 — Changed: turn-down Case type row, ND case-type token and Lerner and Rowe name
+
+### Changed
+- Every turn-down panel's Case type / Tipo de caso row now reads `{{Case.CaseType}}` for all 12 entries, self and on-behalf. `turndownConfig` / `turndownConfigEs` keep the `caseType` argument, which now feeds only the opening sentence (each tenant's promotional token: `{{Case.CaseType}}` for ND and WK, `{{CaseType.FriendlyName}}` for the rest).
+- National Disability drops `{{CaseType.CaseName}}` for `{{Case.CaseType}}` everywhere it appeared: the `nationalDisabilityCenter` promotional disclosure and the `nationalDisabilityCenterTurnDown` / `nationalDisabilityCenterTurnDownEs` disclosures and opening sentences. No template uses `{{CaseType.CaseName}}` now (the test-data seed still carries `CaseType.CaseName`).
+- Recipient-facing Lerner & Rowe copy now uses the firm's real name, **Lerner and Rowe**, matching the disclosures: the turn-down opening, scope and thank-you lines (ENG and ESP), the signatures in `lernerRoweV2`, `lernerRoweTurnDown` and `lernerRoweTurnDownEs` ("The Lerner and Rowe Team", "El equipo de Lerner and Rowe", "Lerner and Rowe Injury Attorneys"), and the newsletter's logo alt, © line and disclaimer. Picker labels stay "Lerner & Rowe (LR) - …".
+- Harness: the all-tenants turn-down row also checks for `{{Case.CaseType}}` in the panel, the LR turn-down chrome row rejects "Lerner &amp; Rowe" in the output, and the LR v2, LR ESP turn-down and newsletter footer rows expect "Lerner and Rowe". Row count unchanged (528).
+
+## 2026-10-30 — Changed: National Disability name and phone
+
+### Changed
+- Every NDC template now names the firm **National Disability**, the name nationdisability.com uses (it calls Disability Benefit Center an alternate name). Picker labels: "National Disability (ND) - ENG - Promotional", "National Disability (ND) - ENG - Turn Down", "National Disability (ND) - ESP - Turn Down" and "ND WK - ENG - Referral" (were "National Disability Center (NDC) - …" and "NDC WK - ENG - Referral"). Template keys are unchanged, so saved selections still resolve.
+- "Disability Benefit Center" becomes "National Disability" in the disclosures and sent-by lines, the referral footer, the signatures ("The National Disability Team", "El equipo de National Disability"), the turn-down signature lines and the turn-down copy; `nationalDisabilityCenter.bannerAlt` is "National Disability". The DBC lockup is kept, so its `logoAlt` ("Disability Benefit Center") and "DBC logo" placeholders still describe that image.
+- `nationalDisabilityCenterTurnDown` / `nationalDisabilityCenterTurnDownEs` gain the site's 24/7 line (833) 922-2799: header ("Call Now" / "Llame ahora"), signature line and the closing's call-us paragraph, which now renders. ND has no Spanish line, so the ESP entry uses the main line; README "Spanish phone lines" is updated.
+
+## 2026-10-30 — New template: National Disability Center (NDC) - ESP - Turn Down
+
+### Added
+- `nationalDisabilityCenterTurnDownEs` ("National Disability Center (NDC) - ESP - Turn Down"), a Spanish clone of `nationalDisabilityCenterTurnDown` placed right after it, built with `turndownConfigEs` and `{{CaseType.CaseName}}`. Sends as Disability Benefit Center; sign-off seed "Atentamente,", signature "El equipo de Disability Benefit Center". No phone, same as the English entry (header logo only, no "llámenos" paragraph).
+- NDC has no ESP promotional entry, so the disclosure is `nationalDisabilityCenterTurnDown`'s, translated in the wording of `lernerRoweEs` / `parrishDevaughnEs` (not firm-supplied copy).
+- Harness: the all-tenants turn-down row now expects 12 entries. Row count unchanged (528). A headless Edge run passes all 528.
+
+## 2026-10-30 — New template: Wettermark Keith (WK) - ESP - Turn Down
+
+### Added
+- `wettermarkKeithTurnDownEs` ("Wettermark Keith (WK) - ESP - Turn Down"), a Spanish clone of `wettermarkKeithTurnDown` placed right after it, built with `turndownConfigEs` and `{{Case.CaseType}}`. Header "Llame ahora", sign-off seed "Atentamente,", signature "El equipo de Wettermark Keith / Wettermark Keith Personal Injury Lawyers". WK has no Spanish line, so the phone is the main line, (833) 588-9009.
+- WK has no ESP promotional entry, so the disclosure is `wettermarkKeithTurnDown`'s, translated in the wording of `lernerRoweEs` / `parrishDevaughnEs` (not firm-supplied copy).
+- Harness: the all-tenants turn-down row now expects 11 entries, and its Spanish check also rejects an English "This message" footer line. Row count unchanged (528). A headless Edge run passes all 528.
+
+## 2026-10-30 — New template: Parrish DeVaughn (PDV) - ESP - Turn Down
+
+### Added
+- `parrishDevaughnTurnDownEs` ("Parrish DeVaughn (PDV) - ESP - Turn Down"), a Spanish clone of `parrishDevaughnTurnDown` placed right after it, built with `turndownConfigEs`. Header "Llame 24/7", sign-off seed "Atentamente,", signature "El equipo de Parrish DeVaughn / Parrish DeVaughn Injury Lawyers"; the phone in the header, signature and closing is the firm's Spanish line, (405) 877-5533. The disclosure is the `parrishDevaughnEs` legal lines without the firm blurb.
+- Harness: the all-tenants turn-down row now expects 10 entries and also rejects the PDV main line (232-1985) in Spanish output. Row count unchanged (528). A headless Edge run passes all 528.
+
+## 2026-10-30 — Changed: Spanish phone lines
+
+### Changed
+- Spanish templates use each tenant's Spanish line: Lerner & Rowe (520) 357-9776, Keches (508) 715-8819, Parrish DeVaughn (405) 877-5533. Wettermark Keith, Keller Postman, National Disability Center and Sweeney Merrigan have no Spanish line and use their main line. README "Spanish phone lines" lists them.
+- `kechesLeadEsV2`: header phone and signature line are (508) 715-8819 (were (508) 403-7715). Harness: the KLG v2 header/signature row now expects `tel:5087158819`. Row count unchanged (528).
+- No other shipped Spanish template carries a phone number in its config (`lernerRoweEs`, `kechesLeadEs` and `parrishDevaughnEs` are banner entries whose CTA phone is typed per email; `sweeneyMerriganEs` already uses the main line).
+
+## 2026-10-30 — New template: Keches Law Group (KLG) - ESP - Turn Down
+
+### Added
+- `kechesTurnDownEs` ("Keches Law Group (KLG) - ESP - Turn Down"), a Spanish clone of `kechesTurnDown` placed right after it, built with `turndownConfigEs` (the same copy as `lernerRoweTurnDownEs`). Header "Llame ahora", logo linked to kecheslaw.com/es/, sign-off seed "Atentamente,", signature "El equipo de Keches Law / Keches Law Group". The phone in the header, signature and closing is the firm's Spanish line, (508) 715-8819.
+- Disclosure: the `kechesLeadEs` legal lines without the firm blurb, with "utilice el enlace para cancelar la suscripción que aparece arriba" replaced by "comuníquese con nosotros de inmediato" (turn-downs carry no unsubscribe link).
+- Harness: the all-tenants turn-down row now expects 9 entries and applies the Spanish panel / no-English-copy checks to every `…Es` turn-down entry. Row count unchanged (528). A headless Edge run passes all 528.
+
+## 2026-10-30 — New template: Lerner & Rowe (LR) - ESP - Turn Down
+
+### Added
+- `lernerRoweTurnDownEs` ("Lerner & Rowe (LR) - ESP - Turn Down"), a Spanish clone of `lernerRoweTurnDown` placed right after it. Copy is the firm's "ESP - Turn Down v2" Self (variant A) and Third Party (variant B) docs: opening, panel labels and status, scope, closing and preheader. The footer is the `lernerRoweEs` disclosure. Header "Llame ahora", sign-off seed "Atentamente,", signature "El equipo de Lerner & Rowe"; the phone in the header, signature and closing is the firm's Spanish line, (520) 357-9776.
+- `turndownConfigEs({ firm, phone, caseType })`, the Spanish counterpart of `turndownConfig` (same shape). Its label column is 124px (English 104px) so "Parte lesionada" stays on one line.
+- The source doc's Relationship row uses `{{InjuredParty.Relationship}}`; the entry keeps `{{Matter.IPRelationship}}` like every other turn-down.
+- Harness: the all-tenants turn-down row now expects 8 entries and checks that LR ESP carries the Spanish panel labels and copy with no English body copy or 844 number. Row count unchanged (528). A headless Edge run passes all 528.
+
+## 2026-10-29 — Changed: Lerner & Rowe template names
+
+### Changed
+- `lernerRowe` and `lernerRoweEs` are renamed from "Lerner and Rowe (LR) - ENG/ESP - Promotional" to **Lerner & Rowe (LR) - ENG - Promotional** and **Lerner & Rowe (LR) - ESP - Promotional**, so every LR entry starts with "Lerner & Rowe (LR)". Template keys are unchanged, so saved selections still resolve.
+- Picker order within the LR group shifts because `&` sorts before letters: ENG - Newsletter, ENG - Promotional, ENG - Promotional v2, ENG - Turn Down, ESP - Promotional.
+
+## 2026-10-29 — Changed: Parrish DeVaughn logo
+
+### Changed
+- Every PDV template now uses the tight-cropped, transparent logo (`49e64f09-…/697x193.png`) in place of the padded 587×185 banner file (`a7031e5d-…`).
+- `parrishDevaughnTurnDown`: `letterhead.logoUrl` is the new file at 260×72 (was 260×82). The logo artwork renders at the full 260px (it was ~168px of a padded image) and sits flush with the left margin.
+- `parrishDevaughn` / `parrishDevaughnEs`: the `bannerImageUrl` / `bannerAlt` / `bannerWidth` / `bannerHref` keys are replaced by a `bannerHtml` block (the Keches/LR pattern): the logo centered at 380px (`max-width:70%`) with 28px top and bottom padding, still linking to parrishdevaughn.com. Its visible size is close to the old banner's (~389px).
+
+## 2026-10-29 — Changed: turn-down templates carry no unsubscribe link
+
+### Changed
+- `buildTurndownMjml` no longer renders the 12px `tpl.unsubscribeHtml` block; the canvas footer is the disclosure alone. The seven `layout: 'turndown'` entries drop `unsubscribeHtml`, so no `{{{unsubscribe}}}` token reaches turn-down output.
+- Disclosures that pointed at the removed link now end "If you no longer wish to receive these messages, please contact us immediately." (the LR / WK / PDV / SM wording): `nationalDisabilityCenterTurnDown` (was "Use the unsubscribe link above to opt out at any time."), `kellerPostmanTurnDown` and `kechesTurnDown` (were "…please use the unsubscribe link above."). Their promotional entries are unchanged.
+- Harness: the LR chrome row now expects zero `{{{unsubscribe}}}` and no `unsubscribeHtml` key; the all-tenants row fails if any turn-down entry has `unsubscribeHtml` or its compiled MJML mentions "unsubscribe". Row count unchanged.
+
+## 2026-10-29 — New template: Sweeney Merrigan (SM) - ESP - Promotional (letterheadSM)
+
+### Added
+- `sweeneyMerriganEs` ("Sweeney Merrigan (SM) - ESP - Promotional"), a Spanish clone of `sweeneyMerrigan` placed right after it. Colors, logo, phone, badges and links are the same. Translated from the firm's "Email Template - Traducción Spanish (MX)" doc: header label "Llame ahora", "Reconocidos por", the proof line, "Ver resultados de casos", the legal block and "Cancelar suscripción". Firm branding and builder-field defaults stay English: the "Sincerely," sign-off seed, the signature block, "Personal Injury Lawyers" in the sent-by line and the badge alts. The legal block leaves out `{{CaseType.FriendlyName}}` because that value renders in English.
+- Harness: new section "Letterhead template — Sweeney Merrigan (SM) ESP (letterheadSM)" (3 rows: picker entry and asset parity with `sweeneyMerrigan`; zero MJML errors and the translated copy with no English footer copy left; English branding and no case-type token). Total is now 528 (was 525). A headless Edge run passes all 528.
+
+## 2026-10-28 — New templates: turn-down for every tenant
+
+### Added
+- Six `layout: 'turndown'` entries cloned from `lernerRoweTurnDown`: `kellerPostmanTurnDown`, `nationalDisabilityCenterTurnDown`, `wettermarkKeithTurnDown`, `parrishDevaughnTurnDown`, `sweeneyMerriganTurnDown` and `kechesTurnDown`, each "… - ENG - Turn Down". Each has the tenant's existing logo, palette, phone, "The {Firm} Team" signature and promotional legal lines (without the marketing blurb). NDC sends as Disability Benefit Center with `{{CaseType.CaseName}}`, and WK uses `{{Case.CaseType}}`, matching their promotional disclosures. NDC has no phone yet: its header shows the logo alone and its closing has no "call us" paragraph. The WK, PDV and Keches (English) numbers come from the firms' websites.
+- `turndownConfig({ firm, phone, caseType })`, declared above the `templates` map, builds the `turndown` object (panel, rows, status, preheader, both variants' default copy). `lernerRoweTurnDown` now uses it too, and its copy is byte-identical to before.
+
+### Changed
+- `buildTurndownMjml` / `turndownPanelTokens` read the optional `letterhead.colors.text` (as `buildLetterheadSMMjml` does) for the opening, closing, sign-off, signature and panel values. Entries without it, including L&R, render as before. Keches uses it so its letter body is brand black, not blue.
+- `seedTurndownDefaults` also replaces an editor whose HTML still equals what the last seed or Recipient flip wrote (the new `turndownSeededHtml` WeakMap, written by `setTurndownEditorHtml()`), so switching from one firm's turn-down to another's no longer leaves the first firm's name in the copy. Edited copy is still never overwritten.
+- Harness: 4 new rows (all 7 turn-down entries compile A and B clean with no L&R branding leak; the Keches `colors.text` split; the firm-switch reseed; the doc anchor for `function turndownConfig`). Total is now 525 (was 521). A headless Edge run passes all 525.
+
+## 2026-10-28 — Changed: turn-down Relationship merge field
+
+### Changed
+- `lernerRoweTurnDown` on-behalf Relationship row now reads `{{Matter.IPRelationship}}` (was `{{InjuredParty.Relationship}}`).
+- `SAMPLE_TEST_DATA`: `InjuredParty.Relationship` removed; new `Matter: { IPRelationship: "Child" }`. Users with saved test data must add `"Matter": { "IPRelationship": "Child" }` themselves.
+- Harness: the variant-B row-order row and the SAMPLE_TEST_DATA seed row now check the new token and key. Row count unchanged.
+
+## 2026-10-28 — Changed: turn-down panel field values scaled to body size
+
+### Changed
+- `buildTurndownPanel`: the Case type / Injured party / Relationship values go from Georgia 19px bold (line-height 1.4) to 17px bold (line-height 1.5) to match the 17px turn-down body text. Labels (13px), status row, scope paragraph, padding, colours and 480px stack rules are unchanged.
+- Harness: one new row in "Turn-down layout — buildTurndownMjml (Lerner & Rowe)" pins the 17px bold field-value style and the absence of 19px in the panel; total is now 521 rows (was 520). A headless Edge run passes all 521.
+
+## 2026-10-28 — New template: Lerner & Rowe (LR) - ENG - Turn Down (turndown layout)
+
+### Added
+- `lernerRoweTurnDown` ("Lerner & Rowe (LR) - ENG - Turn Down"), the first `layout: 'turndown'` entry: a notice that the firm cannot take a case. Chrome (header, 2px/1px rules, sign-off block, canvas unsubscribe and disclosure) is duplicated from `lernerRoweV2`; the sign-off seeds "Take care,".
+- `isTurndownLayout()` and the pure `buildTurndownMjml(tpl, content)` (fed by `readTurndownContent()`), dispatched from `buildMjml()`; `isLetterheadLayout()` stays false for the new layout. No headline, CTA, `mj-title` or promo JSON-LD. The logo-placeholder warning also covers it. Until the recipient toggle lands, the builder renders the self variant.
+- Summary panel (`buildTurndownPanel`): 4px bar, `lh-panel` cell, label/value rows, 1px rule and scope paragraph; the `lh-panel` / `lh-lbl` / `lh-first` / `lh-val` hooks drive five stack rules added to the single 480px media block.
+- Brand tokens: panel colours, fonts, label width, row labels/values, status copy, preheader and default copy (`defaults.self` / `defaults.onBehalf`) live in the entry's `turndown` object, so a second brand needs only a new entry.
+- `SAMPLE_TEST_DATA` now seeds `InjuredParty` (`First` "Sofia", `Relationship` "Child"). Users with saved test data must add `"InjuredParty": { "First": "Sofia", "Relationship": "Child" }` themselves.
+- Harness: new section "Turn-down layout — buildTurndownMjml (Lerner & Rowe)" (12 rows: picker entry and predicates, config shape, zero MJML errors for A and B, panel hooks in MJML and compiled HTML, single 480px block with the five rules, B row order, no CTA/title/promo and raw tokens, chrome and footer parity with L&R v2, config-only brand tokens, `buildMjml` dispatch, L&R v2 free of turn-down hooks, test-data seed). The harness now has 502 rows (was 486: 12 new rows plus 4 Section 16 doc-anchor rows for `function isTurndownLayout`, `function buildTurndownMjml`, `function buildTurndownPanel` and `const SAMPLE_TEST_DATA`); a headless Edge run of the Ctrl+Shift+T panel passes all 502, including the doc anchor-drift guard.
+
+- Turn-down form: `templateFormLayout()` has a turn-down branch that hides the CTA, Headline, Callout, Steps, Newsletter and Gmail Promo segments, shows both body editors (tagged "opening" / "closing"), Sign-off and the new `#scopeSeg`; every other layout returns `scopeSegHidden: true` and `promoSegHidden: false`.
+- Scope editor: `turndownScopeQuill` (built by `createRichEditor`, bold/italic/link only) in `#scopeSeg` feeds the panel's scope paragraph through `readTurndownContent()`; new `setRichEditorHtml()` seeds editors through the sanitizing mount path.
+- `seedTurndownDefaults(tpl, onBehalf)`, called from `applyTemplateLayout()`: fills empty opening / scope / closing editors, an empty preheader (and its char count) and the Sign-off ("Take care,"). Typed copy is never overwritten; the one exception is a Sign-off still equal to another template's seeded default.
+- Harness: new section "Turn-down form — templateFormLayout, scope editor and seeding" (5 rows, including runCopyAction turn-down gating); total is now 511 rows (was 502: +5 in the new section, +4 doc-anchor rows for the new `grep` anchors `id="scopeSeg"`, `function seedTurndownDefaults`, `turndownScopeQuill` and `function setRichEditorHtml`).
+- Recipient toggle: a session-only "On behalf of someone else" switch in the new `#recipientSeg` (turn-down only, `recipientSegHidden` in `templateFormLayout()`), built by `createModuleToggle('turndownOnBehalf', ..., false, onRecipientToggle, false)`. It starts off (variant A) on every load and never touches `localStorage`. On (variant B) sets `readTurndownContent().onBehalf`, adding the Relationship row between Injured party and Status.
+- Flipping the Recipient toggle always overwrites the opening, scope and closing editors with that variant's defaults (`applyTurndownVariantDefaults()`) and clears each editor's undo history, so Ctrl+Z cannot bring back the other variant's wording; the construction-time call and page load never overwrite. `seedTurndownDefaults()` now seeds from the current variant via `turndownVariantDefaults()`. The `createModuleToggle(` doc-anchor floor is now 7 callers.
+- Harness: new section "Turn-down recipient toggle (A / B)" (7 rows, including a `snapshotEditorHistory` row; the three harness rows that write to the live editors restore their undo/redo stacks so running Ctrl+Shift+T leaves the user's undo history intact); total is now 520 rows (was 511: +7 in the new section, +2 doc-anchor rows for the new `grep` anchors `id="recipientSeg"` and `function applyTurndownVariantDefaults`).
+
+### Changed
+- `runCopyAction()` skips the CTA and Gmail Promo checks for turn-down and asks for "opening copy" instead of "body copy"; `render()` no longer shows promo warnings for it.
+- Harness: the Section 20b `#headlineSeg` / `#signoffSeg` DOM row now expects the Sign-off for letterhead or turn-down templates and the Headline for letterhead only. Row count unchanged.
+- The turn-down builder no longer reads the scope paragraph from the template config; it reads `turndownScopeQuill`.
+
+### Notes
+- Docs: README (Templates section, Turn-down templates workflow subsection), ARCHITECTURE (Template configs, Quill editors, Copy / output flow, Data Model bullets), CODE-PATTERNS (`createRichEditor` entry), plus the earlier TASK-062 docs: ARCHITECTURE (Template configs, MJML build pipeline, Test data substitution bullets), CODE-PATTERNS (`richTextToMjText` entry).
+- The Mac bundle snapshot (`EmailBuilder-Mac/index.html`) is NOT refreshed in this change; it is refreshed at zip/release time.
+
 ## 2026-10-26 — Changed: Sweeney Merrigan entity name is "Sweeney Merrigan Personal Injury Lawyers"
 
 The Sweeney Merrigan template's signature entity line (`letterhead.signatureLines[0]`) and the footer's sent-by line (`letterhead.footer.legalHtml`) now read "Sweeney Merrigan Personal Injury Lawyers" instead of "Sweeney Merrigan Law, LLP". sweeneymerrigan.com uses that name in its body copy and its copyright line ("© Sweeney Merrigan Personal Injury Lawyers"); the only "LLP" on the homepage is inside a client testimonial. Address unchanged. No builder code changed.

@@ -1,7 +1,7 @@
 ---
 epic: turndown-templates
 created: 2026-10-28T00:00:00Z
-status: active
+status: complete
 originating_ideas: [IDEA-014]
 ---
 
