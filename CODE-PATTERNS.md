@@ -153,10 +153,11 @@ to a canonical example — read those for the actual implementation.
 
 ### `nlImage` / `nlButton`
 
-- **Location:** `index.html` — grep `function nlImage`, grep `function nlButton` (with `nlSlot`, `nlTextLink` and `nlTextStack` beside them).
-- **Use it for:** the image and the button inside newsletter block builders (`buildNlArticle`, `buildNlIntroLetter`, `buildNlPromoBand`).
+- **Location:** `index.html` — grep `function nlImage`, grep `function nlButton` (with `nlSlot`, `nlTextLink`, `nlTextStack`, `nlStr` and `nlLink` beside them; grep `function nlLink`).
+- **Use it for:** the image and the button inside newsletter block builders (`buildNlArticle`, `buildNlIntroLetter`, `buildNlPromoBand`, `buildNlCtaBand`, `buildNlTrustBand`).
 - **`nlImage(url, alt, width, height, label)`:** an empty or `REPLACE_` URL gives `referralPlaceholder` at the block's size (fill `#DAD7D0`, `2px dashed #9A968E` border, `#6b6b6b` text, fluid, `DEFAULT_FONT`); any other URL gives a fluid `referralImage`, escaped. `label` is trusted code-built HTML such as `Photo 598&times;336`. Never pass marketer text as `label`. Sizes in use: 598x336 (article image top), 268x179 (image left / right), 600x338 (intro letter hero).
-- **`nlButton(label, url, tpl, opts = {})`:** returns `''` unless both label and URL are non-empty; the href goes through `nlHref` (`javascript:` becomes `#`, a bare phone becomes `tel:` and targets `_self`). It calls `buildCtaBlock` with a shallow `tpl` copy so `opts.bg` / `opts.color` can override the button colors (the CTA band uses a white button with black text this way), and passes `opts.align`.
+- **`nlStr(v)` / `nlLink(label, url)`:** `nlStr` is the one trim helper for the newsletter region (`null` and `undefined` become `''`). `nlLink` returns `null` unless both trimmed label and URL are non-empty, else `{ text, href, isPhone }` with the href through `nlHref`; `nlButton` and `nlTextLink` both build on it, so the label/URL guard lives once.
+- **`nlButton(label, url, tpl, opts = {})`:** returns `''` unless both label and URL are non-empty (via `nlLink`); the href goes through `nlHref` (`javascript:` becomes `#`, a bare phone becomes `tel:` and targets `_self`). It calls `buildCtaBlock` with a shallow `tpl` copy so `opts.bg` / `opts.color` can override the button colors (the CTA band uses a white button with black text this way), and passes `opts.align`.
 - **Rule:** wrap an image in `nlSlot` to place it in a column; use `nlTextLink` for the bold underlined text-link style. Escape every marketer string and route every href through `nlHref`.
 
 ### `readStoredValue` / `writeStoredValue`
