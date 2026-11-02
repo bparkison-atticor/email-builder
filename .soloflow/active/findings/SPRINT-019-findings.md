@@ -1,7 +1,7 @@
 ---
 sprint: SPRINT-019
-pending_count: 27
-last_updated: "2026-11-02T23:59:00.000Z"
+pending_count: 34
+last_updated: "2026-11-02T23:30:00.000Z"
 ---
 # Findings Queue
 
@@ -281,11 +281,11 @@ SPRINT-019 started with missing infra: playwright; tests deferred.
 - **source:** TASK-072 (code-reviewer)
 - **type:** bug
 - **severity:** medium
-- **status:** open
+- **status:** resolved
 - **location:** .soloflow/active/plans/es-module-split/TASK-073-plan.md (state key list, AC line 31); index.html:7151-7172 (copy-gate stub save/restore)
 - **description:** The Section 16 copy-gate harness rows stub three bindings by reassignment: `buildPartnerNewsletter` and `withPreviewLinkHandler` (TASK-072's `let` aliases at index.html:457-458) and `copyTextToClipboard` (an inline function declaration). TASK-073 moves render, the partner preview path and the copy functions into js/editor.js while the harness stays inline. After that, the harness can't assign editor.js's bindings because imports are read-only, and editor.js's internal callers would never see the stubs anyway. TASK-073's plan doesn't cover this. Its 18-key `state` list leaves out all three, and the plan never mentions the copy-gate rows. So the executor will hit a runtime TypeError, or stubs that silently don't take effect, in exactly the rows that guard the copy gate.
 - **suggested_action:** Before TASK-073 runs, amend its plan with a seam for these three: for example, a `hooks` (or `deps`) object exported from js/state.js, initialised to the real functions, that render and the copy path call through and the harness swaps and restores. Remove the index.html `let` aliases and the `...Module` import renames, and rewrite the last sentence of the CODE-PATTERNS.md "Module layering" bullet to describe the seam.
-- **resolved_by:** 
+- **resolved_by:** TASK-073
 
 ## FIND-SPRINT-019-29
 - **source:** TASK-072 (code-reviewer)
@@ -296,3 +296,77 @@ SPRINT-019 started with missing infra: playwright; tests deferred.
 - **description:** Following the plan's "export every top-level binding" rule, the new modules export their internals. In js/partner.js that is 67 exports, most of them `pn*` private helpers that index.html never imports. Two of these exports are mutable shared state. `partnerFragmentCache` is the compile cache, a plain object, even though the plan called it "module-local". Any importer can poison or clear it. `LINK_SCHEME_ALLOWLIST` is the security allowlist behind `sanitizeLinkUrl`, a plain array, so any importer could `push('javascript:')` and widen the sanitizer for Quill and newsletter links alike. All code is first-party today, so nothing is exploitable. The wide surface does make the module boundaries less meaningful.
 - **suggested_action:** After TASK-074 settles what the harness module actually imports: stop exporting `partnerFragmentCache` (no consumer imports it), wrap `LINK_SCHEME_ALLOWLIST` in `Object.freeze([...])`, and drop exports of `pn*` / other internal helpers that nothing imports.
 - **resolved_by:** 
+
+## FIND-SPRINT-019-30
+- **type:** scope_deviation
+- **source:** TASK-073 (executor)
+- **severity:** low
+- **status:** open
+- **location:** js/helpers.js:385
+- **description:** required to meet AC: comment said TEMPLATE_ERROR_SOURCES and attributeTemplateError live in index.html; the move makes that false (now js/editor.js).
+
+## FIND-SPRINT-019-31
+- **type:** scope_deviation
+- **source:** TASK-073 (executor)
+- **severity:** low
+- **status:** open
+- **location:** scripts/golden/normalize.mjs:4
+- **description:** required to meet AC: comment said readNewsletterContent() is in index.html; the move makes that false (now js/editor.js).
+
+## FIND-SPRINT-019-32
+- **type:** scope_deviation
+- **source:** TASK-073 (executor)
+- **severity:** low
+- **status:** open
+- **location:** README.md:278
+- **description:** required to meet AC: layout bullet said index.html holds the module script that wires the app together; the app now lives in js/editor.js.
+
+## FIND-SPRINT-019-33
+- **source:** TASK-073 (verifier)
+- **type:** claude-md
+- **severity:** low
+- **status:** open
+- **location:** CLAUDE.md:20-22 (Layout section)
+- **description:** CLAUDE.md's Layout list still describes `index.html` as "page markup plus the main `<script type="module">`" and lists the `js/` files as templates.js plus the pure modules. It does not name `js/state.js` (shared `state` and `hooks`) or `js/editor.js` (all production UI code). CLAUDE.md was not in TASK-073's files_owned, so the executor correctly left it alone. As written, an agent that reads only CLAUDE.md will look for the app code in index.html.
+- **suggested_action:** In the next docs-owning task (TASK-074 or the compounder), change line 20 to "page markup plus a module script holding the imports, the dev harness and the keydown listener", and add `js/editor.js` (the app) and `js/state.js` (cross-module `state` and the harness `hooks`) to line 22.
+- **resolved_by:**
+
+## FIND-SPRINT-019-34
+- **source:** TASK-073 (verifier)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** index.html — grep `document.addEventListener('keydown'`; js/editor.js:1747-1754 (init calls)
+- **description:** Before TASK-073 the document keydown listener (Ctrl+Shift+T and the Escape chain) was registered before the init calls (`loadTestData()` … `render()`), so the harness could still be opened if one of those calls threw. index.html's module body now runs only after js/editor.js has evaluated without error. If any editor.js top-level statement throws, the harness and the Escape listener are never registered. The harness row "lastHtml populated means render() ran" was built to diagnose exactly that failure, and it can no longer be reached. There is no golden or harness regression: this only affects the failure path.
+- **suggested_action:** When TASK-074 makes the harness lazy, register the Ctrl+Shift+T listener in code that does not depend on editor.js evaluating. For example, the inline script could `import()` js/editor.js inside a try/catch, or the listener could sit in a module that does not import editor.js.
+- **resolved_by:**
+
+## FIND-SPRINT-019-35
+- **source:** TASK-073 (verifier)
+- **type:** cleanup
+- **severity:** low
+- **status:** open
+- **location:** CHANGELOG.md:9 (2026-11-02 state/editor entry, `hooks` bullet); index.html:445 (editor.js import list)
+- **description:** Two small issues. (1) The CHANGELOG says "The three rows that stub them still fail when a stub is disabled". The stubbing happens in one shared `withGateState` helper used by the generated copy-gate rows. Bypassing all three hooks fails four rows: Copy gate (copy|report): render error result / success. The executor reported 1/4/2 failing rows per hook, so "three rows" matches neither count. The entry also does not explain the harness total going from 548 to 550 (two new doc-anchor rows), which earlier entries always did. (2) index.html imports `buildNewsletterBlockCard` and `copyTextToClipboard` from js/editor.js. Both names appear in that script only inside description strings (the whole-word import scan matched string text), so both imports are unused.
+- **suggested_action:** Reword to "the copy-gate rows still fail when a hook is bypassed" and note the +2 doc-anchor rows. Drop the two unused imports when TASK-074 rebuilds the harness import list.
+- **resolved_by:**
+
+## FIND-SPRINT-019-36
+- **source:** TASK-073 (code-reviewer)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** js/state.js:1-2, js/state.js:67-71; js/editor.js:1635
+- **description:** The `hooks` seam is wired in two places. `buildPartnerNewsletter` and `withPreviewLinkHandler` are set eagerly in js/state.js, which has to import js/partner.js and js/preview.js to do it. `copyTextToClipboard` starts as `null` and js/editor.js assigns it at line 1635, near the bottom of the file. Nothing breaks today, because the copy paths only run on a click after editor.js has fully evaluated. The costs are: js/state.js is no longer a dependency-free leaf, `hooks.copyTextToClipboard` is null while editor.js is evaluating, and a reader has to look in two files to learn what `hooks` holds.
+- **suggested_action:** Make js/state.js import nothing. Declare `hooks` with all three keys `null` (or move `hooks` into js/editor.js), and assign all three in js/editor.js right after its imports. Function declarations are hoisted, so `hooks.copyTextToClipboard = copyTextToClipboard` works there. Alternatively, move `copyTextToClipboard` (pure DOM/clipboard, no editor dependencies) into js/helpers.js so all three can be imported. Then update the "Module layering" bullet in CODE-PATTERNS.md and the js/state.js entry in ARCHITECTURE.md, which say "imports only ./partner.js and ./preview.js".
+- **resolved_by:**
+
+## FIND-SPRINT-019-37
+- **source:** TASK-073 (code-reviewer)
+- **type:** cleanup
+- **severity:** low
+- **status:** open
+- **location:** ARCHITECTURE.md:57 (Data Model, "Cross-module mutable state" bullet)
+- **description:** The new bullet says "All are session-only (the persisted toggle states live under `emailBuilder.module.<id>`, see below)". That is not quite true for `state.testData`. It is parsed from the textarea, which `loadTestData` seeds from `localStorage['emailBuilder.testData']` (TEST_DATA_STORAGE_KEY), so its content survives a reload. The parenthetical covers the toggle mirrors (`testDataEnabled`, `calloutEnabled`, `stepsEnabled`) but not the test-data JSON. A reader could conclude that every `state` key resets on reload.
+- **suggested_action:** Reword to say the `state` keys themselves are never written to localStorage, but `testData` is re-derived from the persisted `emailBuilder.testData` JSON and the toggle mirrors from `emailBuilder.module.<id>` on load.
+- **resolved_by:**
