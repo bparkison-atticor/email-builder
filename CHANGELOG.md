@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-11-02 — Refactor: stylesheet and brand configs extracted
+
+### Changed
+- No output change: the golden check is clean for all 87 cases and the Ctrl+Shift+T harness is green (total 548, pass 548, fail 0, skip 0; the one extra row is the new static-import crawl row).
+- The inline `<style>` block moved verbatim to `css/styles.css`, linked from `index.html` at the same position (after the Quill stylesheet, before `</head>`), so the cascade order is unchanged.
+- The TEMPLATE CONFIGS block (`templates`, `DEFAULT_UNSUBSCRIBE`, the two `DEFAULT_CTA_MICROCOPY_*` constants, `turndownConfig`, `turndownConfigEs`) moved to `js/templates.js`, an ES module with no imports that `index.html` imports statically. Brands are now edited in `js/templates.js`.
+- The Section 16 anchor-drift guard now builds production source from a static-import crawl starting at `index.html` (stylesheet links, module script `src`, relative `import` / `export ... from`; CDN specifiers and dynamic `import()` are ignored) instead of reading `index.html` alone. New row: "Production sources discovered by static-import crawl", with floor `PRODUCTION_SOURCE_FLOOR` (3).
+- Docs (README, CLAUDE.md, CODE-PATTERNS.md, ARCHITECTURE.md) no longer describe a single-file app; the "Single-file constraint" rule is now "No build step".
+- Marketer-facing warnings that say "in index.html" are unchanged and now point at the wrong file for brand edits (logged as a finding).
+
 ## 2026-11-02 — Refactor: dead code, layout-derived CTA/Promo gates, harness block regrouped
 
 ### Changed

@@ -4,7 +4,7 @@ Guidance for Claude Code (claude.ai/code) working in this repo.
 
 ## Project Overview
 
-Email Builder is a single-file browser app (`index.html`) that compiles MJML templates into SendGrid-ready HTML. Marketers pick a brand template, write copy, configure a CTA, and copy the finished HTML to paste into SendGrid's Code Editor. The entire app — HTML, CSS, and JavaScript — lives in one file with no build step and no installed dependencies.
+Email Builder is a browser app (`index.html` plus `css/styles.css` and native ES modules under `js/`) that compiles MJML templates into SendGrid-ready HTML. Marketers pick a brand template, write copy, configure a CTA, and copy the finished HTML to paste into SendGrid's Code Editor. There is no build step and there are no installed dependencies: the browser loads the page, the stylesheet and the modules directly, and the libraries come from a CDN.
 
 ## Stack & Tooling
 
@@ -17,7 +17,9 @@ Email Builder is a single-file browser app (`index.html`) that compiles MJML tem
 
 ## Layout
 
-- `index.html` — the entire application (HTML structure + inline CSS + `<script type="module">`)
+- `index.html` — page markup plus the main `<script type="module">`
+- `css/styles.css` — the app's styles (linked from `index.html`)
+- `js/` — ES modules imported by `index.html` (`js/templates.js` holds the brand configs); see ARCHITECTURE.md for the module map
 - `Email Builder.bat` — Windows launcher: starts the local HTTP server and opens the browser
 - `EmailBuilder-Mac/` — zip-and-go Mac bundle (`Email Builder.command` launcher + snapshot copy of `index.html`); the snapshot must be manually refreshed from the root `index.html` before zipping
 - `fixtures/` — sample partner newsletter files fetched by the Ctrl+Shift+T harness (not shipped in the Mac bundle)

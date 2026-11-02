@@ -26,7 +26,7 @@
   Requires internet — Quill, MJML, and esm.sh load from CDN at runtime.
 
   EDITING TEMPLATES
-  Scroll to the "TEMPLATE CONFIGS" block in the <script> below. Each brand is a single
+  Open js/templates.js and find the "TEMPLATE CONFIGS" block. Each brand is a single
   object — replace banner URL, CTA color hex, and footer HTML. Add new brands by
   copying one of the existing entries.
 -->
@@ -442,6 +442,7 @@
 
 <script type="module">
 import mjml2html from 'https://esm.sh/mjml-browser@4.15.3';
+import { DEFAULT_UNSUBSCRIBE, DEFAULT_CTA_MICROCOPY_FONT_SIZE, DEFAULT_CTA_MICROCOPY_COLOR, turndownConfig, turndownConfigEs, templates } from './js/templates.js';
 
 // ============================================================
 // SENDGRID HANDLEBARS HELPER SHIMS
@@ -562,1266 +563,6 @@ Handlebars.registerHelper('helperMissing', function () {
 Handlebars.registerHelper('blockHelperMissing', function (context, options) {
   return options.inverse ? options.inverse(this) : '';
 });
-
-// ============================================================
-// TEMPLATE CONFIGS — edit brand assets here.
-// Brand entry schema is documented in README.md's "Templates" section;
-// every key on any entry must appear there (enforced by the harness's
-// Documentation anchor drift guard, Section 16). Do not duplicate the
-// key list here — it drifts.
-// ============================================================
-const DEFAULT_UNSUBSCRIBE = `<a href="{{{unsubscribe}}}" style="color:#6b6b6b;text-decoration:underline;">Unsubscribe</a>`;
-
-// Microcopy style — the optional supporting sentence under the CTA button.
-// Deliberately a third step on the size scale: body 16px, microcopy 13px,
-// unsubscribe 12px, disclosure 11px. #6b6b6b is the app's single muted token
-// and gives 5.3:1 against the white content card (passes WCAG AA).
-const DEFAULT_CTA_MICROCOPY_FONT_SIZE = '13px';
-const DEFAULT_CTA_MICROCOPY_COLOR = '#6b6b6b';
-
-// The `turndown` object every 'turndown' entry shares, so the panel and default copy read
-// the same for every firm. `firm` is trusted HTML (write & as &amp;); `phone` is the display
-// string for the closing's "call us" paragraph, which is left out when it is empty; `caseType`
-// is the tenant's case-type merge token (the one its promotional disclosure uses) for the opening
-// copy. The panel's Case type row is {{Case.CaseType}} for every tenant.
-// Optional panel keys: barColor, background, labelColor, valueColor, ruleColor, labelFont,
-// valueFont. They fall back to letterhead.colors accent / canvas / muted / text-or-ink / ink,
-// DEFAULT_FONT and LETTERHEAD_SERIF (declared after this map, so they are not named here).
-function turndownConfig({ firm, phone = '', caseType = '{{CaseType.FriendlyName}}' }) {
-  const callUs = phone ? `<p>If you have questions about this message, call us at ${phone}.</p>` : '';
-  const thanks = `<p>Thank you again for considering ${firm}.</p><p><em>This message is general information and is not legal advice about your situation.</em></p>`;
-  return {
-    panel: { labelWidth: 104 },
-    rows: [
-      { label: "Case type", value: "{{Case.CaseType}}" },
-      { label: "Injured party", value: "{{InjuredParty.First}}" },
-      { label: "Relationship", value: "{{Matter.IPRelationship}}", onBehalfOnly: true }
-    ],
-    status: { label: "Status", text: "We are unable to assist with this case" },
-    preheader: "This applies only to this case. Any other case or consultation with us is not affected.",
-    defaults: {
-      self: {
-        openingHtml: `<p>Dear {{Client.FirstName}},</p><p>Thank you for contacting ${firm} about your ${caseType} case. After reviewing the information you provided, we are not able to take on this case.</p>`,
-        scopeHtml: `<p><strong>This decision applies only to the case above.</strong> If you have another case with ${firm}, or have requested a consultation about a different matter, those are not affected.</p>`,
-        closingHtml: `<p>This does not mean you don't have a valid claim. Every firm uses its own criteria to decide which cases it can take, and we encourage you to speak with another attorney for a second opinion.</p><p>Please be aware that legal claims are subject to strict time limits, and depending on your situation, those deadlines may be short. If you want to pursue this matter, we encourage you to contact another attorney as soon as possible so you do not lose any rights you may have.</p>${callUs}${thanks}`
-      },
-      onBehalf: {
-        openingHtml: `<p>Dear {{Client.FirstName}},</p><p>Thank you for contacting ${firm} about the ${caseType} case for {{InjuredParty.First}}. After reviewing the information provided, we are not able to take on this case.</p>`,
-        scopeHtml: `<p><strong>This decision applies only to the case above.</strong> If you or {{InjuredParty.First}} have another case with ${firm}, or have requested a consultation about a different matter, those are not affected.</p>`,
-        closingHtml: `<p>This does not mean {{InjuredParty.First}} doesn't have a valid claim. Every firm uses its own criteria to decide which cases it can take, and we encourage you to speak with another attorney for a second opinion.</p><p>Please be aware that legal claims are subject to strict time limits, and depending on the situation, those deadlines may be short. If you want to pursue this matter, we encourage you to contact another attorney as soon as possible so that no rights are lost.</p>${callUs}${thanks}`
-      }
-    }
-  };
-}
-
-// Spanish counterpart of turndownConfig: same shape and arguments. Labels are 2-3 words longer
-// than the English ones, so the label column is wider ("Parte lesionada" fits on one line).
-function turndownConfigEs({ firm, phone = '', caseType = '{{CaseType.FriendlyName}}' }) {
-  const callUs = phone ? `<p>Si tiene preguntas sobre este mensaje, llámenos al ${phone}.</p>` : '';
-  const thanks = `<p>Gracias nuevamente por considerar a ${firm}.</p><p><em>Este mensaje contiene información general y no constituye asesoramiento legal sobre su situación.</em></p>`;
-  return {
-    panel: { labelWidth: 124 },
-    rows: [
-      { label: "Tipo de caso", value: "{{Case.CaseType}}" },
-      { label: "Parte lesionada", value: "{{InjuredParty.First}}" },
-      { label: "Relación", value: "{{Matter.IPRelationship}}", onBehalfOnly: true }
-    ],
-    status: { label: "Estado", text: "No podemos ayudar con este caso" },
-    preheader: "Esto se aplica únicamente a este caso. No afecta ningún otro caso ni consulta con nosotros.",
-    defaults: {
-      self: {
-        openingHtml: `<p>Estimado/a {{Client.FirstName}},</p><p>Gracias por comunicarse con ${firm} en relación con su caso de ${caseType}. Después de revisar la información que nos proporcionó, no podemos aceptar este caso.</p>`,
-        scopeHtml: `<p><strong>Esta decisión se aplica únicamente al caso indicado anteriormente.</strong> Si tiene otro caso con ${firm} o ha solicitado una consulta sobre otro asunto, estos no se verán afectados.</p>`,
-        closingHtml: `<p>Esto no significa que usted no tenga una reclamación válida. Cada firma utiliza sus propios criterios para decidir qué casos puede aceptar, y le recomendamos que consulte con otro abogado para obtener una segunda opinión.</p><p>Tenga en cuenta que las reclamaciones legales están sujetas a plazos estrictos y que, dependiendo de su situación, dichos plazos pueden ser breves. Si desea continuar con este asunto, le recomendamos que se comunique con otro abogado lo antes posible para no perder ninguno de los derechos que pudiera tener.</p>${callUs}${thanks}`
-      },
-      onBehalf: {
-        openingHtml: `<p>Estimado/a {{Client.FirstName}},</p><p>Gracias por comunicarse con ${firm} en relación con el caso de ${caseType} de {{InjuredParty.First}}. Después de revisar la información proporcionada, no podemos aceptar este caso.</p>`,
-        scopeHtml: `<p><strong>Esta decisión se aplica únicamente al caso indicado anteriormente.</strong> Si usted o {{InjuredParty.First}} tienen otro caso con ${firm} o han solicitado una consulta sobre otro asunto, estos no se verán afectados.</p>`,
-        closingHtml: `<p>Esto no significa que {{InjuredParty.First}} no tenga una reclamación válida. Cada firma utiliza sus propios criterios para decidir qué casos puede aceptar, y le recomendamos que consulte con otro abogado para obtener una segunda opinión.</p><p>Tenga en cuenta que las reclamaciones legales están sujetas a plazos estrictos y que, dependiendo de la situación, dichos plazos pueden ser breves. Si desea continuar con este asunto, le recomendamos que se comunique con otro abogado lo antes posible para no perder ningún derecho.</p>${callUs}${thanks}`
-      }
-    }
-  };
-}
-
-const templates = {
-  postmanLaw: {
-    name: "Postman Law (PL) - ENG - Promotional",
-    bannerImageUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/92844aec-254b-4cfb-94fb-f35d4a47c76c/1875x469.png",
-    bannerAlt: "Postman Law",
-    bannerWidth: "600px",
-    bannerHref: "https://www.postmanlaw.com",
-    ctaBackgroundColor: "#000000",
-    ctaTextColor: "#ffffff",
-    ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
-    ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
-    unsubscribeHtml: DEFAULT_UNSUBSCRIBE,
-    disclosureHtml: `
-      <p style="font-size:12px;margin:0 0 8px 0;">***</p>
-      <p style="font-size:16px;margin:0 0 6px 0;"><strong>The Postman Promise</strong></p>
-      <p style="font-size:13px;margin:0 0 14px 0;">Ease, Speed, Results</p>
-      <p style="font-size:12px;margin:0 0 16px 0;">Postman Law is a results-driven personal injury law firm that brings a passionate, experienced, and caring approach to helping injured clients. Our promise is simple: to fight tirelessly to get our clients the justice and compensation they deserve—fast and with as little stress as possible.</p>
-      <p style="margin:0 0 10px 0;">You have received this email because you contacted Postman Law to represent you in a potential {{CaseType.FriendlyName}} claim. If you no longer wish to receive these messages, please contact us immediately.</p>
-      <p style="margin:0 0 4px 0;">This message was sent to: {{Client.Email}}</p>
-      <p style="margin:0 0 4px 0;">This message was sent by: Postman Law</p>
-      <p style="margin:0;">150 N. Riverside Plaza, Suite 4100, Chicago, IL 60606</p>
-    `
-  },
-  nationalDisabilityCenter: {
-    name: "National Disability (ND) - ENG - Promotional",
-    bannerImageUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/9e0b2f4d-4afb-4e1b-9963-fcdb65c3dccb/587x185.png",
-    bannerAlt: "National Disability",
-    bannerWidth: "600px",
-    ctaBackgroundColor: "#333333",
-    ctaTextColor: "#ffffff",
-    ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
-    ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
-    unsubscribeHtml: DEFAULT_UNSUBSCRIBE,
-    disclosureHtml: `
-      <p style="margin:0 0 10px 0;">You are receiving this email because you contacted National Disability about a potential {{Case.CaseType}} claim. Use the unsubscribe link above to opt out at any time.</p>
-      <p style="margin:0 0 4px 0;">This message was sent to: {{Client.Email}}</p>
-      <p style="margin:0 0 4px 0;">This message was sent by: National Disability</p>
-      <p style="margin:0;">100 Grandview Pl, Suite 530, Birmingham, AL 35243</p>
-    `
-  },
-  ndcWkReferral: {
-    name: "ND WK - ENG - Referral",
-    layout: 'referral',
-    // No CTA button in this layout. ctaBackgroundColor is unused here and
-    // kept so every brand entry carries the same keys.
-    ctaBackgroundColor: "#1B2A47",
-    ctaTextColor: "#ffffff",
-    unsubscribeHtml: DEFAULT_UNSUBSCRIBE,
-    // Referral footer, laid out per the mockup. Deliberately no {{CaseType.*}}
-    // merge field and no "you contacted us about a potential claim" line —
-    // the recipient has already signed (harness Section 18 guards this).
-    disclosureHtml: `
-      <p style="font-size:14px;color:#1B2A47;margin:0 0 2px 0;"><strong>National Disability</strong></p>
-      <p style="margin:0 0 12px 0;">100 Grandview Pl, Suite 530, Birmingham, AL 35243</p>
-      <p style="margin:0 0 12px 0;">Our partner firm: Wettermark Keith Law Firm, LLC</p>
-      <p style="font-size:12px;margin:0;">This message was sent to: {{Client.Email}}</p>
-    `,
-    referral: {
-      colors: {
-        ink: "#1B2A47",        // stripe, headings, body text, footer rule
-        accent: "#E3B437",     // gold rule beside the stripe + header divider
-        alert: "#B3261E",      // callout eyebrow + callout left bar
-        calloutBackground: "#FBEFEC",
-        muted: "#4A5872"
-      },
-      // REPLACE_ URLs render as dashed placeholders in the preview and
-      // raise a warning banner until real hosted images are dropped in.
-      // The dashed slots are labelled by logoPlaceholder / partnerLogoPlaceholder.
-      logoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/bdc8acc3-4739-4c4d-bda8-8ab6c7f2e9d1/1907x612.png",
-      logoAlt: "Disability Benefit Center",
-      logoPlaceholder: "DBC logo",
-      partnerLabel: "In partnership with",
-      // Color (dark-lettering) WK logo — the reversed white-lettering file
-      // (d619d3c1…) disappears on this white header.
-      partnerLogoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/3550bb97-b472-4771-be35-717d0632f07c/2285x561.png",
-      partnerLogoAlt: "Wettermark Keith Personal Injury Lawyers",
-      partnerLogoPlaceholder: "WK logo",
-      calloutEyebrow: "Important",
-      stepsHeading: "What happens next",
-      stepIcons: [
-        { url: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/9a05ba05-5541-4b11-853f-176bee239df8/560x558.png", placeholder: "PHONE" },
-        { url: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/b85ea99a-0579-4eb3-93b9-85c961efc179/559x557.png", placeholder: "ID ✓" },
-        { url: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/3b23fba4-b10d-4363-b37d-0c10cce89c4c/559x557.png", placeholder: "CHAT" },
-        { url: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/178b06e6-e22c-4cc3-80d4-6643b88cbc68/558x559.png", placeholder: "CAL" }
-      ],
-      signoff: "Sincerely,",
-      signature: "The National Disability Team",
-      // Seeded into the empty callout/step fields when this template is picked.
-      defaults: {
-        calloutHeadline: "Expect a call from a (205) area code.",
-        calloutBody: "Wettermark Keith will call you within 24 business hours. Please answer the call, or return it as soon as possible.",
-        calloutNote: "",
-        steps: [
-          "Wettermark Keith calls you within 24 business hours",
-          "They verify your information",
-          "They discuss your case and explain next steps",
-          "You schedule your appointment"
-        ]
-      }
-    }
-  },
-  nationalDisabilityCenterTurnDown: {
-    name: "National Disability (ND) - ENG - Turn Down",
-    layout: 'turndown',
-    // Same format as lernerRoweTurnDown. The copy names National Disability (the name on
-    // nationdisability.com), keeps the ndcWkReferral DBC lockup and uses the NDC promotional
-    // disclosure's {{Case.CaseType}} token. Phone is the 24/7 line on nationdisability.com.
-    ctaBackgroundColor: "#1B2A47",
-    ctaTextColor: "#ffffff",
-    ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
-    ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
-    disclosureHtml: `
-      <p style="margin:0 0 10px 0;">You are receiving this email because you contacted National Disability about a potential {{Case.CaseType}} claim. If you no longer wish to receive these messages, please contact us immediately.</p>
-      <p style="margin:0 0 4px 0;">This message was sent to: {{Client.Email}}</p>
-      <p style="margin:0 0 4px 0;">This message was sent by: National Disability</p>
-      <p style="margin:0;">100 Grandview Pl, Suite 530, Birmingham, AL 35243</p>
-    `,
-    letterhead: {
-      // ndcWkReferral palette; canvas is the navy at ~7% over white.
-      colors: {
-        ink: "#1B2A47",
-        accent: "#E3B437",
-        muted: "#4A5872",
-        canvas: "#EEF1F5"
-      },
-      // ndcWkReferral's 1907x612 DBC lockup, rendered at 240x77 (its own aspect ratio).
-      logoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/bdc8acc3-4739-4c4d-bda8-8ab6c7f2e9d1/1907x612.png",
-      logoAlt: "Disability Benefit Center",
-      logoWidth: 240,
-      logoHeight: 77,
-      logoPlaceholder: "DBC logo",
-      contactLabel: "Call Now",
-      phone: "(833) 922-2799",   // the 24/7 line on nationdisability.com
-      signoff: "Take care,",
-      signature: "The National Disability Team",
-      signatureLines: [
-        "National Disability",
-        "(833) 922-2799"
-      ]
-    },
-    turndown: turndownConfig({ firm: "National Disability", phone: "(833) 922-2799", caseType: "{{Case.CaseType}}" })
-  },
-  nationalDisabilityCenterTurnDownEs: {
-    name: "National Disability (ND) - ESP - Turn Down",
-    layout: 'turndown',
-    // Spanish clone of nationalDisabilityCenterTurnDown. ND has no Spanish line, so the phone
-    // is the main line (README "Spanish phone lines"). ND has no ESP promotional entry, so the disclosure is the English
-    // turn-down's, worded like the other ESP disclosures (lernerRoweEs, parrishDevaughnEs).
-    ctaBackgroundColor: "#1B2A47",
-    ctaTextColor: "#ffffff",
-    ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
-    ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
-    disclosureHtml: `
-      <p style="margin:0 0 10px 0;">Usted ha recibido este correo electr&oacute;nico porque se comunic&oacute; con National Disability sobre un posible caso de {{Case.CaseType}}. Si ya no desea recibir estos mensajes, comun&iacute;quese con nosotros de inmediato.</p>
-      <p style="margin:0 0 4px 0;">Este mensaje fue enviado a: {{Client.Email}}</p>
-      <p style="margin:0 0 4px 0;">Este mensaje fue enviado por: National Disability</p>
-      <p style="margin:0;">100 Grandview Pl, Suite 530, Birmingham, AL 35243</p>
-    `,
-    letterhead: {
-      colors: {
-        ink: "#1B2A47",
-        accent: "#E3B437",
-        muted: "#4A5872",
-        canvas: "#EEF1F5"
-      },
-      logoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/bdc8acc3-4739-4c4d-bda8-8ab6c7f2e9d1/1907x612.png",
-      logoAlt: "Disability Benefit Center",
-      logoWidth: 240,
-      logoHeight: 77,
-      logoPlaceholder: "DBC logo",
-      contactLabel: "Llame ahora",
-      phone: "(833) 922-2799",   // main line; ND has no Spanish line (README "Spanish phone lines")
-      signoff: "Atentamente,",
-      signature: "El equipo de National Disability",
-      signatureLines: [
-        "National Disability",
-        "(833) 922-2799"
-      ]
-    },
-    turndown: turndownConfigEs({ firm: "National Disability", phone: "(833) 922-2799", caseType: "{{Case.CaseType}}" })
-  },
-  kellerPostman: {
-    name: "Keller Postman (KP) - ENG - Transactional",
-    bannerImageUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/04d89848-a010-4269-aa0b-446fc30c3748/1875x469.png",
-    bannerAlt: "Keller Postman",
-    bannerWidth: "600px",
-    bannerHref: "https://www.kellerpostman.com",
-    ctaBackgroundColor: "#00b18b",
-    ctaTextColor: "#ffffff",
-    ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
-    ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
-    unsubscribeHtml: DEFAULT_UNSUBSCRIBE,
-    disclosureHtml: `
-      <p style="font-size:10px;text-align:center;margin:0 0 6px 0;">* * *</p>
-      <p style="font-size:10px;color:#00b18b;margin:0 0 6px 0;">Keller Postman is an award-winning plaintiffs' law firm.</p>
-      <p style="font-size:10px;color:#445369;margin:0 0 6px 0;">We represent consumers, workers, and veterans harmed by the government and by large corporations. Our expert team of lawyers will fight for our clients to get the maximum recovery owed to them in every case.</p>
-      <p style="font-size:10px;text-align:center;margin:0 0 14px 0;"><a href="https://www.kellerpostman.com" style="color:#00b18b;text-decoration:none;">kellerpostman.com</a></p>
-      <p style="font-size:10px;color:#acacac;margin:0 0 10px 0;">You have received this email because you hired Keller Postman to represent you in a potential {{CaseType.FriendlyName}} claim. If you no longer wish to receive these messages, please contact us immediately.</p>
-      <p style="font-size:10px;color:#acacac;margin:0 0 4px 0;">This message was sent to: {{Client.Email}}</p>
-      <p style="font-size:10px;color:#acacac;margin:0 0 4px 0;">This message was sent by: Keller Postman LLC</p>
-      <p style="font-size:10px;color:#acacac;margin:0;">150 North Riverside Plaza, Suite 4100, Chicago, IL 60606</p>
-    `
-  },
-  kellerPostmanLead: {
-    name: "Keller Postman (KP) - ENG - Promotional",
-    bannerHtml: `<div style="text-align:center;font-family:'Times New Roman',Times,serif;font-size:48px;line-height:1.2;color:#ffffff;padding:32px 0;"><span style="color:#ffffff;">Keller </span><span style="color:#20ce9c;">|</span><span style="color:#ffffff;"> Postman</span></div>`,
-    bannerBackgroundColor: "#00183e",
-    bannerHref: "https://www.kellerpostman.com",
-    ctaBackgroundColor: "#00183e",
-    ctaTextColor: "#ffffff",
-    ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
-    ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
-    unsubscribeHtml: DEFAULT_UNSUBSCRIBE,
-    disclosureHtml: `
-      <p style="font-size:10px;text-align:center;margin:0 0 6px 0;">* * *</p>
-      <p style="font-size:10px;color:#00b18b;margin:0 0 6px 0;">Keller Postman is an award-winning plaintiffs' law firm.</p>
-      <p style="font-size:10px;color:#445369;margin:0 0 6px 0;">We represent consumers, workers, and veterans harmed by the government and by large corporations. Our expert team of lawyers will fight for our clients to get the maximum recovery owed to them in every case.</p>
-      <p style="font-size:10px;text-align:center;margin:0 0 14px 0;"><a href="https://www.kellerpostman.com" style="color:#00b18b;text-decoration:none;">kellerpostman.com</a></p>
-      <p style="font-size:10px;color:#acacac;margin:0 0 10px 0;">You are receiving this email because you contacted Keller Postman about a potential {{CaseType.FriendlyName}} claim. If you no longer wish to receive these messages, please use the unsubscribe link above.</p>
-      <p style="font-size:10px;color:#acacac;margin:0 0 4px 0;">This message was sent to: {{Client.Email}}</p>
-      <p style="font-size:10px;color:#acacac;margin:0 0 4px 0;">This message was sent by: Keller Postman LLC</p>
-      <p style="font-size:10px;color:#acacac;margin:0;">150 North Riverside Plaza, Suite 4100, Chicago, IL 60606</p>
-    `
-  },
-  kpSweetJamesReferral: {
-    name: "Keller Postman (KP) - ENG - Referral",
-    layout: 'referral',
-    // Body-only referral: no callout and no steps config, so those sections
-    // and their form segments are unavailable for this template. No CTA
-    // button in this layout; ctaBackgroundColor is unused and kept so every
-    // brand entry carries the same keys.
-    ctaBackgroundColor: "#0A1D40",
-    ctaTextColor: "#ffffff",
-    unsubscribeHtml: DEFAULT_UNSUBSCRIBE,
-    // Retained-client referral footer: deliberately no {{CaseType.*}} merge
-    // field (harness guards this).
-    disclosureHtml: `
-      <p style="font-size:14px;color:#0A1D40;margin:0 0 2px 0;"><strong>Keller Postman LLC</strong></p>
-      <p style="margin:0 0 12px 0;">150 North Riverside Plaza, Suite 4100, Chicago, IL 60606</p>
-      <p style="margin:0 0 12px 0;">Our partner firm: Sweet James Accident Attorneys</p>
-      <p style="font-size:12px;margin:0;">This message was sent to: {{Client.Email}}</p>
-    `,
-    referral: {
-      colors: {
-        // From kellerpostman.com's theme stylesheet (assets/css/style.css).
-        ink: "#0A1D40",     // KP site navy (heroes, section headings) — stripe, headings, body text, footer rule
-        accent: "#20CE9C",  // KP site green (--bs-secondary, heading underlines) — rule beside the stripe + header divider
-        muted: "#49545F"    // KP site slate — partner label, footer text
-      },
-      // Heights follow each file's own aspect ratio at the slot width
-      // (KP 307x56 -> 260x47, Sweet James 2126x655 -> 198x61) so Outlook
-      // desktop, which honours the height attribute, doesn't stretch them.
-      // The Sweet James file is hotlinked from sweetjames.com, not the
-      // SendGrid CDN.
-      logoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/81677f52-aaa5-4147-b219-7b3cdee9a029/307x56.png",
-      logoHeight: 47,
-      logoAlt: "Keller Postman",
-      logoPlaceholder: "KP logo",
-      partnerLabel: "In partnership with",
-      partnerLogoUrl: "https://sweetjames.com/sjcoms/sj-logo-aa-blue.png",
-      partnerLogoHeight: 61,
-      partnerLogoAlt: "Sweet James Accident Attorneys",
-      partnerLogoPlaceholder: "Sweet James logo",
-      signoff: "Sincerely,",
-      signature: "John Taylor",
-      // Optional lines under the signature.
-      signatureLines: [
-        "Chief Operating Officer, Client Services",
-        "Keller Postman LLC",
-        "(833) 633-0118"
-      ]
-    }
-  },
-  kellerPostmanTurnDown: {
-    name: "Keller Postman (KP) - ENG - Turn Down",
-    layout: 'turndown',
-    // Same format as lernerRoweTurnDown with the kpSweetJamesReferral palette and logo.
-    // The disclosure is kellerPostmanLead's lead-stage legal lines without the firm blurb.
-    ctaBackgroundColor: "#0A1D40",
-    ctaTextColor: "#ffffff",
-    ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
-    ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
-    disclosureHtml: `
-      <p style="margin:0 0 10px 0;">You are receiving this email because you contacted Keller Postman about a potential {{CaseType.FriendlyName}} claim. If you no longer wish to receive these messages, please contact us immediately.</p>
-      <p style="margin:0 0 4px 0;">This message was sent to: {{Client.Email}}</p>
-      <p style="margin:0 0 4px 0;">This message was sent by: Keller Postman LLC</p>
-      <p style="margin:0;">150 North Riverside Plaza, Suite 4100, Chicago, IL 60606</p>
-    `,
-    letterhead: {
-      // KP site navy / green / slate; canvas is the partner-header note tint.
-      colors: {
-        ink: "#0A1D40",
-        accent: "#20CE9C",
-        muted: "#49545F",
-        canvas: "#EEF2F7"
-      },
-      // kpSweetJamesReferral's 307x56 logo, rendered at 240x44 (its own aspect ratio).
-      logoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/81677f52-aaa5-4147-b219-7b3cdee9a029/307x56.png",
-      logoAlt: "Keller Postman",
-      logoWidth: 240,
-      logoHeight: 44,
-      logoPlaceholder: "KP logo",
-      logoHref: "https://www.kellerpostman.com",
-      contactLabel: "Call Now",
-      phone: "(833) 633-0118",   // the number on kellerpostman.com
-      signoff: "Take care,",
-      signature: "The Keller Postman Team",
-      signatureLines: [
-        "Keller Postman LLC",
-        "(833) 633-0118"
-      ]
-    },
-    turndown: turndownConfig({ firm: "Keller Postman", phone: "(833) 633-0118" })
-  },
-  wettermarkKeith: {
-    name: "Wettermark Keith (WK) - ENG - Promotional",
-    bannerImageUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/e7e3bc1e-0aa2-4716-9f6c-94dc32b0072b/3750x938.png",
-    bannerAlt: "Wettermark Keith",
-    bannerWidth: "600px",
-    bannerHref: "https://wkfirm.com",
-    ctaBackgroundColor: "#000000",
-    ctaTextColor: "#ffffff",
-    ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
-    ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
-    unsubscribeHtml: DEFAULT_UNSUBSCRIBE,
-    disclosureHtml: `
-      <p style="font-size:12px;margin:0 0 6px 0;">* * *</p>
-      <p style="font-size:12px;margin:0 0 14px 0;">At Wettermark Keith, we represent individuals and families across the Southeast in personal injury, Social Security Disability, and VA disability claims. When you hire us, you get a team committed to justice, recovery, and results. You owe nothing unless we win for you.</p>
-      <p style="margin:0 0 10px 0;">You have received this email because you contacted Wettermark Keith to represent you in a potential {{Case.CaseType}} claim. If you no longer wish to receive these messages, please contact us immediately.</p>
-      <p style="margin:0 0 4px 0;">This message was sent to: {{Client.Email}}</p>
-      <p style="margin:0 0 4px 0;">This message was sent by: Wettermark Keith</p>
-      <p style="margin:0;">100 Grandview Pl, Suite 530, Birmingham AL 35243</p>
-    `
-  },
-  wettermarkKeithTurnDown: {
-    name: "Wettermark Keith (WK) - ENG - Turn Down",
-    layout: 'turndown',
-    // Same format as lernerRoweTurnDown. The disclosure is wettermarkKeith's legal lines
-    // without the firm blurb; its {{Case.CaseType}} token is used in the copy too.
-    ctaBackgroundColor: "#000000",
-    ctaTextColor: "#ffffff",
-    ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
-    ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
-    disclosureHtml: `
-      <p style="margin:0 0 10px 0;">You have received this email because you contacted Wettermark Keith to represent you in a potential {{Case.CaseType}} claim. If you no longer wish to receive these messages, please contact us immediately.</p>
-      <p style="margin:0 0 4px 0;">This message was sent to: {{Client.Email}}</p>
-      <p style="margin:0 0 4px 0;">This message was sent by: Wettermark Keith</p>
-      <p style="margin:0;">100 Grandview Pl, Suite 530, Birmingham AL 35243</p>
-    `,
-    letterhead: {
-      // Sampled from the colour logo file: lettering black, rule gold. Canvas is the gold
-      // at ~10% over white.
-      colors: {
-        ink: "#040707",
-        accent: "#DDC35E",
-        muted: "#6b6b6b",
-        canvas: "#F8F5EA"
-      },
-      // ndcWkReferral's 2285x561 colour (dark-lettering) logo, rendered at 220x54.
-      logoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/3550bb97-b472-4771-be35-717d0632f07c/2285x561.png",
-      logoAlt: "Wettermark Keith Personal Injury Lawyers",
-      logoWidth: 220,
-      logoHeight: 54,
-      logoPlaceholder: "WK logo",
-      logoHref: "https://wkfirm.com",
-      contactLabel: "Call Now",
-      phone: "(833) 588-9009",   // the number on wkfirm.com
-      signoff: "Take care,",
-      signature: "The Wettermark Keith Team",
-      signatureLines: [
-        "Wettermark Keith Personal Injury Lawyers",
-        "(833) 588-9009"
-      ]
-    },
-    turndown: turndownConfig({ firm: "Wettermark Keith", phone: "(833) 588-9009", caseType: "{{Case.CaseType}}" })
-  },
-  wettermarkKeithTurnDownEs: {
-    name: "Wettermark Keith (WK) - ESP - Turn Down",
-    layout: 'turndown',
-    // Spanish clone of wettermarkKeithTurnDown. WK has no ESP promotional entry, so the
-    // disclosure is wettermarkKeithTurnDown's, worded like the other ESP disclosures
-    // (lernerRoweEs, parrishDevaughnEs). No Spanish line: the phone is the main line.
-    ctaBackgroundColor: "#000000",
-    ctaTextColor: "#ffffff",
-    ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
-    ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
-    disclosureHtml: `
-      <p style="margin:0 0 10px 0;">Usted ha recibido este correo electr&oacute;nico porque se comunic&oacute; con Wettermark Keith para que lo represente en un posible caso de {{Case.CaseType}}. Si ya no desea recibir estos mensajes, comun&iacute;quese con nosotros de inmediato.</p>
-      <p style="margin:0 0 4px 0;">Este mensaje fue enviado a: {{Client.Email}}</p>
-      <p style="margin:0 0 4px 0;">Este mensaje fue enviado por: Wettermark Keith</p>
-      <p style="margin:0;">100 Grandview Pl, Suite 530, Birmingham AL 35243</p>
-    `,
-    letterhead: {
-      colors: {
-        ink: "#040707",
-        accent: "#DDC35E",
-        muted: "#6b6b6b",
-        canvas: "#F8F5EA"
-      },
-      logoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/3550bb97-b472-4771-be35-717d0632f07c/2285x561.png",
-      logoAlt: "Wettermark Keith Personal Injury Lawyers",
-      logoWidth: 220,
-      logoHeight: 54,
-      logoPlaceholder: "WK logo",
-      logoHref: "https://wkfirm.com",
-      contactLabel: "Llame ahora",
-      phone: "(833) 588-9009",   // main line; WK has no Spanish line (README "Spanish phone lines")
-      signoff: "Atentamente,",
-      signature: "El equipo de Wettermark Keith",
-      signatureLines: [
-        "Wettermark Keith Personal Injury Lawyers",
-        "(833) 588-9009"
-      ]
-    },
-    turndown: turndownConfigEs({ firm: "Wettermark Keith", phone: "(833) 588-9009", caseType: "{{Case.CaseType}}" })
-  },
-  nationalJusticeCenter: {
-    name: "National Justice Center (NJC) - ENG - Promotional",
-    bannerHtml: `<div style="padding: 24px 20px;"><div style="font-family: inherit; padding-right: 10px; border-left-width: 1px; border-bottom-color: rgb(255, 255, 255); padding-left: 10px; border-bottom-right-radius: 5px; border-bottom-width: 1px; border-image-outset: initial; padding-bottom: 10px; border-top-color: rgb(255, 255, 255); border-left-style: solid; border-top-width: 1px; border-image-source: initial; border-image-repeat: initial; border-bottom-style: solid; border-right-color: rgb(255, 255, 255); border-image-width: initial; border-right-width: 1px; border-bottom-left-radius: 5px; text-align: center; border-top-style: solid; padding-top: 10px; border-top-right-radius: 5px; border-left-color: rgb(255, 255, 255); border-top-left-radius: 5px; border-image-slice: initial; border-right-style: solid"><span style="font-size: 24px; color: #ffffff">NATIONAL JUSTICE CENTER</span></div></div>`,
-    bannerBackgroundColor: "#61203e",
-    ctaBackgroundColor: "#61203e",
-    ctaTextColor: "#ffffff",
-    ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
-    ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
-    unsubscribeHtml: DEFAULT_UNSUBSCRIBE,
-    disclosureHtml: `
-      <p style="font-size:14px;margin:0 0 14px 0;"><strong>National Justice Center.</strong> Fighting for the Injured.</p>
-      <p style="margin:0 0 10px 0;">You are receiving this email because you contacted National Justice Center about a potential {{CaseType.FriendlyName}} claim. Use the unsubscribe link above to opt out at any time.</p>
-      <p style="margin:0 0 4px 0;">This message was sent to: {{Client.Email}}</p>
-      <p style="margin:0 0 4px 0;">This message was sent by: National Justice Center</p>
-      <p style="margin:0;">200 W. Madison Ave, Suite 2000, Chicago, IL 60606</p>
-    `
-  },
-  parrishDevaughn: {
-    name: "Parrish DeVaughn (PDV) - ENG - Promotional",
-    bannerHtml: `<div style="padding:28px 0;"><a href="https://parrishdevaughn.com" target="_blank" style="text-decoration:none;"><img src="https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/49e64f09-08fe-42b8-9b9b-c795188fd424/697x193.png" alt="Parrish DeVaughn Injury Lawyers" width="380" style="display:block;margin:0 auto;width:380px;max-width:70%;height:auto;border:0;" /></a></div>`,
-    ctaBackgroundColor: "#ED1C24",
-    ctaTextColor: "#ffffff",
-    ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
-    ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
-    unsubscribeHtml: DEFAULT_UNSUBSCRIBE,
-    disclosureHtml: `
-      <p style="font-size:12px;margin:0 0 6px 0;">* * *</p>
-      <p style="font-size:16px;margin:0 0 6px 0;"><strong>Parrish DeVaughn Injury Lawyers</strong></p>
-      <p style="font-size:13px;margin:0 0 14px 0;">Let us fight to get you what you truly deserve.</p>
-      <p style="font-size:12px;margin:0 0 16px 0;">Parrish DeVaughn is an Oklahoma personal injury law firm fighting for the injured across the state. We stand behind our work with our No Fee Guarantee&reg;&mdash;you owe nothing unless we win for you&mdash;and we are available to you 24/7.</p>
-      <p style="margin:0 0 10px 0;">You have received this email because you contacted Parrish DeVaughn to represent you in a potential {{CaseType.FriendlyName}} claim. If you no longer wish to receive these messages, please contact us immediately.</p>
-      <p style="margin:0 0 4px 0;">This message was sent to: {{Client.Email}}</p>
-      <p style="margin:0 0 4px 0;">This message was sent by: Parrish DeVaughn Injury Lawyers</p>
-      <p style="margin:0;">2761 E. Skelly Drive, Suite 300, Tulsa, OK 74105</p>
-    `
-  },
-  parrishDevaughnEs: {
-    name: "Parrish DeVaughn (PDV) - ESP - Promotional",
-    bannerHtml: `<div style="padding:28px 0;"><a href="https://parrishdevaughn.com" target="_blank" style="text-decoration:none;"><img src="https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/49e64f09-08fe-42b8-9b9b-c795188fd424/697x193.png" alt="Parrish DeVaughn Injury Lawyers" width="380" style="display:block;margin:0 auto;width:380px;max-width:70%;height:auto;border:0;" /></a></div>`,
-    ctaBackgroundColor: "#ED1C24",
-    ctaTextColor: "#ffffff",
-    ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
-    ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
-    unsubscribeHtml: DEFAULT_UNSUBSCRIBE,
-    disclosureHtml: `
-      <p style="font-size:12px;margin:0 0 6px 0;">* * *</p>
-      <p style="font-size:16px;margin:0 0 6px 0;"><strong>Parrish DeVaughn Injury Lawyers</strong></p>
-      <p style="font-size:13px;margin:0 0 14px 0;">Perm&iacute;tanos luchar para conseguir lo que usted realmente merece.</p>
-      <p style="font-size:12px;margin:0 0 16px 0;">Parrish DeVaughn es un bufete de abogados de lesiones personales en Oklahoma que lucha por las personas lesionadas en todo el estado. Respaldamos nuestro trabajo con nuestra No Fee Guarantee&reg;&mdash;usted no paga nada a menos que ganemos su caso&mdash;y estamos disponibles para usted 24/7.</p>
-      <p style="margin:0 0 10px 0;">Usted ha recibido este correo electr&oacute;nico porque se comunic&oacute; con Parrish DeVaughn para que lo represente en un posible caso de {{CaseType.FriendlyName}}. Si ya no desea recibir estos mensajes, comun&iacute;quese con nosotros de inmediato.</p>
-      <p style="margin:0 0 4px 0;">Este mensaje fue enviado a: {{Client.Email}}</p>
-      <p style="margin:0 0 4px 0;">Este mensaje fue enviado por: Parrish DeVaughn Injury Lawyers</p>
-      <p style="margin:0;">2761 E. Skelly Drive, Suite 300, Tulsa, OK 74105</p>
-    `
-  },
-  parrishDevaughnTurnDown: {
-    name: "Parrish DeVaughn (PDV) - ENG - Turn Down",
-    layout: 'turndown',
-    // Same format as lernerRoweTurnDown. The disclosure is parrishDevaughn's legal lines
-    // without the firm blurb.
-    ctaBackgroundColor: "#ED1C24",
-    ctaTextColor: "#ffffff",
-    ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
-    ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
-    disclosureHtml: `
-      <p style="margin:0 0 10px 0;">You have received this email because you contacted Parrish DeVaughn to represent you in a potential {{CaseType.FriendlyName}} claim. If you no longer wish to receive these messages, please contact us immediately.</p>
-      <p style="margin:0 0 4px 0;">This message was sent to: {{Client.Email}}</p>
-      <p style="margin:0 0 4px 0;">This message was sent by: Parrish DeVaughn Injury Lawyers</p>
-      <p style="margin:0;">2761 E. Skelly Drive, Suite 300, Tulsa, OK 74105</p>
-    `,
-    letterhead: {
-      // Ink is the logo's "Injury Lawyers" band grey, accent the brand red (CTA colour).
-      colors: {
-        ink: "#383A35",
-        accent: "#ED1C24",
-        muted: "#6b6b6b",
-        canvas: "#F4F3F1"
-      },
-      // The same tight-cropped, transparent logo as the promotional banners.
-      logoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/49e64f09-08fe-42b8-9b9b-c795188fd424/697x193.png",
-      logoAlt: "Parrish DeVaughn Injury Lawyers",
-      logoWidth: 260,
-      logoHeight: 72,
-      logoPlaceholder: "PDV logo",
-      logoHref: "https://parrishdevaughn.com",
-      contactLabel: "Call 24/7",
-      phone: "(405) 232-1985",   // the header number on parrishdevaughn.com
-      signoff: "Take care,",
-      signature: "The Parrish DeVaughn Team",
-      signatureLines: [
-        "Parrish DeVaughn Injury Lawyers",
-        "(405) 232-1985"
-      ]
-    },
-    turndown: turndownConfig({ firm: "Parrish DeVaughn", phone: "(405) 232-1985" })
-  },
-  parrishDevaughnTurnDownEs: {
-    name: "Parrish DeVaughn (PDV) - ESP - Turn Down",
-    layout: 'turndown',
-    // Spanish clone of parrishDevaughnTurnDown. The disclosure is parrishDevaughnEs's legal
-    // lines without the firm blurb.
-    ctaBackgroundColor: "#ED1C24",
-    ctaTextColor: "#ffffff",
-    ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
-    ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
-    disclosureHtml: `
-      <p style="margin:0 0 10px 0;">Usted ha recibido este correo electr&oacute;nico porque se comunic&oacute; con Parrish DeVaughn para que lo represente en un posible caso de {{CaseType.FriendlyName}}. Si ya no desea recibir estos mensajes, comun&iacute;quese con nosotros de inmediato.</p>
-      <p style="margin:0 0 4px 0;">Este mensaje fue enviado a: {{Client.Email}}</p>
-      <p style="margin:0 0 4px 0;">Este mensaje fue enviado por: Parrish DeVaughn Injury Lawyers</p>
-      <p style="margin:0;">2761 E. Skelly Drive, Suite 300, Tulsa, OK 74105</p>
-    `,
-    letterhead: {
-      colors: {
-        ink: "#383A35",
-        accent: "#ED1C24",
-        muted: "#6b6b6b",
-        canvas: "#F4F3F1"
-      },
-      logoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/49e64f09-08fe-42b8-9b9b-c795188fd424/697x193.png",
-      logoAlt: "Parrish DeVaughn Injury Lawyers",
-      logoWidth: 260,
-      logoHeight: 72,
-      logoPlaceholder: "PDV logo",
-      logoHref: "https://parrishdevaughn.com",
-      contactLabel: "Llame 24/7",
-      phone: "(405) 877-5533",   // the firm's Spanish line (README "Spanish phone lines")
-      signoff: "Atentamente,",
-      signature: "El equipo de Parrish DeVaughn",
-      signatureLines: [
-        "Parrish DeVaughn Injury Lawyers",
-        "(405) 877-5533"
-      ]
-    },
-    turndown: turndownConfigEs({ firm: "Parrish DeVaughn", phone: "(405) 877-5533" })
-  },
-  kechesLead: {
-    name: "Keches Law Group (KLG) - ENG - Promotional",
-    bannerHtml: `<div style="padding:28px 0;"><a href="https://kecheslaw.com" target="_blank" style="text-decoration:none;"><img src="https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/1b228a4f-9664-4913-bc4d-03fc799814dd/600x149.png" alt="Keches Law Group" width="300" style="display:block;margin:0 auto;width:300px;max-width:70%;height:auto;border:0;" /></a></div>`,
-    bannerBackgroundColor: "#245280",
-    ctaBackgroundColor: "#245280",
-    ctaTextColor: "#ffffff",
-    ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
-    ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
-    unsubscribeHtml: DEFAULT_UNSUBSCRIBE,
-    disclosureHtml: `
-      <p style="font-size:12px;margin:0 0 6px 0;">* * *</p>
-      <p style="font-size:16px;margin:0 0 6px 0;"><strong>Keches Law Group</strong></p>
-      <p style="font-size:13px;margin:0 0 14px 0;">Workers' Compensation and Injury Lawyers</p>
-      <p style="font-size:12px;margin:0 0 16px 0;">Keches Law Group is one of New England's largest personal injury and workers' compensation law firms, recovering over $3 billion for injured clients since 1986.</p>
-      <p style="margin:0 0 10px 0;">You are receiving this email because you contacted Keches Law Group about a potential {{CaseType.FriendlyName}} claim. If you no longer wish to receive these messages, please use the unsubscribe link above.</p>
-      <p style="margin:0 0 4px 0;">This message was sent to: {{Client.Email}}</p>
-      <p style="margin:0 0 4px 0;">This message was sent by: Keches Law Group</p>
-      <p style="margin:0;">2 Lakeshore Center, Suite 3, Bridgewater, MA 02324</p>
-    `
-  },
-  kechesLeadEs: {
-    name: "Keches Law Group (KLG) - ESP - Promotional",
-    bannerHtml: `<div style="padding:28px 0;"><a href="https://kecheslaw.com" target="_blank" style="text-decoration:none;"><img src="https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/1b228a4f-9664-4913-bc4d-03fc799814dd/600x149.png" alt="Keches Law Group" width="300" style="display:block;margin:0 auto;width:300px;max-width:70%;height:auto;border:0;" /></a></div>`,
-    bannerBackgroundColor: "#245280",
-    ctaBackgroundColor: "#245280",
-    ctaTextColor: "#ffffff",
-    ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
-    ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
-    unsubscribeHtml: DEFAULT_UNSUBSCRIBE,
-    disclosureHtml: `
-      <p style="font-size:12px;margin:0 0 6px 0;">* * *</p>
-      <p style="font-size:16px;margin:0 0 6px 0;"><strong>Keches Law Group</strong></p>
-      <p style="font-size:13px;margin:0 0 14px 0;">Abogados de Compensaci&oacute;n al Trabajador y Lesiones Personales</p>
-      <p style="font-size:12px;margin:0 0 16px 0;">Keches Law Group es uno de los bufetes de abogados de lesiones personales y compensaci&oacute;n al trabajador m&aacute;s grandes de Nueva Inglaterra, y ha recuperado m&aacute;s de $3 mil millones para clientes lesionados desde 1986.</p>
-      <p style="margin:0 0 10px 0;">Usted est&aacute; recibiendo este correo electr&oacute;nico porque se comunic&oacute; con Keches Law Group sobre un posible caso de {{CaseType.FriendlyName}}. Si ya no desea recibir estos mensajes, utilice el enlace para cancelar la suscripci&oacute;n que aparece arriba.</p>
-      <p style="margin:0 0 4px 0;">Este mensaje fue enviado a: {{Client.Email}}</p>
-      <p style="margin:0 0 4px 0;">Este mensaje fue enviado por: Keches Law Group</p>
-      <p style="margin:0;">2 Lakeshore Center, Suite 3, Bridgewater, MA 02324</p>
-    `
-  },
-  kechesLeadEsV2: {
-    name: "Keches Law Group (KLG) - ESP - Promotional v2",
-    layout: 'letterheadSM',
-    // Spanish-language clone of the Sweeney Merrigan letterhead format (same
-    // builder, buildLetterheadSMMjml, footer inside the card) with the Keches
-    // "Injury Attorneys" lockup and brand palette. The kechesLeadEs banner entry
-    // above is untouched. The CTA keeps the brand dark blue with white text.
-    ctaBackgroundColor: "#245280",
-    ctaTextColor: "#ffffff",
-    ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
-    ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
-    // No unsubscribeHtml / disclosureHtml on purpose (same contract as
-    // sweeneyMerrigan): the legal copy and the {{{unsubscribe}}} link come from
-    // letterhead.footer.legalHtml, rendered inside the card.
-    letterhead: {
-      // Brand guideline palette: PMS 541C dark blue, PMS 179-15C black, PMS 106-7C
-      // light blue, PMS 179-4C grey (footer.ruleColor). Brand green #3B8269 has no
-      // slot in this format. The logo file samples as #235280, one unit off the
-      // spec value used here.
-      colors: {
-        ink: "#245280",     // dark blue — card top/bottom border, 2px rule, headline, header phone, results link
-        text: "#333132",    // brand black — body copy, sign-off line, signature, proof line (letterheadSM-only token; defaults to ink)
-        accent: "#3279BB",  // light blue — 1px rule under the 2px one, footer dash, results-link underline
-        muted: "#6b6b6b",   // contact label, signature lines, legal block (brand grey #C3C4C6 is too light for 11px text)
-        canvas: "#EDF1F5"   // page background outside the white card: dark blue at ~8% over white
-      },
-      // 680x155 file (artwork 642x117, padding baked in); rendered at 240x55
-      // (its own aspect ratio) so Outlook desktop doesn't stretch it. Wider than
-      // SM's 200 because the lockup is short and wide. Served over https (the
-      // handed-over link was http://, same normalisation as the LR logo).
-      logoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/eec4956e-ae86-43f3-94ae-ee6742ba046d/680x155.png",
-      logoAlt: "Keches Law Injury Attorneys",
-      logoWidth: 240,
-      logoHeight: 55,
-      logoPlaceholder: "KLG logo",
-      logoHref: "https://kecheslaw.com/es/",
-      contactLabel: "Llame ahora",
-      phone: "(508) 715-8819",   // the firm's Spanish line (README "Spanish phone lines")
-      signoff: "Atentamente,",
-      signature: "El equipo de Keches Law",
-      // Lines under the signature; phone numbers auto-link. No logo here by design.
-      signatureLines: [
-        "Keches Law Injury Attorneys",
-        "(508) 715-8819"
-      ],
-      // The in-card footer (buildLetterheadSMMjml). Fixed brand copy: no form fields.
-      // proofLine, linkLabel, recognizedLabel, signature and signatureLines pass
-      // through escapeHtml, so they hold literal UTF-8 characters, never &aacute;
-      // entities; only legalHtml is trusted HTML and keeps the entity convention.
-      footer: {
-        ruleColor: "#C3C4C6",   // brand grey — 1px rule between the signature and the footer
-        recognizedLabel: "Reconocido por",
-        // Hotlinked from kecheslaw.com for now (same stopgap as sweeneyMerrigan);
-        // swapping each url for a SendGrid CDN copy is a config-only edit. Every
-        // Keches award file carries a year (2024, 2023): refresh them when the firm
-        // supplies current badges. The Super Lawyers file is square (180x150), so it
-        // renders taller (43x36) than the two wide badges (30px tall); the row is
-        // vertically centred. width / height = each file's own aspect ratio.
-        badges: [
-          { url: "https://kecheslaw.com/wp-content/uploads/2023/09/keches-law-best-lawyers2024.png", alt: "Best Lawyers", width: 98, height: 30 },
-          { url: "https://kecheslaw.com/wp-content/uploads/2019/01/aaj.png", alt: "American Association for Justice", width: 92, height: 30 },
-          { url: "https://kecheslaw.com/wp-content/uploads/2023/05/boston-super-lawyers.png", alt: "Super Lawyers", width: 43, height: 36 }
-        ],
-        // Three sentences from kecheslaw.com/es/: dollars since 1986, 50 attorneys, no-fee promise.
-        proofLine: "Más de $3 mil millones ganados para nuestros clientes desde 1986. 50 abogados con experiencia. Sin honorarios a menos que ganemos.",
-        linkLabel: "Ver resultados",
-        linkUrl: "https://kecheslaw.com/es/verdicts-settlements/",
-        // Trusted config HTML (same contract as disclosureHtml). The kechesLeadEs
-        // lead-stage copy minus the firm blurb (its facts moved to proofLine); the
-        // unsubscribe link is last, uses colors.ink and is labelled in Spanish.
-        legalHtml: `
-          <p style="margin:0 0 6px 0;">Usted est&aacute; recibiendo este correo electr&oacute;nico porque se comunic&oacute; con Keches Law Group sobre un posible caso de {{CaseType.FriendlyName}}. Si ya no desea recibir estos mensajes, utilice el enlace para cancelar la suscripci&oacute;n que aparece a continuaci&oacute;n.</p>
-          <p style="margin:0 0 6px 0;">Este mensaje fue enviado a: {{Client.Email}}<br>Este mensaje fue enviado por: Keches Law Group, 2 Lakeshore Center, Suite 3, Bridgewater, MA 02324</p>
-          <p style="margin:0;"><a href="{{{unsubscribe}}}" style="color:#245280;text-decoration:underline;">Cancelar suscripci&oacute;n</a></p>
-        `
-      }
-    }
-  },
-  kechesTurnDown: {
-    name: "Keches Law Group (KLG) - ENG - Turn Down",
-    layout: 'turndown',
-    // Same format as lernerRoweTurnDown with kechesLeadEsV2's palette and lockup. The
-    // disclosure is kechesLead's legal lines without the firm blurb.
-    ctaBackgroundColor: "#245280",
-    ctaTextColor: "#ffffff",
-    ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
-    ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
-    disclosureHtml: `
-      <p style="margin:0 0 10px 0;">You are receiving this email because you contacted Keches Law Group about a potential {{CaseType.FriendlyName}} claim. If you no longer wish to receive these messages, please contact us immediately.</p>
-      <p style="margin:0 0 4px 0;">This message was sent to: {{Client.Email}}</p>
-      <p style="margin:0 0 4px 0;">This message was sent by: Keches Law Group</p>
-      <p style="margin:0;">2 Lakeshore Center, Suite 3, Bridgewater, MA 02324</p>
-    `,
-    letterhead: {
-      // kechesLeadEsV2 palette: dark blue on the bars, rules and phone; brand black on the
-      // running text (colors.text) so the letter does not read in blue.
-      colors: {
-        ink: "#245280",
-        text: "#333132",
-        accent: "#3279BB",
-        muted: "#6b6b6b",
-        canvas: "#EDF1F5"
-      },
-      logoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/eec4956e-ae86-43f3-94ae-ee6742ba046d/680x155.png",
-      logoAlt: "Keches Law Injury Attorneys",
-      logoWidth: 240,
-      logoHeight: 55,
-      logoPlaceholder: "KLG logo",
-      logoHref: "https://kecheslaw.com",
-      contactLabel: "Call Now",
-      phone: "(617) 898-0808",   // the main 24/7 number on kecheslaw.com
-      signoff: "Take care,",
-      signature: "The Keches Law Team",
-      signatureLines: [
-        "Keches Law Group",
-        "(617) 898-0808"
-      ]
-    },
-    turndown: turndownConfig({ firm: "Keches Law Group", phone: "(617) 898-0808" })
-  },
-  kechesTurnDownEs: {
-    name: "Keches Law Group (KLG) - ESP - Turn Down",
-    layout: 'turndown',
-    // Spanish clone of kechesTurnDown. The disclosure is kechesLeadEs's legal lines without
-    // the firm blurb, ending in the LR ESP "comuníquese con nosotros" line (no unsubscribe link).
-    ctaBackgroundColor: "#245280",
-    ctaTextColor: "#ffffff",
-    ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
-    ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
-    disclosureHtml: `
-      <p style="margin:0 0 10px 0;">Usted est&aacute; recibiendo este correo electr&oacute;nico porque se comunic&oacute; con Keches Law Group sobre un posible caso de {{CaseType.FriendlyName}}. Si ya no desea recibir estos mensajes, comun&iacute;quese con nosotros de inmediato.</p>
-      <p style="margin:0 0 4px 0;">Este mensaje fue enviado a: {{Client.Email}}</p>
-      <p style="margin:0 0 4px 0;">Este mensaje fue enviado por: Keches Law Group</p>
-      <p style="margin:0;">2 Lakeshore Center, Suite 3, Bridgewater, MA 02324</p>
-    `,
-    letterhead: {
-      colors: {
-        ink: "#245280",
-        text: "#333132",
-        accent: "#3279BB",
-        muted: "#6b6b6b",
-        canvas: "#EDF1F5"
-      },
-      logoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/eec4956e-ae86-43f3-94ae-ee6742ba046d/680x155.png",
-      logoAlt: "Keches Law Injury Attorneys",
-      logoWidth: 240,
-      logoHeight: 55,
-      logoPlaceholder: "KLG logo",
-      logoHref: "https://kecheslaw.com/es/",
-      contactLabel: "Llame ahora",
-      phone: "(508) 715-8819",   // the firm's Spanish line (README "Spanish phone lines")
-      signoff: "Atentamente,",
-      signature: "El equipo de Keches Law",
-      signatureLines: [
-        "Keches Law Group",
-        "(508) 715-8819"
-      ]
-    },
-    turndown: turndownConfigEs({ firm: "Keches Law Group", phone: "(508) 715-8819" })
-  },
-  lernerRowe: {
-    name: "Lerner & Rowe (LR) - ENG - Promotional",
-    bannerHtml: `<div style="padding:28px 0;"><img src="https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/699e1bba-1db6-4852-9378-b6664f350b89/536x193.png" alt="Lerner and Rowe Injury Attorneys" width="322" style="display:block;margin:0 auto;width:322px;max-width:70%;height:auto;border:0;" /></div>`,
-    ctaBackgroundColor: "#FFF200",
-    ctaTextColor: "#000000",
-    ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
-    ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
-    unsubscribeHtml: DEFAULT_UNSUBSCRIBE,
-    disclosureHtml: `
-      <p style="margin:0 0 10px 0;">You have received this email because you contacted Lerner and Rowe to represent you in a potential {{CaseType.FriendlyName}} claim. If you no longer wish to receive these messages, please contact us immediately.</p>
-      <p style="margin:0 0 4px 0;">This message was sent to: {{Client.Email}}</p>
-      <p style="margin:0 0 4px 0;">This message was sent by: Lerner and Rowe</p>
-      <p style="margin:0;">11811 N. Tatum Blvd., Suite 1030, Phoenix, AZ 85028</p>
-    `
-  },
-  lernerRoweEs: {
-    name: "Lerner & Rowe (LR) - ESP - Promotional",
-    bannerHtml: `<div style="padding:28px 0;"><img src="https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/699e1bba-1db6-4852-9378-b6664f350b89/536x193.png" alt="Lerner and Rowe Injury Attorneys" width="322" style="display:block;margin:0 auto;width:322px;max-width:70%;height:auto;border:0;" /></div>`,
-    ctaBackgroundColor: "#FFF200",
-    ctaTextColor: "#000000",
-    ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
-    ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
-    unsubscribeHtml: DEFAULT_UNSUBSCRIBE,
-    disclosureHtml: `
-      <p style="margin:0 0 10px 0;">Usted ha recibido este correo electr&oacute;nico porque se comunic&oacute; con Lerner and Rowe para que lo represente en un posible caso de {{CaseType.FriendlyName}}. Si ya no desea recibir estos mensajes, comun&iacute;quese con nosotros de inmediato.</p>
-      <p style="margin:0 0 4px 0;">Este mensaje fue enviado a: {{Client.Email}}</p>
-      <p style="margin:0 0 4px 0;">Este mensaje fue enviado por: Lerner and Rowe</p>
-      <p style="margin:0;">11811 N. Tatum Blvd., Suite 1030, Phoenix, AZ 85028</p>
-    `
-  },
-  lernerRoweV2: {
-    name: "Lerner & Rowe (LR) - ENG - Promotional v2",
-    layout: 'letterhead',
-    // Letterhead-format clone (same letterhead format as sweeneyMerrigan, with the canvas footer) with Lerner
-    // & Rowe's assets. The CTA keeps the brand's yellow button, black text.
-    ctaBackgroundColor: "#FFF200",
-    ctaTextColor: "#000000",
-    ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
-    ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
-    unsubscribeHtml: DEFAULT_UNSUBSCRIBE,
-    // Same disclosure as the standard lernerRowe entry.
-    disclosureHtml: `
-      <p style="margin:0 0 10px 0;">You have received this email because you contacted Lerner and Rowe to represent you in a potential {{CaseType.FriendlyName}} claim. If you no longer wish to receive these messages, please contact us immediately.</p>
-      <p style="margin:0 0 4px 0;">This message was sent to: {{Client.Email}}</p>
-      <p style="margin:0 0 4px 0;">This message was sent by: Lerner and Rowe</p>
-      <p style="margin:0;">11811 N. Tatum Blvd., Suite 1030, Phoenix, AZ 85028</p>
-    `,
-    letterhead: {
-      colors: {
-        ink: "#000000",     // logo black — card top border, 2px rule, headline, body, phone
-        accent: "#FFF200",  // logo yellow (also the CTA fill) — 1px rule under the 2px one
-        muted: "#6b6b6b",   // "Call Now" label, signature lines, footer
-        canvas: "#F4F2EE"   // page background outside the white card
-      },
-      // Same 536x193 file as the standard LR banner, cropped tight; rendered
-      // at 200x72 (its own aspect ratio) so Outlook desktop doesn't stretch it.
-      logoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/699e1bba-1db6-4852-9378-b6664f350b89/536x193.png",
-      logoAlt: "Lerner and Rowe Injury Attorneys",
-      logoWidth: 200,
-      logoHeight: 72,
-      logoPlaceholder: "LR logo",
-      logoHref: "https://lernerandrowe.com",
-      contactLabel: "Call Now",
-      phone: "844-977-1900",
-      signoff: "Sincerely,",
-      signature: "The Lerner and Rowe Team",
-      // Lines under the signature; phone numbers auto-link. No logo here by design.
-      signatureLines: [
-        "Lerner and Rowe Injury Attorneys",
-        "844-977-1900"
-      ]
-    }
-  },
-  lernerRoweTurnDown: {
-    name: "Lerner & Rowe (LR) - ENG - Turn Down",
-    layout: 'turndown',
-    // Header, rules and sign-off are shared with the LR v2 letterhead through the
-    // buildLetterhead* helpers; the disclosure-only footer, summary panel and default copy
-    // are turn-down's own (from `turndown`). No CTA renders; the cta* keys keep shape parity.
-    ctaBackgroundColor: "#FFF200",
-    ctaTextColor: "#000000",
-    ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
-    ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
-    disclosureHtml: `
-      <p style="margin:0 0 10px 0;">You have received this email because you contacted Lerner and Rowe to represent you in a potential {{CaseType.FriendlyName}} claim. If you no longer wish to receive these messages, please contact us immediately.</p>
-      <p style="margin:0 0 4px 0;">This message was sent to: {{Client.Email}}</p>
-      <p style="margin:0 0 4px 0;">This message was sent by: Lerner and Rowe</p>
-      <p style="margin:0;">11811 N. Tatum Blvd., Suite 1030, Phoenix, AZ 85028</p>
-    `,
-    letterhead: {
-      colors: {
-        ink: "#000000",
-        accent: "#FFF200",
-        muted: "#6b6b6b",
-        canvas: "#F4F2EE"
-      },
-      logoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/699e1bba-1db6-4852-9378-b6664f350b89/536x193.png",
-      logoAlt: "Lerner and Rowe Injury Attorneys",
-      logoWidth: 200,
-      logoHeight: 72,
-      logoPlaceholder: "LR logo",
-      logoHref: "https://lernerandrowe.com",
-      contactLabel: "Call Now",
-      phone: "844-977-1900",
-      signoff: "Take care,",
-      signature: "The Lerner and Rowe Team",
-      signatureLines: [
-        "Lerner and Rowe Injury Attorneys",
-        "844-977-1900"
-      ]
-    },
-    turndown: turndownConfig({ firm: "Lerner and Rowe", phone: "(844) 977-1900" })
-  },
-  lernerRoweTurnDownEs: {
-    name: "Lerner & Rowe (LR) - ESP - Turn Down",
-    layout: 'turndown',
-    // Spanish clone of lernerRoweTurnDown: the footer is lernerRoweEs's disclosure, and the
-    // phone everywhere is the firm's Spanish line (README "Spanish phone lines").
-    ctaBackgroundColor: "#FFF200",
-    ctaTextColor: "#000000",
-    ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
-    ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
-    disclosureHtml: `
-      <p style="margin:0 0 10px 0;">Usted ha recibido este correo electr&oacute;nico porque se comunic&oacute; con Lerner and Rowe para que lo represente en un posible caso de {{CaseType.FriendlyName}}. Si ya no desea recibir estos mensajes, comun&iacute;quese con nosotros de inmediato.</p>
-      <p style="margin:0 0 4px 0;">Este mensaje fue enviado a: {{Client.Email}}</p>
-      <p style="margin:0 0 4px 0;">Este mensaje fue enviado por: Lerner and Rowe</p>
-      <p style="margin:0;">11811 N. Tatum Blvd., Suite 1030, Phoenix, AZ 85028</p>
-    `,
-    letterhead: {
-      colors: {
-        ink: "#000000",
-        accent: "#FFF200",
-        muted: "#6b6b6b",
-        canvas: "#F4F2EE"
-      },
-      logoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/699e1bba-1db6-4852-9378-b6664f350b89/536x193.png",
-      logoAlt: "Lerner and Rowe Injury Attorneys",
-      logoWidth: 200,
-      logoHeight: 72,
-      logoPlaceholder: "LR logo",
-      logoHref: "https://lernerandrowe.com",
-      contactLabel: "Llame ahora",
-      phone: "520-357-9776",
-      signoff: "Atentamente,",
-      signature: "El equipo de Lerner and Rowe",
-      signatureLines: [
-        "Lerner and Rowe Injury Attorneys",
-        "520-357-9776"
-      ]
-    },
-    turndown: turndownConfigEs({ firm: "Lerner and Rowe", phone: "(520) 357-9776" })
-  },
-  lernerRoweNewsletter: {
-    name: "Lerner & Rowe (LR) - ENG - Newsletter",
-    layout: 'newsletter',
-    // The issue is pasted into Moosend, whose merge tags are *|TAG|*. SendGrid
-    // {{...}} tokens must not be used in this template.
-    destination: 'moosend',
-    // In-block buttons: yellow fill, black text.
-    ctaBackgroundColor: "#FFF200",
-    ctaTextColor: "#000000",
-    ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
-    ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
-    // No unsubscribeHtml / disclosureHtml on purpose: the legal footer and the
-    // Moosend *|UNSUB|* link come from the newsletter object below, and
-    // DEFAULT_UNSUBSCRIBE's SendGrid unsubscribe token must never reach Moosend output.
-    newsletter: {
-      colors: {
-        canvas: "#F4F2EE",     // page background outside the white cards
-        card: "#ffffff",       // state nav card fill
-        cardBorder: "#E5E5E5", // state nav card border
-        band: "#000306",       // masthead band
-        accent: "#FFF200",     // logo yellow (placeholder outline, button fill)
-        ink: "#000000",        // body text, office links
-        muted: "#6b6b6b"       // utility row, issue label, legal footer
-      },
-      // Social row icons: fixed and in this order. Replace each url with the
-      // confirmed profile URL (the Website entry stays the site) and each
-      // iconUrl with a hosted round icon PNG; until then the row shows black
-      // round placeholders and the profile links land on lernerandrowe.com.
-      social: [
-        { label: "Facebook", url: "https://lernerandrowe.com", iconUrl: "REPLACE_LR_ICON_FACEBOOK", placeholder: "f" },
-        { label: "YouTube", url: "https://lernerandrowe.com", iconUrl: "REPLACE_LR_ICON_YOUTUBE", placeholder: "yt" },
-        { label: "Instagram", url: "https://lernerandrowe.com", iconUrl: "REPLACE_LR_ICON_INSTAGRAM", placeholder: "ig" },
-        { label: "TikTok", url: "https://lernerandrowe.com", iconUrl: "REPLACE_LR_ICON_TIKTOK", placeholder: "tt" },
-        { label: "LinkedIn", url: "https://lernerandrowe.com", iconUrl: "REPLACE_LR_ICON_LINKEDIN", placeholder: "in" },
-        { label: "X", url: "https://lernerandrowe.com", iconUrl: "REPLACE_LR_ICON_X", placeholder: "X" },
-        { label: "Website", url: "https://lernerandrowe.com", iconUrl: "REPLACE_LR_ICON_WEBSITE", placeholder: "www" }
-      ],
-      // Needs the yellow-on-black artwork: the existing LR logo is dark
-      // artwork made for white backgrounds.
-      logoUrl: "REPLACE_LR_NEWSLETTER_LOGO",
-      logoAlt: "Lerner and Rowe Injury Attorneys",
-      logoWidth: 180,
-      logoHeight: 54,
-      logoPlaceholder: "LR logo (yellow on black)",
-      logoHref: "https://lernerandrowe.com",
-      firmName: "Lerner and Rowe Injury Attorneys",
-      siteUrl: "https://lernerandrowe.com",
-      siteLabel: "lernerandrowe.com",
-      phone: "844-977-1900",
-      // Per-state URLs are filled in here (settled: they live in config and
-      // default to lernerandrowe.com until the state pages are confirmed).
-      states: [
-        { label: "Arizona", url: "https://lernerandrowe.com" },
-        { label: "Nevada", url: "https://lernerandrowe.com" },
-        { label: "California", url: "https://lernerandrowe.com" },
-        { label: "Colorado", url: "https://lernerandrowe.com" },
-        { label: "Florida", url: "https://lernerandrowe.com" },
-        { label: "Illinois", url: "https://lernerandrowe.com" },
-        { label: "Indiana", url: "https://lernerandrowe.com" },
-        { label: "New Mexico", url: "https://lernerandrowe.com" },
-        { label: "Tennessee", url: "https://lernerandrowe.com" },
-        { label: "Washington", url: "https://lernerandrowe.com" },
-        { label: "Oregon", url: "https://lernerandrowe.com" }
-      ],
-      offices: [
-        { label: "Phoenix, AZ office", url: "https://lernerandrowe.com" },
-        { label: "Las Vegas, NV office", url: "https://lernerandrowe.com" },
-        { label: "Albuquerque, NM office", url: "https://lernerandrowe.com" },
-        { label: "Chicago, IL office", url: "https://lernerandrowe.com" },
-        { label: "Nashville, TN office", url: "https://lernerandrowe.com" }
-      ],
-      // Copy taken from the Direction C design; confirm with legal.
-      disclaimer: "Lerner and Rowe Injury Attorneys practices in Arizona, Nevada, California, Colorado, Florida, Illinois, Indiana, New Mexico, Tennessee, Washington and Oregon. Individual attorneys are licensed only in the states listed on their profiles and do not practice outside those states. Prior results do not guarantee a similar outcome. This email is not legal advice and does not create an attorney-client relationship."
-    }
-  },
-  sweeneyMerrigan: {
-    name: "Sweeney Merrigan (SM) - ENG - Promotional",
-    layout: 'letterheadSM',
-    // Letterhead form and header with its own builder (buildLetterheadSMMjml),
-    // whose footer sits inside the card. No banner image: the logo sits in the
-    // header row (letterhead.logoUrl) beside a "Call Now" phone. The CTA module stays.
-    ctaBackgroundColor: "#1A1818",
-    ctaTextColor: "#ffffff",
-    ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
-    ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
-    // No unsubscribeHtml / disclosureHtml on purpose: the legal copy and the
-    // {{{unsubscribe}}} link come from letterhead.footer.legalHtml, rendered
-    // inside the card by buildLetterheadSMMjml.
-    letterhead: {
-      colors: {
-        ink: "#1A1818",     // logo black — card top border, 2px rule, headline, body, phone
-        accent: "#EB150D",  // logo red — 1px rule under the 2px one
-        muted: "#6b6b6b",   // "Call Now" label, signature lines, legal block
-        canvas: "#F4F2EE"   // page background outside the white card
-      },
-      // 1561x552 file, cropped tight to the artwork; rendered at 200x71
-      // (its own aspect ratio) so Outlook desktop doesn't stretch it.
-      logoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/b23e9e7c-2d32-42dc-8e32-84fbabb697d6/1561x552.png",
-      logoAlt: "Sweeney Merrigan",
-      logoWidth: 200,
-      logoHeight: 71,
-      logoPlaceholder: "SM logo",
-      logoHref: "https://www.sweeneymerrigan.com",
-      contactLabel: "Call Now",
-      phone: "(617) 391-9001",
-      signoff: "Sincerely,",
-      signature: "The Sweeney Merrigan Team",
-      // Lines under the signature; phone numbers auto-link. No logo here by design.
-      signatureLines: [
-        "Sweeney Merrigan Personal Injury Lawyers",
-        "(617) 391-9001"
-      ],
-      // The "2c" footer, rendered inside the card under the signature (buildLetterheadSMMjml).
-      // Fixed brand copy: no form fields.
-      footer: {
-        ruleColor: "#E6E2DC",   // 1px rule between the signature and the footer
-        recognizedLabel: "Recognized by",
-        // Hotlinked from sweeneymerrigan.com for now; swapping each url for a SendGrid
-        // CDN copy is a config-only edit. width / height = 30px tall at each file's own
-        // aspect ratio (300x91, 300x119, 300x92) so Outlook desktop doesn't render them
-        // at natural size. Plain URLs: no REPLACE_ placeholder handling (IDEA-013 Q4).
-        badges: [
-          { url: "https://www.sweeneymerrigan.com/wp-content/uploads/2025/09/Best-Lawyers-Firm-Logos-300x91.jpg", alt: "Best Lawyers", width: 99, height: 30 },
-          { url: "https://www.sweeneymerrigan.com/wp-content/uploads/2025/09/big-Super-Lawyers-Mobile_1588086942-300x119.gif", alt: "Super Lawyers", width: 76, height: 30 },
-          { url: "https://www.sweeneymerrigan.com/wp-content/uploads/2025/09/BBB-A-Accreditted-Logo-copy-scaleds-300x92.jpg", alt: "BBB A+ Accredited", width: 98, height: 30 }
-        ],
-        proofLine: "Over $84 million recovered in a single case. 100+ years of combined experience. 250+ Google reviews.",
-        linkLabel: "See case results",
-        linkUrl: "https://www.sweeneymerrigan.com/about-our-law-firm/case-results/",
-        // Trusted config HTML (same contract as disclosureHtml). The unsubscribe link is last and uses colors.ink.
-        legalHtml: `
-          <p style="margin:0 0 6px 0;">You have received this email because you contacted Sweeney Merrigan to represent you in a potential {{CaseType.FriendlyName}} claim. If you no longer wish to receive these messages, please contact us immediately.</p>
-          <p style="margin:0 0 6px 0;">This message was sent to: {{Client.Email}}<br>This message was sent by: Sweeney Merrigan Personal Injury Lawyers, 268 Summer Street, LL, Boston, MA 02210</p>
-          <p style="margin:0;"><a href="{{{unsubscribe}}}" style="color:#1A1818;text-decoration:underline;">Unsubscribe</a></p>
-        `
-      }
-    }
-  },
-  sweeneyMerriganEs: {
-    name: "Sweeney Merrigan (SM) - ESP - Promotional",
-    layout: 'letterheadSM',
-    // Spanish-language clone of sweeneyMerrigan (same builder, palette, logo, badges and
-    // links). Copy from the firm's "Email Template - Traducción Spanish (MX)" doc. Firm
-    // branding stays English: the sign-off seed, signature block, "Personal Injury
-    // Lawyers" in the sent-by line and the badge alts. Only the header label, footer
-    // label / proof line / link label and legal block are translated.
-    ctaBackgroundColor: "#1A1818",
-    ctaTextColor: "#ffffff",
-    ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
-    ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
-    // No unsubscribeHtml / disclosureHtml on purpose (same contract as sweeneyMerrigan).
-    letterhead: {
-      colors: {
-        ink: "#1A1818",
-        accent: "#EB150D",
-        muted: "#6b6b6b",
-        canvas: "#F4F2EE"
-      },
-      logoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/b23e9e7c-2d32-42dc-8e32-84fbabb697d6/1561x552.png",
-      logoAlt: "Sweeney Merrigan",
-      logoWidth: 200,
-      logoHeight: 71,
-      logoPlaceholder: "SM logo",
-      logoHref: "https://www.sweeneymerrigan.com",
-      contactLabel: "Llame ahora",
-      phone: "(617) 391-9001",
-      signoff: "Sincerely,",
-      signature: "The Sweeney Merrigan Team",
-      signatureLines: [
-        "Sweeney Merrigan Personal Injury Lawyers",
-        "(617) 391-9001"
-      ],
-      // proofLine, linkLabel and recognizedLabel pass through escapeHtml, so they hold
-      // literal UTF-8 characters; only legalHtml is trusted HTML and uses entities.
-      footer: {
-        ruleColor: "#E6E2DC",
-        recognizedLabel: "Reconocidos por",
-        badges: [
-          { url: "https://www.sweeneymerrigan.com/wp-content/uploads/2025/09/Best-Lawyers-Firm-Logos-300x91.jpg", alt: "Best Lawyers", width: 99, height: 30 },
-          { url: "https://www.sweeneymerrigan.com/wp-content/uploads/2025/09/big-Super-Lawyers-Mobile_1588086942-300x119.gif", alt: "Super Lawyers", width: 76, height: 30 },
-          { url: "https://www.sweeneymerrigan.com/wp-content/uploads/2025/09/BBB-A-Accreditted-Logo-copy-scaleds-300x92.jpg", alt: "BBB A+ Accredited", width: 98, height: 30 }
-        ],
-        proofLine: "Más de $84 millones recuperados en un solo caso. Más de 100 años de experiencia combinada. Más de 250 opiniones en Google.",
-        linkLabel: "Ver resultados de casos",
-        linkUrl: "https://www.sweeneymerrigan.com/about-our-law-firm/case-results/",
-        // No {{CaseType.FriendlyName}}: the case-type value is English and would land mid-sentence.
-        legalHtml: `
-          <p style="margin:0 0 6px 0;">Ud. ha recibido este correo electr&oacute;nico porque se puso en contacto con Sweeney Merrigan para que le represente en una posible reclamaci&oacute;n. Si ya no desea recibir estos mensajes, comun&iacute;quese con nosotros de inmediato.</p>
-          <p style="margin:0 0 6px 0;">Este mensaje fue enviado a: {{Client.Email}}<br>Este mensaje fue enviado por: Sweeney Merrigan Personal Injury Lawyers, 268 Summer Street, LL, Boston, MA 02210</p>
-          <p style="margin:0;"><a href="{{{unsubscribe}}}" style="color:#1A1818;text-decoration:underline;">Cancelar suscripci&oacute;n</a></p>
-        `
-      }
-    }
-  },
-  sweeneyMerriganTurnDown: {
-    name: "Sweeney Merrigan (SM) - ENG - Turn Down",
-    layout: 'turndown',
-    // Same format as lernerRoweTurnDown (canvas footer, not the in-card letterheadSM footer)
-    // with sweeneyMerrigan's header assets. The disclosure is that entry's legalHtml split
-    // into the standard four lines. Turn-downs carry no unsubscribe link.
-    ctaBackgroundColor: "#1A1818",
-    ctaTextColor: "#ffffff",
-    ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
-    ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
-    disclosureHtml: `
-      <p style="margin:0 0 10px 0;">You have received this email because you contacted Sweeney Merrigan to represent you in a potential {{CaseType.FriendlyName}} claim. If you no longer wish to receive these messages, please contact us immediately.</p>
-      <p style="margin:0 0 4px 0;">This message was sent to: {{Client.Email}}</p>
-      <p style="margin:0 0 4px 0;">This message was sent by: Sweeney Merrigan Personal Injury Lawyers</p>
-      <p style="margin:0;">268 Summer Street, LL, Boston, MA 02210</p>
-    `,
-    letterhead: {
-      colors: {
-        ink: "#1A1818",
-        accent: "#EB150D",
-        muted: "#6b6b6b",
-        canvas: "#F4F2EE"
-      },
-      logoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/b23e9e7c-2d32-42dc-8e32-84fbabb697d6/1561x552.png",
-      logoAlt: "Sweeney Merrigan",
-      logoWidth: 200,
-      logoHeight: 71,
-      logoPlaceholder: "SM logo",
-      logoHref: "https://www.sweeneymerrigan.com",
-      contactLabel: "Call Now",
-      phone: "(617) 391-9001",
-      signoff: "Take care,",
-      signature: "The Sweeney Merrigan Team",
-      signatureLines: [
-        "Sweeney Merrigan Personal Injury Lawyers",
-        "(617) 391-9001"
-      ]
-    },
-    turndown: turndownConfig({ firm: "Sweeney Merrigan", phone: "(617) 391-9001" })
-  },
-  sweeneyMerriganTurnDownEs: {
-    name: "Sweeney Merrigan (SM) - ESP - Turn Down",
-    layout: 'turndown',
-    // Spanish clone of sweeneyMerriganTurnDown. The disclosure is sweeneyMerriganEs's legal lines
-    // split into the standard four lines, without the unsubscribe link. No Spanish line: the
-    // header is the English entry's, with the label translated.
-    ctaBackgroundColor: "#1A1818",
-    ctaTextColor: "#ffffff",
-    ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
-    ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
-    disclosureHtml: `
-      <p style="margin:0 0 10px 0;">Ud. ha recibido este correo electr&oacute;nico porque se puso en contacto con Sweeney Merrigan para que le represente en una posible reclamaci&oacute;n. Si ya no desea recibir estos mensajes, comun&iacute;quese con nosotros de inmediato.</p>
-      <p style="margin:0 0 4px 0;">Este mensaje fue enviado a: {{Client.Email}}</p>
-      <p style="margin:0 0 4px 0;">Este mensaje fue enviado por: Sweeney Merrigan Personal Injury Lawyers</p>
-      <p style="margin:0;">268 Summer Street, LL, Boston, MA 02210</p>
-    `,
-    letterhead: {
-      colors: {
-        ink: "#1A1818",
-        accent: "#EB150D",
-        muted: "#6b6b6b",
-        canvas: "#F4F2EE"
-      },
-      logoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/b23e9e7c-2d32-42dc-8e32-84fbabb697d6/1561x552.png",
-      logoAlt: "Sweeney Merrigan",
-      logoWidth: 200,
-      logoHeight: 71,
-      logoPlaceholder: "SM logo",
-      logoHref: "https://www.sweeneymerrigan.com",
-      contactLabel: "Llame ahora",
-      phone: "(617) 391-9001",   // main line; SM has no Spanish line (README "Spanish phone lines")
-      signoff: "Atentamente,",
-      signature: "El equipo de Sweeney Merrigan",
-      signatureLines: [
-        "Sweeney Merrigan Personal Injury Lawyers",
-        "(617) 391-9001"
-      ]
-    },
-    turndown: turndownConfigEs({ firm: "Sweeney Merrigan", phone: "(617) 391-9001" })
-  }
-};
-// ============================================================
 
 // Partner newsletter mode (IDEA-010). The one supported partner is hardcoded
 // by decision (IDEA-010 Q3: refactor into a partner map when a second partner
@@ -8800,8 +7541,9 @@ function renderTestHarness() {
   // --- Section 16: documentation anchor drift guard (TASK-032) ---
   // The dev docs point at code with greppable anchors instead of line
   // numbers. This section fetches the docs, extracts every needle at
-  // runtime, and asserts each one still resolves in index.html's
-  // PRODUCTION source (FIND-SPRINT-009-24) — see the prodSrc build below.
+  // runtime, and asserts each one still resolves in the app's PRODUCTION
+  // source (FIND-SPRINT-009-24): index.html plus every file statically
+  // reachable from it (css/styles.css, js/*.js) — see the prodSrc build below.
   //
   // Needles are matched against production source only, so a needle
   // literal written inside this function (renderTestHarness) is inert —
@@ -8828,7 +7570,7 @@ function renderTestHarness() {
   body.appendChild(anchorSection);
 
   (async () => {
-    const paths = ANCHOR_DOCS.concat(['index.html']);
+    const paths = ANCHOR_DOCS.concat(['index.html']); // docs + the page; other production files come from the crawl below
     let sources;
     try {
       const texts = await Promise.all(paths.map(async (p) => {
@@ -8867,8 +7609,81 @@ function renderTestHarness() {
       && src.slice(hStart, hEnd).endsWith('}');
     const harnessSrc = boundsOk ? src.slice(hStart, hEnd) : '';
     const outsideHarness = boundsOk ? src.slice(0, hStart) + src.slice(hEnd) : src;
-    const prodSrc = outsideHarness.replace(/<!--[\s\S]*?-->/g, '');
     const countIn = (hay, ndl) => hay.split(ndl).length - 1;
+
+    // Production source = index.html (minus the harness body) plus every file
+    // statically reachable from it: <link rel="stylesheet" href>, <script
+    // type="module" src>, and relative `import ... from` / `import '...'` /
+    // `export ... from` specifiers, followed recursively (breadth-first, capped
+    // at 100 files). Absolute (http/https/protocol-relative) specifiers are CDN
+    // imports and are skipped; dynamic import( never matches because the regex
+    // needs whitespace after the keyword, so lazily loaded files are not
+    // production. The static-import regex is anchored at a line start and
+    // refuses to cross a quote or semicolon, so a comment that merely mentions
+    // an import cannot create a fetch. A 404 throws with the URL.
+    const MAX_PRODUCTION_FILES = 100;
+    const pageDir = new URL('./', location.href).href;
+    const stripHtmlComments = (t) => t.replace(/<!--[\s\S]*?-->/g, '');
+    const discoverProductionSources = async (indexText) => {
+      const files = new Map(); // page-relative path -> text, in discovery order
+      const queued = new Set(['index.html']);
+      const queue = [];
+      const enqueue = (spec, fromUrl) => {
+        if (/^(?:https?:|\/\/)/i.test(spec)) return;
+        const u = new URL(spec, fromUrl);
+        u.hash = ''; u.search = '';
+        if (!u.href.startsWith(pageDir)) return;
+        const rel = u.href.slice(pageDir.length);
+        if (queued.has(rel)) return;
+        queued.add(rel);
+        queue.push({ rel, url: u.href });
+      };
+      const scan = (text, fromUrl, isHtml) => {
+        if (isHtml) {
+          for (const m of text.matchAll(/<link\b[^>]*>/gi)) {
+            if (!/\brel\s*=\s*["']?stylesheet/i.test(m[0])) continue;
+            const h = m[0].match(/\bhref\s*=\s*["']([^"']+)["']/i);
+            if (h) enqueue(h[1], fromUrl);
+          }
+          for (const m of text.matchAll(/<script\b[^>]*>/gi)) {
+            if (!/\btype\s*=\s*["']?module/i.test(m[0])) continue;
+            const h = m[0].match(/\bsrc\s*=\s*["']([^"']+)["']/i);
+            if (h) enqueue(h[1], fromUrl);
+          }
+        }
+        for (const m of text.matchAll(/^[ \t]*(?:import|export)\s+(?:[^'";]*?\s+from\s+)?['"]([^'"\r\n]+)['"]/gm)) {
+          enqueue(m[1], fromUrl);
+        }
+      };
+      const indexUrl = new URL('index.html', pageDir).href;
+      files.set('index.html', indexText);
+      scan(stripHtmlComments(indexText), indexUrl, true);
+      while (queue.length) {
+        if (files.size >= MAX_PRODUCTION_FILES) throw new Error('static-import crawl exceeded ' + MAX_PRODUCTION_FILES + ' files');
+        const { rel, url } = queue.shift();
+        const res = await fetch(url, { cache: 'no-store' });
+        if (!res.ok) throw new Error(rel + ' -> HTTP ' + res.status);
+        const text = await res.text();
+        files.set(rel, text);
+        if (/\.m?js$/i.test(rel)) scan(text, url, false);
+      }
+      return files;
+    };
+    let productionFiles;
+    try {
+      productionFiles = await discoverProductionSources(outsideHarness);
+    } catch (err) {
+      renderPredicateFixtures(anchorSection, [{
+        label: 'Discover production sources by static-import crawl',
+        check() { return false; },
+        description: 'The static-import crawl failed (' + String((err && err.message) || err) + '). Every file index.html imports or links must be fetchable over http:// from the page\'s own folder.',
+      }], 'FAIL — fix the missing or unreadable production file');
+      return;
+    }
+    // index.html contributes only its non-harness text; every other discovered
+    // file is concatenated whole, in discovery order.
+    const outsideAll = [...productionFiles.values()].join('\n');
+    const prodSrc = stripHtmlComments(outsideAll);
 
     // The fetch stage above has its own catch; this one covers row-building.
     // Without it, a throw here dies as an unhandled rejection and the section
@@ -8881,6 +7696,14 @@ function renderTestHarness() {
         label: 'renderTestHarness bounds resolved for production-only matching (' + (hEnd - hStart) + ' chars)',
         check: () => boundsOk,
         description: 'Every row below matches against prodSrc, which is built by slicing exactly this range (renderTestHarness\'s own body) out of the fetched source and then stripping HTML comments. A FAIL here means the slice bounds broke — the start anchor moved, the harness collapsed under 20000 chars, or its body no longer ends where expected — and prodSrc has silently fallen back to (near) the whole file, so every row below cannot be trusted until this is fixed. Fix the bounds; do not lower the 20000-char floor.',
+      });
+
+      const PRODUCTION_SOURCE_FLOOR = 3;
+      const productionPaths = [...productionFiles.keys()];
+      fixtures.push({
+        label: 'Production sources discovered by static-import crawl (' + productionPaths.length + '): ' + productionPaths.join(', '),
+        check: () => productionPaths.length >= PRODUCTION_SOURCE_FLOOR && productionPaths.includes('index.html'),
+        description: 'Production source is index.html plus every file statically reachable from it (stylesheet links, module script src, relative import / export-from specifiers; dynamic import() and https specifiers are ignored). A FAIL means the crawl found fewer than ' + PRODUCTION_SOURCE_FLOOR + ' files or lost index.html — a link or import form it no longer recognises would silently shrink the scanned source and let doc anchors in the missing files fail or pass vacuously. Raise PRODUCTION_SOURCE_FLOOR when a task adds a statically imported file.',
       });
 
       fixtures.push({
@@ -8915,7 +7738,7 @@ function renderTestHarness() {
         let failHint = '';
         if (!prodHit) {
           const harnessCount = countIn(harnessSrc, needle);
-          const commentCount = countIn(outsideHarness, needle) - countIn(prodSrc, needle);
+          const commentCount = countIn(outsideAll, needle) - countIn(prodSrc, needle);
           const bits = [];
           if (harnessCount > 0) bits.push(harnessCount + ' inside the harness body');
           if (commentCount > 0) bits.push(commentCount + ' inside an HTML comment');
@@ -8924,7 +7747,7 @@ function renderTestHarness() {
         fixtures.push({
           label: docs.join(' + ') + ' -> ' + needle + failHint,
           check: () => prodHit,
-          description: 'The doc anchor must occur at least once in index.html\'s PRODUCTION source — occurrences inside renderTestHarness\'s own body or inside an HTML comment deliberately don\'t count (FIND-SPRINT-009-24), so a needle surviving only as a fixture string or a stale comment no longer keeps a deleted call site green. A FAIL means the identifier was renamed or deleted from production code — fix the doc (or restore the identifier) in the same commit. To document harness internals specifically, anchor `function renderTestHarness` and name the helper functions in prose instead of as a grep anchor.',
+          description: 'The doc anchor must occur at least once in the PRODUCTION source (index.html plus every file statically reachable from it) — occurrences inside renderTestHarness\'s own body or inside an HTML comment deliberately don\'t count (FIND-SPRINT-009-24), so a needle surviving only as a fixture string or a stale comment no longer keeps a deleted call site green. A FAIL means the identifier was renamed or deleted from production code — fix the doc (or restore the identifier) in the same commit. To document harness internals specifically, anchor `function renderTestHarness` and name the helper functions in prose instead of as a grep anchor.',
         });
       }
 

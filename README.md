@@ -172,7 +172,7 @@ Use **Mode > Partner newsletter** (above the Template picker) to prepare a finis
 
 ## Templates
 
-Brands are configured in the `templates` map in `index.html` — grep `const templates`. The map's keys are the authoritative brand list; each entry's `name` is the label shown in the template dropdown. Scroll to the `TEMPLATE CONFIGS` block (grep `TEMPLATE CONFIGS`) in the `<script>` to edit them. Each brand has:
+Brands are configured in the `templates` map in `js/templates.js` — grep `const templates`. The map's keys are the authoritative brand list; each entry's `name` is the label shown in the template dropdown. Open `js/templates.js` and find the `TEMPLATE CONFIGS` block (grep `TEMPLATE CONFIGS`) to edit them. Each brand has:
 
 - `name` — the label shown in the template dropdown.
 - `bannerImageUrl` — publicly hosted banner image
@@ -275,6 +275,8 @@ The other six turn-down entries use the same layout, panel and wording (from `tu
 
 - `Email Builder.bat` — double-click launcher (Windows)
 - `EmailBuilder-Mac/` — zip-and-go Mac bundle: `Email Builder.command` launcher, snapshot of `index.html`, first-run `README.txt`
-- `index.html` — the app. Templates and all logic inline.
+- `index.html` — the page markup and the module script that wires the app together.
+- `css/styles.css` — the app's styles.
+- `js/` — the app as native ES modules, with no build step (`js/templates.js` holds the brand configs). ARCHITECTURE.md is the module map.
 - `fixtures/` — sample partner newsletter files used by the Ctrl+Shift+T test harness (not shipped in the Mac bundle).
 - `README.md` — this file.
