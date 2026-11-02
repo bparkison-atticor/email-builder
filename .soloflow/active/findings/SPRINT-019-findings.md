@@ -1,7 +1,7 @@
 ---
 sprint: SPRINT-019
-pending_count: 34
-last_updated: "2026-11-02T23:30:00.000Z"
+pending_count: 39
+last_updated: "2026-11-03T00:10:00.000Z"
 ---
 # Findings Queue
 
@@ -369,4 +369,54 @@ SPRINT-019 started with missing infra: playwright; tests deferred.
 - **location:** ARCHITECTURE.md:57 (Data Model, "Cross-module mutable state" bullet)
 - **description:** The new bullet says "All are session-only (the persisted toggle states live under `emailBuilder.module.<id>`, see below)". That is not quite true for `state.testData`. It is parsed from the textarea, which `loadTestData` seeds from `localStorage['emailBuilder.testData']` (TEST_DATA_STORAGE_KEY), so its content survives a reload. The parenthetical covers the toggle mirrors (`testDataEnabled`, `calloutEnabled`, `stepsEnabled`) but not the test-data JSON. A reader could conclude that every `state` key resets on reload.
 - **suggested_action:** Reword to say the `state` keys themselves are never written to localStorage, but `testData` is re-derived from the persisted `emailBuilder.testData` JSON and the toggle mirrors from `emailBuilder.module.<id>` on load.
+- **resolved_by:**
+
+## FIND-SPRINT-019-38
+- **source:** TASK-074 (verifier)
+- **type:** improvement
+- **severity:** medium
+- **status:** open
+- **location:** scripts/golden/runner.js:154 (harnessPreloaded); scripts/golden/golden.mjs harness(); CODE-PATTERNS.md:230
+- **description:** The runner records `harnessPreloaded`, but nothing consumes it. `golden.mjs harness` (files_readonly for TASK-074) neither prints the flag nor fails on it, so TASK-074's AC wording "the harness-mode JSON printed by golden.mjs harness reports harnessPreloaded: false" cannot be met as written. The verifier checked the value with a patched scratch copy of golden.mjs: false. The gap is real. With `<link rel="modulepreload" href="js/dev/harness.js">` added to index.html, the flag is true, yet `golden.mjs harness` exits 0 at 549/549. The Section 16 crawl does not follow modulepreload, so the "not statically reachable" row also passes. Static `import` and `<script type="module" src>` regressions are caught: that row FAILs and the flag is true. CODE-PATTERNS.md:230 says the flag "must be `false`", which reads as if the tool enforces it.
+- **suggested_action:** In the next task that may edit golden.mjs, print `harnessPreloaded` and exit 1 when it is true. Until then, reword CODE-PATTERNS.md:230 to say the flag is recorded in the runner JSON but not checked by golden.mjs. Optionally make the crawl treat `rel=modulepreload` links as production.
+- **resolved_by:**
+
+## FIND-SPRINT-019-39
+- **source:** TASK-074 (verifier)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** js/editor.js:1759 (`import('./dev/harness.js').then(...).finally(...)`)
+- **description:** A failed harness import shows nothing in the UI. The only trace is an "Uncaught (in promise)" console error, and the panel never opens. Probes: with harness.js missing (404), `harnessLoading` resets correctly and each later press retries. When js/editor.js throws during its init sequence, the listener is registered, but every import rejects with the init error. js/dev/harness.js statically imports ../editor.js, which is an errored module record. So FIND-SPRINT-019-34 still applies after TASK-074: a broken editor.js init makes the harness unopenable, and the "lastHtml populated means render() ran" diagnostic row cannot be reached. The executor called FIND-34 moot; it is not.
+- **suggested_action:** Add a `.catch` that writes a plain-English error row into #testHarnessBody and shows the panel. To make the harness usable when editor.js init fails, the init failure would have to be caught inside editor.js (for example, try/catch around the init calls that records the error), so the module record does not end up errored.
+- **resolved_by:**
+
+## FIND-SPRINT-019-40
+- **source:** TASK-074 (verifier)
+- **type:** cleanup
+- **severity:** low
+- **status:** open
+- **location:** js/dev/harness.js:2 (editor.js import list); CHANGELOG.md:20
+- **description:** FIND-SPRINT-019-35 is still fully present after TASK-074, now at a new location. `buildNewsletterBlockCard` and `copyTextToClipboard` are still imported from ../editor.js in js/dev/harness.js. They appear only in description strings and as `hooks.copyTextToClipboard` property accesses, so both imports are unused. The TASK-074 executor report said they were dropped; they were not. Only htmlModal, closeHtmlModal and closeLinkReport were dropped, because they moved with the keydown listener. The TASK-073 CHANGELOG line "The three rows that stub them still fail" is also unchanged. Tracked here so FIND-35's stale location (index.html:445) does not hide it.
+- **suggested_action:** Remove the two names from js/dev/harness.js line 2 and reword CHANGELOG.md:20 as FIND-35 suggests, then resolve FIND-35 and this entry together.
+- **resolved_by:**
+
+## FIND-SPRINT-019-41
+- **source:** TASK-074 (verifier)
+- **type:** cleanup
+- **severity:** low
+- **status:** open
+- **location:** ARCHITECTURE.md:10 (Entry Points, `js/templates.js` bullet); CLAUDE.md:22
+- **description:** TASK-074 made two prose statements stale or left them incomplete. (1) ARCHITECTURE.md:10 still says js/templates.js is "statically imported by `index.html`". Since TASK-074, index.html imports nothing directly: its only module script is `src="js/editor.js"`, and templates.js is reached through js/editor.js and the pure modules. (2) CLAUDE.md:22 now says js/ is "loaded from index.html via js/editor.js", but it still does not say that js/editor.js is the application or name js/state.js. FIND-SPRINT-019-33 is therefore only half fixed: the index.html half is done, the js/editor.js and js/state.js half is not. The Section 16 guard checks anchors only, so it cannot catch either one.
+- **suggested_action:** Change ARCHITECTURE.md:10 to "statically imported by `js/editor.js` and the pure modules". In CLAUDE.md:22, name `js/editor.js` (the application and entry module) and `js/state.js` (shared `state` and the harness `hooks`), then resolve FIND-33.
+- **resolved_by:**
+
+## FIND-SPRINT-019-42
+- **source:** TASK-074 (code-reviewer)
+- **type:** cleanup
+- **severity:** low
+- **status:** open
+- **location:** CODE-PATTERNS.md:220 (Doc anchors bullet); CODE-PATTERNS.md:199 (Async fixture section bullet)
+- **description:** TASK-074 edited two CODE-PATTERNS.md bullets, and the edits left their prose harder to read. (1) The Doc anchors bullet now reads "resolves in production source: the static-import closure of `index.html`: `index.html` plus every file statically reachable from it ...", which chains two colons. A few sentences later the same bullet defines production source again ("production source is the static-import closure of `index.html` with HTML comments stripped"). (2) In the Async fixture section bullet, the new sentence about the lazy `import()` was inserted directly before "It renders a SKIPPED row, not a failure, when the fetch fails". "It" now reads as if it refers to the first Ctrl+Shift+T, not to the fixture section.
+- **suggested_action:** In (1), delete "the static-import closure of `index.html`: " from the first sentence. The single definition later in the bullet, which mentions HTML-comment stripping, is enough. In (2), move the lazy-import sentence to the end of the bullet, or change "It renders" to "The section renders".
 - **resolved_by:**
