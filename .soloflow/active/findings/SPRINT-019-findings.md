@@ -1,7 +1,7 @@
 ---
 sprint: SPRINT-019
-pending_count: 16
-last_updated: "2026-11-02T23:59:30.000Z"
+pending_count: 21
+last_updated: "2026-11-02T23:30:00.000Z"
 ---
 # Findings Queue
 
@@ -75,7 +75,7 @@ SPRINT-019 started with missing infra: playwright; tests deferred.
 - **location:** ARCHITECTURE.md:28 (MJML build pipeline bullet)
 - **description:** TASK-067 (4bff26f) changed "the standard layout and both letterhead builders share the CTA button block" to "the standard layout and the letterhead builders share the CTA button block". Earlier in the same bullet, buildTurndownMjml is counted among "all three letterhead-family builders", so "the letterhead builders" can now be read as including turn-down. buildTurndownMjml does not call buildCtaBlock. CODE-PATTERNS.md:27 lists the callers correctly (buildStandardMjml, buildLetterheadMjml, buildLetterheadSMMjml, nlButton). This is a prose ambiguity only and does not affect output.
 - **suggested_action:** Name the callers explicitly: "the standard layout, buildLetterheadMjml and buildLetterheadSMMjml share the CTA button block (turn-down renders no CTA)".
-- **resolved_by:**
+- **resolved_by:** 
 
 ## FIND-SPRINT-019-8
 - **source:** TASK-067 (code-reviewer)
@@ -85,7 +85,7 @@ SPRINT-019 started with missing infra: playwright; tests deferred.
 - **location:** CODE-PATTERNS.md:84 (buildMicrocopyBlock entry); CODE-PATTERNS.md:33 and index.html:4659-4662 (buildLetterheadSignature indentation contract)
 - **description:** Two doc-precision slips in prose TASK-067 touched. (1) The buildMicrocopyBlock "Canonical example" line now says the block is emitted "inside the same `ctaToggle.isOn()` branch". buildCtaBlock is pure and gates on `cta.on`; only readCtaContent() reads `ctaToggle.isOn()`. (2) The buildLetterheadSignature contract says it returns "no trailing newline". That holds only when `tpl.letterhead.signatureLines` is non-empty. With an empty or missing array, the return value ends in `</mj-text>\n` (the newline before the empty `${signatureLines}`), so the caller's newline produces a blank line. This matches the pre-extraction bytes, and every current letterhead-family entry has signature lines, so output is unaffected. But a future caller trusting the contract would get a blank line.
 - **suggested_action:** (1) Replace "inside the same `ctaToggle.isOn()` branch" with "only when `cta.on` is true (buildCtaBlock returns '' otherwise)". (2) Either qualify the contract ("no trailing newline when signature lines exist; with none, it ends in a newline") or, in a change allowed to alter output, join with `[sig, ...signatureLines].join('\n')` so the contract always holds.
-- **resolved_by:**
+- **resolved_by:** 
 
 ## FIND-SPRINT-019-9
 - **source:** TASK-068 (verifier)
@@ -95,7 +95,7 @@ SPRINT-019 started with missing infra: playwright; tests deferred.
 - **location:** CHANGELOG.md:9 (2026-11-02 newsletter helpers entry)
 - **description:** The entry says `nlStr` / `nlLink` "replace 17 copies of the trim expression". Counting expressions rather than lines, the pre-task file had 19 `?? '').trim()` occurrences (the stat-strip map line holds two); minus classifyPartnerHref that is 18 in the newsletter region, matching the plan's "replace 18 copies". Prose-only miscount; no code impact.
 - **suggested_action:** Change "17 copies" to "18 copies" in the next commit that touches CHANGELOG.md.
-- **resolved_by:**
+- **resolved_by:** 
 
 ## FIND-SPRINT-019-10
 - **source:** TASK-068 (code-reviewer)
@@ -105,7 +105,7 @@ SPRINT-019 started with missing infra: playwright; tests deferred.
 - **location:** index.html — grep `function newsletterWarnings` (the three `content.blocks.filter/some` callbacks)
 - **description:** `newsletterWarnings` now calls `nlResolveBlock(b)` separately in each of its three passes (empty count, image count, hasSocial), so every block's `defaults()` merge and `nlBlockIsEmpty` check runs three times per warning refresh. Same cost as before the refactor (it was three inline merges), so not a regression, but the helper makes a single pass trivial. The hasSocial guard also carries a redundant `b &&` (a non-null `r` already implies `b`).
 - **suggested_action:** Resolve once at the top: `const resolved = content.blocks.map(b => ({ b, r: nlResolveBlock(b) })).filter(x => x.r);` then derive `k` from `x.r.empty`, `m` from `!x.r.empty && x.r.def.imageUrls && ...`, and `hasSocial` from `x.b.type === 'socialRow' && !x.r.empty`. Output-neutral; golden warn.txt covers it.
-- **resolved_by:**
+- **resolved_by:** 
 
 ## FIND-SPRINT-019-11
 - **source:** TASK-069 (verifier)
@@ -115,7 +115,7 @@ SPRINT-019 started with missing infra: playwright; tests deferred.
 - **location:** index.html — grep `// Partner-mode copy: exports exactly lastHtml`
 - **description:** The comment `// Partner-mode copy: exports exactly lastHtml (the partner output), no template validation.` described `runPartnerCopyAction`. When `validatePartnerCopy` was extracted it stayed above the new function's own comment block. It now sits on top of `validatePartnerCopy` (which exports nothing), and `runPartnerCopyAction` has no comment.
 - **suggested_action:** Move that line down so it sits directly above `async function runPartnerCopyAction()`.
-- **resolved_by:**
+- **resolved_by:** 
 
 ## FIND-SPRINT-019-12
 - **source:** TASK-069 (verifier)
@@ -125,7 +125,7 @@ SPRINT-019 started with missing infra: playwright; tests deferred.
 - **location:** CODE-PATTERNS.md — `findElementRange` "Use it for" bullet
 - **description:** The companions list reads "...comment ranges with a `conditional` flag for Outlook `[if` comments) `pnElementInnerRange` (...)". The comma between the `findHtmlCommentRanges` item and the new `pnElementInnerRange` item is missing.
 - **suggested_action:** Insert ", " after "`[if` comments)".
-- **resolved_by:**
+- **resolved_by:** 
 
 ## FIND-SPRINT-019-13
 - **source:** TASK-069 (verifier)
@@ -135,7 +135,7 @@ SPRINT-019 started with missing infra: playwright; tests deferred.
 - **location:** index.html — grep `function isMailchimpArtifactHref`; grep `function openLinkReport`
 - **description:** Some of the duplication from FIND-SPRINT-014-20 and FIND-SPRINT-014-18 is still there after TASK-069. (a) `pnHrefHost` unified the URL host parsing, but `isMailchimpArtifactHref` still inlines `host === h || host.endsWith('.' + h)` instead of calling `pnHostMatches(host, MAILCHIMP_ARTIFACT_HOSTS)`. FIND-014-20's "two copies of the host-allowlist logic" therefore still applies to the suffix match. (b) The report-gated copy still runs the full partner pipeline twice: `render()` runs in `openLinkReport` and again in `runPartnerCopyAction`. Plan step 7 kept this on purpose. (c) FIND-014-26's footer-builder global read and the asymmetric `parts` contract were also kept on purpose.
 - **suggested_action:** For (a), replace the inline `.some(...)` with `pnHostMatches(host, MAILCHIMP_ARTIFACT_HOSTS)`. This is output-neutral and the golden partner case covers it. When updating SPRINT-014-findings, mark 014-18, 014-20 and 014-26 as partially resolved, not fully resolved.
-- **resolved_by:**
+- **resolved_by:** 
 
 ## FIND-SPRINT-019-14
 - **source:** TASK-069 (verifier)
@@ -145,7 +145,7 @@ SPRINT-019 started with missing infra: playwright; tests deferred.
 - **location:** scripts/golden/golden.mjs:17-18 (`REPO`, `SNAP` derive from the script's own directory)
 - **description:** `node scripts/golden/golden.mjs check --root <copy>` serves the copy, but it still writes captured snapshots into the repo's `scripts/golden/snapshots` and runs `git status` against the repo. A mutation probe run from a scratch copy therefore overwrites the real snapshots. During verification the repo's partner snapshots were overwritten and had to be restored with `git checkout -- scripts/golden/snapshots`. Separately, `harness --root <copy>` never settles ("did not settle within 60s") unless the copy also contains the root *.md docs, because the doc-anchor rows fetch them. Neither behavior is documented.
 - **suggested_action:** Document both points in CODE-PATTERNS.md (golden section): to probe from a copy, run the copy's own `scripts/golden/golden.mjs` and include the *.md files. Alternatively, make SNAP and the git cwd follow `--root`.
-- **resolved_by:**
+- **resolved_by:** 
 
 ## FIND-SPRINT-019-15
 - **source:** TASK-069 (code-reviewer)
@@ -155,7 +155,7 @@ SPRINT-019 started with missing infra: playwright; tests deferred.
 - **location:** index.html:2629-2634 (`const PARTNER_MARKER_RE` between the `injectPartnerHeader(html, headerHtml) -> { html, error }` doc comment and the function)
 - **description:** TASK-069 hoisted `PARTNER_MARKER_RE` to a module const but placed it between `injectPartnerHeader`'s five-line doc comment and the function declaration, so the comment now reads as describing the regex. The const is also used by `pnExpandRemovalRange`, which makes this spot misleading for a shared constant. No output effect.
 - **suggested_action:** Move the const above the doc comment (or next to `PN_TAG_SRC` / the other `pn*` partner constants) and give it a one-line comment saying it is intentionally non-global so `.test` stays stateless.
-- **resolved_by:**
+- **resolved_by:** 
 
 ## FIND-SPRINT-019-16
 - **source:** TASK-070 (verifier)
@@ -165,7 +165,7 @@ SPRINT-019 started with missing infra: playwright; tests deferred.
 - **location:** index.html:3213-3216 (`function findNearestHeading`)
 - **description:** `findNearestHeading(html, offset)` is dead production code. Its only other occurrence in the repo (index.html, scripts/, *.md; the EmailBuilder-Mac snapshot aside) is its own one-line doc comment directly above it; `rewritePartnerLinks` calls `pnCollectHeadings` once and then `pnNearestHeadingIn` directly. TASK-070's dead-code scan counted every textual occurrence (rule: remove only at count 1), so the comment kept it alive at count 2. The plan anticipated this as a safe miss, but the CHANGELOG line "The scan found no other unreferenced top-level binding" overstates it. A comment-stripped re-scan of all 351 column-0 bindings above the harness banner found no other binding with zero code references.
 - **suggested_action:** Remove `findNearestHeading` and its doc comment in TASK-071 or a later code-health pass (no harness row or doc anchor names it). Future dead-code scans should strip `//` comments before counting, and should split lines on CRLF so a `//.*$` strip matches.
-- **resolved_by:**
+- **resolved_by:** 
 
 ## FIND-SPRINT-019-17
 - **source:** TASK-070 (code-reviewer)
@@ -175,7 +175,7 @@ SPRINT-019 started with missing infra: playwright; tests deferred.
 - **location:** CODE-PATTERNS.md:129-130 (`### createRichEditor`, "Use it for" and "Canonical example" bullets)
 - **description:** TASK-070 added to the "Use it for" bullet that later programmatic reseeds call `setRichEditorHtml` with the default `'api'` so `text-change` re-renders. The "Canonical example" bullet directly below already said the same thing ("Seed such an editor programmatically with `setRichEditorHtml(q, html)` ... with source `'api'` so `text-change` re-renders"), so the entry now states the reseed contract twice. The new sentence "this is the single place it runs" is true for production code only; the harness still inlines `q.setContents(q.clipboard.convert(...), 'silent')` at about eight sites (by design, see FIND-SPRINT-018-5).
 - **suggested_action:** Drop the reseed sentence from one of the two bullets, and qualify "single place it runs" as "single production call site".
-- **resolved_by:**
+- **resolved_by:** 
 
 ## FIND-SPRINT-019-18
 - **source:** TASK-070 (code-reviewer)
@@ -185,4 +185,54 @@ SPRINT-019 started with missing infra: playwright; tests deferred.
 - **location:** index.html:7606-7620 (`async function runCopyAction`)
 - **description:** `runCopyAction` reads `templates[els.template.value]` five times: `newsletter`, `turndown`, the new `layout`, `referral`, and the `referralSectionsShown(...)` call. `render()` hoists the same lookup into `const tpl`. `newsletter` is also now just `layout.bodyAboveSegHidden` (the flag is true only for the newsletter layout), so the function mixes two sources for layout applicability.
 - **suggested_action:** Hoist `const tpl = templates[els.template.value];` at the top of `runCopyAction` and pass `tpl` to every predicate call. Optionally drop the `newsletter` local in favor of `layout.bodyAboveSegHidden`. Good fit for the Pass 2 module split.
-- **resolved_by:**
+- **resolved_by:** 
+
+## FIND-SPRINT-019-19
+- **source:** TASK-071 (executor)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** index.html:3644
+- **description:** Five marketer-facing #warn strings end with "in index.html." (newsletterWarnings x2 at ~3644/3662, render() x3 at ~4842/4845/4849). Brand configs now live in js/templates.js, so they point at the wrong file. Left unchanged in TASK-071 (zero behavior change).
+- **suggested_action:** Reword to "in js/templates.js" in a task that is allowed to change marketer-facing strings, and re-capture goldens if any snapshot embeds them.
+- **resolved_by:** 
+
+## FIND-SPRINT-019-20
+- **source:** TASK-071 (verifier)
+- **type:** bug
+- **severity:** medium
+- **status:** open
+- **location:** README.md:22 ("Double-clicking `index.html` directly may work in some browsers"); index.html:445 (`import ... from './js/templates.js'`)
+- **description:** Opening the app via file:// worked in Edge before TASK-071 and is broken after it. The verifier ran headless Edge `--dump-dom` against `file:///.../index.html`. At base 34b3579 the template select was populated and the preview had a srcdoc. At HEAD there was no preview srcdoc: Chromium blocks the `./js/templates.js` module fetch from a file:// (null-origin) page, so the whole main module never runs. The page shows the styled form with no brands, no preview and no error message. The documented launch paths (Email Builder.bat, python http.server, npx serve, the Mac .command) all serve over http://, so they are not affected. But the README sentence saying file:// "may work in some browsers" is now false for Chromium, and it stays that way until TASK-075 rewrites it. Nothing on the page tells a user who double-clicks index.html why it is blank.
+- **suggested_action:** In TASK-075, besides the README rewrite it already plans, think about adding a tiny classic (non-module) inline script that shows a visible "serve over http:// — double-click Email Builder.bat" banner when `location.protocol === 'file:'`. Until then, avoid telling users to double-click index.html.
+- **resolved_by:** 
+
+## FIND-SPRINT-019-21
+- **source:** TASK-071 (verifier)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** scripts/golden/runner.js:163 (harness settle heuristic); index.html — grep `Discover production sources by static-import crawl`
+- **description:** When the Section 16 static-import crawl fails, it renders a single FAIL row labelled "Discover production sources by static-import crawl" and returns. The verifier tested this with a probe copy whose index.html links a missing `css/missing.css`. The headless runner only treats the harness as settled once some row label contains ' -> ' or a badge starts with SKIPPED. This failure row has neither, so `golden.mjs harness` waits 60s and prints "Harness did not settle within 60s (rows: 445)" instead of `FAIL: Discover production sources ...`. It still exits 1, so the gate does fail, but the message sends the operator in the wrong direction. Separately, `enqueue` silently drops any specifier that resolves outside the page folder (e.g. `../x.js`) instead of failing, and the crawl row's `productionPaths.includes('index.html')` check is always true because index.html is seeded into the list.
+- **suggested_action:** Either put ' -> ' plus the failing URL in the crawl-failure row label (e.g. "Discover production sources -> css/missing.css HTTP 404"), or extend the runner's settle condition. Make an out-of-folder specifier throw like a 404 instead of being skipped.
+- **resolved_by:** 
+
+## FIND-SPRINT-019-22
+- **source:** TASK-071 (verifier)
+- **type:** anti-pattern
+- **severity:** low
+- **status:** open
+- **location:** commit 5808f9b (extract inline stylesheet to css/styles.css)
+- **description:** Plan step 8 asked for one commit. The executor split the work into two. The intermediate commit 5808f9b moves the CSS out of index.html but changes neither the Section 16 guard (which still reads only index.html) nor the docs. At that commit the CODE-PATTERNS `.seg-body` anchor resolves only inside the harness body, so the harness is red there. The verifier did not run 5808f9b directly; this is inferred from a probe with the CSS link removed, which failed that exact row: "CODE-PATTERNS.md -> .seg-body [found only: 3 inside the harness body]". The docs (e.g. the `.seg-body` location "index.html CSS") are also stale at that commit, against the CLAUDE.md docs-in-the-same-commit rule. The final tree is correct. Only bisectability and per-commit doc accuracy are affected.
+- **suggested_action:** For extraction tasks whose guard or docs depend on the moved content, keep the move, the guard change and the doc update in one commit (or order the commits so the guard lands first). Executor guidance could state this explicitly.
+- **resolved_by:** 
+
+## FIND-SPRINT-019-23
+- **source:** TASK-071 (code-reviewer)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** index.html — grep `const prodSrc = stripHtmlComments(outsideAll)`; CODE-PATTERNS.md:198 ("Gotcha: no literal comment delimiters in script source")
+- **description:** Section 16 strips HTML comments from the concatenation of every crawled file (`stripHtmlComments([...productionFiles.values()].join('\n'))`), not from each file separately. An unpaired HTML comment opener in one module (for example in an MJML string literal) would pair with the next closer in a later file and silently delete everything between them, across file boundaries. Anchors in the deleted span would then FAIL with the wrong hint, or a "Split proven" row could pass when it should not. No current file triggers this: js/templates.js has no delimiters. The CODE-PATTERNS gotcha that forbids literal delimiters still says "in the module script", so an author writing a new js/ module may not see that it applies to them too. The crawl also never scans `.css` files for `@import`, so a stylesheet imported that way would drop out of production source without any error. There are none today.
+- **suggested_action:** Build prodSrc per file: `const prodSrc = [...productionFiles.values()].map(stripHtmlComments).join('\n');`. The commentCount arithmetic (outsideAll minus prodSrc) still holds. Reword the CODE-PATTERNS gotcha to "in index.html's module script or any js/ module". Optionally scan `.css` files for `@import url(...)` / `@import '...'`, or note that `@import` is not followed in the Section 16 comment and the Documentation Conventions bullet.
+- **resolved_by:** 
