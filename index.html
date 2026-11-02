@@ -3714,14 +3714,15 @@ function createRichEditor(host, opts = {}) {
   });
   if (opts.labelledBy) q.root.setAttribute('aria-labelledby', opts.labelledBy);
   q.getModule('toolbar').addHandler('link', () => openLinkModal(q));
-  q.setContents(q.clipboard.convert({ html: String(opts.html || '') }), 'silent');
+  setRichEditorHtml(q, opts.html, 'silent');
   return q;
 }
 
 // Sanitizing mount path for programmatic seeding (Quill's clipboard converter drops
-// anything outside the editor's formats). Source 'api' so text-change re-renders.
-function setRichEditorHtml(q, html) {
-  q.setContents(q.clipboard.convert({ html: String(html || '') }), 'api');
+// anything outside the editor's formats). `source` defaults to 'api' so text-change
+// re-renders; createRichEditor's initial mount passes 'silent' (no re-render).
+function setRichEditorHtml(q, html, source = 'api') {
+  q.setContents(q.clipboard.convert({ html: String(html || '') }), source);
 }
 
 const turndownScopeQuill = createRichEditor(document.getElementById('scopeEditorWrap'), {
@@ -5880,16 +5881,17 @@ function buildTestDataContext(data) {
 // produces a second hit and therefore a decline to 'Template', not a wrong
 // field attribution.
 //
-// Quill entries' text() concatenates root.innerHTML (the token as it sits in
-// the editor's HTML, e.g. quote characters may be entity-escaped) with
-// getText() (the plain-text form) so either representation of the needle can
-// match.
+// Quill entries' text() uses quillSearchText: root.innerHTML (the token as it
+// sits in the editor's HTML, e.g. quote characters may be entity-escaped)
+// concatenated with getText() (the plain-text form) so either representation
+// of the needle can match.
+function quillSearchText(quill) { return [quill.root.innerHTML, quill.getText()].join('\n'); }
 const TEMPLATE_ERROR_SOURCES = [
   { label: 'Preheader', text: () => els.preheader.value },
-  { label: 'CTA microcopy', text: () => ctaMicrocopyQuill.root.innerHTML + '\n' + ctaMicrocopyQuill.getText() },
+  { label: 'CTA microcopy', text: () => quillSearchText(ctaMicrocopyQuill) },
   { label: 'CTA destination', text: () => els.ctaDestination.value },
-  { label: 'Body copy (above CTA)', text: () => bodyAboveQuill.root.innerHTML + '\n' + bodyAboveQuill.getText() },
-  { label: 'Body copy (below CTA)', text: () => bodyBelowQuill.root.innerHTML + '\n' + bodyBelowQuill.getText() },
+  { label: 'Body copy (above CTA)', text: () => quillSearchText(bodyAboveQuill) },
+  { label: 'Body copy (below CTA)', text: () => quillSearchText(bodyBelowQuill) },
 ];
 
 // Best-effort attribution of a raw Handlebars error message to the field the
@@ -6710,6 +6712,7 @@ function render() {
   const mjml = buildMjml();
   try {
     const tpl = templates[els.template.value];
+    const layout = templateFormLayout(tpl, calloutEnabled, stepsEnabled);
     const result = mjml2html(mjml, { validationLevel: 'soft' });
     lastHtml = result.html;
     // Preview gets test-data substitution; lastHtml stays pure for Copy HTML / modal.
@@ -6754,8 +6757,8 @@ function render() {
     }
     if (templateError) warnings.unshift(templateError);
     if (darkModeError) warnings.push(darkModeError);
-    if (promoJsonError && !isTurndownLayout(tpl)) warnings.push(promoJsonError);
-    if (promoToggle.isOn() && !isTurndownLayout(tpl)) {
+    if (promoJsonError && !layout.promoSegHidden) warnings.push(promoJsonError);
+    if (promoToggle.isOn() && !layout.promoSegHidden) {
       const promoUrlVal = els.promoUrl.value.trim();
       if (promoUrlVal && isHttpsUrl(promoUrlVal) && !promoUrlVal.includes('utm_')) {
         warnings.push('Promo card URL has no UTM params — Gmail does not click-track it, so add utm_source/utm_medium for attribution.');
@@ -7603,6 +7606,7 @@ async function runCopyAction() {
   if (partnerMode) return runPartnerCopyAction();
   const newsletter = isNewsletterLayout(templates[els.template.value]);
   const turndown = isTurndownLayout(templates[els.template.value]);
+  const layout = templateFormLayout(templates[els.template.value], calloutEnabled, stepsEnabled);
   const missing = [];
   if (!newsletter && !hasRichContent(bodyAboveQuill)) {
     missing.push(turndown ? 'opening copy' : 'body copy');
@@ -7635,7 +7639,7 @@ async function runCopyAction() {
     }
   }
 
-  const ctaOn = !referral && !newsletter && !turndown && ctaToggle.isOn();
+  const ctaOn = !layout.ctaSegHidden && ctaToggle.isOn();
   let phoneFormatError = false;
   if (ctaOn) {
     if (!els.ctaText.value.trim()) {
@@ -7657,7 +7661,7 @@ async function runCopyAction() {
 
   let promoFormatError = false;
   let promoFormatMessage = '';
-  if (promoToggle.isOn() && !turndown) {
+  if (promoToggle.isOn() && !layout.promoSegHidden) {
     const promoResult = validatePromoFields({
       headline: els.promoHeadline.value,
       imageUrl: els.promoImageUrl.value,
@@ -10651,7 +10655,7 @@ function renderTestHarness() {
     },
   ]);
 
-  // --- Section 20c-2: Turn-down form (TASK-063) ---
+  // --- Section 20c4: Turn-down form (TASK-063) ---
   harnessSection(body, 'Turn-down form — templateFormLayout, scope editor and seeding');
   renderPredicateFixtures(body, [
     {
@@ -10780,7 +10784,7 @@ function renderTestHarness() {
     },
   ]);
 
-  // --- Section 20c-3: Turn-down recipient toggle (TASK-064) ---
+  // --- Section 20c5: Turn-down recipient toggle (TASK-064) ---
   harnessSection(body, 'Turn-down recipient toggle (A / B)');
   renderPredicateFixtures(body, [
     {
