@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-11-02 — Refactor: partner pipeline dedupe
+
+### Changed
+- No output change: the golden check is clean for all 87 cases (including the Sweet James fixture's compiled HTML, preview, warnings and link report) and the Ctrl+Shift+T harness is green (total 534, pass 534, fail 0, skip 0; the extra row is the new `function compilePartnerFragment` doc anchor).
+- `compilePartnerFragment` is the one compile-and-cache path for the partner header and footer; `getPartnerHeaderHtml` / `getPartnerFooterHtml` are one-statement wrappers and the two cache variables are gone. `wrapPartnerMjml` holds the MJML shell both builders shared.
+- The partner marker regex is declared once as `PARTNER_MARKER_RE`.
+- `pnElementInnerRange` replaces the twice-written td inner-range slicing (removal-range expansion and the disclaimer carry); `pnHrefHost` replaces the two URL host parsers in `isMailchimpArtifactHref` and `classifyPartnerHref`.
+- `lintPartnerSource` computes the link path once and applies the issue-date default itself; `buildPartnerNewsletter` passes `opts.issue` straight through.
+- `validatePartnerCopy` is the one partner-mode copy gate used by `openLinkReport` and `runPartnerCopyAction`.
+- The Escape-chain comment now names `linkReportModal` among the overlays the harness never stacks with.
+- CODE-PATTERNS.md and ARCHITECTURE.md describe the new helpers.
+
 ## 2026-11-02 — Refactor: newsletter helpers and reading order
 
 ### Changed

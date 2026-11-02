@@ -2557,14 +2557,21 @@ function partnerSentenceHtml(sentence, name) {
   return s.slice(0, i) + '<strong>' + n + '</strong>' + s.slice(i + n.length);
 }
 
-function buildPartnerHeaderMjml(tpl, sentence, width) {
-  const c = tpl.referral.colors;
+// Pure. The MJML shell shared by the partner header and footer documents.
+function wrapPartnerMjml(width, sectionsMjml) {
   return `<mjml>
   <mj-head>
     <mj-attributes><mj-all font-family="${REFERRAL_SANS}" /></mj-attributes>
   </mj-head>
   <mj-body width="${width}px" background-color="${SWEET_JAMES_PARTNER.gutterColor}">
-    <mj-section css-class="kp-partner-header" padding="24px 40px 8px 40px" background-color="#ffffff">
+${sectionsMjml}
+  </mj-body>
+</mjml>`;
+}
+
+function buildPartnerHeaderMjml(tpl, sentence, width) {
+  const c = tpl.referral.colors;
+  return wrapPartnerMjml(width, `    <mj-section css-class="kp-partner-header" padding="24px 40px 8px 40px" background-color="#ffffff">
       <mj-column>
         ${buildReferralHeaderTable(tpl, PARTNER_HEADER_LABEL_STYLE)}
       </mj-column>
@@ -2577,9 +2584,7 @@ function buildPartnerHeaderMjml(tpl, sentence, width) {
           </tr>
         </mj-table>
       </mj-column>
-    </mj-section>
-  </mj-body>
-</mjml>`;
+    </mj-section>`);
 }
 
 // Pure. Inner content of the first <body ...>...</body>, or '' when there is
@@ -2595,25 +2600,30 @@ function extractMjmlBodyFragment(html) {
   return s.slice(start, close);
 }
 
-// The header never changes within a page load, so it is compiled once and
-// cached. render() must not call mjml2html per keystroke in partner mode.
-let partnerHeaderCache = null;
-function getPartnerHeaderHtml() {
-  if (partnerHeaderCache) return partnerHeaderCache;
+// The partner header and footer never change within a page load, so each is
+// compiled once and cached by key. render() must not call mjml2html per
+// keystroke in partner mode. Returns { html, error }; isOk(html) decides
+// whether the compiled fragment is usable. The MJML exception text is never
+// surfaced.
+const partnerFragmentCache = {};
+function compilePartnerFragment(key, buildMjmlFn, isOk, errorCode) {
+  if (partnerFragmentCache[key]) return partnerFragmentCache[key];
+  let result;
   try {
-    const out = mjml2html(
-      buildPartnerHeaderMjml(templates[SWEET_JAMES_PARTNER.headerTemplateKey], SWEET_JAMES_PARTNER.headerSentence, SWEET_JAMES_PARTNER.contentWidth),
-      { validationLevel: 'soft' }
-    );
+    const out = mjml2html(buildMjmlFn(), { validationLevel: 'soft' });
     const html = extractMjmlBodyFragment(out.html);
-    partnerHeaderCache = html
-      ? { html, error: '' }
-      : { html: '', error: humanizePartnerError('header-compile-failed') };
+    result = isOk(html) ? { html, error: '' } : { html: '', error: humanizePartnerError(errorCode) };
   } catch (e) {
-    // Never surface the MJML exception text.
-    partnerHeaderCache = { html: '', error: humanizePartnerError('header-compile-failed') };
+    result = { html: '', error: humanizePartnerError(errorCode) };
   }
-  return partnerHeaderCache;
+  partnerFragmentCache[key] = result;
+  return result;
+}
+
+function getPartnerHeaderHtml() {
+  return compilePartnerFragment('header',
+    () => buildPartnerHeaderMjml(templates[SWEET_JAMES_PARTNER.headerTemplateKey], SWEET_JAMES_PARTNER.headerSentence, SWEET_JAMES_PARTNER.contentWidth),
+    html => !!html, 'header-compile-failed');
 }
 
 // injectPartnerHeader(html, headerHtml) -> { html, error }
@@ -2621,9 +2631,10 @@ function getPartnerHeaderHtml() {
 // In Mailchimp exports that is the outer layout wrapper, and the hidden
 // preheader divs precede it, so the header lands after the preheader. Slice
 // concatenation only (no .replace): headerHtml may contain $ sequences.
+const PARTNER_MARKER_RE = /\bkp-partner-(header|footer)\b/;
 function injectPartnerHeader(html, headerHtml) {
   const s = String(html ?? '');
-  if (/\bkp-partner-(header|footer)\b/.test(s)) return { html: s, error: humanizePartnerError('already-processed') };
+  if (PARTNER_MARKER_RE.test(s)) return { html: s, error: humanizePartnerError('already-processed') };
   const bodyOpen = /<body\b[^>]*>/i.exec(s);
   if (!bodyOpen) return { html: s, error: humanizePartnerError('not-a-document') };
   const centerRe = /<center\b/gi;
@@ -2787,14 +2798,22 @@ function findPartnerHrefs(html, comments) {
   return out;
 }
 
+// Pure. Lowercase hostname of an href value ('&amp;' decoded, trimmed), or ''
+// when it does not parse as a URL, or, with httpOnly, is not http(s).
+function pnHrefHost(value, { httpOnly = false } = {}) {
+  try {
+    const u = new URL(String(value).split('&amp;').join('&').trim());
+    if (httpOnly && u.protocol !== 'http:' && u.protocol !== 'https:') return '';
+    return u.hostname.toLowerCase();
+  } catch (e) {
+    return '';
+  }
+}
+
 const MAILCHIMP_ARTIFACT_HOSTS = ['campaign-archive.com', 'forward-to-friend.com', 'list-manage.com'];
 function isMailchimpArtifactHref(value) {
-  let host;
-  try {
-    host = new URL(String(value).split('&amp;').join('&').trim()).hostname.toLowerCase();
-  } catch (e) {
-    return false;
-  }
+  const host = pnHrefHost(value);
+  if (!host) return false;
   return MAILCHIMP_ARTIFACT_HOSTS.some(h => host === h || host.endsWith('.' + h));
 }
 
@@ -2840,6 +2859,15 @@ function pnPartialCommentOverlap(start, end, comments) {
   });
 }
 
+// Inner content range of a td/th element range `el`: just past its open tag to
+// the start of its close tag.
+function pnElementInnerRange(s, el) {
+  const open = new RegExp(PN_TAG_SRC, 'y');
+  open.lastIndex = el.start;
+  const m = open.exec(s);
+  return { start: el.start + m[0].length, end: s.lastIndexOf('<', el.end - 1) };
+}
+
 // Climbs from a removed element outward through wrappers that would be left
 // visually empty, never into <body>, <center>, the KP header or a wrapper whose
 // conditional comments would be left unpaired. Returns the final range; a
@@ -2852,16 +2880,14 @@ function pnExpandRemovalRange(s, range, comments) {
     if (!enc || !REMOVABLE_WRAPPER_TAGS.has(enc.tag)) break;
     const outside = s.slice(enc.start, cur.start) + s.slice(cur.end, enc.end);
     if (!pnIsVisuallyEmpty(outside)) break;
-    if (/\bkp-partner-(header|footer)\b/.test(s.slice(enc.start, enc.end))) break;
+    if (PARTNER_MARKER_RE.test(s.slice(enc.start, enc.end))) break;
     if (pnPartialCommentOverlap(enc.start, enc.end, comments)) break;
     if (!pnConditionalsBalanced(s, enc.start, enc.end, comments)) break;
     cur = enc;
   }
   if (cur.tag === 'td' || cur.tag === 'th') {
-    const open = new RegExp(PN_TAG_SRC, 'y');
-    open.lastIndex = cur.start;
-    const m = open.exec(s);
-    return { start: cur.start + m[0].length, end: s.lastIndexOf('<', cur.end - 1), tag: cur.tag, cell: true };
+    const inner = pnElementInnerRange(s, cur);
+    return { start: inner.start, end: inner.end, tag: cur.tag, cell: true };
   }
   return { start: cur.start, end: cur.end, tag: cur.tag, cell: false };
 }
@@ -2903,40 +2929,20 @@ function removeMailchimpArtifacts(html) {
 // swapPartnerFooter) so MJML never touches the partner's disclaimer text.
 const PARTNER_DISCLAIMER_SLOT = 'EB_SJ_DISCLAIMER_SLOT';
 function buildPartnerFooterMjml(tpl, width) {
-  return `<mjml>
-  <mj-head>
-    <mj-attributes><mj-all font-family="${REFERRAL_SANS}" /></mj-attributes>
-  </mj-head>
-  <mj-body width="${width}px" background-color="${SWEET_JAMES_PARTNER.gutterColor}">
-    <mj-section css-class="kp-partner-footer" padding="24px 40px 32px 40px" background-color="#ffffff">
+  return wrapPartnerMjml(width, `    <mj-section css-class="kp-partner-footer" padding="24px 40px 32px 40px" background-color="#ffffff">
       <mj-column>
         <mj-text padding="0 0 12px 0" font-size="13px" line-height="1.6" color="${tpl.referral.colors.muted}">${SWEET_JAMES_PARTNER.footerLinesHtml}</mj-text>
         <mj-text padding="0" font-size="12px" line-height="1.6" color="${tpl.referral.colors.muted}">${PARTNER_DISCLAIMER_SLOT}</mj-text>
         <mj-text padding="12px 0 0 0" font-size="12px" color="#6b6b6b">${DEFAULT_UNSUBSCRIBE}</mj-text>
       </mj-column>
-    </mj-section>
-  </mj-body>
-</mjml>`;
+    </mj-section>`);
 }
 
-// Compiled once and cached, like the header.
-let partnerFooterCache = null;
+// Compiled once and cached through compilePartnerFragment, like the header.
 function getPartnerFooterHtml() {
-  if (partnerFooterCache) return partnerFooterCache;
-  try {
-    const out = mjml2html(
-      buildPartnerFooterMjml(templates[SWEET_JAMES_PARTNER.headerTemplateKey], SWEET_JAMES_PARTNER.contentWidth),
-      { validationLevel: 'soft' }
-    );
-    const html = extractMjmlBodyFragment(out.html);
-    partnerFooterCache = html.includes(PARTNER_DISCLAIMER_SLOT)
-      ? { html, error: '' }
-      : { html: '', error: humanizePartnerError('footer-compile-failed') };
-  } catch (e) {
-    // Never surface the MJML exception text.
-    partnerFooterCache = { html: '', error: humanizePartnerError('footer-compile-failed') };
-  }
-  return partnerFooterCache;
+  return compilePartnerFragment('footer',
+    () => buildPartnerFooterMjml(templates[SWEET_JAMES_PARTNER.headerTemplateKey], SWEET_JAMES_PARTNER.contentWidth),
+    html => html.includes(PARTNER_DISCLAIMER_SLOT), 'footer-compile-failed');
 }
 
 // Elements (outside comments) whose class list includes mceFooterSection,
@@ -3056,10 +3062,9 @@ function swapPartnerFooter(html, footerHtml) {
       let a = el.start;
       let b = el.end;
       if (el.tag === 'td') {
-        const open = new RegExp(PN_TAG_SRC, 'y');
-        open.lastIndex = el.start;
-        a = el.start + open.exec(s0)[0].length;
-        b = s0.lastIndexOf('<', el.end - 1);
+        const inner = pnElementInnerRange(s0, el);
+        a = inner.start;
+        b = inner.end;
       }
       return s0.slice(Math.max(a, holder.start), Math.min(b, holder.end));
     }).join('');
@@ -3127,14 +3132,8 @@ function classifyPartnerHref(value) {
   if (v.startsWith('#')) return 'skipped: anchor';
   if (/^tel:/i.test(v)) return 'skipped: phone';
   if (/^mailto:/i.test(v)) return 'skipped: mailto';
-  let host;
-  try {
-    const u = new URL(v.split('&amp;').join('&'));
-    if (u.protocol !== 'http:' && u.protocol !== 'https:') return 'skipped: unreadable URL';
-    host = u.hostname.toLowerCase();
-  } catch (e) {
-    return 'skipped: unreadable URL';
-  }
+  const host = pnHrefHost(v, { httpOnly: true });
+  if (!host) return 'skipped: unreadable URL';
   if (pnHostMatches(host, SWEET_JAMES_PARTNER.domains)) return 'rewrite';
   if (pnHostMatches(host, PARTNER_SOCIAL_DOMAINS)) return 'skipped: social';
   return 'skipped: third-party';
@@ -3356,11 +3355,10 @@ function lintPartnerSource(sourceHtml, outputHtml, issue) {
     const v = h.value.trim();
     const host = hostOf(v);
     if (!host) continue;
-    if (host === 'tiktok.com' || host === 'www.tiktok.com') {
-      const rest = v.replace(/^https?:\/\/[^\/?#]*/i, '').split(/[?#]/)[0];
-      if (rest === '' || rest === '/') add('generic-tiktok', 'the TikTok link goes to tiktok.com\u2019s home page, not Sweet James\u2019s profile.', v, baseOf(v));
-    }
     const path = v.replace(/^https?:\/\/[^\/?#]*/i, '').split(/[?#]/)[0];
+    if (host === 'tiktok.com' || host === 'www.tiktok.com') {
+      if (path === '' || path === '/') add('generic-tiktok', 'the TikTok link goes to tiktok.com\u2019s home page, not Sweet James\u2019s profile.', v, baseOf(v));
+    }
     if (path.includes('//')) add('double-slash', 'a link has a double slash in its address (' + v + '), which may break on Sweet James\u2019s site.', v, baseOf(v));
     if (pnHostMatches(host, SWEET_JAMES_PARTNER.domains)) {
       const camp = pnQueryParam(v, 'utm_campaign');
@@ -3433,7 +3431,7 @@ function buildPartnerNewsletter(source, parts = defaultPartnerParts(), opts = {}
   const mergeNotice = partnerMergeTagNotice(tagged.html);
   if (mergeNotice) result.notices.push(mergeNotice);
   result.html = tagged.html;
-  result.lint = lintPartnerSource(un.html, tagged.html, opts.issue || partnerIssueDate('', new Date()));
+  result.lint = lintPartnerSource(un.html, tagged.html, opts.issue);
   return result;
 }
 
@@ -12705,17 +12703,24 @@ async function copyTextToClipboard(text) {
 }
 
 // Partner-mode copy: exports exactly lastHtml (the partner output), no template validation.
-async function runPartnerCopyAction() {
+// Shared copy gate for partner mode: true when the source is non-empty and the
+// render produced output plus a partner result (lastPartnerResult is assigned
+// before lastHtml, so a non-empty lastHtml implies it is set).
+function validatePartnerCopy() {
   if (!els.partnerSource.value.trim()) {
     markInvalid(els.partnerSource);
     showCopyError('Paste or upload the partner newsletter');
-    return 'validation-failed';
+    return false;
   }
   render();
-  if (!lastHtml) {
+  if (!lastHtml || !lastPartnerResult) {
     showCopyError('Can\u2019t copy yet \u2014 see the message above the preview');
-    return 'validation-failed';
+    return false;
   }
+  return true;
+}
+async function runPartnerCopyAction() {
+  if (!validatePartnerCopy()) return 'validation-failed';
   return copyTextToClipboard(lastHtml);
 }
 
@@ -12765,16 +12770,7 @@ const linkReportCopy = document.getElementById('linkReportCopy');
 
 function openLinkReport() {
   clearAllInvalid();
-  if (!els.partnerSource.value.trim()) {
-    markInvalid(els.partnerSource);
-    showCopyError('Paste or upload the partner newsletter');
-    return;
-  }
-  render();
-  if (!lastHtml || !lastPartnerResult) {
-    showCopyError('Can\u2019t copy yet \u2014 see the message above the preview');
-    return;
-  }
+  if (!validatePartnerCopy()) return;
   const rep = buildLinkReportHtml(lastPartnerResult.links, lastPartnerResult.lint);
   linkReportBody.innerHTML = rep.html;
   linkReportMeta.textContent = rep.summary;
@@ -12825,7 +12821,8 @@ document.addEventListener('keydown', (e) => {
     else if (linkReportModal.classList.contains('visible')) { closeLinkReport(); }
     else if (htmlModal.classList.contains('visible')) { closeHtmlModal(); }
     // #testHarness is a dev-only overlay (Ctrl+Shift+T) that never stacks with
-    // linkModal/htmlModal, so handling it last in this else chain is intentional.
+    // linkModal, linkReportModal or htmlModal, so handling it last in this else
+    // chain is intentional.
     else {
       const harness = document.getElementById('testHarness');
       if (harness.classList.contains('visible')) { harness.classList.remove('visible'); }
