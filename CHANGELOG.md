@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-11-02 — Refactor: js/state.js and js/editor.js
+
+### Changed
+- No output change: the golden check is clean for all 87 cases and the Ctrl+Shift+T harness is green (total 550, pass 550, fail 0, skip 0).
+- New `js/editor.js` holds all remaining production code: DOM wiring, the Quill editors, the readers, `buildMjml`, `render`, partner mode, the toggles, the newsletter forms, copy actions, both modals and the init sequence. `index.html`'s module script is now only the imports, the dev harness and the single document `keydown` listener (Ctrl+Shift+T and the Escape chain).
+- New `js/state.js` exports `state`, one object for the 18 values that were cross-file module-scope `let`s (`lastHtml`, `partnerMode`, `partnerLoadNote`, `partnerFileName`, `lastPartnerResult`, `promoJsonError`, `testData`, `testDataValid`, `testDataEnabled`, `templateError`, `darkModeEnabled`, `darkModeClient`, `darkModeError`, `newsletterBlocks`, `nlIdSeq`, `calloutEnabled`, `stepsEnabled`, `turndownOnBehalf`) with the same initial values. Imported bindings are read-only, so every read and write is now `state.<name>`, including the harness rows that save and restore them. `localStorage` keys are unchanged.
+- `js/state.js` also exports `hooks` (`buildPartnerNewsletter`, `withPreviewLinkHandler`, `copyTextToClipboard`): the copy-gate harness rows swap these in `try`/`finally`, and `js/editor.js` calls them as `hooks.<name>(...)`. This replaces the `let` aliases and `...Module` import renames in `index.html` from the previous entry. The three rows that stub them still fail when a stub is disabled.
+- `js/editor.js` exports small accessors (`getOwnerEditor`, `clearCopyErrorTimer`) so the harness can observe two module-private `let`s without a live binding.
+- Section 16: `PRODUCTION_SOURCE_FLOOR` is now 13; the crawl row lists `index.html`, `css/styles.css`, `js/state.js`, `js/editor.js` and the nine other `js/` files.
+- Docs: ARCHITECTURE.md Data Model names the `state` object (the `newsletterBlocks` anchor is now `newsletterBlocks: [`) and Major Components point at `js/editor.js`; CODE-PATTERNS.md gains a "Shared mutable state" entry, the "Module layering" bullet describes the `hooks` seam, and the moved Location lines name `js/editor.js`.
+
 ## 2026-11-02 — Refactor: pure code split into ES modules
 
 ### Changed

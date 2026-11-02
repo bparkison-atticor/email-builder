@@ -456,9 +456,10 @@ import { SAMPLE_TEST_DATA, safeAttrHtml, injectPreviewStyle, gmailDarkTransform,
 
 // ============================================================================
 // ===== DEV TEST HARNESS (Ctrl+Shift+T) =====
-// Contiguous block at the end of the module script: the three fixture tables and
-// renderTestHarness. Only read when the harness runs on a keypress, after the whole
-// module has evaluated, so it may sit below the init sequence.
+// Contiguous block of this module script, between the imports and the keydown listener:
+// the three fixture tables and renderTestHarness. js/editor.js (imported above) has fully
+// evaluated, init sequence included, before any of this runs, and the harness only
+// executes on a keypress.
 // ============================================================================
 // Fixture table for the developer test harness (Ctrl+Shift+T).
 // Each entry exercises one branch of humanizeTemplateError; expected_pattern is
@@ -1096,8 +1097,9 @@ function renderTestHarness() {
   }, { failText: 'FAIL — check returned false' });
 
   // --- Section 7: script-not-truncated regression guard (TASK-020) ---
-  // Asserts that the module script body was NOT truncated by the HTML parser.
-  // Strategy: if the script was truncated, render() never ran and lastHtml is
+  // Asserts that js/editor.js loaded and ran its whole init sequence (originally a guard
+  // against the inline script being truncated by the HTML parser).
+  // Strategy: if the module was cut short, render() never ran and state.lastHtml is
   // empty; if promoToggle was never defined the typeof check fails; and the
   // promo toggle DOM element would be absent. All three must pass.
   harnessSection(body, 'Script-not-truncated guard — TASK-020 regression');
@@ -1106,7 +1108,7 @@ function renderTestHarness() {
     {
       label: 'render() executed: lastHtml is non-empty after initial render',
       check() { return typeof state.lastHtml === 'string' && state.lastHtml.length > 0; },
-      description: 'lastHtml populated means render() ran (script was not truncated before it)',
+      description: 'state.lastHtml populated means render() ran (the editor module was not cut short before it)',
     },
     {
       label: 'promoToggle defined: module initialisation ran past the toggle wiring',

@@ -382,7 +382,7 @@ export function plainTextLength(text) {
 //
 // The caller owns attribution: `field` names the input the marketer should
 // go fix (e.g. 'Preheader', 'CTA microcopy' — see TEMPLATE_ERROR_SOURCES and
-// attributeTemplateError (both in index.html), which callers should use to produce it).
+// attributeTemplateError (both in js/editor.js), which callers should use to produce it).
 // 'Template' is the deliberate neutral default for callers that haven't
 // determined, or can't determine, which field the offending token lives in.
 export function humanizeTemplateError(message, field = 'Template') {

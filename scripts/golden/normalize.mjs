@@ -1,7 +1,7 @@
 // Normalization rules for golden snapshots. Only proven-volatile tokens are
 // rewritten. Never collapse whitespace, reorder attributes or strip markup.
 
-// Source: readNewsletterContent() in index.html sets
+// Source: readNewsletterContent() in js/editor.js sets
 // `year: new Date().getFullYear()`, which the newsletter footer prints after
 // the copyright sign.
 export function copyrightYear(text, { year }) {

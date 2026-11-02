@@ -275,7 +275,7 @@ The other six turn-down entries use the same layout, panel and wording (from `tu
 
 - `Email Builder.bat` — double-click launcher (Windows)
 - `EmailBuilder-Mac/` — zip-and-go Mac bundle: `Email Builder.command` launcher, snapshot of `index.html`, first-run `README.txt`
-- `index.html` — the page markup and the module script that wires the app together.
+- `index.html` — the page markup and a module script holding the imports, the dev harness and the keydown listener; the app itself is in `js/editor.js`.
 - `css/styles.css` — the app's styles.
 - `js/` — the app as native ES modules, with no build step (`js/templates.js` holds the brand configs). ARCHITECTURE.md is the module map.
 - `fixtures/` — sample partner newsletter files used by the Ctrl+Shift+T test harness (not shipped in the Mac bundle).
