@@ -7,13 +7,6 @@
     "execution_mode": "serial"
   },
   "tasks": {
-    "TASK-072": {
-      "status": "pending",
-      "depends_on": [
-        "TASK-071"
-      ],
-      "idea": "IDEA-015"
-    },
     "TASK-073": {
       "status": "pending",
       "depends_on": [

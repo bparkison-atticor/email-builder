@@ -1,7 +1,7 @@
 ---
 sprint: SPRINT-019
-pending_count: 21
-last_updated: "2026-11-02T23:30:00.000Z"
+pending_count: 27
+last_updated: "2026-11-02T23:59:00.000Z"
 ---
 # Findings Queue
 
@@ -235,4 +235,64 @@ SPRINT-019 started with missing infra: playwright; tests deferred.
 - **location:** index.html — grep `const prodSrc = stripHtmlComments(outsideAll)`; CODE-PATTERNS.md:198 ("Gotcha: no literal comment delimiters in script source")
 - **description:** Section 16 strips HTML comments from the concatenation of every crawled file (`stripHtmlComments([...productionFiles.values()].join('\n'))`), not from each file separately. An unpaired HTML comment opener in one module (for example in an MJML string literal) would pair with the next closer in a later file and silently delete everything between them, across file boundaries. Anchors in the deleted span would then FAIL with the wrong hint, or a "Split proven" row could pass when it should not. No current file triggers this: js/templates.js has no delimiters. The CODE-PATTERNS gotcha that forbids literal delimiters still says "in the module script", so an author writing a new js/ module may not see that it applies to them too. The crawl also never scans `.css` files for `@import`, so a stylesheet imported that way would drop out of production source without any error. There are none today.
 - **suggested_action:** Build prodSrc per file: `const prodSrc = [...productionFiles.values()].map(stripHtmlComments).join('\n');`. The commentCount arithmetic (outsideAll minus prodSrc) still holds. Reword the CODE-PATTERNS gotcha to "in index.html's module script or any js/ module". Optionally scan `.css` files for `@import url(...)` / `@import '...'`, or note that `@import` is not followed in the Section 16 comment and the Documentation Conventions bullet.
+- **resolved_by:** 
+
+## FIND-SPRINT-019-24
+- **source:** TASK-072 (verifier)
+- **type:** cleanup
+- **severity:** low
+- **status:** open
+- **location:** js/templates.js:24
+- **description:** The turndownConfig comment says the font fallbacks are "DEFAULT_FONT and LETTERHEAD_SERIF (declared in index.html, not in this module, so they are not named here)". After TASK-072, DEFAULT_FONT is declared in js/compile.js and LETTERHEAD_SERIF in js/layouts/letterhead.js. js/templates.js was read-only for TASK-072, so the executor could not fix it. The prose sweep missed it because it only covered owned files.
+- **suggested_action:** Change it to "(declared in js/compile.js and js/layouts/letterhead.js, not in this module, ...)" in the next task that owns js/templates.js.
+- **resolved_by:** 
+
+## FIND-SPRINT-019-25
+- **source:** TASK-072 (verifier)
+- **type:** cleanup
+- **severity:** low
+- **status:** open
+- **location:** js/layouts/newsletter.js:524, js/layouts/newsletter.js:542 (newsletterWarnings)
+- **description:** Two newsletter warnings shown in the UI still say "add the yellow-on-black logo URL to this template in index.html." and "add hosted icon URLs to this template in index.html." Template configs have lived in js/templates.js since TASK-071. TASK-072 was right to leave the strings alone, because it was a zero-output-change move and the golden warnings snapshots cover them. The text is still wrong.
+- **suggested_action:** In a task that is allowed to change output, change "in index.html" to "in js/templates.js" and recapture the affected golden warning snapshots.
+- **resolved_by:** 
+
+## FIND-SPRINT-019-26
+- **source:** TASK-072 (verifier)
+- **type:** cleanup
+- **severity:** low
+- **status:** open
+- **location:** js/preview.js:669-670 (comment above the dark-mode colour remapping); CODE-PATTERNS.md:198
+- **description:** TASK-072 extended the CODE-PATTERNS gotcha "no literal comment delimiters" to cover "the inline module script or any `js/` file". The comment moved verbatim into js/preview.js still contains a literal HTML comment opener (`<!--[if mso]>`) on line 669 and a closer (`<![endif]-->`) on line 670. They pair within the same file, so Section 16's comment stripper removes only those two lines and the harness stays green. But the code now breaks the rule it documents. Because prodSrc is still stripped over the concatenation of all crawled files (FIND-SPRINT-019-23), deleting just one of the two would let the stripper eat content across file boundaries.
+- **suggested_action:** Rewrite the comment to say "MSO conditional comments ([if mso] ... [endif])" without the delimiter characters.
+- **resolved_by:** 
+
+## FIND-SPRINT-019-27
+- **source:** TASK-072 (verifier)
+- **type:** cleanup
+- **severity:** low
+- **status:** open
+- **location:** ARCHITECTURE.md:9-12 (entry-point file list)
+- **description:** The first file list in ARCHITECTURE.md names index.html, css/styles.css and js/templates.js ("statically imported by index.html; it has no imports of its own") but not the eight modules TASK-072 added. The Layout list (line 18) and the Major Components preamble (line 28) do name them, so the AC is met. The entry-point list just reads as if templates.js is the only js/ file.
+- **suggested_action:** Add one bullet for the other js/ modules that points at the Major Components module map, or merge the two file lists.
+- **resolved_by:** 
+
+## FIND-SPRINT-019-28
+- **source:** TASK-072 (code-reviewer)
+- **type:** bug
+- **severity:** medium
+- **status:** open
+- **location:** .soloflow/active/plans/es-module-split/TASK-073-plan.md (state key list, AC line 31); index.html:7151-7172 (copy-gate stub save/restore)
+- **description:** The Section 16 copy-gate harness rows stub three bindings by reassignment: `buildPartnerNewsletter` and `withPreviewLinkHandler` (TASK-072's `let` aliases at index.html:457-458) and `copyTextToClipboard` (an inline function declaration). TASK-073 moves render, the partner preview path and the copy functions into js/editor.js while the harness stays inline. After that, the harness can't assign editor.js's bindings because imports are read-only, and editor.js's internal callers would never see the stubs anyway. TASK-073's plan doesn't cover this. Its 18-key `state` list leaves out all three, and the plan never mentions the copy-gate rows. So the executor will hit a runtime TypeError, or stubs that silently don't take effect, in exactly the rows that guard the copy gate.
+- **suggested_action:** Before TASK-073 runs, amend its plan with a seam for these three: for example, a `hooks` (or `deps`) object exported from js/state.js, initialised to the real functions, that render and the copy path call through and the harness swaps and restores. Remove the index.html `let` aliases and the `...Module` import renames, and rewrite the last sentence of the CODE-PATTERNS.md "Module layering" bullet to describe the seam.
+- **resolved_by:** 
+
+## FIND-SPRINT-019-29
+- **source:** TASK-072 (code-reviewer)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** js/partner.js:158 (`export const partnerFragmentCache`); js/helpers.js:1 (`export const LINK_SCHEME_ALLOWLIST`)
+- **description:** Following the plan's "export every top-level binding" rule, the new modules export their internals. In js/partner.js that is 67 exports, most of them `pn*` private helpers that index.html never imports. Two of these exports are mutable shared state. `partnerFragmentCache` is the compile cache, a plain object, even though the plan called it "module-local". Any importer can poison or clear it. `LINK_SCHEME_ALLOWLIST` is the security allowlist behind `sanitizeLinkUrl`, a plain array, so any importer could `push('javascript:')` and widen the sanitizer for Quill and newsletter links alike. All code is first-party today, so nothing is exploitable. The wide surface does make the module boundaries less meaningful.
+- **suggested_action:** After TASK-074 settles what the harness module actually imports: stop exporting `partnerFragmentCache` (no consumer imports it), wrap `LINK_SCHEME_ALLOWLIST` in `Object.freeze([...])`, and drop exports of `pn*` / other internal helpers that nothing imports.
 - **resolved_by:** 
