@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-11-02 — Refactor: dev harness lazily loaded; guard scans the static-import closure
+
+### Changed
+- No output change: the golden check is clean for all 87 cases and the Ctrl+Shift+T harness is green (total 549, pass 549, fail 0, skip 0).
+- `index.html` no longer has an inline application script: it loads `<script type="module" src="js/editor.js">` and nothing else. The document `keydown` listener (Ctrl+Shift+T and the Escape chain, unchanged) now lives in `js/editor.js`, registered before the init sequence.
+- The dev harness (the fixture tables and `renderTestHarness`) moved verbatim to new `js/dev/harness.js`, which exports `renderTestHarness`. `js/editor.js` loads it with `import('./dev/harness.js')` on the first Ctrl+Shift+T (the shortcut is ignored while that load is pending), so marketers never download or parse it. Nothing may import `js/dev/` statically.
+- Section 16 (anchor-drift guard): production source is now defined as the static-import closure of `index.html`, so the harness is excluded by construction instead of being sliced out of `index.html`. Removed the `renderTestHarness` bounds row and the old `__harnessProbeA` row; added "Dev harness is not statically reachable from index.html" and a probe row asserting `__harnessProbeA` is in `js/dev/harness.js` and not in production source. `PRODUCTION_SOURCE_FLOOR` stays 13 (the crawl lists the same 13 files).
+- Harness row arithmetic: previous total 550 − 3 removed rows (bounds row, old probe row, and the `CODE-PATTERNS.md -> function renderTestHarness` needle row, because the doc now names `js/dev/harness.js` in prose instead of a grep anchor) + 2 added rows (not-statically-reachable, new probe) = 549. `ANCHOR_FLOORS` is unchanged (the docs still carry well over each floor).
+- `scripts/golden/runner.js` harness mode records `harnessPreloaded` (no `js/dev/harness.js` resource entry before the keypress) in its JSON; it is `false`. Capture-mode output is unchanged.
+- Docs: CODE-PATTERNS.md (Naming, Harness section renderers, Module layering, No build step, Doc anchors, golden harness description), ARCHITECTURE.md (Entry Points, Major Components, Layout) and the CLAUDE.md and README.md file lists describe `js/dev/harness.js` and the single-script `index.html`.
+
 ## 2026-11-02 — Refactor: js/state.js and js/editor.js
 
 ### Changed

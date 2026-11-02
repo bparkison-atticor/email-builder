@@ -1744,6 +1744,46 @@ copyFromModal.addEventListener('click', async () => {
   else if (result === 'validation-failed') closeHtmlModal();
 });
 
+// Dev harness (Ctrl+Shift+T) is loaded lazily: import() fetches js/dev/harness.js on the
+// first press so marketers never download it. Never import it statically (the Section 16
+// guard treats the static-import closure of index.html as production source).
+let harnessLoading = false;
+document.addEventListener('keydown', (e) => {
+  if (e.ctrlKey && e.shiftKey && (e.key === 'T' || e.key === 't')) {
+    e.preventDefault();
+    const panel = document.getElementById('testHarness');
+    if (panel.classList.contains('visible')) {
+      panel.classList.remove('visible');
+    } else if (!harnessLoading) {
+      harnessLoading = true;
+      import('./dev/harness.js').then((m) => {
+        m.renderTestHarness();
+        panel.classList.add('visible');
+        // renderTestHarness() runs before .visible is added, so #testHarnessClose
+        // is inside a display:none subtree until this point — focus() only takes
+        // effect once the panel is actually visible. Without this, focus is left
+        // wherever it was (often the hidden CTA microcopy Quill editor, via the
+        // MICROCOPY_DOM_GUARDS link-handler guard) and a stray keystroke types
+        // into the compiled email behind the overlay.
+        document.getElementById('testHarnessClose').focus();
+      }).finally(() => { harnessLoading = false; });
+    }
+    return;
+  }
+  if (e.key === 'Escape') {
+    if (linkModal.classList.contains('visible')) { closeLinkModal(); }
+    else if (linkReportModal.classList.contains('visible')) { closeLinkReport(); }
+    else if (htmlModal.classList.contains('visible')) { closeHtmlModal(); }
+    // #testHarness is a dev-only overlay (Ctrl+Shift+T) that never stacks with
+    // linkModal, linkReportModal or htmlModal, so handling it last in this else
+    // chain is intentional.
+    else {
+      const harness = document.getElementById('testHarness');
+      if (harness.classList.contains('visible')) { harness.classList.remove('visible'); }
+    }
+  }
+});
+
 loadTestData();
 autoSizeTestData();
 updateCtaPreview();

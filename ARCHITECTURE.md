@@ -6,18 +6,18 @@ Email Builder is a local browser tool (no build step: `index.html`, `css/styles.
 
 ## Entry Points
 
-- **`index.html`** — the sole entry point. Served at `http://127.0.0.1:8080/`. Contains the HTML structure, links `css/styles.css`, and holds a `<script type="module">` block that contains only the static imports, the Ctrl+Shift+T dev harness and the document-level `keydown` listener (Ctrl+Shift+T and the Escape chain over the three modals and the harness overlay). All production application code is in `js/editor.js`, which that block imports; it imports the other `js/` modules statically.
+- **`index.html`** — the sole entry point. Served at `http://127.0.0.1:8080/`. Contains the HTML structure, links `css/styles.css`, and loads one `<script type="module" src="js/editor.js">` (no inline application script). `js/editor.js` is the entry module: it holds all application code, including the document-level `keydown` listener (Ctrl+Shift+T and the Escape chain over the three modals and the harness overlay), and imports the other `js/` modules statically.
 - **`css/styles.css`** — the app's styles, linked from `index.html` (loaded after the Quill stylesheet).
 - **`js/templates.js`** — the brand configs (`templates`, the `DEFAULT_*` constants and the `turndownConfig` builders), statically imported by `index.html`; it has no imports of its own.
 - **`js/state.js`** — `export const state`, the one object holding every value that is written in one module and read in another (or written by the harness), plus `export const hooks`, the call-through seam for the three functions the harness stubs. It imports only `./partner.js` and `./preview.js`.
-- **`js/editor.js`** — the application: DOM wiring (`els`), the Quill editors and link modal, the form readers, `buildMjml`, `render`, partner mode, the module toggles, the newsletter block forms, copy actions and both modals, and the init sequence that ends in the first `render()`. It runs on import and exports every top-level binding so the harness can reach them.
+- **`js/editor.js`** — the application: DOM wiring (`els`), the Quill editors and link modal, the form readers, `buildMjml`, `render`, partner mode, the module toggles, the newsletter block forms, copy actions and both modals, and the init sequence that ends in the first `render()`. It runs on import and exports every top-level binding so the harness can reach them. On the first Ctrl+Shift+T it lazily loads the dev harness with `import('./dev/harness.js')`, so marketers never download it.
 - **`Email Builder.bat`** — Windows launcher. Double-click to start `python -m http.server` (or `npx serve` as fallback) and open the browser automatically.
 
 ## Top-Level Layout
 
-- **`index.html`** — HTML markup and the main `<script type="module">` (imports, the dev harness and the keydown listener); imports `js/editor.js` and the other `js/` modules.
+- **`index.html`** — HTML markup and one `<script type="module" src="js/editor.js">`; `js/editor.js` imports the other `js/` modules.
 - **`css/styles.css`** — all styles.
-- **`js/`** — native ES modules, no bundler: `templates.js` (brand configs), `helpers.js`, `compile.js`, `preview.js`, `partner.js`, `layouts/` (`referral.js`, `letterhead.js`, `turndown.js`, `newsletter.js`), `state.js` (shared mutable state and the harness hooks) and `editor.js` (the application).
+- **`js/`** — native ES modules, no bundler: `templates.js` (brand configs), `helpers.js`, `compile.js`, `preview.js`, `partner.js`, `layouts/` (`referral.js`, `letterhead.js`, `turndown.js`, `newsletter.js`), `state.js` (shared mutable state and the harness hooks) and `editor.js` (the application), plus `dev/harness.js` (the Ctrl+Shift+T harness, loaded lazily on the first keypress and never statically imported, so it is not part of the production source the anchor-drift guard scans).
 - **`Email Builder.bat`** — server launcher for Windows users.
 - **`fixtures/`** — sample partner newsletter files (e.g. `fixtures/SJ-Newsletter-100126.html`) fetched over HTTP by the Ctrl+Shift+T harness. Not shipped in the Mac bundle, so the harness's fixture section SKIPs there by design.
 - **`scripts/golden/`** — dev-only oracle, not shipped: `golden.mjs` (Node CLI, no dependencies) drives headless Edge through the app's DOM to write or check golden snapshots (`snapshots/`) and to run the Ctrl+Shift+T harness. See CODE-PATTERNS.md "Golden snapshots and the headless harness".

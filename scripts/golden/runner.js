@@ -150,6 +150,8 @@ async function captureCase(id) {
 async function runHarness() {
   const app = await loadApp();
   const { doc, win } = app;
+  // The harness is lazily import()ed on the first Ctrl+Shift+T; record that it was not fetched before the keypress.
+  const harnessPreloaded = win.performance.getEntriesByType('resource').some(e => /\/js\/dev\/harness\.js(?:[?#]|$)/.test(e.name));
   doc.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'T', ctrlKey: true, shiftKey: true, bubbles: true }));
   const rows = () => Array.from(doc.querySelectorAll('#testHarnessBody .harness-row'));
   const skipped = r => r.classList.contains('fail') && /^\s*SKIPPED/.test((r.querySelector('.harness-badge') || {}).textContent || '');
@@ -163,7 +165,7 @@ async function runHarness() {
     if (stable >= 6 && (labels.some(l => l.includes(' -> ')) || rs.some(skipped))) { settled = true; break; }
   }
   const rs = rows();
-  const res = { settled, total: rs.length, pass: 0, fail: 0, skip: 0, failing: [], skipped: [] };
+  const res = { harnessPreloaded, settled, total: rs.length, pass: 0, fail: 0, skip: 0, failing: [], skipped: [] };
   for (const r of rs) {
     const label = ((r.querySelector('.harness-row-label') || r).textContent || '').trim().slice(0, 200);
     if (skipped(r)) { res.skip++; res.skipped.push(label); }
