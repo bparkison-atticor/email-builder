@@ -2102,8 +2102,9 @@ const templates = {
   lernerRoweTurnDown: {
     name: "Lerner & Rowe (LR) - ENG - Turn Down",
     layout: 'turndown',
-    // Chrome (header, rules, sign-off, footer) is shared with the LR v2 letterhead through the
-    // buildLetterhead* helpers; the summary panel and default copy come from `turndown`. No CTA renders; the cta* keys keep shape parity.
+    // Header, rules and sign-off are shared with the LR v2 letterhead through the
+    // buildLetterhead* helpers; the disclosure-only footer, summary panel and default copy
+    // are turn-down's own (from `turndown`). No CTA renders; the cta* keys keep shape parity.
     ctaBackgroundColor: "#FFF200",
     ctaTextColor: "#000000",
     ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
@@ -8744,7 +8745,7 @@ function renderTestHarness() {
         const m = buildLetterheadMjml(templates.lernerRoweV2, lhContent);
         return !m.includes('lh-panel') && !m.includes('lh-lbl') && (m.match(/max-width:480px/g) || []).length === 1;
       },
-      description: 'The turn-down builder duplicates the chrome rather than editing the shared letterhead builder.',
+      description: 'The turn-down builder shares the letterhead chrome helpers but adds its panel hooks and media rules only to its own document; buildLetterheadMjml stays free of them.',
     },
     {
       label: 'turn-down SAMPLE_TEST_DATA seeds InjuredParty.First Sofia and Matter.IPRelationship Child',
