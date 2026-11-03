@@ -79,7 +79,7 @@
 ### Changed
 - No output change: the golden check is clean for all 87 cases and the Ctrl+Shift+T harness is green (total 533, pass 533, fail 0, skip 0; the extra row is the new `function nlLink` doc anchor).
 - `newsletterWarnings` reads every block through `nlResolveBlock` instead of three inline defaults merges.
-- New `nlStr` (the one trim helper) and `nlLink` (the label/URL guard shared by `nlButton` and `nlTextLink`) replace 17 copies of the trim expression and two copies of the guard.
+- New `nlStr` (the one trim helper) and `nlLink` (the label/URL guard shared by `nlButton` and `nlTextLink`) replace 18 copies of the trim expression and two copies of the guard.
 - `buildNlArticle` builds the 268x179 slot and the two side-layout columns once, swapping column order for image right; `buildNlSocialRow` declares its icon size and gap once and derives the table width from them.
 - The pure newsletter region now reads in build order: destination config, link helpers, block helpers, block builders in registry order, the registry, `nlBlockIsEmpty` and `nlResolveBlock`, the compile functions, list operations, then draft handling.
 - CODE-PATTERNS.md: the `nlImage` / `nlButton` entry covers `nlStr` / `nlLink` and lists `buildNlCtaBand` and `buildNlTrustBand`.
