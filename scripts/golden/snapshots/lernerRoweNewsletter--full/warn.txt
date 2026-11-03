@@ -1,0 +1,1 @@
+Masthead logo is a placeholder — add the yellow-on-black logo URL to this template in index.html. · 1 empty section is left out of the email. · 1 block has no image — it shows a placeholder in the preview and the copied HTML. · 7 social icons are placeholders — add hosted icon URLs to this template in index.html.

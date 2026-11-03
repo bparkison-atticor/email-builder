@@ -1,7 +1,7 @@
 ---
 sprint: SPRINT-017
-pending_count: 4
-last_updated: "2026-10-13T19:39:30.013Z"
+pending_count: 3
+last_updated: "2026-11-02T21:38:55.269Z"
 ---
 # Findings Queue
 
@@ -31,11 +31,12 @@ SPRINT-017 started with missing infra: maestro; tests deferred.
 - **source:** SPRINT-017 (sprint-code-reviewer)
 - **type:** improvement
 - **severity:** medium
-- **status:** open
+- **status:** resolved
 - **location:** index.html:7111 (Section 20b) and index.html:7406 (Section 20c); builders at index.html:3868 buildLetterheadMjml / index.html:3949 buildLetterheadSMMjml
 - **description:** buildLetterheadMjml lost its body-logic harness coverage, and nothing guards the deliberate head/header/body duplication against drift. TASK-060 pointed Section 20b at the new builder: `const lhMjml = (tpl = lhTpl, content = lhContent) => buildLetterheadSMMjml(tpl, content);`. These rows now run only against the SM copy: headline escaping and empty headline, CTA on/off between the body fields, custom and empty Sign-off (signaturePad), and the REPLACE_ logo placeholder. Section 20c (LR v2, buildLetterheadMjml) has 4 rows: picker, compile + header + sig, palette, canvas footer. A regression in buildLetterheadMjml's headline, CTA or sign-off logic (the code Lerner & Rowe v2 actually ships) would now pass the harness. A fix to one copy that is not mirrored in the other would also go unnoticed, which is the drift risk IDEA-013 Q1 accepted.
 - **suggested_action:** Add a parity row to Section 20b/20c. For each content variant (lhContent; headline ''; signoff ''; cta off; a REPLACE_ logo tpl), build with both buildLetterheadMjml and buildLetterheadSMMjml using the same tpl and content. Assert that the substring from `<mj-body` to the end of the signature lines is identical, after normalising the two known differences: the wrapper's ` border-bottom="5px solid …"` attribute and the last section's `36px` bottom padding vs `0`. One row restores LR v2's coverage of the shared logic and fails the moment either copy diverges. Also add a one-line note at both builders pointing to that row.
-- **resolved_by:** 
+- **resolved_by:** TASK-067 (4bff26f)
+
 
 
 Suspected tasks: TASK-060, TASK-061
@@ -47,7 +48,8 @@ Suspected tasks: TASK-060, TASK-061
 - **status:** open
 - **location:** index.html:3952 (buildLetterheadSMMjml `const f = l.footer;`) vs index.html:4033 (buildLetterheadBadgeRow `const f = l.footer || {};`)
 - **description:** The two sprint functions handle a missing letterhead.footer differently. TASK-061's buildLetterheadBadgeRow tolerates a missing footer (`l.footer || {}`, `f.recognizedLabel || ''`). TASK-060's buildLetterheadSMMjml reads `f.ruleColor`, `f.proofLine`, `f.linkUrl` and `f.legalHtml` directly, so a future 'letterheadSM' entry without `footer` throws a TypeError. render() calls buildMjml() outside its try block (index.html:10168), so that becomes an uncaught exception and a stale preview, with no #warn message. README says footer is required for 'letterheadSM', so this only hits a misconfigured template. The defensive guard in the helper is therefore unreachable through the builder.
-
-Suspected tasks: TASK-060, TASK-061
 - **suggested_action:** Pick one contract. Either drop the `|| {}` from buildLetterheadBadgeRow (the footer is required, as README says), or have buildLetterheadSMMjml check for a missing footer and surface it through the existing render warning path. Moving `const mjml = buildMjml();` inside render()'s try would also turn any builder config throw into the existing 'MJML compilation failed' notice for every layout.
 - **resolved_by:** 
+
+
+Suspected tasks: TASK-060, TASK-061

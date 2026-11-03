@@ -1,7 +1,7 @@
 ---
 sprint: SPRINT-010
-pending_count: 44
-last_updated: "2026-09-18T16:34:00.000Z"
+pending_count: 43
+last_updated: "2026-11-02T22:05:40.382Z"
 ---
 # Findings Queue
 
@@ -288,11 +288,11 @@ SPRINT-010 started with missing infra: playwright; tests deferred.
 - **source:** TASK-040 (code-reviewer)
 - **type:** cleanup
 - **severity:** low
-- **status:** open
+- **status:** resolved
 - **location:** index.html:2143, 2145, 2146 (TEMPLATE_ERROR_SOURCES Quill entries)
 - **description:** The three Quill entries each hand-roll the identical haystack expression `quill.root.innerHTML + '\n' + quill.getText()`. The concatenation is not self-explanatory — it exists so a needle can match either the entity-escaped HTML form or the plain-text form of a token — and its meaning currently lives only in the comment block above the table, four lines away from the first use. A fourth Quill-backed field would copy the expression a fourth time, and a maintainer who "simplified" one of the three to just `getText()` would silently narrow attribution for that field only, with no harness row to catch it (the config row checks labels and length, not `text()` behaviour). No existing helper covers this: `hasRichHtml` (index.html:4781) takes `root.innerHTML` and `plainTextLength` (index.html:4580) takes `getText()`, but neither returns a combined search haystack.
 - **suggested_action:** Extract a one-line `quillSearchText(quill)` beside `TEMPLATE_ERROR_SOURCES` returning `quill.root.innerHTML + '\n' + quill.getText()`, carrying the "either representation of the needle can match" rationale as its own comment, and call it from the three entries. Low priority — three inline copies in a declarative table is not yet painful.
-- **resolved_by:** 
+- **resolved_by:** TASK-070 (quillSearchText)
 
 ## FIND-SPRINT-010-30
 - **source:** TASK-042 (executor)
@@ -391,6 +391,7 @@ SPRINT-010 started with missing infra: playwright; tests deferred.
 
 
 
+
 Suspected tasks: TASK-040
 
 ## FIND-SPRINT-010-39
@@ -402,6 +403,7 @@ Suspected tasks: TASK-040
 - **description:** The same unfixed defect (FIND-SPRINT-010-24, the unreachable CLOSE_BLOCK branch) is now described in the present tense in three checked-in docs, in three different phrasings, with one tracking ID between them. CODE-PATTERNS.md:68: 'a real unclosed block in the browser is EOF-shaped with no token and currently surfaces as the generic ... message ... pending FIND-SPRINT-010-24'. README.md:103: 'an unclosed {{#...}} block currently surfaces as the same generic message below rather than a block-specific one' -- no ID. CHANGELOG.md's TASK-040 entry: 'Also discovered live (logged as a separate finding, not fixed here -- out of this task's scope)' -- no ID. None of the three is anchored, and CODE-PATTERNS.md's own Documentation Conventions bullet states the drift guard checks anchor resolution only, so whoever closes FIND-24 gets no signal that three prose sites went stale; the CHANGELOG one sits inside an append-only historical entry nobody revisits, where a present-tense 'this is still broken' claim does not belong at all. Related and only visible in aggregate: this sprint introduced SoloFlow finding IDs into CODE-PATTERNS.md for the first time -- 0 occurrences at base_sha, 3 at HEAD (line 68 by TASK-040, lines 98 and 117 by TASK-042), extending a habit that previously lived only in index.html harness comments -- with no convention saying whether a repo doc may cite a .soloflow identifier whose path changes when the sprint archives.
 - **suggested_action:** Pick one home for a known-defect caveat and make the others defer to it. Concretely: keep the caveat in CODE-PATTERNS.md (maintainer-facing), delete the present-tense clause from the CHANGELOG entry (a historical record should say what shipped, not what is still broken), and either reduce README.md:103's clause to the observable behavior without the 'currently' framing or add the same FIND ID so every live site is reachable by one grep. Then append to FIND-SPRINT-010-24's suggested_action a list of every doc site that must be updated when the branch is fixed. Separately, decide as a convention whether repo docs may cite .soloflow finding IDs at all; if yes, state where they resolve after archive (.soloflow/archive/findings/), since the path in the citation is not the path they end up at.
 - **resolved_by:** 
+
 
 
 
@@ -426,6 +428,7 @@ Suspected tasks: TASK-040, TASK-042
 
 
 
+
 Suspected tasks: TASK-035, TASK-039, TASK-040
 
 ## FIND-SPRINT-010-41
@@ -437,6 +440,7 @@ Suspected tasks: TASK-035, TASK-039, TASK-040
 - **description:** TASK-040 gave HUMANIZE_FIXTURES a second input dimension -- a 'field' key threaded into the call as humanizeTemplateError(fixture.input, fixture.field) -- but the Section 1 run callback returns only { actual, pass }, so the value that decides the expected prefix is never rendered. Two rows are affected: 'field threading -- CTA microcopy attribution' displays Input as a Handlebars parse error and Expected pattern as 'CTA microcopy: unclosed {{#if}} block' with nothing on screen explaining where 'CTA microcopy' came from, and the older 'fallback / render-time error' row silently gained field: 'Body copy' so its long-standing 'Body copy: TypeError' expectation keeps passing after the prefix stopped being hard-coded. TASK-035 added the fields escape hatch earlier in this same sprint for exactly this case, and the canonical use sits one section away at index.html:3501 -- fields: [['opts', fixture.opts]] -- where opts is likewise an input that never appears in actual. CODE-PATTERNS.md:99's documented fixture shape for renderHarnessRows does not list 'field' either, so the documented shape and the live fixtures have already diverged within one sprint of the shape being written.
 - **suggested_action:** Return fields: [['field', fixture.field || '(none)']] from the Section 1 callback so both rows show the second input they were graded against, and add an optional 'field' to the fixture shape in CODE-PATTERNS.md's 'Harness section renderers' entry. Display-only; no assertion changes. Fold into the same commit as FIND-SPRINT-010-9 (which rewrites that same shape bullet) and FIND-SPRINT-010-10 (same class of omission in the Section 2 and Section 4 callbacks) so all three land together.
 - **resolved_by:** 
+
 
 
 
@@ -457,6 +461,7 @@ Suspected tasks: TASK-035, TASK-040
 
 
 
+
 Suspected tasks: TASK-036, TASK-037, TASK-038, TASK-039, TASK-040, TASK-042
 
 ## FIND-SPRINT-010-43
@@ -468,6 +473,7 @@ Suspected tasks: TASK-036, TASK-037, TASK-038, TASK-039, TASK-040, TASK-042
 - **description:** TASK-036 updated ARCHITECTURE.md's Quill-editors bullet (line 25) to describe the new scheme allowlist but left the threat-model paragraph seven lines below it untouched -- and that paragraph is the one describing the exact exposure the task closed: 'The preview <iframe> ... is deliberately not sandboxed: it is same-origin with the host page and executes the link-click <script> that withPreviewLinkHandler injects. Any code writing into its HTML must assume that threat model -- see injectPreviewStyle in CODE-PATTERNS.md.' The sprint's only security change added a boundary directly upstream of that handler (PassthroughLink.sanitize now rejects non-allowlisted schemes to '#' precisely so PREVIEW_LINK_HANDLER cannot window.open a javascript: href, as the CHANGELOG entry states), yet the paragraph a reader consults for the app's threat model still points only at injectPreviewStyle. FIND-SPRINT-010-12 documents the residual hole in that same path (a value with a leading double-brace bypasses the allowlist and reaches window.open), which makes this paragraph the natural single home for both the mitigation and its known gap.
 - **suggested_action:** Add one sentence to ARCHITECTURE.md:32 naming the link-scheme allowlist (grep `LINK_SCHEME_ALLOWLIST`) as the boundary that keeps a non-allowlisted href out of PREVIEW_LINK_HANDLER's window.open, and stating that it is the editor-side boundary only -- anything else written into the iframe still has to assume the un-sandboxed model. Fold into whichever change closes FIND-SPRINT-010-12, which is the residual in the same path and will want the same sentence updated.
 - **resolved_by:** 
+
 
 
 

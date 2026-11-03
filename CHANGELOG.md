@@ -1,5 +1,104 @@
 # Changelog
 
+## 2026-11-02 — Changed: multi-file app layout and Mac bundle folder copy
+
+### Changed
+- IDEA-015 (TASK-066 to TASK-075) is complete: the former single-file app is now `index.html` markup, `css/styles.css` and native ES modules under `js/` with no bundler and no build step. No output or UI change: the golden check is clean for all 87 cases and the Ctrl+Shift+T harness is green at the repo root (total 549, pass 549, fail 0, skip 0).
+- How it got there: a golden-snapshot oracle (`scripts/golden/`) first, then the Pass 1 cleanups, then the module split (`js/templates.js`, `js/helpers.js`, `js/compile.js`, `js/layouts/*.js`, `js/partner.js`, `js/preview.js`, `js/state.js`, `js/editor.js`), then the lazily loaded `js/dev/harness.js` with the anchor-drift guard scanning the static-import closure of `index.html`. See ARCHITECTURE.md "Decisions & Trade-offs".
+- `EmailBuilder-Mac/` is now a folder copy of the app: `index.html`, `css/styles.css`, `js/` (including `js/layouts/` and `js/dev/`) and the three favicons, next to the unchanged `Email Builder.command` launcher (still LF). `fixtures/`, `scripts/` and the docs are not copied. `EmailBuilder-Mac/README.txt` now describes the folder layout. The old bundle shipped no favicons, so its tab icon 404'd; it now has them.
+- `Email Builder.bat` gains one `REM` header line (`index.html`, `css/` and `js/` must sit next to it); no behavior change.
+- Run from the bundle, the harness (`node scripts/golden/golden.mjs harness --root EmailBuilder-Mac`) renders 430 rows with no real failures; the doc-read row and the Sweet James fixture row report SKIPPED by design (total 430, pass 428, fail 0, skip 2). The harness shows those rows with a FAIL badge and SKIPPED in the Result cell, so `scripts/golden/runner.js` now also treats a `.fail` row whose Result cell starts with SKIPPED as skipped (previously only the badge counted, so the bundle run never settled). The unsettled-exit-1 and app-not-ready-exit-2 behavior is unchanged.
+- Docs: README (How to run no longer suggests double-clicking `index.html`; Mac bundle and Files list), CLAUDE.md Layout, ARCHITECTURE.md (Entry Points `js/templates.js` importers, bundle bullet, Data Model `state.testData`, new ES-module-split decision), CODE-PATTERNS.md (Doc anchors definition, Async fixture bullet, `--root` limits). Corrected the TASK-073 entry below: four rows, not three, fail when all three hooks are bypassed.
+
+## 2026-11-02 — Refactor: dev harness lazily loaded; guard scans the static-import closure
+
+### Changed
+- No output change: the golden check is clean for all 87 cases and the Ctrl+Shift+T harness is green (total 549, pass 549, fail 0, skip 0).
+- `index.html` no longer has an inline application script: it loads `<script type="module" src="js/editor.js">` and nothing else. The document `keydown` listener (Ctrl+Shift+T and the Escape chain, unchanged) now lives in `js/editor.js`, registered before the init sequence.
+- The dev harness (the fixture tables and `renderTestHarness`) moved verbatim to new `js/dev/harness.js`, which exports `renderTestHarness`. `js/editor.js` loads it with `import('./dev/harness.js')` on the first Ctrl+Shift+T (the shortcut is ignored while that load is pending), so marketers never download or parse it. Nothing may import `js/dev/` statically.
+- Section 16 (anchor-drift guard): production source is now defined as the static-import closure of `index.html`, so the harness is excluded by construction instead of being sliced out of `index.html`. Removed the `renderTestHarness` bounds row and the old `__harnessProbeA` row; added "Dev harness is not statically reachable from index.html" and a probe row asserting `__harnessProbeA` is in `js/dev/harness.js` and not in production source. `PRODUCTION_SOURCE_FLOOR` stays 13 (the crawl lists the same 13 files).
+- Harness row arithmetic: previous total 550 − 3 removed rows (bounds row, old probe row, and the `CODE-PATTERNS.md -> function renderTestHarness` needle row, because the doc now names `js/dev/harness.js` in prose instead of a grep anchor) + 2 added rows (not-statically-reachable, new probe) = 549. `ANCHOR_FLOORS` is unchanged (the docs still carry well over each floor).
+- `scripts/golden/runner.js` harness mode records `harnessPreloaded` (no `js/dev/harness.js` resource entry before the keypress) in its JSON; it is `false`. Capture-mode output is unchanged.
+- Docs: CODE-PATTERNS.md (Naming, Harness section renderers, Module layering, No build step, Doc anchors, golden harness description), ARCHITECTURE.md (Entry Points, Major Components, Layout) and the CLAUDE.md and README.md file lists describe `js/dev/harness.js` and the single-script `index.html`.
+
+## 2026-11-02 — Refactor: js/state.js and js/editor.js
+
+### Changed
+- No output change: the golden check is clean for all 87 cases and the Ctrl+Shift+T harness is green (total 550, pass 550, fail 0, skip 0).
+- New `js/editor.js` holds all remaining production code: DOM wiring, the Quill editors, the readers, `buildMjml`, `render`, partner mode, the toggles, the newsletter forms, copy actions, both modals and the init sequence. `index.html`'s module script is now only the imports, the dev harness and the single document `keydown` listener (Ctrl+Shift+T and the Escape chain).
+- New `js/state.js` exports `state`, one object for the 18 values that were cross-file module-scope `let`s (`lastHtml`, `partnerMode`, `partnerLoadNote`, `partnerFileName`, `lastPartnerResult`, `promoJsonError`, `testData`, `testDataValid`, `testDataEnabled`, `templateError`, `darkModeEnabled`, `darkModeClient`, `darkModeError`, `newsletterBlocks`, `nlIdSeq`, `calloutEnabled`, `stepsEnabled`, `turndownOnBehalf`) with the same initial values. Imported bindings are read-only, so every read and write is now `state.<name>`, including the harness rows that save and restore them. `localStorage` keys are unchanged.
+- `js/state.js` also exports `hooks` (`buildPartnerNewsletter`, `withPreviewLinkHandler`, `copyTextToClipboard`): the copy-gate harness rows swap these in `try`/`finally`, and `js/editor.js` calls them as `hooks.<name>(...)`. This replaces the `let` aliases and `...Module` import renames in `index.html` from the previous entry. Four rows fail when all three hooks are bypassed (each stub is exercised by the rows that depend on it).
+- `js/editor.js` exports small accessors (`getOwnerEditor`, `clearCopyErrorTimer`) so the harness can observe two module-private `let`s without a live binding.
+- Section 16: `PRODUCTION_SOURCE_FLOOR` is now 13; the crawl row lists `index.html`, `css/styles.css`, `js/state.js`, `js/editor.js` and the nine other `js/` files.
+- Docs: ARCHITECTURE.md Data Model names the `state` object (the `newsletterBlocks` anchor is now `newsletterBlocks: [`) and Major Components point at `js/editor.js`; CODE-PATTERNS.md gains a "Shared mutable state" entry, the "Module layering" bullet describes the `hooks` seam, and the moved Location lines name `js/editor.js`.
+
+## 2026-11-02 — Refactor: pure code split into ES modules
+
+### Changed
+- No output change: the golden check is clean for all 87 cases and the Ctrl+Shift+T harness is green (total 548, pass 548, fail 0, skip 0).
+- Eight new modules hold every top-level binding that touches no app DOM element, Quill instance, toggle or module-scope `let`: `js/helpers.js`, `js/compile.js`, `js/preview.js`, `js/partner.js`, `js/layouts/referral.js`, `js/layouts/letterhead.js`, `js/layouts/turndown.js` and `js/layouts/newsletter.js`. Code moved verbatim apart from `export` and `import`; the inline script imports what it uses. Imports run one way: helpers, then compile, then the layouts, with `turndown.js` the only layout importing another (`letterhead.js`); `partner.js` also imports `referral.js`.
+- `PassthroughLink.sanitize` now delegates to a new pure `sanitizeLinkUrl` in `js/helpers.js` (with `LINK_SCHEME_ALLOWLIST`), so `nlHref` no longer reads the Quill-bound class. Same results for every input.
+- Imported bindings are read-only, so `buildPartnerNewsletter` and `withPreviewLinkHandler` (which the copy-gate harness rows stub by reassignment) are imported under `...Module` aliases and re-declared as `let` in `index.html`.
+- Section 16: `PRODUCTION_SOURCE_FLOOR` is now 11; the crawl row lists `index.html`, `css/styles.css`, `js/templates.js` and the eight new files.
+- Docs: CODE-PATTERNS.md Location lines name the new files and gain a "Module layering" bullet; ARCHITECTURE.md Major Components name the module for each moved component; the CLAUDE.md `humanizeTemplateError` convention points at `js/helpers.js`.
+
+## 2026-11-02 — Refactor: stylesheet and brand configs extracted
+
+### Changed
+- No output change: the golden check is clean for all 87 cases and the Ctrl+Shift+T harness is green (total 548, pass 548, fail 0, skip 0; the one extra row is the new static-import crawl row).
+- The inline `<style>` block moved verbatim to `css/styles.css`, linked from `index.html` at the same position (after the Quill stylesheet, before `</head>`), so the cascade order is unchanged.
+- The TEMPLATE CONFIGS block (`templates`, `DEFAULT_UNSUBSCRIBE`, the two `DEFAULT_CTA_MICROCOPY_*` constants, `turndownConfig`, `turndownConfigEs`) moved to `js/templates.js`, an ES module with no imports that `index.html` imports statically. Brands are now edited in `js/templates.js`.
+- The Section 16 anchor-drift guard now builds production source from a static-import crawl starting at `index.html` (stylesheet links, module script `src`, relative `import` / `export ... from`; CDN specifiers and dynamic `import()` are ignored) instead of reading `index.html` alone. New row: "Production sources discovered by static-import crawl", with floor `PRODUCTION_SOURCE_FLOOR` (3).
+- Docs (README, CLAUDE.md, CODE-PATTERNS.md, ARCHITECTURE.md) no longer describe a single-file app; the "Single-file constraint" rule is now "No build step".
+- Marketer-facing warnings that say "in index.html" are unchanged and now point at the wrong file for brand edits (logged as a finding).
+
+## 2026-11-02 — Refactor: dead code, layout-derived CTA/Promo gates, harness block regrouped
+
+### Changed
+- No output change: the golden check is clean for all 87 cases and the Ctrl+Shift+T harness is green (total 547, pass 547, fail 0, skip 0; the one extra row is the new `function quillSearchText` doc anchor).
+- Dead code removed: `NL_DRAFT_STATUS_DEFAULT` (one reference, its declaration). The scan found no other unreferenced top-level binding; the three fixture tables are referenced only from the harness and were kept.
+- `render()` and `runCopyAction()` derive Promo and CTA applicability from `templateFormLayout` (`promoSegHidden`, `ctaSegHidden`) instead of four hand-written layout gates.
+- `setRichEditorHtml(q, html, source = 'api')` is the one sanitizing mount; `createRichEditor` calls it with `'silent'`.
+- `quillSearchText` replaces the three copies of the `innerHTML + getText()` expression in `TEMPLATE_ERROR_SOURCES`.
+- The dev harness (`HUMANIZE_FIXTURES`, `SAFE_ATTR_FIXTURES`, `LINK_SANITIZE_FIXTURES`, `renderTestHarness`) now sits in one contiguous block at the end of the module script, after the init sequence. The two turn-down harness section markers are renumbered `20c4` and `20c5` so they no longer collide with the `20c-` sections.
+
+## 2026-11-02 — Refactor: partner pipeline dedupe
+
+### Changed
+- No output change: the golden check is clean for all 87 cases (including the Sweet James fixture's compiled HTML, preview, warnings and link report) and the Ctrl+Shift+T harness is green (total 546, pass 546, fail 0, skip 0; the extra rows are the new `function compilePartnerFragment` doc anchor and 12 copy-gate rows covering `validatePartnerCopy` through both `runPartnerCopyAction` and `openLinkReport`).
+- `compilePartnerFragment` is the one compile-and-cache path for the partner header and footer; `getPartnerHeaderHtml` / `getPartnerFooterHtml` are one-statement wrappers and the two cache variables are gone. `wrapPartnerMjml` holds the MJML shell both builders shared.
+- The partner marker regex is declared once as `PARTNER_MARKER_RE`.
+- `pnElementInnerRange` replaces the twice-written td inner-range slicing (removal-range expansion and the disclaimer carry); `pnHrefHost` replaces the two URL host parsers in `isMailchimpArtifactHref` and `classifyPartnerHref`.
+- `lintPartnerSource` computes the link path once and applies the issue-date default itself; `buildPartnerNewsletter` passes `opts.issue` straight through.
+- `validatePartnerCopy` is the one partner-mode copy gate used by `openLinkReport` and `runPartnerCopyAction`.
+- The Escape-chain comment now names `linkReportModal` among the overlays the harness never stacks with.
+- CODE-PATTERNS.md and ARCHITECTURE.md describe the new helpers.
+
+## 2026-11-02 — Refactor: newsletter helpers and reading order
+
+### Changed
+- No output change: the golden check is clean for all 87 cases and the Ctrl+Shift+T harness is green (total 533, pass 533, fail 0, skip 0; the extra row is the new `function nlLink` doc anchor).
+- `newsletterWarnings` reads every block through `nlResolveBlock` instead of three inline defaults merges.
+- New `nlStr` (the one trim helper) and `nlLink` (the label/URL guard shared by `nlButton` and `nlTextLink`) replace 17 copies of the trim expression and two copies of the guard.
+- `buildNlArticle` builds the 268x179 slot and the two side-layout columns once, swapping column order for image right; `buildNlSocialRow` declares its icon size and gap once and derives the table width from them.
+- The pure newsletter region now reads in build order: destination config, link helpers, block helpers, block builders in registry order, the registry, `nlBlockIsEmpty` and `nlResolveBlock`, the compile functions, list operations, then draft handling.
+- CODE-PATTERNS.md: the `nlImage` / `nlButton` entry covers `nlStr` / `nlLink` and lists `buildNlCtaBand` and `buildNlTrustBand`.
+
+## 2026-11-02 — Refactor: shared letterhead chrome and a pure standard-layout builder
+
+### Changed
+- No output change: the golden check is clean for all 87 cases and the Ctrl+Shift+T harness is green (total 532, pass 532, fail 0, skip 0).
+- The letterhead header and dividers, sign-off and signature block and 480px padding rule now live once, in `buildLetterheadTopSections`, `buildLetterheadSignature` and `LETTERHEAD_PAD_RULE`, shared by `buildLetterheadMjml`, `buildLetterheadSMMjml` and `buildTurndownMjml`.
+- The standard layout is the pure `buildStandardMjml(tpl, content)`, fed by `readStandardContent()`; `buildMjml` only dispatches.
+- `readTurndownContent` no longer takes an unused parameter.
+
+## 2026-11-02 — Tooling: golden snapshots and headless harness runner
+
+### Added
+- `scripts/golden/golden.mjs`, a dependency-free Node CLI with `capture`, `check` and `harness` modes. It runs headless Edge against the app and compares compiled HTML, preview HTML, warnings, form DOM and the partner link report with committed snapshots in `scripts/golden/snapshots/` (87 cases: every template default and full, 13 on-behalf, referral and Keller Postman variants, and the Sweet James partner fixture).
+- `harness` mode runs the Ctrl+Shift+T panel headlessly and counts rows after the async sections settle. Baseline total: 528 pass, 0 fail, 0 skip.
+- `.gitattributes` stores snapshot bytes exactly (`-text`). `index.html` is unchanged.
+
 ## 2026-11-02 — New template: Sweeney Merrigan (SM) - ESP - Turn Down
 
 ### Added

@@ -3,7 +3,9 @@ Email Builder — Mac
 
 WHAT THIS IS
   A self-contained copy of the Email Builder app plus a Mac launcher.
-  Zip this whole folder, move it to the Mac, and unzip it there.
+  The app is index.html plus the css/ and js/ folders (and the three
+  favicon files) in this folder. Keep them together, next to the
+  launcher. Zip this whole folder, move it to the Mac, and unzip it there.
 
 FIRST RUN (one time only, after unzipping on the Mac)
   Zip files made on Windows don't carry the "executable" permission,
@@ -26,6 +28,7 @@ EVERY RUN AFTER THAT
   Close the window to stop the server.
 
 KEEPING IT CURRENT
-  index.html in this folder is a SNAPSHOT of the app. If the app has
-  been updated since this folder was made, copy the latest index.html
-  from the main project folder over the one in here before zipping.
+  This folder is a COPY of the app. If the app has been updated since
+  this folder was made, copy index.html, the css/ folder, the js/ folder
+  and the favicon files (favicon.svg, favicon-32.png, favicon-180.png)
+  from the main project folder over the ones in here before zipping.
