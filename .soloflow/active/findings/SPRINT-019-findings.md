@@ -1,7 +1,7 @@
 ---
 sprint: SPRINT-019
-pending_count: 36
-last_updated: "2026-11-03T00:40:00.000Z"
+pending_count: 41
+last_updated: "2026-11-03T00:19:25.976Z"
 ---
 # Findings Queue
 
@@ -340,7 +340,7 @@ SPRINT-019 started with missing infra: playwright; tests deferred.
 - **location:** index.html — grep `document.addEventListener('keydown'`; js/editor.js:1747-1754 (init calls)
 - **description:** Before TASK-073 the document keydown listener (Ctrl+Shift+T and the Escape chain) was registered before the init calls (`loadTestData()` … `render()`), so the harness could still be opened if one of those calls threw. index.html's module body now runs only after js/editor.js has evaluated without error. If any editor.js top-level statement throws, the harness and the Escape listener are never registered. The harness row "lastHtml populated means render() ran" was built to diagnose exactly that failure, and it can no longer be reached. There is no golden or harness regression: this only affects the failure path.
 - **suggested_action:** When TASK-074 makes the harness lazy, register the Ctrl+Shift+T listener in code that does not depend on editor.js evaluating. For example, the inline script could `import()` js/editor.js inside a try/catch, or the listener could sit in a module that does not import editor.js.
-- **resolved_by:**
+- **resolved_by:** 
 
 ## FIND-SPRINT-019-35
 - **source:** TASK-073 (verifier)
@@ -351,7 +351,7 @@ SPRINT-019 started with missing infra: playwright; tests deferred.
 - **description:** Two small issues. (1) The CHANGELOG says "The three rows that stub them still fail when a stub is disabled". The stubbing happens in one shared `withGateState` helper used by the generated copy-gate rows. Bypassing all three hooks fails four rows: Copy gate (copy|report): render error result / success. The executor reported 1/4/2 failing rows per hook, so "three rows" matches neither count. The entry also does not explain the harness total going from 548 to 550 (two new doc-anchor rows), which earlier entries always did. (2) index.html imports `buildNewsletterBlockCard` and `copyTextToClipboard` from js/editor.js. Both names appear in that script only inside description strings (the whole-word import scan matched string text), so both imports are unused.
 - **suggested_action:** Reword to "the copy-gate rows still fail when a hook is bypassed" and note the +2 doc-anchor rows. Drop the two unused imports when TASK-074 rebuilds the harness import list.
 - **verifier_note:** TASK-075 verifier: CHANGELOG half (1) partly fixed (TASK-073 entry now says four rows fail when all three hooks are bypassed). Left open: the unused buildNewsletterBlockCard / copyTextToClipboard imports remain at js/dev/harness.js:2 (tracked as FIND-40).
-- **resolved_by:**
+- **resolved_by:** 
 
 ## FIND-SPRINT-019-36
 - **source:** TASK-073 (code-reviewer)
@@ -361,7 +361,7 @@ SPRINT-019 started with missing infra: playwright; tests deferred.
 - **location:** js/state.js:1-2, js/state.js:67-71; js/editor.js:1635
 - **description:** The `hooks` seam is wired in two places. `buildPartnerNewsletter` and `withPreviewLinkHandler` are set eagerly in js/state.js, which has to import js/partner.js and js/preview.js to do it. `copyTextToClipboard` starts as `null` and js/editor.js assigns it at line 1635, near the bottom of the file. Nothing breaks today, because the copy paths only run on a click after editor.js has fully evaluated. The costs are: js/state.js is no longer a dependency-free leaf, `hooks.copyTextToClipboard` is null while editor.js is evaluating, and a reader has to look in two files to learn what `hooks` holds.
 - **suggested_action:** Make js/state.js import nothing. Declare `hooks` with all three keys `null` (or move `hooks` into js/editor.js), and assign all three in js/editor.js right after its imports. Function declarations are hoisted, so `hooks.copyTextToClipboard = copyTextToClipboard` works there. Alternatively, move `copyTextToClipboard` (pure DOM/clipboard, no editor dependencies) into js/helpers.js so all three can be imported. Then update the "Module layering" bullet in CODE-PATTERNS.md and the js/state.js entry in ARCHITECTURE.md, which say "imports only ./partner.js and ./preview.js".
-- **resolved_by:**
+- **resolved_by:** 
 
 ## FIND-SPRINT-019-37
 - **source:** TASK-073 (code-reviewer)
@@ -381,7 +381,7 @@ SPRINT-019 started with missing infra: playwright; tests deferred.
 - **location:** scripts/golden/runner.js:154 (harnessPreloaded); scripts/golden/golden.mjs harness(); CODE-PATTERNS.md:230
 - **description:** The runner records `harnessPreloaded`, but nothing consumes it. `golden.mjs harness` (files_readonly for TASK-074) neither prints the flag nor fails on it, so TASK-074's AC wording "the harness-mode JSON printed by golden.mjs harness reports harnessPreloaded: false" cannot be met as written. The verifier checked the value with a patched scratch copy of golden.mjs: false. The gap is real. With `<link rel="modulepreload" href="js/dev/harness.js">` added to index.html, the flag is true, yet `golden.mjs harness` exits 0 at 549/549. The Section 16 crawl does not follow modulepreload, so the "not statically reachable" row also passes. Static `import` and `<script type="module" src>` regressions are caught: that row FAILs and the flag is true. CODE-PATTERNS.md:230 says the flag "must be `false`", which reads as if the tool enforces it.
 - **suggested_action:** In the next task that may edit golden.mjs, print `harnessPreloaded` and exit 1 when it is true. Until then, reword CODE-PATTERNS.md:230 to say the flag is recorded in the runner JSON but not checked by golden.mjs. Optionally make the crawl treat `rel=modulepreload` links as production.
-- **resolved_by:**
+- **resolved_by:** 
 
 ## FIND-SPRINT-019-39
 - **source:** TASK-074 (verifier)
@@ -391,7 +391,7 @@ SPRINT-019 started with missing infra: playwright; tests deferred.
 - **location:** js/editor.js:1759 (`import('./dev/harness.js').then(...).finally(...)`)
 - **description:** A failed harness import shows nothing in the UI. The only trace is an "Uncaught (in promise)" console error, and the panel never opens. Probes: with harness.js missing (404), `harnessLoading` resets correctly and each later press retries. When js/editor.js throws during its init sequence, the listener is registered, but every import rejects with the init error. js/dev/harness.js statically imports ../editor.js, which is an errored module record. So FIND-SPRINT-019-34 still applies after TASK-074: a broken editor.js init makes the harness unopenable, and the "lastHtml populated means render() ran" diagnostic row cannot be reached. The executor called FIND-34 moot; it is not.
 - **suggested_action:** Add a `.catch` that writes a plain-English error row into #testHarnessBody and shows the panel. To make the harness usable when editor.js init fails, the init failure would have to be caught inside editor.js (for example, try/catch around the init calls that records the error), so the module record does not end up errored.
-- **resolved_by:**
+- **resolved_by:** 
 
 ## FIND-SPRINT-019-40
 - **source:** TASK-074 (verifier)
@@ -402,7 +402,7 @@ SPRINT-019 started with missing infra: playwright; tests deferred.
 - **description:** FIND-SPRINT-019-35 is still fully present after TASK-074, now at a new location. `buildNewsletterBlockCard` and `copyTextToClipboard` are still imported from ../editor.js in js/dev/harness.js. They appear only in description strings and as `hooks.copyTextToClipboard` property accesses, so both imports are unused. The TASK-074 executor report said they were dropped; they were not. Only htmlModal, closeHtmlModal and closeLinkReport were dropped, because they moved with the keydown listener. The TASK-073 CHANGELOG line "The three rows that stub them still fail" is also unchanged. Tracked here so FIND-35's stale location (index.html:445) does not hide it.
 - **suggested_action:** Remove the two names from js/dev/harness.js line 2 and reword CHANGELOG.md:20 as FIND-35 suggests, then resolve FIND-35 and this entry together.
 - **verifier_note:** TASK-075 verifier: CHANGELOG part fixed ("Four rows fail when all three hooks are bypassed"). Left open: js/dev/harness.js:2 still imports buildNewsletterBlockCard and copyTextToClipboard from ../editor.js (js/ was files_readonly for TASK-075).
-- **resolved_by:**
+- **resolved_by:** 
 
 ## FIND-SPRINT-019-41
 - **source:** TASK-074 (verifier)
@@ -432,7 +432,7 @@ SPRINT-019 started with missing infra: playwright; tests deferred.
 - **location:** js/dev/harness.js — grep `function renderPredicateFixtures` (badge is always PASS/FAIL); scripts/golden/runner.js:157-167 (`resultText` / `skipped`)
 - **description:** The harness's two by-design skip rows ("Read the doc sources over HTTP", "Read the Sweet James fixture over HTTP") render a red FAIL badge with "SKIPPED — …" only in the Result cell. TASK-075 made the runner parse the Result cell to count them as skipped. That works (verified with mutation probes), but it leaves the runner's badge-SKIPPED branch dead (no harness row renders a SKIPPED badge), couples the runner to the harness's Result-field markup, and anyone pressing Ctrl+Shift+T in the Mac bundle still sees two red FAIL badges for expected skips.
 - **suggested_action:** Give `renderPredicateFixtures` (or the two call sites) a skip variant that renders a SKIPPED badge and a `skip` class, then simplify the runner's `skipped` test back to the badge/class check.
-- **resolved_by:**
+- **resolved_by:** 
 
 ## FIND-SPRINT-019-44
 - **source:** TASK-075 (verifier)
@@ -442,7 +442,7 @@ SPRINT-019 started with missing infra: playwright; tests deferred.
 - **location:** ARCHITECTURE.md:69-78 (Build & Run); ARCHITECTURE.md:10 (js/templates.js importers)
 - **description:** TASK-075 plan step 6 asked for Build & Run to say "no build step; native ES modules over http". The section still ends with only "No build step required." and does not say that the modules require http:// (README.md:22 and the new ADR trade-off bullet do say it). Separately, the Entry Points `js/templates.js` bullet lists its importers as compile.js, partner.js, layouts/newsletter.js and editor.js, omitting js/dev/harness.js, which also imports it (dev-only, so arguably intentional, but the list reads as exhaustive).
 - **suggested_action:** Add "The app is native ES modules, so it must be served over http://; opening index.html from disk does not work." to Build & Run, and either append "(and the dev harness)" to the importer list or say "production importers".
-- **resolved_by:**
+- **resolved_by:** 
 
 ## FIND-SPRINT-019-45
 - **source:** TASK-075 (verifier)
@@ -452,4 +452,54 @@ SPRINT-019 started with missing infra: playwright; tests deferred.
 - **location:** Email Builder.bat (`python -m http.server %PORT%`, `npx --yes serve . -l tcp://0.0.0.0:%PORT%`); EmailBuilder-Mac/Email Builder.command (same); README.md:22
 - **description:** README.md:22 says "The server binds to `127.0.0.1` (localhost only) so nothing on your Wi-Fi can reach it." That is true for the manual commands above it, but both launchers (the "Simplest" path) bind all interfaces: `python -m http.server 8080` has no `--bind`, the npx fallback uses `tcp://0.0.0.0`, and both print "Also accessible over LAN". Run from the repo root, Email Builder.bat therefore serves the whole checkout (including `.git/` and `.soloflow/`) to the local network. Pre-existing, not introduced by TASK-075 (whose plan forbade behavioral launcher edits).
 - **suggested_action:** Decide whether LAN access is wanted. If not, add `--bind 127.0.0.1` / `tcp://127.0.0.1` to both launchers and drop the "Also accessible over LAN" echo. If it is, move the README localhost sentence so it clearly applies only to the manual commands.
-- **resolved_by:**
+- **resolved_by:** 
+
+## FIND-SPRINT-019-46
+- **source:** SPRINT-019 (sprint-code-reviewer)
+- **type:** improvement
+- **severity:** medium
+- **status:** open
+- **location:** js/editor.js:2; js/partner.js:1; js/dev/harness.js:3
+- **description:** mjml-browser CDN pin duplicated across three modules. Three tasks each wrote the full versioned URL inline: js/partner.js:1 (TASK-072), js/editor.js:2 (TASK-073) and js/dev/harness.js:3 (TASK-074) all read `import mjml2html from 'https://esm.sh/mjml-browser@4.15.3';`, plus the prose pin in ARCHITECTURE.md:50. Before the split there was one import line. A version bump that misses one site loads two MJML builds (two module URLs, no dedupe) and compiles template mode and partner mode with different MJML versions; the golden check only catches it if the two versions emit different bytes for the covered cases. Suspected tasks: TASK-072, TASK-073, TASK-074
+- **suggested_action:** Re-export MJML once from the lowest module that needs it, e.g. add `export { default as mjml2html } from 'https://esm.sh/mjml-browser@4.15.3';` to js/compile.js (already imported by partner.js, editor.js and the harness) and change the three call sites to import `mjml2html` from it. Update the Module layering bullet in CODE-PATTERNS.md (partner.js no longer imports the URL directly) and keep ARCHITECTURE.md:50 as the single prose pin. Output-neutral; golden check must stay clean.
+- **resolved_by:** 
+
+## FIND-SPRINT-019-47
+- **source:** SPRINT-019 (sprint-code-reviewer)
+- **type:** improvement
+- **severity:** medium
+- **status:** open
+- **location:** CLAUDE.md:13 (Test line); CODE-PATTERNS.md "Golden snapshots and the headless harness"
+- **description:** Two node:test unit files added by different tasks are undocumented: scripts/golden/normalize.test.mjs (TASK-066, 2bcc077) and scripts/golden/helpers.test.mjs (TASK-072, 67c6cb6, sanitizeLinkUrl / escapeHtml). None of CLAUDE.md, CODE-PATTERNS.md, ARCHITECTURE.md or README.md mentions `node --test` or either file. CLAUDE.md:13 lists only `golden.mjs check` and `golden.mjs harness` as test commands, so an agent following CLAUDE.md never runs them. `node --test` in scripts/golden passes 12/12 in about 0.1s with no Edge or network, and is the only gate that covers the link-scheme sanitizer outside the browser. Suspected tasks: TASK-066, TASK-072
+- **suggested_action:** Add `node --test scripts/golden/` to the CLAUDE.md Test line (first: fastest and offline), and add one bullet to the CODE-PATTERNS.md golden section naming both files, what they cover, and the rule that a node:test file may only import modules with no browser globals at evaluation time (js/helpers.js qualifies; js/preview.js does not, see FIND-SPRINT-019-48).
+- **resolved_by:** 
+
+## FIND-SPRINT-019-48
+- **source:** SPRINT-019 (sprint-code-reviewer)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** CODE-PATTERNS.md:207 (Module layering); js/preview.js:33
+- **description:** Module layering bullet misstates js/preview.js, and the docs call it pure while it has an import-time global side effect. CODE-PATTERNS.md:207 says "`js/preview.js` imports only `./helpers.js`"; js/preview.js has no import statements at all. js/preview.js:33-117 calls `Handlebars.registerHelper(...)` ten times at top level against the global from the classic Handlebars script, yet ARCHITECTURE.md lists preview.js under "The pure code lives in ...". Because js/state.js imports preview.js (for hooks.withPreviewLinkHandler), every importer of state.js also depends on the classic Handlebars script having run first, and no node:test file can import preview.js or state.js. Suspected tasks: TASK-072, TASK-073
+- **suggested_action:** Fix CODE-PATTERNS.md:207 to "`js/preview.js` imports nothing local; it registers the SendGrid Handlebars helper shims on the global `Handlebars` when evaluated, so the classic Handlebars script must load first". Add the same caveat to the preview.js clause of the ARCHITECTURE.md Major Components preamble. Optionally move the registerHelper calls into an exported `registerHandlebarsShims()` called once from the js/editor.js init sequence, which makes preview.js genuinely pure (output-neutral; harness and golden must stay green).
+- **resolved_by:** 
+
+## FIND-SPRINT-019-49
+- **source:** SPRINT-019 (sprint-code-reviewer)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** js/editor.js (129 exports); ARCHITECTURE.md:14 ("exports every top-level binding so the harness can reach them")
+- **description:** Export-everything policy applied sprint-wide leaves most exports with no importer. Exports that no other file (js/, js/dev/harness.js, scripts/golden/*.mjs) imports: js/editor.js 70 of 129, js/partner.js 43 of 67, js/layouts/newsletter.js 24 of 42, js/preview.js 12 of 32, plus helpers 3, turndown 2, templates 1, letterhead 1. FIND-SPRINT-019-29 raised this for js/partner.js and two mutable exports only; TASK-073 then applied the same rule to js/editor.js and ARCHITECTURE.md now states it as policy. As a result `export` no longer signals module API, the layering bullet cannot be checked against the import graph, and a dead function in editor.js looks like public surface. Suspected tasks: TASK-072, TASK-073
+- **suggested_action:** Once FIND-SPRINT-019-29 is handled, replace the policy: export a binding only when another module (including js/dev/harness.js) imports it, and drop `export` from the rest (an import-graph scan over the single-line import statements lists them). Reword ARCHITECTURE.md:14 to "exports what js/dev/harness.js imports". Output-neutral; harness rows still reach everything they import.
+- **resolved_by:** 
+
+## FIND-SPRINT-019-50
+- **source:** SPRINT-019 (sprint-code-reviewer)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** js/dev/harness.js:1645
+- **description:** Harness violates the comment-delimiter rule that names it explicitly. CODE-PATTERNS.md:206 says never write the HTML comment open/close characters "in `index.html` or any `js/` file (including `js/dev/harness.js`)" and to match them with `-{2}` instead, but js/dev/harness.js:1645 is `const stripHtmlComments = (t) => t.replace(/<!--[\s\S]*?-->/g, '');`. TASK-071 wrote the regex inside index.html's inline module script (where the HTML-parser hazard was real); TASK-074 carried it into js/dev/harness.js and is also the task that extended the rule to name the harness. Distinct from FIND-SPRINT-019-26 (js/preview.js:669-670 comment). Harmless today because the harness is outside the scanned production set, but the doc and the code disagree. Suspected tasks: TASK-071, TASK-074
+- **suggested_action:** Rewrite the regex as `/<!-{2}[\s\S]*?-{2}>/g` (the form the rule recommends), or, if the harness is meant to be exempt now that it is an external file the anchor guard never scans, drop "(including `js/dev/harness.js`)" from CODE-PATTERNS.md:206 and say why. Fix together with FIND-SPRINT-019-26 so a grep for the delimiters across js/ returns nothing.
+- **resolved_by:** 
