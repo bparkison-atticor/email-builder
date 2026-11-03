@@ -768,11 +768,6 @@ export function pnNearestHeadingIn(headings, offset) {
   return found ? pnHeadingText(found) : '';
 }
 
-// findNearestHeading(html, offset) -> text of the last heading starting before offset, or ''.
-export function findNearestHeading(html, offset) {
-  return pnNearestHeadingIn(pnCollectHeadings(String(html ?? '')), offset);
-}
-
 export function slugifyPartnerLabel(text) {
   const s = String(text ?? '').toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
   return s.slice(0, 50).replace(/_+$/, '');
