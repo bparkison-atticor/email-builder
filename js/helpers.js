@@ -313,7 +313,9 @@ export function richTextToMjText(html, tpl, opts = {}) {
   });
   div.querySelectorAll('a[data-link-type="phone"]').forEach(a => {
     a.setAttribute('style', `color:${phoneLinkColor};text-decoration:underline;`);
-    // Strip the marker before emit; SendGrid doesn't care, but it keeps output clean.
+    // Strip the marker before emit. Manual links only: auto-linked phones keep
+    // data-autolinked="phone" in the output (inert in email clients, and pinned
+    // by the "Byte-parity: plaintext phone auto-link" fixture).
     a.removeAttribute('data-link-type');
     // Quill's Link blot stamps target="_blank" rel="noopener noreferrer" on
     // every anchor it creates, including tel: links from the link dialog.
