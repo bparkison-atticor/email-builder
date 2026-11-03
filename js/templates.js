@@ -21,7 +21,7 @@ export const DEFAULT_CTA_MICROCOPY_COLOR = '#6b6b6b';
 // copy. The panel's Case type row is {{Case.CaseType}} for every tenant.
 // Optional panel keys: barColor, background, labelColor, valueColor, ruleColor, labelFont,
 // valueFont. They fall back to letterhead.colors accent / canvas / muted / text-or-ink / ink,
-// DEFAULT_FONT and LETTERHEAD_SERIF (declared in index.html, not in this module, so they are not named here).
+// DEFAULT_FONT and LETTERHEAD_SERIF (declared in js/compile.js and js/layouts/letterhead.js, not in this module, so they are not named here).
 export function turndownConfig({ firm, phone = '', caseType = '{{CaseType.FriendlyName}}' }) {
   const callUs = phone ? `<p>If you have questions about this message, call us at ${phone}.</p>` : '';
   const thanks = `<p>Thank you again for considering ${firm}.</p><p><em>This message is general information and is not legal advice about your situation.</em></p>`;

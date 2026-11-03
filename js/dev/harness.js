@@ -1638,7 +1638,7 @@ export function renderTestHarness() {
     // an import cannot create a fetch. A 404 throws with the URL.
     const MAX_PRODUCTION_FILES = 100;
     const pageDir = new URL('./', location.href).href;
-    const stripHtmlComments = (t) => t.replace(/<!--[\s\S]*?-->/g, '');
+    const stripHtmlComments = (t) => t.replace(/<!-{2}[\s\S]*?-{2}>/g, '');
     const discoverProductionSources = async (indexText) => {
       const files = new Map(); // page-relative path -> text, in discovery order
       const queued = new Set(['index.html']);
