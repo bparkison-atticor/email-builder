@@ -1,7 +1,7 @@
 ---
 sprint: SPRINT-019
-pending_count: 39
-last_updated: "2026-11-03T00:10:00.000Z"
+pending_count: 36
+last_updated: "2026-11-03T00:40:00.000Z"
 ---
 # Findings Queue
 
@@ -141,11 +141,11 @@ SPRINT-019 started with missing infra: playwright; tests deferred.
 - **source:** TASK-069 (verifier)
 - **type:** claude-md
 - **severity:** medium
-- **status:** open
+- **status:** resolved
 - **location:** scripts/golden/golden.mjs:17-18 (`REPO`, `SNAP` derive from the script's own directory)
 - **description:** `node scripts/golden/golden.mjs check --root <copy>` serves the copy, but it still writes captured snapshots into the repo's `scripts/golden/snapshots` and runs `git status` against the repo. A mutation probe run from a scratch copy therefore overwrites the real snapshots. During verification the repo's partner snapshots were overwritten and had to be restored with `git checkout -- scripts/golden/snapshots`. Separately, `harness --root <copy>` never settles ("did not settle within 60s") unless the copy also contains the root *.md docs, because the doc-anchor rows fetch them. Neither behavior is documented.
 - **suggested_action:** Document both points in CODE-PATTERNS.md (golden section): to probe from a copy, run the copy's own `scripts/golden/golden.mjs` and include the *.md files. Alternatively, make SNAP and the git cwd follow `--root`.
-- **resolved_by:** 
+- **resolved_by:** verifier — status-sync: TASK-075 (CODE-PATTERNS.md golden section now has a `--root` limits bullet: capture/check with --root still write the repo snapshots, only harness --root is safe; the never-settles half is fixed by the TASK-075 runner.js change, verified: harness --root EmailBuilder-Mac settles at 430/428/0/2 with no docs)
 
 ## FIND-SPRINT-019-15
 - **source:** TASK-069 (code-reviewer)
@@ -205,6 +205,7 @@ SPRINT-019 started with missing infra: playwright; tests deferred.
 - **location:** README.md:22 ("Double-clicking `index.html` directly may work in some browsers"); index.html:445 (`import ... from './js/templates.js'`)
 - **description:** Opening the app via file:// worked in Edge before TASK-071 and is broken after it. The verifier ran headless Edge `--dump-dom` against `file:///.../index.html`. At base 34b3579 the template select was populated and the preview had a srcdoc. At HEAD there was no preview srcdoc: Chromium blocks the `./js/templates.js` module fetch from a file:// (null-origin) page, so the whole main module never runs. The page shows the styled form with no brands, no preview and no error message. The documented launch paths (Email Builder.bat, python http.server, npx serve, the Mac .command) all serve over http://, so they are not affected. But the README sentence saying file:// "may work in some browsers" is now false for Chromium, and it stays that way until TASK-075 rewrites it. Nothing on the page tells a user who double-clicks index.html why it is blank.
 - **suggested_action:** In TASK-075, besides the README rewrite it already plans, think about adding a tiny classic (non-module) inline script that shows a visible "serve over http:// — double-click Email Builder.bat" banner when `location.protocol === 'file:'`. Until then, avoid telling users to double-click index.html.
+- **verifier_note:** TASK-075 verifier: README half fixed (README.md:22 now says the app must be served over http:// and file:// does not work). Left open: the page itself still shows no message when opened via file:// (the banner in suggested_action was not added; index.html is files_readonly for TASK-075).
 - **resolved_by:** 
 
 ## FIND-SPRINT-019-21
@@ -271,11 +272,11 @@ SPRINT-019 started with missing infra: playwright; tests deferred.
 - **source:** TASK-072 (verifier)
 - **type:** cleanup
 - **severity:** low
-- **status:** open
+- **status:** resolved
 - **location:** ARCHITECTURE.md:9-12 (entry-point file list)
 - **description:** The first file list in ARCHITECTURE.md names index.html, css/styles.css and js/templates.js ("statically imported by index.html; it has no imports of its own") but not the eight modules TASK-072 added. The Layout list (line 18) and the Major Components preamble (line 28) do name them, so the AC is met. The entry-point list just reads as if templates.js is the only js/ file.
 - **suggested_action:** Add one bullet for the other js/ modules that points at the Major Components module map, or merge the two file lists.
-- **resolved_by:** 
+- **resolved_by:** verifier — status-sync: TASK-075 (Entry Points now lists js/state.js and js/editor.js and the js/templates.js bullet names its real importers; Top-Level Layout lists every js/ module)
 
 ## FIND-SPRINT-019-28
 - **source:** TASK-072 (code-reviewer)
@@ -325,11 +326,11 @@ SPRINT-019 started with missing infra: playwright; tests deferred.
 - **source:** TASK-073 (verifier)
 - **type:** claude-md
 - **severity:** low
-- **status:** open
+- **status:** resolved
 - **location:** CLAUDE.md:20-22 (Layout section)
 - **description:** CLAUDE.md's Layout list still describes `index.html` as "page markup plus the main `<script type="module">`" and lists the `js/` files as templates.js plus the pure modules. It does not name `js/state.js` (shared `state` and `hooks`) or `js/editor.js` (all production UI code). CLAUDE.md was not in TASK-073's files_owned, so the executor correctly left it alone. As written, an agent that reads only CLAUDE.md will look for the app code in index.html.
 - **suggested_action:** In the next docs-owning task (TASK-074 or the compounder), change line 20 to "page markup plus a module script holding the imports, the dev harness and the keydown listener", and add `js/editor.js` (the app) and `js/state.js` (cross-module `state` and the harness `hooks`) to line 22.
-- **resolved_by:**
+- **resolved_by:** verifier — status-sync: TASK-075 (CLAUDE.md:20 describes index.html as markup + one module script; :22 names js/editor.js as the application and js/state.js as state + hooks)
 
 ## FIND-SPRINT-019-34
 - **source:** TASK-073 (verifier)
@@ -349,6 +350,7 @@ SPRINT-019 started with missing infra: playwright; tests deferred.
 - **location:** CHANGELOG.md:9 (2026-11-02 state/editor entry, `hooks` bullet); index.html:445 (editor.js import list)
 - **description:** Two small issues. (1) The CHANGELOG says "The three rows that stub them still fail when a stub is disabled". The stubbing happens in one shared `withGateState` helper used by the generated copy-gate rows. Bypassing all three hooks fails four rows: Copy gate (copy|report): render error result / success. The executor reported 1/4/2 failing rows per hook, so "three rows" matches neither count. The entry also does not explain the harness total going from 548 to 550 (two new doc-anchor rows), which earlier entries always did. (2) index.html imports `buildNewsletterBlockCard` and `copyTextToClipboard` from js/editor.js. Both names appear in that script only inside description strings (the whole-word import scan matched string text), so both imports are unused.
 - **suggested_action:** Reword to "the copy-gate rows still fail when a hook is bypassed" and note the +2 doc-anchor rows. Drop the two unused imports when TASK-074 rebuilds the harness import list.
+- **verifier_note:** TASK-075 verifier: CHANGELOG half (1) partly fixed (TASK-073 entry now says four rows fail when all three hooks are bypassed). Left open: the unused buildNewsletterBlockCard / copyTextToClipboard imports remain at js/dev/harness.js:2 (tracked as FIND-40).
 - **resolved_by:**
 
 ## FIND-SPRINT-019-36
@@ -365,11 +367,11 @@ SPRINT-019 started with missing infra: playwright; tests deferred.
 - **source:** TASK-073 (code-reviewer)
 - **type:** cleanup
 - **severity:** low
-- **status:** open
+- **status:** resolved
 - **location:** ARCHITECTURE.md:57 (Data Model, "Cross-module mutable state" bullet)
 - **description:** The new bullet says "All are session-only (the persisted toggle states live under `emailBuilder.module.<id>`, see below)". That is not quite true for `state.testData`. It is parsed from the textarea, which `loadTestData` seeds from `localStorage['emailBuilder.testData']` (TEST_DATA_STORAGE_KEY), so its content survives a reload. The parenthetical covers the toggle mirrors (`testDataEnabled`, `calloutEnabled`, `stepsEnabled`) but not the test-data JSON. A reader could conclude that every `state` key resets on reload.
 - **suggested_action:** Reword to say the `state` keys themselves are never written to localStorage, but `testData` is re-derived from the persisted `emailBuilder.testData` JSON and the toggle mirrors from `emailBuilder.module.<id>` on load.
-- **resolved_by:**
+- **resolved_by:** verifier — status-sync: TASK-075 (ARCHITECTURE.md Data Model: "session-only except that testData is re-parsed from the persisted emailBuilder.testData text by parseTestData()"; confirmed against loadTestData/parseTestData in js/editor.js)
 
 ## FIND-SPRINT-019-38
 - **source:** TASK-074 (verifier)
@@ -399,24 +401,55 @@ SPRINT-019 started with missing infra: playwright; tests deferred.
 - **location:** js/dev/harness.js:2 (editor.js import list); CHANGELOG.md:20
 - **description:** FIND-SPRINT-019-35 is still fully present after TASK-074, now at a new location. `buildNewsletterBlockCard` and `copyTextToClipboard` are still imported from ../editor.js in js/dev/harness.js. They appear only in description strings and as `hooks.copyTextToClipboard` property accesses, so both imports are unused. The TASK-074 executor report said they were dropped; they were not. Only htmlModal, closeHtmlModal and closeLinkReport were dropped, because they moved with the keydown listener. The TASK-073 CHANGELOG line "The three rows that stub them still fail" is also unchanged. Tracked here so FIND-35's stale location (index.html:445) does not hide it.
 - **suggested_action:** Remove the two names from js/dev/harness.js line 2 and reword CHANGELOG.md:20 as FIND-35 suggests, then resolve FIND-35 and this entry together.
+- **verifier_note:** TASK-075 verifier: CHANGELOG part fixed ("Four rows fail when all three hooks are bypassed"). Left open: js/dev/harness.js:2 still imports buildNewsletterBlockCard and copyTextToClipboard from ../editor.js (js/ was files_readonly for TASK-075).
 - **resolved_by:**
 
 ## FIND-SPRINT-019-41
 - **source:** TASK-074 (verifier)
 - **type:** cleanup
 - **severity:** low
-- **status:** open
+- **status:** resolved
 - **location:** ARCHITECTURE.md:10 (Entry Points, `js/templates.js` bullet); CLAUDE.md:22
 - **description:** TASK-074 made two prose statements stale or left them incomplete. (1) ARCHITECTURE.md:10 still says js/templates.js is "statically imported by `index.html`". Since TASK-074, index.html imports nothing directly: its only module script is `src="js/editor.js"`, and templates.js is reached through js/editor.js and the pure modules. (2) CLAUDE.md:22 now says js/ is "loaded from index.html via js/editor.js", but it still does not say that js/editor.js is the application or name js/state.js. FIND-SPRINT-019-33 is therefore only half fixed: the index.html half is done, the js/editor.js and js/state.js half is not. The Section 16 guard checks anchors only, so it cannot catch either one.
 - **suggested_action:** Change ARCHITECTURE.md:10 to "statically imported by `js/editor.js` and the pure modules". In CLAUDE.md:22, name `js/editor.js` (the application and entry module) and `js/state.js` (shared `state` and the harness `hooks`), then resolve FIND-33.
-- **resolved_by:**
+- **resolved_by:** verifier — status-sync: TASK-075 (ARCHITECTURE.md js/templates.js bullet now "imported by js/compile.js, js/partner.js, js/layouts/newsletter.js and js/editor.js", matching grep of imports; CLAUDE.md:22 names js/editor.js and js/state.js)
 
 ## FIND-SPRINT-019-42
 - **source:** TASK-074 (code-reviewer)
 - **type:** cleanup
 - **severity:** low
-- **status:** open
+- **status:** resolved
 - **location:** CODE-PATTERNS.md:220 (Doc anchors bullet); CODE-PATTERNS.md:199 (Async fixture section bullet)
 - **description:** TASK-074 edited two CODE-PATTERNS.md bullets, and the edits left their prose harder to read. (1) The Doc anchors bullet now reads "resolves in production source: the static-import closure of `index.html`: `index.html` plus every file statically reachable from it ...", which chains two colons. A few sentences later the same bullet defines production source again ("production source is the static-import closure of `index.html` with HTML comments stripped"). (2) In the Async fixture section bullet, the new sentence about the lazy `import()` was inserted directly before "It renders a SKIPPED row, not a failure, when the fetch fails". "It" now reads as if it refers to the first Ctrl+Shift+T, not to the fixture section.
 - **suggested_action:** In (1), delete "the static-import closure of `index.html`: " from the first sentence. The single definition later in the bullet, which mentions HTML-comment stripping, is enough. In (2), move the lazy-import sentence to the end of the bullet, or change "It renders" to "The section renders".
+- **resolved_by:** verifier — status-sync: TASK-075 (Doc anchors bullet has one parenthesised definition of production source; Async fixture bullet now reads "When the fetch fails the section renders ...")
+
+## FIND-SPRINT-019-43
+- **source:** TASK-075 (verifier)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** js/dev/harness.js — grep `function renderPredicateFixtures` (badge is always PASS/FAIL); scripts/golden/runner.js:157-167 (`resultText` / `skipped`)
+- **description:** The harness's two by-design skip rows ("Read the doc sources over HTTP", "Read the Sweet James fixture over HTTP") render a red FAIL badge with "SKIPPED — …" only in the Result cell. TASK-075 made the runner parse the Result cell to count them as skipped. That works (verified with mutation probes), but it leaves the runner's badge-SKIPPED branch dead (no harness row renders a SKIPPED badge), couples the runner to the harness's Result-field markup, and anyone pressing Ctrl+Shift+T in the Mac bundle still sees two red FAIL badges for expected skips.
+- **suggested_action:** Give `renderPredicateFixtures` (or the two call sites) a skip variant that renders a SKIPPED badge and a `skip` class, then simplify the runner's `skipped` test back to the badge/class check.
+- **resolved_by:**
+
+## FIND-SPRINT-019-44
+- **source:** TASK-075 (verifier)
+- **type:** claude-md
+- **severity:** low
+- **status:** open
+- **location:** ARCHITECTURE.md:69-78 (Build & Run); ARCHITECTURE.md:10 (js/templates.js importers)
+- **description:** TASK-075 plan step 6 asked for Build & Run to say "no build step; native ES modules over http". The section still ends with only "No build step required." and does not say that the modules require http:// (README.md:22 and the new ADR trade-off bullet do say it). Separately, the Entry Points `js/templates.js` bullet lists its importers as compile.js, partner.js, layouts/newsletter.js and editor.js, omitting js/dev/harness.js, which also imports it (dev-only, so arguably intentional, but the list reads as exhaustive).
+- **suggested_action:** Add "The app is native ES modules, so it must be served over http://; opening index.html from disk does not work." to Build & Run, and either append "(and the dev harness)" to the importer list or say "production importers".
+- **resolved_by:**
+
+## FIND-SPRINT-019-45
+- **source:** TASK-075 (verifier)
+- **type:** bug
+- **severity:** medium
+- **status:** open
+- **location:** Email Builder.bat (`python -m http.server %PORT%`, `npx --yes serve . -l tcp://0.0.0.0:%PORT%`); EmailBuilder-Mac/Email Builder.command (same); README.md:22
+- **description:** README.md:22 says "The server binds to `127.0.0.1` (localhost only) so nothing on your Wi-Fi can reach it." That is true for the manual commands above it, but both launchers (the "Simplest" path) bind all interfaces: `python -m http.server 8080` has no `--bind`, the npx fallback uses `tcp://0.0.0.0`, and both print "Also accessible over LAN". Run from the repo root, Email Builder.bat therefore serves the whole checkout (including `.git/` and `.soloflow/`) to the local network. Pre-existing, not introduced by TASK-075 (whose plan forbade behavioral launcher edits).
+- **suggested_action:** Decide whether LAN access is wanted. If not, add `--bind 127.0.0.1` / `tcp://127.0.0.1` to both launchers and drop the "Also accessible over LAN" echo. If it is, move the README localhost sentence so it clearly applies only to the manual commands.
 - **resolved_by:**
