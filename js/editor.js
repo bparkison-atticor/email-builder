@@ -1634,7 +1634,6 @@ export async function copyTextToClipboard(text) {
 }
 hooks.copyTextToClipboard = copyTextToClipboard;
 
-// Partner-mode copy: exports exactly lastHtml (the partner output), no template validation.
 // Shared copy gate for partner mode: true when the source is non-empty and the
 // render produced output plus a partner result (lastPartnerResult is assigned
 // before lastHtml, so a non-empty lastHtml implies it is set).
@@ -1651,6 +1650,7 @@ export function validatePartnerCopy() {
   }
   return true;
 }
+// Partner-mode copy: exports exactly lastHtml (the partner output), no template validation.
 export async function runPartnerCopyAction() {
   if (!validatePartnerCopy()) return 'validation-failed';
   return hooks.copyTextToClipboard(state.lastHtml);

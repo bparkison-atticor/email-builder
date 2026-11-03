@@ -84,12 +84,6 @@ export function unwrapPartnerHtml(source) {
   return { html: s.slice(innerStart, innerEnd), unwrapped: true };
 }
 
-// Pure. Standalone MJML document for the Keller Postman header that sits above
-// a partner newsletter: the shared co-branded referral header row, then the
-// sharing sentence in a tinted note panel with the partner name bolded. Both
-// sections are white at the content width on the gutterColor gutter. Compiled
-// on its own (see getPartnerHeaderHtml) at the partner's content width so it
-// lines up with their layout table.
 // Inline label sizing for the partner header (matches the referral phone-width
 // .ref-partner-label rule, which the body-only fragment cannot carry).
 export const PARTNER_HEADER_LABEL_STYLE = { labelFontSize: '11px', labelLetterSpacing: '1px' };
@@ -119,6 +113,12 @@ ${sectionsMjml}
 </mjml>`;
 }
 
+// Pure. Standalone MJML document for the Keller Postman header that sits above
+// a partner newsletter: the shared co-branded referral header row, then the
+// sharing sentence in a tinted note panel with the partner name bolded. Both
+// sections are white at the content width on the gutterColor gutter. Compiled
+// on its own (see getPartnerHeaderHtml) at the partner's content width so it
+// lines up with their layout table.
 export function buildPartnerHeaderMjml(tpl, sentence, width) {
   const c = tpl.referral.colors;
   return wrapPartnerMjml(width, `    <mj-section css-class="kp-partner-header" padding="24px 40px 8px 40px" background-color="#ffffff">
@@ -177,13 +177,14 @@ export function getPartnerHeaderHtml() {
     html => !!html, 'header-compile-failed');
 }
 
+// Intentionally non-global so .test() stays stateless.
+export const PARTNER_MARKER_RE = /\bkp-partner-(header|footer)\b/;
+
 // injectPartnerHeader(html, headerHtml) -> { html, error }
 // Splices headerHtml immediately before the first <center that follows <body>.
 // In Mailchimp exports that is the outer layout wrapper, and the hidden
 // preheader divs precede it, so the header lands after the preheader. Slice
 // concatenation only (no .replace): headerHtml may contain $ sequences.
-export const PARTNER_MARKER_RE = /\bkp-partner-(header|footer)\b/;
-
 export function injectPartnerHeader(html, headerHtml) {
   const s = String(html ?? '');
   if (PARTNER_MARKER_RE.test(s)) return { html: s, error: humanizePartnerError('already-processed') };
@@ -948,7 +949,7 @@ export function defaultPartnerParts() {
   return { headerHtml: h.html, headerError: h.error, footerHtml: f.html, footerError: f.error };
 }
 
-// buildPartnerNewsletter(source, parts) -> {
+// buildPartnerNewsletter(source, parts, opts) -> {
 //   empty,      // true when the input is blank (not an error)
 //   html,       // the string that Copy HTML / View HTML export
 //   sourceHtml, // the unwrapped partner string, before the header splice and any later transforms
