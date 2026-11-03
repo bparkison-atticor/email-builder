@@ -307,8 +307,8 @@ export function renderTestHarness() {
   // `run(fixture)` performs the function-under-test call and returns
   // { actual, pass, fields } — `fields` is an optional array of
   // [label, value] pairs rendered between Check/Expected and Actual (used
-  // by sections that want to surface extra state, e.g. validatePromoFields'
-  // missing/formatErrors).
+  // to surface an input the row is graded on that `actual` doesn't show,
+  // e.g. humanizeTemplateError's `field` or RICHTEXT_OVERRIDE_FIXTURES' `opts`).
   //
   // The call to run(fixture) itself — not just whatever check() it may call
   // internally — is wrapped in try/catch. A throwing fixture therefore
@@ -381,7 +381,7 @@ export function renderTestHarness() {
           '<span>' + escapeHtml(fixture.label) + '</span>' +
           '<span class="harness-badge">' + (pass ? 'PASS' : 'FAIL') + '</span>' +
         '</div>' +
-        '<div class="harness-field"><strong>Description:</strong> <code>' + escapeHtml(fixture.description) + '</code></div>' +
+        '<div class="harness-field"><strong>Check:</strong> <code>' + escapeHtml(fixture.description) + '</code></div>' +
         '<div class="harness-field"><strong>Result:</strong> <code>' + (pass ? 'PASS' : escapeHtml(failText)) + '</code></div>';
       body.appendChild(row);
     }
@@ -392,7 +392,7 @@ export function renderTestHarness() {
 
   renderHarnessRows(body, HUMANIZE_FIXTURES, (fixture) => {
     const actual = humanizeTemplateError(fixture.input, fixture.field);
-    return { actual, pass: actual.includes(fixture.expected_pattern) };
+    return { actual, pass: actual.includes(fixture.expected_pattern), fields: [['field', fixture.field || '(none)']] };
   });
 
   // Config assertion, not an input/expected/actual fixture (TASK-040) — a
@@ -415,7 +415,7 @@ export function renderTestHarness() {
 
   renderHarnessRows(body, SAFE_ATTR_FIXTURES, (fixture) => {
     const actual = safeAttrHtml(fixture.html, fixture.data);
-    return { actual, pass: fixture.check(actual) };
+    return { actual, pass: fixture.check(actual), fields: [['data', fixture.data]] };
   });
 
   // --- Section 2b: PassthroughLink.sanitize — link scheme allowlist (TASK-036) ---
@@ -423,10 +423,10 @@ export function renderTestHarness() {
 
   // opts.json: true — deny fixtures carry literal tab/newline inside the
   // scheme; without JSON.stringify the obfuscation is invisible in the row.
-  renderHarnessRows(body, LINK_SANITIZE_FIXTURES, (fixture) => ({
-    actual: PassthroughLink.sanitize(fixture.input),
-    pass: PassthroughLink.sanitize(fixture.input) === fixture.expected,
-  }), { json: true });
+  renderHarnessRows(body, LINK_SANITIZE_FIXTURES, (fixture) => {
+    const actual = PassthroughLink.sanitize(fixture.input);
+    return { actual, pass: actual === fixture.expected };
+  }, { json: true });
 
   // --- Section 3: clearPromoFields fixtures (TASK-016) ---
   // Bespoke, hand-rolled row: this block has no fixture array. It seeds DOM
@@ -529,11 +529,7 @@ export function renderTestHarness() {
 
   renderHarnessRows(body, PROMO_VALIDATION_FIXTURES, (fixture) => {
     const result = validatePromoFields(fixture.input);
-    return {
-      actual: result,
-      pass: fixture.check(result),
-      fields: [['missing', result.missing], ['formatErrors', result.formatErrors]],
-    };
+    return { actual: result, pass: fixture.check(result) };
   }, { failText: 'FAIL — check returned false' });
 
   // --- Section 5: serializePromoCard fixtures (TASK-018) ---
