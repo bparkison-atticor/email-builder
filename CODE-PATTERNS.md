@@ -215,6 +215,7 @@ to a canonical example — read those for the actual implementation.
 - **Error surface routing.** Two distinct error displays — pick the right one or marketers won't see the error:
   - `#testDataHint` (`.hint` element below the JSON textarea — grep `id="testDataHint"`) — JSON parse errors only, set via `setTestDataHint()`. Do NOT use for Handlebars compile or render errors.
   - `#warn` (`.warn` banner above the preview iframe — grep `id="warn"`) — template compile errors, MJML warnings, and placeholder image notices. Set via `showWarn()`. Template errors are staged in `state.templateError` (set inside `applyTestData()`) and folded in by `render()` at the `warnings.unshift(state.templateError)` call. Any new error that requires marketer attention during preview must go through `#warn`.
+- **`hidden` needs a `[hidden]` rule.** A class rule that sets `display` beats the UA `[hidden] { display: none }`, so `el.hidden = true` does nothing on such an element. Add `.cls[hidden] { display: none; }` beside the class (grep `.module-toggle[hidden]`). Harness visibility rows must check `getComputedStyle(el).display`, never only `el.hidden`.
 
 ## Documentation Conventions
 
