@@ -154,7 +154,17 @@ async function runHarness() {
   const harnessPreloaded = win.performance.getEntriesByType('resource').some(e => /\/js\/dev\/harness\.js(?:[?#]|$)/.test(e.name));
   doc.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'T', ctrlKey: true, shiftKey: true, bubbles: true }));
   const rows = () => Array.from(doc.querySelectorAll('#testHarnessBody .harness-row'));
-  const skipped = r => r.classList.contains('fail') && /^\s*SKIPPED/.test((r.querySelector('.harness-badge') || {}).textContent || '');
+  // A skipped row is a FAIL row whose badge OR Result cell (the <code> in the '.harness-field' whose <strong> is
+  // 'Result:') starts with SKIPPED. The harness renders its by-design skips with a FAIL badge + SKIPPED failText.
+  const resultText = r => {
+    for (const f of r.querySelectorAll('.harness-field')) {
+      const st = f.querySelector('strong');
+      if (st && /^\s*Result:/.test(st.textContent)) return (f.querySelector('code') || {}).textContent || '';
+    }
+    return '';
+  };
+  const skipped = r => r.classList.contains('fail') &&
+    (/^\s*SKIPPED/.test((r.querySelector('.harness-badge') || {}).textContent || '') || /^\s*SKIPPED/.test(resultText(r)));
   let last = -1, stable = 0, settled = false;
   for (let t = 0; t < 120; t++) {
     await sleep(500);
