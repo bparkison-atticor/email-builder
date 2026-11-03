@@ -6,7 +6,7 @@ to a canonical example — read those for the actual implementation.
 ## File / Directory Conventions
 
 - **Naming:** `index.html` holds the page markup and one `<script type="module" src="js/editor.js">` (no inline application script); styles live in `css/styles.css` and the app in native ES modules under `js/` (lowercase file names, one concern per file). The dev-only Ctrl+Shift+T harness is `js/dev/harness.js`, loaded lazily.
-- **Test colocation:** _no test runner in use_
+- **Test colocation:** `node:test` files are `scripts/golden/*.test.mjs` (command on CLAUDE.md's Test line). They may import only modules that touch no browser global when evaluated: `js/helpers.js` qualifies; `js/preview.js` (registers Handlebars helpers on load), `js/state.js` and `js/partner.js` (`mjml-browser` URL import) do not. Browser behavior is covered by the golden snapshots and the Ctrl+Shift+T harness.
 - **Barrels:** named exports; no barrels.
 - **Formatting:** _no formatter config detected_
 
