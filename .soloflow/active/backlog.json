@@ -1,4 +1,17 @@
 {
   "version": 2,
-  "tasks": {}
+  "tasks": {
+    "TASK-076": {
+      "status": "ready",
+      "depends_on": [],
+      "idea": "SPRINT-010-proposal"
+    },
+    "TASK-077": {
+      "status": "ready",
+      "depends_on": [
+        "TASK-076"
+      ],
+      "idea": "SPRINT-010-proposal"
+    }
+  }
 }
