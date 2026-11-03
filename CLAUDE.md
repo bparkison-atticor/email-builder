@@ -39,6 +39,8 @@ Email Builder is a browser app (`index.html` plus `css/styles.css` and native ES
 
 - **Behavior changes ship with their docs, in the same task.** If a change alters a shared helper's signature or what it accepts, rejects or returns for the same inputs, adds or removes a UI control, or changes what reads/writes `localStorage`, the task must also add a dated CHANGELOG.md entry and correct the affected ARCHITECTURE.md bullet (*Major Components / Layers* or *Data Model*); separate `fix`/`test`/`docs` commits are fine. The Ctrl+Shift+T anchor-drift guard will not catch stale prose — see "Documentation Conventions" in [CODE-PATTERNS.md](CODE-PATTERNS.md).
 
+- **Matching-predicate changes are verified differentially.** When changing a regex, boundary assertion, sanitiser or comparator (e.g. `PHONE_REGEX`, `BULLET_PREFIX`, `sanitizeLinkUrl`), run the old and new forms side by side over one shared input corpus, not just the bug-report inputs, and measure (don't assume) what an assertion like `\b` or a lookbehind matches.
+
 _`/sf:compound` will append sprint-derived learnings to this section over
 time. Keep entries terse — detailed implementation patterns belong in
 `CODE-PATTERNS.md`, not here._
