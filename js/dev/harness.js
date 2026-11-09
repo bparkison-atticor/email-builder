@@ -1,5 +1,5 @@
 import { state, hooks } from '../state.js';
-import { getOwnerEditor, clearCopyErrorTimer, templateSelect, els, PassthroughLink, richToolbar, allowedFormats, bodyAboveQuill, bodyBelowQuill, microcopyToolbar, microcopyFormats, ctaMicrocopyQuill, linkModal, linkDestination, linkTypeButtons, getLinkType, updateLinkFields, openLinkModal, closeLinkModal, createRichEditor, turndownScopeQuill, readCtaContent, buildMjml, readReferralContent, readLetterheadContent, readTurndownContent, applyTurndownVariantDefaults, readNewsletterContent, TEMPLATE_ERROR_SOURCES, applyDarkMode, loadTestData, parseTestData, render, testDataToggle, darkClientControl, darkNote, syncDarkNote, onDarkModeToggle, templateFormLayout, seedLetterheadDefaults, seedTurndownDefaults, nlEditors, renderNewsletterBlockForms, applyNewsletterDraft, onCtaToggle, ctaToggle, promoToggle, recipientToggle, clearPromoFields, clearAllInvalid, copyErrorEl, runCopyAction, validatePartnerCopy, runPartnerCopyAction, linkReportModal, linkReportCopy, openLinkReport, renderTestDataRows, refreshTestDataFields, getTestDataFieldPaths, setTestDataView } from '../editor.js';
+import { getOwnerEditor, clearCopyErrorTimer, templateSelect, els, PassthroughLink, richToolbar, allowedFormats, bodyAboveQuill, bodyBelowQuill, microcopyToolbar, microcopyFormats, ctaMicrocopyQuill, linkModal, linkDestination, linkTypeButtons, getLinkType, updateLinkFields, openLinkModal, closeLinkModal, createRichEditor, turndownScopeQuill, readCtaContent, buildMjml, readReferralContent, readLetterheadContent, readTurndownContent, applyTurndownVariantDefaults, readNewsletterContent, TEMPLATE_ERROR_SOURCES, applyDarkMode, loadTestData, parseTestData, render, testDataToggle, darkClientControl, darkNote, syncDarkNote, onDarkModeToggle, templateFormLayout, seedLetterheadDefaults, seedTurndownDefaults, nlEditors, renderNewsletterBlockForms, applyNewsletterDraft, onCtaToggle, ctaToggle, promoToggle, recipientToggle, clearPromoFields, clearAllInvalid, copyErrorEl, runCopyAction, validatePartnerCopy, runPartnerCopyAction, linkReportModal, linkReportCopy, openLinkReport, renderTestDataRows, autoSizeTestData, refreshTestDataFields, getTestDataFieldPaths, setTestDataView } from '../editor.js';
 import mjml2html from 'https://esm.sh/mjml-browser@4.15.3';
 import { DEFAULT_UNSUBSCRIBE, turndownConfig, templates } from '../templates.js';
 import { DEFAULT_FONT, buildMicrocopyBlock, ctaButtonPadding, buildCtaBlock, REFERRAL_SANS, isPlaceholderAsset, referralPlaceholder, serializePromoCard, humanizePromoError } from '../compile.js';
@@ -9,7 +9,7 @@ import { isNewsletterLayout, templateDestination, DESTINATION_UI, moosendPreview
 import { isReferralLayout, referralAssetUrls, buildReferralHeaderTable, buildReferralMjml } from '../layouts/referral.js';
 import { isTurndownLayout, buildTurndownPanel, turndownVariantDefaults, buildTurndownMjml } from '../layouts/turndown.js';
 import { SWEET_JAMES_PARTNER, humanizePartnerError, unwrapPartnerHtml, partnerSentenceHtml, buildPartnerHeaderMjml, getPartnerHeaderHtml, injectPartnerHeader, findHtmlCommentRanges, findElementRange, findEnclosingElement, findPartnerHrefs, removeMailchimpArtifacts, PARTNER_DISCLAIMER_SLOT, buildPartnerFooterMjml, getPartnerFooterHtml, pnFindDisclaimer, classifyPartnerHref, rewritePartnerUtm, slugifyPartnerLabel, rewritePartnerLinks, buildLinkReportHtml, partnerIssueDate, lintPartnerSource, buildPartnerNewsletter } from '../partner.js';
-import { SAMPLE_TEST_DATA, buildTestDataContext, safeAttrHtml, injectPreviewStyle, gmailDarkTransform, parseCssColor, relLuminance, contrastRatio, rgbToHsl, remapLightness, liftForContrast, OUTLOOK_DARK_SURFACE, remapInlineColors, outlookDarkTransform, detectAuthorDarkScheme, appleMailDarkTransform, DARK_MODE_TRANSFORMS, DARK_MODE_CLIENT_NOTES } from '../preview.js';
+import { TEST_DATA_STORAGE_KEY, SAMPLE_TEST_DATA, buildTestDataContext, safeAttrHtml, injectPreviewStyle, gmailDarkTransform, parseCssColor, relLuminance, contrastRatio, rgbToHsl, remapLightness, liftForContrast, OUTLOOK_DARK_SURFACE, remapInlineColors, outlookDarkTransform, detectAuthorDarkScheme, appleMailDarkTransform, DARK_MODE_TRANSFORMS, DARK_MODE_CLIENT_NOTES } from '../preview.js';
 import { TEST_DATA_HELPER_NAMES, TEST_DATA_SEEDED_KEYS, scanTemplateDataPaths, setTestDataPath } from '../testdata.js';
 
 // ============================================================================
@@ -4199,7 +4199,7 @@ export function renderTestHarness() {
 
   // --- Test data fields (IDEA-016) ---
   harnessSection(body, 'Test data fields (IDEA-016)');
-  const TD_STORE_KEY = 'emailBuilder.testData';
+  const TD_STORE_KEY = TEST_DATA_STORAGE_KEY;
   // Snapshots textarea + storage, runs fn, then restores both and re-renders.
   function withTestDataRestore(fn) {
     const savedText = els.testData.value;
@@ -4330,6 +4330,59 @@ export function renderTestHarness() {
         } finally { setTestDataView('fields'); }
       },
       description: 'Raw view shows #testDataRawField and hides #testDataFields; aria-pressed follows.',
+    },
+    {
+      label: 'A path-list rebuild keeps focus and caret on the same row',
+      check: () => withTestDataRestore(() => {
+        els.testData.value = '{}'; parseTestData();
+        setTestDataView('fields');
+        refreshTestDataFields('<p>{{Zz.A}}{{Zz.B}}</p>');
+        const before = tdInput('Zz.B');
+        before.value = 'abcd';
+        before.dispatchEvent(new Event('input', { bubbles: true }));
+        before.focus();
+        before.setSelectionRange(1, 3);
+        refreshTestDataFields('<p>{{Zz.B}}{{Zz.C}}</p>');
+        const after = tdInput('Zz.B');
+        return tdRowKeys().join('|') === 'Zz.B|Zz.C'
+          && after !== before && document.activeElement === after
+          && after.selectionStart === 1 && after.selectionEnd === 3;
+      }),
+      description: 'Focusing Zz.B then refreshing to a different path list rebuilds the row; the new input is focused with the same selection.',
+    },
+    {
+      label: 'Partner mode: render() refreshes the field rows from the partner HTML',
+      check: () => {
+        const saved = { mode: state.partnerMode, lh: state.lastHtml, lpr: state.lastPartnerResult, bpn: hooks.buildPartnerNewsletter,
+          wplh: hooks.withPreviewLinkHandler, srcdoc: els.preview.srcdoc, status: els.partnerStatus.textContent };
+        try {
+          state.partnerMode = true;
+          hooks.buildPartnerNewsletter = () => ({ html: '<p>{{Zz.PartnerOnly}}</p>', notices: [], lint: [], links: [], unwrapped: false, sourceHtml: '', error: '', empty: false });
+          hooks.withPreviewLinkHandler = h => h;
+          render();
+          return tdRowKeys().join('|') === 'Zz.PartnerOnly' && getTestDataFieldPaths().join('|') === 'Zz.PartnerOnly';
+        } finally {
+          hooks.buildPartnerNewsletter = saved.bpn; hooks.withPreviewLinkHandler = saved.wplh;
+          state.partnerMode = saved.mode; state.lastHtml = saved.lh; state.lastPartnerResult = saved.lpr;
+          els.partnerStatus.textContent = saved.status;
+          render();
+          els.preview.srcdoc = saved.srcdoc;
+        }
+      },
+      description: 'With hooks.buildPartnerNewsletter stubbed to return {{Zz.PartnerOnly}}, render() in partner mode yields exactly that one row.',
+    },
+    {
+      label: 'autoSizeTestData is a no-op while the Raw JSON field is hidden',
+      check: () => {
+        const saved = els.testData.style.height;
+        try {
+          setTestDataView('fields');
+          els.testData.style.height = '123px';
+          autoSizeTestData();
+          return els.testData.style.height === '123px';
+        } finally { els.testData.style.height = saved; }
+      },
+      description: 'With the Fields view active, autoSizeTestData leaves #testData style.height untouched.',
     },
   ]);
 
