@@ -1,7 +1,7 @@
 ---
 sprint: SPRINT-020
-pending_count: 8
-last_updated: 2026-11-09T19:00:00Z
+pending_count: 12
+last_updated: 2026-11-09T22:30:00Z
 ---
 
 # Findings Queue
@@ -84,4 +84,44 @@ last_updated: 2026-11-09T19:00:00Z
 - **location:** css/styles.css:279
 - **description:** Three small duplication and dead-code items from TASK-087. (1) `.td-raw-link[hidden] { display: none; }` is dead: `.td-raw-link` sets no `display`, so the UA `[hidden]` rule already applies, and no code ever hides a `.td-raw-link`. The classes that do set `display` (`.td-rows` flex, `.td-row` grid) are never hidden either. (2) `js/dev/harness.js:4202` hard-codes `const TD_STORE_KEY = 'emailBuilder.testData'`, although `TEST_DATA_STORAGE_KEY` is exported from `js/preview.js` and the harness already imports from that module. (3) The success hint `'JSON parsed · preview substitution active.'` is now written in two places, `commitTestData` (js/editor.js:770, `\u00b7` escape) and `parseTestData` (js/editor.js:830, literal `·`). If one is edited, the two will drift.
 - **suggested_action:** Delete the `.td-raw-link[hidden]` rule. Import `TEST_DATA_STORAGE_KEY` in the harness and drop `TD_STORE_KEY`. Hoist the success hint into one module-level const in js/editor.js that both call sites use.
+- **resolved_by:**
+
+## FIND-SPRINT-020-9
+- **source:** TASK-088 (verifier)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** js/editor.js:828
+- **description:** The Add field invalid-key hint says "letters, numbers and dots, no empty parts", but `isValidTestDataKey` (js/testdata.js, TASK-086 contract) only rejects empty segments, segments with leading or trailing whitespace, and `__proto__`/`prototype`/`constructor`. So `Bad Key`, `a-b`, `Client.First Name` and `$x` are all accepted and saved. A key with an internal space can never be read by a `{{token}}` path, so it would sit in Other saved values for good. The refused cases do get an accurate message. The problem is that the hint describes a stricter rule than the one enforced. The `__proto__.x` refusal also shows this same "letters, numbers and dots" line, which does not tell the marketer what was wrong.
+- **suggested_action:** Decide on the intended Add-field key rule. Either tighten Add-field validation in js/editor.js to an identifier-per-segment check (e.g. `/^[A-Za-z0-9_$-]+$/` per segment) on top of `isValidTestDataKey`, or reword the hint to match the actual rule ("no empty parts or spaces at the ends").
+- **resolved_by:**
+
+## FIND-SPRINT-020-10
+- **source:** TASK-088 (code-reviewer)
+- **type:** cleanup
+- **severity:** low
+- **status:** open
+- **location:** js/dev/harness.js:4499
+- **description:** The harness row 'Remove is disabled and Add refuses while the JSON is invalid…' calls `addTestDataField('Zz.New', 'v')` while the JSON is invalid. That refusal writes "Fix the JSON in Raw JSON to add fields." into `#testDataAddHint` and unhides it. `withTestDataRestore` restores the textarea, storage and render, but nothing clears the add hint (`renderTestDataRows` does not touch it). After a Ctrl+Shift+T run the live page keeps showing that stale refusal under the Add field, with valid JSON, until the user types in an add input. The other refusal rows clear the hint in their own `finally` blocks; this one has none.
+- **suggested_action:** Wrap the row body in `try { … } finally { els.testDataAddHint.hidden = true; els.testDataAddHint.textContent = ''; }`, the same way the refusal and `__proto__` rows do.
+- **resolved_by:**
+
+## FIND-SPRINT-020-11
+- **source:** TASK-088 (code-reviewer)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** js/editor.js:717
+- **description:** There are two accessibility problems with the Remove (×) button that `buildTestDataRow` adds to Other saved values rows. (1) The button sits inside the row's `<label>`. The HTML content model for `label` forbids labelable descendants other than its own control, and the button becomes part of the input's accessible name, so a screen reader announces the field as "Client.Phone Remove Client.Phone". (2) The delegated `[data-td-remove]` click (js/editor.js:824) calls `renderTestDataRows()`, which destroys the focused button. Focus falls back to `document.body`, so a keyboard user who removes several values has to tab back into the card after each one. This is the same class of problem as FIND-SPRINT-020-6, at a different control.
+- **suggested_action:** For removable rows, build the row as a `<div class="td-row td-removable">` and give the input `aria-label = key` (or `aria-labelledby` pointing at the key span), so the button is not inside a label. After a Remove, move focus to the next row's `.td-remove`, or else the previous one, or else `#testDataOther > summary`, or else `#testDataAddKey` if the group is now hidden.
+- **resolved_by:**
+
+## FIND-SPRINT-020-12
+- **source:** TASK-088 (code-reviewer)
+- **type:** cleanup
+- **severity:** low
+- **status:** open
+- **location:** js/editor.js:850
+- **description:** There are three small leftovers in TASK-088. (1) `if (!r.ok) return refuse(testDataAddRefusal(key, r.reason, key.split('.')[0]))` cannot be reached. `getTestDataPath` has already returned `missing`, and `setTestDataPath` never fails after that: a 316-case fuzz of null, primitive, array and object shapes against plain and indexed keys gave 0 failures. The `at` it passes (the first segment) would also name the wrong prefix for a deeper conflict. (2) Plan step 2 asks for a `[hidden]` rule on every class that sets `display`. `.td-add` (css/styles.css:286, `display: flex`) has none, while `.td-other[hidden]` was added even though `.td-other` sets no `display`. Today `#testDataAdd` is never hidden, so neither choice has any visible effect. (3) The CHANGELOG entry says every Other saved value shows "as an editable field with a Remove button". A saved leaf that is an array or an empty object (e.g. `Items: [...]`) renders as a "Holds a group or list." note row with no Remove button.
+- **suggested_action:** Replace the `!r.ok` branch with a generic refusal that does not guess `at` (or drop the pre-check and map only `r.reason`, passing the prefix from `getTestDataPath`). Either add `.td-add[hidden] { display: none; }` or drop `.td-other[hidden]`, so the stylesheet follows one rule. Qualify the CHANGELOG sentence ("each value as an editable field…; groups and lists link to Raw JSON").
 - **resolved_by:**

@@ -6,15 +6,7 @@
     "started": "2026-11-09T16:18:19.000Z",
     "execution_mode": "serial"
   },
-  "tasks": {
-    "TASK-088": {
-      "status": "pending",
-      "depends_on": [
-        "TASK-087"
-      ],
-      "idea": "IDEA-016"
-    }
-  },
+  "tasks": {},
   "run": {
     "branch": "soloflow/run-20261109-111819-SPRINT-020",
     "base_branch": "main",
