@@ -1,7 +1,7 @@
 ---
 sprint: SPRINT-021
-pending_count: 11
-last_updated: "2026-11-09T23:55:00.000Z"
+pending_count: 18
+last_updated: "2026-11-09T23:16:23.637Z"
 ---
 # Findings Queue
 
@@ -155,4 +155,74 @@ SPRINT-021 started with missing infra: playwright; tests deferred.
 - **location:** js/dev/harness.js:4630-4633 (withPickerRestore) and js/dev/harness.js:4148-4149 (newsletter draft row)
 - **description:** Harness rows that restore the template by setting `#template` and dispatching `change` re-run `applyTemplateLayout` for the marketer's own template. The seeders fill any empty field: `seedReferralDefaults` (callout headline/body/note, steps), `seedTurndownDefaults` (the three Quill editors, sign-off, preheader) and `seedLetterheadDefaults` (sign-off). So if the marketer is on a referral, turn-down or letterhead template and has deliberately emptied one of those fields, running Ctrl+Shift+T writes the default copy back into it, and nothing reverts it. Quill history is restored, but the editor content is not. Starting from the golden runner's fresh state, those fields are already seeded, so CI never sees this.
 - **suggested_action:** Add one shared harness helper (e.g. `snapshotSeedableFields()`) that captures signoff, preheader, the callout and step inputs, and the bodyAbove/bodyBelow/turndownScope HTML, and returns a restore function. Call it after the restoring `change` dispatch in withPickerRestore and in the row at ~4148, in the same way as snapshotEditorHistory.
-- **resolved_by:**
+- **resolved_by:** 
+
+## FIND-SPRINT-021-16
+- **source:** SPRINT-021 (sprint-code-reviewer)
+- **type:** improvement
+- **severity:** medium
+- **status:** open
+- **location:** CHANGELOG.md:22
+- **description:** CHANGELOG entry from TASK-089 is made false by TASK-091 on the same date, and the new listbox module is not listed — the TASK-089 entry (dated 2026-11-09) ends with:\n  "- Copied HTML, the preview and the form are unchanged; nothing in the UI reads the new keys yet."\nThe TASK-091 entry above it (same date, same run branch) ships the Tenant/Template pickers that read tenant, lang and type. The TASK-089 entry names js/template-groups.js and its node tests, but neither entry mentions js/listbox-picker.js or scripts/golden/listbox-picker.test.mjs (TASK-090 did not own CHANGELOG.md). Merging the two entries is not needed: the file already has several separate 2026-11-09 entries, one per change.\n\nSuspected tasks: TASK-089, TASK-090, TASK-091
+- **suggested_action:** In CHANGELOG.md, keep the two entries separate. Change the TASK-089 last bullet to "Copied HTML and the preview are unchanged; the Tenant and Template pickers (entry above) read the new keys." In the TASK-091 entry, add one bullet: "A new pure module `js/listbox-picker.js` (`createListboxPicker`, the searchable popover behind both pickers) with node tests in `scripts/golden/listbox-picker.test.mjs`."
+- **resolved_by:** 
+
+## FIND-SPRINT-021-17
+- **source:** SPRINT-021 (sprint-code-reviewer)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** css/styles.css:459,560
+- **description:** Two auto margins in the Template trigger leave the ENG/ESP pill floating mid-gap — TASK-090 gave the trigger chevron margin-left: auto and TASK-091 gave the pill the same:\n  .lb-trigger::after { ... margin-left: auto; ... }   /* line 459, TASK-090 */\n  .tpl-pill { ... margin-left: auto; }               /* line 560, TASK-091 */\nIn the Template trigger (paintTemplateTrigger: label span, then pill, then ::after chevron), flex splits the free space equally between the two auto margins, so the pill sits halfway between the label and the chevron, not next to either one. Option rows have no ::after, so they are unaffected, and neither is the Tenant trigger. This follows from CSS flex auto-margin rules. It has not been checked with a screenshot, and the form snapshots do not capture layout.\n\nSuspected tasks: TASK-090, TASK-091
+- **suggested_action:** Add `.lb-trigger .tpl-pill { margin-left: 0; }` and give `.lb-trigger-main` `flex: 1 1 auto; min-width: 0;` so the label takes the slack and the pill sits beside the chevron. Check visually in the running app (template picker with a tenant chosen).
+- **resolved_by:** 
+
+## FIND-SPRINT-021-18
+- **source:** SPRINT-021 (sprint-code-reviewer)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** js/editor.js:1458 (template picker filters), js/editor.js:1382 (langPill)
+- **description:** The template language set has 3+ independent copies across TASK-089 and TASK-091 — TASK-089 exports TEMPLATE_LANGS = ['ENG', 'ESP'] from js/template-groups.js, but the TASK-091 wiring hard-codes the set again:\n  filters: [{ value: 'all', label: 'All' }, { value: 'ENG', label: 'ENG' }, { value: 'ESP', label: 'ESP' }],\n  p.className = 'tpl-pill tpl-pill-' + (lang === 'ESP' ? 'esp' : 'eng');\nFIND-SPRINT-021-3 covers the literal in filterTemplateGroups, and this finding covers the consumer side. Adding a language would need edits in four places (TEMPLATE_LANGS, filterTemplateGroups, the filters array and langPill). If only TEMPLATE_LANGS changed, the filter would have no button for the new language and its pill would be styled as ENG.\n\nSuspected tasks: TASK-089, TASK-091
+- **suggested_action:** Import TEMPLATE_LANGS in js/editor.js and build `filters: [{ value: 'all', label: 'All' }, ...TEMPLATE_LANGS.map(l => ({ value: l, label: l }))]`. Make langPill use `'tpl-pill tpl-pill-' + lang.toLowerCase()`. Fix this together with FIND-SPRINT-021-3 so all three consumers follow the exported list.
+- **resolved_by:** 
+
+## FIND-SPRINT-021-19
+- **source:** SPRINT-021 (sprint-code-reviewer)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** css/styles.css:441-562; CODE-PATTERNS.md:139
+- **description:** The listbox factory contract (classes and ids) is blurred by consumer additions — TASK-091 appended its painter classes inside the TASK-090 section headed "Searchable listbox picker (js/listbox-picker.js)", and several of them use the factory lb- prefix:\n  .lb-trigger-text, .lb-trigger-main, .lb-trigger-sub, .lb-meta, .lb-check, .tenant-mono, .tpl-pill\njs/listbox-picker.js never emits these classes. Only the painters in js/editor.js do (paintTenantTrigger / paintTenantRow / paintTemplateTrigger). A second consumer cannot tell which lb-* classes the factory provides and which it has to emit itself. In the same way, the CODE-PATTERNS "Gotcha — ids" bullet lists Trigger/Search/Listbox/Option but leaves out ${idPrefix}Popover and ${idPrefix}Group-<n>, and the TASK-092 harness queries #tenantPopover / #templatePopover directly.\n\nSuspected tasks: TASK-090, TASK-091, TASK-092
+- **suggested_action:** In css/styles.css, put the TASK-091 rules under their own sub-heading (e.g. `/* Tenant / Template picker painters (js/editor.js) */`). Either rename the painter-only lb-* classes, or document in the CODE-PATTERNS createListboxPicker entry that lb-trigger-main/-sub/-text, lb-meta and lb-check are optional painter classes the stylesheet provides. Add `${idPrefix}Popover` and `${idPrefix}Group-<n>` to the "Gotcha — ids" bullet.
+- **resolved_by:** 
+
+## FIND-SPRINT-021-20
+- **source:** SPRINT-021 (sprint-code-reviewer)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** CLAUDE.md:22 (Layout, js/ bullet)
+- **description:** The CLAUDE.md Layout pure-code list predates the two new pure modules. Line 22 still reads:\n  "...`js/templates.js` holds the brand configs; `js/helpers.js`, `js/compile.js`, `js/preview.js`, `js/testdata.js`, `js/partner.js` and `js/layouts/*.js` hold the pure code)"\nTASK-089 added js/template-groups.js and TASK-090 added js/listbox-picker.js. Both are documented in ARCHITECTURE.md (lines 20, 31, 86) and CODE-PATTERNS.md (lines 9, 225), but CLAUDE.md was not in any task's files_owned, so the agent-entry summary leaves them out. js/templates.js now also holds the tenants table.\n\nSuspected tasks: TASK-089, TASK-090
+- **suggested_action:** In CLAUDE.md Layout `js/` bullet: change "`js/templates.js` holds the brand configs" to "`js/templates.js` holds the brand configs and the `tenants` table", and add `js/template-groups.js` and `js/listbox-picker.js` to the pure-code list.
+- **resolved_by:** 
+
+## FIND-SPRINT-021-21
+- **source:** SPRINT-021 (sprint-code-reviewer)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** js/editor.js:16-29
+- **description:** The comment on the hidden-select sort still gives the reasons from when the dropdown was visible — TASK-091 changed only its first line:\n  // Populate the hidden template select (driven by the Tenant / Template pickers), alphabetically by label. Sorting here rather than\n  // reordering the `templates` literal keeps the map grouped by how it is edited ...\n  // localeCompare so accented and cased labels sort the way a reader expects.\nNo one sees the select's order now. The sort's only remaining effect is choosing the template used when no tenant is remembered (the first sorted option, kechesLead, as ARCHITECTURE.md Data Model says). The comment still describes reader-facing ordering.\n\nSuspected tasks: TASK-091
+- **suggested_action:** Rewrite the comment to state the current purpose: "Populate the hidden #template select. Its order is not shown; the first sorted option is the template used when no tenant is remembered (see ARCHITECTURE.md Data Model)." Keep the sort, because golden snapshots depend on the default template.
+- **resolved_by:** 
+
+## FIND-SPRINT-021-22
+- **source:** SPRINT-021 (sprint-code-reviewer)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** js/template-groups.js:45-52 (templateLabel); js/editor.js:1460-1461 (template getSections)
+- **description:** Template picker rows repeat their group heading. TASK-089's templateLabel strips the tenant and language from name, and TASK-091 groups the rows under type headings, so 30 of 34 rows have a label equal to their own heading. Measured with node over the live templates map:\n  Promotional heading -> rows "Promotional" [ENG], "Promotional" [ESP], "Promotional v2" [ENG]\n  Turn Down heading   -> rows "Turn Down" [ENG], "Turn Down" [ESP]\nRows in a group differ only by the language pill and an occasional "v2". The label is still needed on the trigger, which has no heading.\n\nSuspected tasks: TASK-089, TASK-091
+- **suggested_action:** Product decision. If the redundancy is unwanted, add a rowLabel to tenantTemplateGroups rows that drops a segment equal to type (falling back to "Standard" when nothing is left, so "Promotional v2" becomes "v2"), use it in paintTemplateRow, and keep label for the trigger. Add a template-groups.test.mjs case. If the current look is intended, close this finding.
+- **resolved_by:** 
