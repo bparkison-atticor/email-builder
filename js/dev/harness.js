@@ -4621,6 +4621,7 @@ export function renderTestHarness() {
     const savedTenant = getSelectedTenant();
     const savedKey = savedTenantKey();
     const savedPartner = state.partnerMode;
+    const savedSignoff = els.signoff.value;
     const restoreHistory = snapshotEditorHistory([bodyAboveQuill, bodyBelowQuill, turndownScopeQuill]);
     try { return fn(); }
     finally {
@@ -4631,6 +4632,7 @@ export function renderTestHarness() {
         els.template.value = savedTemplate;
         els.template.dispatchEvent(new Event('change'));
       }
+      els.signoff.value = savedSignoff;
       setSelectedTenant(savedTenant);
       restoreTenantKey(savedKey);
       restoreHistory();
@@ -4665,7 +4667,9 @@ export function renderTestHarness() {
     {
       label: 'Picking a template sets the hidden select value and fires change',
       check: () => withPickerRestore(() => {
-        setSelectedTenant('LR');
+        els.template.value = 'lernerRowe';
+        syncPickersFromTemplate();
+        document.getElementById('ctaPreviewBtn').style.backgroundColor = '';
         pickTemplate('lernerRoweV2');
         const trig = templatePicker.trigger.textContent;
         return els.template.value === 'lernerRoweV2'
@@ -4736,8 +4740,9 @@ export function renderTestHarness() {
         const act = document.getElementById(s.getAttribute('aria-activedescendant') || '');
         const moved = !!act && act.getAttribute('role') === 'option' && act.classList.contains('is-active');
         let guard = document.querySelectorAll('#tenantListbox [role="option"]').length;
-        while (guard-- > 0 && document.getElementById(s.getAttribute('aria-activedescendant')).dataset.value === 'LR') pickerKey('ArrowDown', s);
-        const target = document.getElementById(s.getAttribute('aria-activedescendant')).dataset.value;
+        while (guard-- > 0 && (document.getElementById(s.getAttribute('aria-activedescendant') || '') || { dataset: {} }).dataset.value === 'LR') pickerKey('ArrowDown', s);
+        const targetEl = document.getElementById(s.getAttribute('aria-activedescendant') || '');
+        const target = targetEl ? targetEl.dataset.value : null;
         pickerKey('Enter', s);
         const selected = target !== 'LR' && getSelectedTenant() === target;
         tenantPicker.trigger.focus();
