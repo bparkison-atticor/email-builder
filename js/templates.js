@@ -78,9 +78,27 @@ export function turndownConfigEs({ firm, phone = '', caseType = '{{CaseType.Frie
   };
 }
 
+// One entry per tenant (firm). Keys are the ids used by each template's tenant key.
+// color is the monogram background, textColor the monogram letter colour (white when omitted),
+// spanishLine the tenant's Spanish phone line, or null when Spanish templates use the main line
+// (see README "Spanish phone lines"). ND is a WK subsidiary, so the ND WK referral is filed under WK.
+export const tenants = {
+  KLG: { name: "Keches Law Group",        abbr: "KLG", color: "#245280", spanishLine: "(508) 715-8819" },
+  KP:  { name: "Keller Postman",          abbr: "KP",  color: "#0A1D40", spanishLine: null },
+  LR:  { name: "Lerner & Rowe",           abbr: "LR",  color: "#FFF200", textColor: "#000000", spanishLine: "(520) 357-9776" },
+  ND:  { name: "National Disability",     abbr: "ND",  color: "#1B2A47", spanishLine: null },
+  NJC: { name: "National Justice Center", abbr: "NJC", color: "#61203e", spanishLine: null },
+  PDV: { name: "Parrish DeVaughn",        abbr: "PDV", color: "#ED1C24", spanishLine: "(405) 877-5533" },
+  PL:  { name: "Postman Law",             abbr: "PL",  color: "#000000", spanishLine: null },
+  SJ:  { name: "Sweet James",             abbr: "SJ",  color: "#0A1254", textColor: "#F9E800", spanishLine: null },
+  SM:  { name: "Sweeney Merrigan",        abbr: "SM",  color: "#1A1818", spanishLine: null },
+  WK:  { name: "Wettermark Keith",        abbr: "WK",  color: "#040707", textColor: "#DDC35E", spanishLine: null }
+};
+
 export const templates = {
   postmanLaw: {
     name: "Postman Law (PL) - ENG - Promotional",
+    tenant: "PL", lang: "ENG", type: "Promotional",
     bannerImageUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/92844aec-254b-4cfb-94fb-f35d4a47c76c/1875x469.png",
     bannerAlt: "Postman Law",
     bannerWidth: "600px",
@@ -103,6 +121,7 @@ export const templates = {
   },
   nationalDisabilityCenter: {
     name: "National Disability (ND) - ENG - Promotional",
+    tenant: "ND", lang: "ENG", type: "Promotional",
     bannerImageUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/9e0b2f4d-4afb-4e1b-9963-fcdb65c3dccb/587x185.png",
     bannerAlt: "National Disability",
     bannerWidth: "600px",
@@ -120,6 +139,7 @@ export const templates = {
   },
   ndcWkReferral: {
     name: "ND WK - ENG - Referral",
+    tenant: "WK", lang: "ENG", type: "Referral", // filed under WK because ND is a WK subsidiary
     layout: 'referral',
     // No CTA button in this layout. ctaBackgroundColor is unused here and
     // kept so every brand entry carries the same keys.
@@ -181,6 +201,7 @@ export const templates = {
   },
   nationalDisabilityCenterTurnDown: {
     name: "National Disability (ND) - ENG - Turn Down",
+    tenant: "ND", lang: "ENG", type: "Turn Down",
     layout: 'turndown',
     // Same format as lernerRoweTurnDown. The copy names National Disability (the name on
     // nationdisability.com), keeps the ndcWkReferral DBC lockup and uses the NDC promotional
@@ -222,6 +243,7 @@ export const templates = {
   },
   nationalDisabilityCenterTurnDownEs: {
     name: "National Disability (ND) - ESP - Turn Down",
+    tenant: "ND", lang: "ESP", type: "Turn Down",
     layout: 'turndown',
     // Spanish clone of nationalDisabilityCenterTurnDown. ND has no Spanish line, so the phone
     // is the main line (README "Spanish phone lines"). ND has no ESP promotional entry, so the disclosure is the English
@@ -261,6 +283,7 @@ export const templates = {
   },
   kellerPostman: {
     name: "Keller Postman (KP) - ENG - Transactional",
+    tenant: "KP", lang: "ENG", type: "Transactional",
     bannerImageUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/04d89848-a010-4269-aa0b-446fc30c3748/1875x469.png",
     bannerAlt: "Keller Postman",
     bannerWidth: "600px",
@@ -283,6 +306,7 @@ export const templates = {
   },
   kellerPostmanLead: {
     name: "Keller Postman (KP) - ENG - Promotional",
+    tenant: "KP", lang: "ENG", type: "Promotional",
     bannerHtml: `<div style="text-align:center;font-family:'Times New Roman',Times,serif;font-size:48px;line-height:1.2;color:#ffffff;padding:32px 0;"><span style="color:#ffffff;">Keller </span><span style="color:#20ce9c;">|</span><span style="color:#ffffff;"> Postman</span></div>`,
     bannerBackgroundColor: "#00183e",
     bannerHref: "https://www.kellerpostman.com",
@@ -304,6 +328,7 @@ export const templates = {
   },
   kpSweetJamesReferral: {
     name: "Keller Postman (KP) - ENG - Referral",
+    tenant: "KP", lang: "ENG", type: "Referral",
     layout: 'referral',
     // Body-only referral: no callout and no steps config, so those sections
     // and their form segments are unavailable for this template. No CTA
@@ -353,6 +378,7 @@ export const templates = {
   },
   kellerPostmanTurnDown: {
     name: "Keller Postman (KP) - ENG - Turn Down",
+    tenant: "KP", lang: "ENG", type: "Turn Down",
     layout: 'turndown',
     // Same format as lernerRoweTurnDown with the kpSweetJamesReferral palette and logo.
     // The disclosure is kellerPostmanLead's lead-stage legal lines without the firm blurb.
@@ -394,6 +420,7 @@ export const templates = {
   },
   wettermarkKeith: {
     name: "Wettermark Keith (WK) - ENG - Promotional",
+    tenant: "WK", lang: "ENG", type: "Promotional",
     bannerImageUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/e7e3bc1e-0aa2-4716-9f6c-94dc32b0072b/3750x938.png",
     bannerAlt: "Wettermark Keith",
     bannerWidth: "600px",
@@ -414,6 +441,7 @@ export const templates = {
   },
   wettermarkKeithTurnDown: {
     name: "Wettermark Keith (WK) - ENG - Turn Down",
+    tenant: "WK", lang: "ENG", type: "Turn Down",
     layout: 'turndown',
     // Same format as lernerRoweTurnDown. The disclosure is wettermarkKeith's legal lines
     // without the firm blurb; its {{Case.CaseType}} token is used in the copy too.
@@ -456,6 +484,7 @@ export const templates = {
   },
   wettermarkKeithTurnDownEs: {
     name: "Wettermark Keith (WK) - ESP - Turn Down",
+    tenant: "WK", lang: "ESP", type: "Turn Down",
     layout: 'turndown',
     // Spanish clone of wettermarkKeithTurnDown. WK has no ESP promotional entry, so the
     // disclosure is wettermarkKeithTurnDown's, worded like the other ESP disclosures
@@ -496,6 +525,7 @@ export const templates = {
   },
   nationalJusticeCenter: {
     name: "National Justice Center (NJC) - ENG - Promotional",
+    tenant: "NJC", lang: "ENG", type: "Promotional",
     bannerHtml: `<div style="padding: 24px 20px;"><div style="font-family: inherit; padding-right: 10px; border-left-width: 1px; border-bottom-color: rgb(255, 255, 255); padding-left: 10px; border-bottom-right-radius: 5px; border-bottom-width: 1px; border-image-outset: initial; padding-bottom: 10px; border-top-color: rgb(255, 255, 255); border-left-style: solid; border-top-width: 1px; border-image-source: initial; border-image-repeat: initial; border-bottom-style: solid; border-right-color: rgb(255, 255, 255); border-image-width: initial; border-right-width: 1px; border-bottom-left-radius: 5px; text-align: center; border-top-style: solid; padding-top: 10px; border-top-right-radius: 5px; border-left-color: rgb(255, 255, 255); border-top-left-radius: 5px; border-image-slice: initial; border-right-style: solid"><span style="font-size: 24px; color: #ffffff">NATIONAL JUSTICE CENTER</span></div></div>`,
     bannerBackgroundColor: "#61203e",
     ctaBackgroundColor: "#61203e",
@@ -513,6 +543,7 @@ export const templates = {
   },
   parrishDevaughn: {
     name: "Parrish DeVaughn (PDV) - ENG - Promotional",
+    tenant: "PDV", lang: "ENG", type: "Promotional",
     bannerHtml: `<div style="padding:28px 0;"><a href="https://parrishdevaughn.com" target="_blank" style="text-decoration:none;"><img src="https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/49e64f09-08fe-42b8-9b9b-c795188fd424/697x193.png" alt="Parrish DeVaughn Injury Lawyers" width="380" style="display:block;margin:0 auto;width:380px;max-width:70%;height:auto;border:0;" /></a></div>`,
     ctaBackgroundColor: "#ED1C24",
     ctaTextColor: "#ffffff",
@@ -532,6 +563,7 @@ export const templates = {
   },
   parrishDevaughnEs: {
     name: "Parrish DeVaughn (PDV) - ESP - Promotional",
+    tenant: "PDV", lang: "ESP", type: "Promotional",
     bannerHtml: `<div style="padding:28px 0;"><a href="https://parrishdevaughn.com" target="_blank" style="text-decoration:none;"><img src="https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/49e64f09-08fe-42b8-9b9b-c795188fd424/697x193.png" alt="Parrish DeVaughn Injury Lawyers" width="380" style="display:block;margin:0 auto;width:380px;max-width:70%;height:auto;border:0;" /></a></div>`,
     ctaBackgroundColor: "#ED1C24",
     ctaTextColor: "#ffffff",
@@ -551,6 +583,7 @@ export const templates = {
   },
   parrishDevaughnTurnDown: {
     name: "Parrish DeVaughn (PDV) - ENG - Turn Down",
+    tenant: "PDV", lang: "ENG", type: "Turn Down",
     layout: 'turndown',
     // Same format as lernerRoweTurnDown. The disclosure is parrishDevaughn's legal lines
     // without the firm blurb.
@@ -592,6 +625,7 @@ export const templates = {
   },
   parrishDevaughnTurnDownEs: {
     name: "Parrish DeVaughn (PDV) - ESP - Turn Down",
+    tenant: "PDV", lang: "ESP", type: "Turn Down",
     layout: 'turndown',
     // Spanish clone of parrishDevaughnTurnDown. The disclosure is parrishDevaughnEs's legal
     // lines without the firm blurb.
@@ -631,6 +665,7 @@ export const templates = {
   },
   kechesLead: {
     name: "Keches Law Group (KLG) - ENG - Promotional",
+    tenant: "KLG", lang: "ENG", type: "Promotional",
     bannerHtml: `<div style="padding:28px 0;"><a href="https://kecheslaw.com" target="_blank" style="text-decoration:none;"><img src="https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/1b228a4f-9664-4913-bc4d-03fc799814dd/600x149.png" alt="Keches Law Group" width="300" style="display:block;margin:0 auto;width:300px;max-width:70%;height:auto;border:0;" /></a></div>`,
     bannerBackgroundColor: "#245280",
     ctaBackgroundColor: "#245280",
@@ -651,6 +686,7 @@ export const templates = {
   },
   kechesLeadEs: {
     name: "Keches Law Group (KLG) - ESP - Promotional",
+    tenant: "KLG", lang: "ESP", type: "Promotional",
     bannerHtml: `<div style="padding:28px 0;"><a href="https://kecheslaw.com" target="_blank" style="text-decoration:none;"><img src="https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/1b228a4f-9664-4913-bc4d-03fc799814dd/600x149.png" alt="Keches Law Group" width="300" style="display:block;margin:0 auto;width:300px;max-width:70%;height:auto;border:0;" /></a></div>`,
     bannerBackgroundColor: "#245280",
     ctaBackgroundColor: "#245280",
@@ -671,6 +707,7 @@ export const templates = {
   },
   kechesLeadEsV2: {
     name: "Keches Law Group (KLG) - ESP - Promotional v2",
+    tenant: "KLG", lang: "ESP", type: "Promotional",
     layout: 'letterheadSM',
     // Spanish-language clone of the Sweeney Merrigan letterhead format (same
     // builder, buildLetterheadSMMjml, footer inside the card) with the Keches
@@ -749,6 +786,7 @@ export const templates = {
   },
   kechesTurnDown: {
     name: "Keches Law Group (KLG) - ENG - Turn Down",
+    tenant: "KLG", lang: "ENG", type: "Turn Down",
     layout: 'turndown',
     // Same format as lernerRoweTurnDown with kechesLeadEsV2's palette and lockup. The
     // disclosure is kechesLead's legal lines without the firm blurb.
@@ -791,6 +829,7 @@ export const templates = {
   },
   kechesTurnDownEs: {
     name: "Keches Law Group (KLG) - ESP - Turn Down",
+    tenant: "KLG", lang: "ESP", type: "Turn Down",
     layout: 'turndown',
     // Spanish clone of kechesTurnDown. The disclosure is kechesLeadEs's legal lines without
     // the firm blurb, ending in the LR ESP "comuníquese con nosotros" line (no unsubscribe link).
@@ -831,6 +870,7 @@ export const templates = {
   },
   lernerRowe: {
     name: "Lerner & Rowe (LR) - ENG - Promotional",
+    tenant: "LR", lang: "ENG", type: "Promotional",
     bannerHtml: `<div style="padding:28px 0;"><img src="https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/699e1bba-1db6-4852-9378-b6664f350b89/536x193.png" alt="Lerner and Rowe Injury Attorneys" width="322" style="display:block;margin:0 auto;width:322px;max-width:70%;height:auto;border:0;" /></div>`,
     ctaBackgroundColor: "#FFF200",
     ctaTextColor: "#000000",
@@ -846,6 +886,7 @@ export const templates = {
   },
   lernerRoweEs: {
     name: "Lerner & Rowe (LR) - ESP - Promotional",
+    tenant: "LR", lang: "ESP", type: "Promotional",
     bannerHtml: `<div style="padding:28px 0;"><img src="https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/699e1bba-1db6-4852-9378-b6664f350b89/536x193.png" alt="Lerner and Rowe Injury Attorneys" width="322" style="display:block;margin:0 auto;width:322px;max-width:70%;height:auto;border:0;" /></div>`,
     ctaBackgroundColor: "#FFF200",
     ctaTextColor: "#000000",
@@ -861,6 +902,7 @@ export const templates = {
   },
   lernerRoweV2: {
     name: "Lerner & Rowe (LR) - ENG - Promotional v2",
+    tenant: "LR", lang: "ENG", type: "Promotional",
     layout: 'letterhead',
     // Letterhead-format clone (same letterhead format as sweeneyMerrigan, with the canvas footer) with Lerner
     // & Rowe's assets. The CTA keeps the brand's yellow button, black text.
@@ -904,6 +946,7 @@ export const templates = {
   },
   lernerRoweTurnDown: {
     name: "Lerner & Rowe (LR) - ENG - Turn Down",
+    tenant: "LR", lang: "ENG", type: "Turn Down",
     layout: 'turndown',
     // Header, rules and sign-off are shared with the LR v2 letterhead through the
     // buildLetterhead* helpers; the disclosure-only footer, summary panel and default copy
@@ -944,6 +987,7 @@ export const templates = {
   },
   lernerRoweTurnDownEs: {
     name: "Lerner & Rowe (LR) - ESP - Turn Down",
+    tenant: "LR", lang: "ESP", type: "Turn Down",
     layout: 'turndown',
     // Spanish clone of lernerRoweTurnDown: the footer is lernerRoweEs's disclosure, and the
     // phone everywhere is the firm's Spanish line (README "Spanish phone lines").
@@ -983,6 +1027,7 @@ export const templates = {
   },
   lernerRoweNewsletter: {
     name: "Lerner & Rowe (LR) - ENG - Newsletter",
+    tenant: "LR", lang: "ENG", type: "Newsletter",
     layout: 'newsletter',
     // The issue is pasted into Moosend, whose merge tags are *|TAG|*. SendGrid
     // {{...}} tokens must not be used in this template.
@@ -1058,6 +1103,7 @@ export const templates = {
   },
   sweeneyMerrigan: {
     name: "Sweeney Merrigan (SM) - ENG - Promotional",
+    tenant: "SM", lang: "ENG", type: "Promotional",
     layout: 'letterheadSM',
     // Letterhead form and header with its own builder (buildLetterheadSMMjml),
     // whose footer sits inside the card. No banner image: the logo sits in the
@@ -1121,6 +1167,7 @@ export const templates = {
   },
   sweeneyMerriganEs: {
     name: "Sweeney Merrigan (SM) - ESP - Promotional",
+    tenant: "SM", lang: "ESP", type: "Promotional",
     layout: 'letterheadSM',
     // Spanish-language clone of sweeneyMerrigan (same builder, palette, logo, badges and
     // links). Copy from the firm's "Email Template - Traducción Spanish (MX)" doc. Firm
@@ -1177,6 +1224,7 @@ export const templates = {
   },
   sweeneyMerriganTurnDown: {
     name: "Sweeney Merrigan (SM) - ENG - Turn Down",
+    tenant: "SM", lang: "ENG", type: "Turn Down",
     layout: 'turndown',
     // Same format as lernerRoweTurnDown (canvas footer, not the in-card letterheadSM footer)
     // with sweeneyMerrigan's header assets. The disclosure is that entry's legalHtml split
@@ -1217,6 +1265,7 @@ export const templates = {
   },
   sweeneyMerriganTurnDownEs: {
     name: "Sweeney Merrigan (SM) - ESP - Turn Down",
+    tenant: "SM", lang: "ESP", type: "Turn Down",
     layout: 'turndown',
     // Spanish clone of sweeneyMerriganTurnDown. The disclosure is sweeneyMerriganEs's legal lines
     // split into the standard four lines, without the unsubscribe link. No Spanish line: the
@@ -1257,6 +1306,7 @@ export const templates = {
   },
   sweetJames: {
     name: "Sweet James (SJ) - ENG - Promotional",
+    tenant: "SJ", lang: "ENG", type: "Promotional",
     layout: 'letterheadSM',
     // Based on sweeneyMerrigan's letterheadSM format. Navy headerBand because the logo is
     // white artwork on transparent; no badge row (no awards on the results page); proof
@@ -1300,6 +1350,7 @@ export const templates = {
   },
   sweetJamesEs: {
     name: "Sweet James (SJ) - ESP - Promotional",
+    tenant: "SJ", lang: "ESP", type: "Promotional",
     layout: 'letterheadSM',
     // Spanish clone of sweetJames (same builder, palette, logo and band). Firm name stays
     // English in the signature lines. proofLine / linkLabel are escaped (literal UTF-8);
