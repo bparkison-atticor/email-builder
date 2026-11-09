@@ -1,10 +1,10 @@
 ---
 sprint: SPRINT-021
-pending_count: 3
-last_updated: 2026-11-09
+pending_count: 6
+last_updated: "2026-11-09T22:42:00.473Z"
 ---
-
 # Findings Queue
+
 SPRINT-021 started with missing infra: playwright; tests deferred.
 
 ## FIND-SPRINT-021-1
@@ -15,7 +15,7 @@ SPRINT-021 started with missing infra: playwright; tests deferred.
 - **location:** CODE-PATTERNS.md:9
 - **description:** The Test colocation bullet lists the modules a node test may import ("`js/helpers.js`, `js/template-groups.js` and `js/testdata.js` qualify"), but `scripts/golden/template-groups.test.mjs` (TASK-089) also imports `js/templates.js`, which has no imports and touches no browser global on evaluation. The list now understates what node tests may import, so a future executor reading it could wrongly avoid importing the templates map in a test. The plan's step 7 only asked for `js/template-groups.js` to be added, so this is a plan gap, not an executor deviation.
 - **suggested_action:** Add `js/templates.js` to the qualifying list in the Test colocation bullet of CODE-PATTERNS.md (and keep the Module layering sentence's "imports nothing local" list in sync, since templates.js also imports nothing).
-- **resolved_by:**
+- **resolved_by:** 
 
 ## FIND-SPRINT-021-2
 - **source:** TASK-089 (code-reviewer)
@@ -25,7 +25,7 @@ SPRINT-021 started with missing infra: playwright; tests deferred.
 - **location:** js/templates.js:86-95 (tenants.*.spanishLine); scripts/golden/template-groups.test.mjs (tenants table test)
 - **description:** Each Spanish line now exists in three places that nothing ties together: `tenants.<ID>.spanishLine`, the README "Spanish phone lines" table, and the phone literals in the ESP entries (`parrishDevaughnTurnDownEs`/`kechesLeadEsV2`/`kechesTurnDownEs`/`lernerRoweTurnDownEs` phone + turndownConfigEs phone; LR also uses the `520-357-9776` format there). The test pins `spanishLine` to hard-coded expected strings, which is a fourth copy, so it does not detect drift between the tenant table and the numbers the templates actually send. TASK-091 shows `spanishLine` to marketers in the Tenant trigger ("Spanish line ..."), so a future phone change made only in the template entries would show a stale number in the picker.
 - **suggested_action:** Add a test in template-groups.test.mjs: for each ESP entry whose tenant has a non-null `spanishLine`, assert that its `turndown.phone` (and any top-level phone field) has the same digits as `spanishLine` (digits-only compare). Optionally parse the README "Spanish phone lines" table and assert it equals the non-null `spanishLine` set.
-- **resolved_by:**
+- **resolved_by:** 
 
 ## FIND-SPRINT-021-3
 - **source:** TASK-089 (code-reviewer)
@@ -35,4 +35,54 @@ SPRINT-021 started with missing infra: playwright; tests deferred.
 - **location:** js/template-groups.js:102
 - **description:** `filterTemplateGroups` hard-codes `lang === 'ENG' || lang === 'ESP'` even though the module exports `TEMPLATE_LANGS` for exactly this set. If a language were added to TEMPLATE_LANGS, the filter would silently treat it as 'all'.
 - **suggested_action:** Replace the literal check with `TEMPLATE_LANGS.includes(lang) ? row.lang === lang : true`.
-- **resolved_by:**
+- **resolved_by:** 
+
+## FIND-SPRINT-021-4
+- **source:** TASK-090 (verifier)
+- **type:** cleanup
+- **severity:** low
+- **status:** resolved
+- **location:** css/styles.css:488-490
+- **description:** The comment above `.lb-popover[hidden]` says the author rules on `.lb-popover` and `.lb-empty` "set display or positioning and would otherwise override the UA [hidden] style". Neither rule sets `display`, and `position: absolute` does not override `[hidden] { display: none }`, so the two `[hidden]` rules are defensive, not required. The comment misstates the CODE-PATTERNS `[hidden]` rule, which is about author `display` values only. The opposite case also exists: `.lb-trigger` and `.lb-option` do set `display: flex` and have no `[hidden]` pair. That is harmless today because the factory never hides them, but it contradicts the literal wording of TASK-090 AC4 ("[hidden] rules for every .lb-* class that sets display"). The plan's step 9 named only popover/empty, so the executor followed the plan.
+- **suggested_action:** Reword the comment to "defensive: keeps `hidden` working if a display value is added to these rules later". If TASK-091/092 ever hides a trigger or option row directly, add `.lb-trigger[hidden]` / `.lb-option[hidden]`.
+- **resolved_by:** 2670d75
+
+## FIND-SPRINT-021-5
+- **source:** TASK-090 (verifier)
+- **type:** claude-md
+- **severity:** low
+- **status:** open
+- **location:** .soloflow/active/plans/template-pickers/TASK-090-plan.md:27 (AC5 verification)
+- **description:** The plan says `node scripts/golden/golden.mjs check` "prints nothing" on a clean run. The script always prints `Listed N cases.`, `Captured k/N` progress lines and then `Golden check clean.` (scripts/golden/golden.mjs:137,154,166), and exits 0. Plans that copy this wording ask for an outcome that can never happen, which leaves executors and verifiers to guess what counts as a pass.
+- **suggested_action:** In CLAUDE.md Stack & Tooling (or the planner template), state the pass signal for the golden check as "exit 0 and last line `Golden check clean.`", and for the harness as "`fail 0` in the totals line".
+- **resolved_by:** 
+
+## FIND-SPRINT-021-6
+- **source:** TASK-090 (code-reviewer)
+- **type:** bug
+- **severity:** medium
+- **status:** resolved
+- **location:** js/listbox-picker.js:161-163,176,186 (onDocPointerDown registration)
+- **description:** Outside dismissal relies only on a capture-phase `pointerdown` on the parent `document`. Pointer events inside an iframe do not reach the parent document, and index.html:373 has the `#preview` iframe beside the form panel. Once TASK-091 wires the pickers, clicking into the email preview while a picker is open leaves the popover open over the form, and focus moves into the iframe, so the search input's Escape/Tab handling no longer applies. The same happens when the window loses focus (alt-tab). A `focusout` handler on root is not a safe substitute, because clicking non-focusable popover chrome (padding, group label) blurs the search input with `relatedTarget === null`.
+- **suggested_action:** In `open()`, also add `window.addEventListener('blur', onWindowBlur)` with `onWindowBlur = () => close({ returnFocus: false })`, and remove it in `close()`. Add a TASK-092 harness row: open the template picker, dispatch `blur` on `window`, assert `aria-expanded="false"` and the popover is computed `display: none`.
+- **resolved_by:** verifier — b56091c: window blur listener added in open(), removed in close(); lifecycle verified with fake DOM (70/70 add/remove balanced)
+
+## FIND-SPRINT-021-7
+- **source:** TASK-090 (code-reviewer)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** js/listbox-picker.js:224-226 (Tab branch of the search keydown handler)
+- **description:** Tab from the search input closes the popover synchronously, before the browser moves focus. Focus then skips past the hidden popover, so the All/ENG/ESP filter buttons can never be reached with the keyboard. Keyboard users have a workaround, because `filterTemplateGroups` (js/template-groups.js:101) matches the typed query against `row.lang`, so typing "esp" narrows the list. Even so, the role=group "Language" control is mouse-only and the workaround is undiscoverable. This follows plan step 7 exactly, so it is a design gap, not an executor deviation.
+- **suggested_action:** Decide in TASK-091/092 whether the filter row should take part in the Tab order. One option: on Tab without Shift, when `filterRow` exists, do not close (let focus move to the filter buttons), and add a `keydown` Tab/Escape handler on `filterRow` that closes on Tab out of the last button and closes with focus returned to the trigger on Escape. Alternatively, document the "type the language" path in the empty-state or placeholder text ("Search templates or ENG/ESP").
+- **resolved_by:** 
+
+## FIND-SPRINT-021-8
+- **source:** TASK-090 (code-reviewer)
+- **type:** cleanup
+- **severity:** low
+- **status:** open
+- **location:** js/listbox-picker.js:63 (filter row aria-label); js/listbox-picker.js:157-158,172-177,208-210,235-237 (applyActive call sequence)
+- **description:** Two small issues in the reusable factory. (1) The filter group's accessible name is hard-coded to `'Language'`, which ties a generic factory to its one current consumer. Any second picker with filters would announce the wrong group name. (2) `renderList()` ends with `applyActive()` using the stale or clamped previous index, and each caller (`open`, the `input` handler, the filter click handler) then sets `active` and calls `applyActive()` again. So every re-render toggles classes and calls `scrollIntoView` twice, the first time on a row that is about to lose the active state.
+- **suggested_action:** (1) Add an optional `filtersLabel` option (default `'Filter'`), and pass `'Language'` from the TASK-091 template picker. (2) Give `renderList(nextActive)` a parameter: it sets `active = nextActive` (clamped) before its single `applyActive()`, and the callers pass `initialActiveIndex(options)`-style or `0`/`-1` values instead of reassigning afterwards. For `open()`, compute the initial index inside `renderList` via a flag, or keep the second call only there.
+- **resolved_by:** 
