@@ -271,18 +271,50 @@
   .seg.seg-test { background: #fffaf0; border-color: #fde68a; }
   .td-view { margin-bottom: 10px; }
   .td-rows { display: flex; flex-direction: column; gap: 6px; }
-  .td-row { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.3fr); gap: 8px; align-items: center; }
-  .td-key { font-family: ui-monospace, Consolas, monospace; font-size: 12px; overflow-wrap: anywhere; }
+  /* One field = one bordered group: the name cell on the left is the <label>
+     for the value box on the right, and the whole row carries the focus ring
+     so the pair reads as a unit. */
+  .td-row {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    align-items: stretch;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: #fff;
+    overflow: hidden;
+    transition: border-color 0.15s, box-shadow 0.15s;
+  }
+  .td-row:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(194, 65, 12, 0.14); }
+  .td-key {
+    display: flex;
+    align-items: center;
+    margin: 0;
+    padding: 6px 8px;
+    min-width: 0;
+    background: #f3f4f6;
+    border-right: 1px solid var(--border);
+    color: #374151;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+    cursor: text;
+  }
+  .td-row .td-input { border: 0; border-radius: 0; padding: 7px 8px; min-width: 0; background: #fff; }
+  .td-row .td-input:focus { outline: none; box-shadow: none; }
+  .td-row .td-input::placeholder { color: #9ca3af; font-style: italic; }
   .td-row.td-missing .td-input { background: #fef08a; }
-  .td-note { color: #6b7280; font-size: 12px; }
-  .td-raw-link { background: none; border: 0; padding: 0; color: #2563eb; text-decoration: underline; cursor: pointer; font: inherit; font-size: 12px; justify-self: start; }
-  .td-raw-link[hidden] { display: none; }
+  .td-row.td-missing .td-input::placeholder { color: #854d0e; }
+  .td-note { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; padding: 6px 8px; color: #6b7280; font-size: 12px; }
+  .td-raw-link { background: none; border: 0; padding: 0; color: #2563eb; text-decoration: underline; cursor: pointer; font: inherit; font-size: 12px; }
   .td-other { margin-top: 10px; }
   .td-other[hidden] { display: none; }
   .td-other summary { cursor: pointer; font-size: 12px; }
-  .td-removable { grid-template-columns: minmax(0,1fr) minmax(0,1.3fr) auto; }
-  .td-remove { background: none; border: 0; padding: 0 6px; color: #6b7280; cursor: pointer; font-size: 16px; line-height: 1; }
-  .td-remove:hover { color: #b91c1c; }
+  .td-removable { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto; }
+  .td-remove { background: #fff; border: 0; border-left: 1px solid var(--border); padding: 0 9px; color: #6b7280; cursor: pointer; font-size: 16px; line-height: 1; }
+  .td-remove:hover { color: #b91c1c; background: #fef2f2; }
+  .td-remove:disabled { color: #d1d5db; cursor: default; background: #fff; }
   .td-add { display: flex; gap: 6px; margin-top: 10px; }
   .td-add input { flex: 1; min-width: 0; }
   .seg.seg-referral { background: #f7f8fb; border-color: #e0e3ea; }

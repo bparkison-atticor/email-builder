@@ -90,7 +90,7 @@ An optional sentence or two rendered under the CTA button — a reassurance line
 
 ### Test data panel
 
-The yellow **Test data** card lists one field for every `{{token}}` in the current email; type a value and the preview updates. A **Raw JSON** button switches to the underlying JSON object, which stays in sync with the fields (the card always opens on Fields). It is used for preview-only Handlebars substitution. It mirrors SendGrid's "test data" panel — `{{Path.To.Value}}` and `{{{Path.To.Value}}}` tokens in the rendered HTML resolve against this object so you can see real names/links instead of raw tokens. Powered by Handlebars 4.7 with shims for SendGrid's documented helper set, so the preview matches what SendGrid will produce at send time.
+The yellow **Test data** card lists one field for every `{{token}}` in the current email; type a value and the preview updates. A **Raw JSON** button switches to the underlying JSON object, which stays in sync with the fields (the card always opens on Fields). Raw JSON lists every field the current email reads: a field with no value appears as `null` (replace `null` with a quoted value to fill it), and stale `null` entries for fields the email no longer reads are dropped when the view opens. It is used for preview-only Handlebars substitution. It mirrors SendGrid's "test data" panel — `{{Path.To.Value}}` and `{{{Path.To.Value}}}` tokens in the rendered HTML resolve against this object so you can see real names/links instead of raw tokens. Powered by Handlebars 4.7 with shims for SendGrid's documented helper set, so the preview matches what SendGrid will produce at send time.
 
 - The panel and its preview toggle are hidden for Moosend templates, whose preview skips substitution.
 - Substitution **only affects the live preview**. The HTML produced by **Copy HTML** and **View HTML** keeps the raw `{{tokens}}` intact.
@@ -100,7 +100,8 @@ The yellow **Test data** card lists one field for every `{{token}}` in the curre
 - `{{{unsubscribe}}}` resolves to a harmless `#unsubscribe-preview` href when no value is provided, so the unsubscribe link is clickable in preview without needing to define it.
 - Tokens with no matching path render as a yellow `[Path.Name — not set]` chip in the preview, so missing data is unmistakable instead of silently blank.
 - Fields save text only. For numbers, true/false or lists, edit the Raw JSON; a field holding a group or list shows **Edit in Raw JSON** instead of an input.
-- Clearing a field removes it (shown as "not set", with the yellow chip in the preview). To store an empty string, use Raw JSON.
+- Each field is one row: the name on the left is the label for the value box on the right, so click either to edit. An empty value box reads "not set" and is shaded yellow like the preview chip.
+- Clearing a field removes it (shown as "not set", with the yellow chip in the preview; Raw JSON shows it as `null`). To store an empty string, use Raw JSON.
 - Editing a field rewrites the stored JSON with 2-space indentation.
 - Invalid JSON disables substitution, greys out the fields (fix it in Raw JSON) and shows the parse error under the card; the textarea outline turns red.
 

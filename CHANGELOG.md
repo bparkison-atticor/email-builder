@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-09 — Changed: Test data fields are paired rows; Raw JSON lists unset fields
+
+### Changed
+- Each Test data field is now one bordered row: the field name sits in a grey label cell on the left, its value box on the right, and the whole row takes the focus ring when the value box is active. Clicking the name focuses its value box (the name is a `<label for>` tied to the input). In Other saved values the × button sits at the row's right edge, outside the label.
+- Opening **Raw JSON** now shows every field the current email reads: a field with no value appears as `null`, so an empty field is visible in the JSON (replace `null` with a quoted value to fill it). Stale `null` entries the email no longer reads are dropped at the same time, and `null` entries never appear under Other saved values: a `null` is "not set", exactly like a missing key, and the preview still shows the yellow chip for it. Set values, groups and lists are never touched. New pure helpers `withUnsetPaths()` and `pruneUnsetLeaves()` in `js/testdata.js` do the work and have node tests.
+- **Edit in Raw JSON** now moves focus into the JSON textarea.
+- Copied HTML and the preview are unchanged. Golden `form.html` and `form-values.json` snapshots were recaptured for the new row markup; no compiled or preview snapshot moved.
+
 ## 2026-11-09 — Added: Other saved values and Add field in Test data
 
 ### Added

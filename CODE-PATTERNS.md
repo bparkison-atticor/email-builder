@@ -21,7 +21,7 @@ to a canonical example — read those for the actual implementation.
 ### `js/testdata.js` helpers
 
 - **Location:** `js/testdata.js` — grep `function setTestDataPath`.
-- **Use it for:** The Test data Fields view. `scanTemplateDataPaths(source, parse)` returns `{ ok, paths }` or `{ ok: false, message }` and never throws; `parse` is injected (the editor passes `Handlebars.parse`) so the module stays pure and offline-testable. `getTestDataPath()` returns a status (`value`, `missing`, `object` or `conflict` with `at`). `setTestDataPath()` always writes `String(value)` and refuses with a reason (`invalid-key`, `conflict`, `object`); `removeTestDataPath()` prunes empty parents and never prunes array elements. Segments such as `__proto__` and `constructor` are forbidden keys.
+- **Use it for:** The Test data Fields view. `scanTemplateDataPaths(source, parse)` returns `{ ok, paths }` or `{ ok: false, message }` and never throws; `parse` is injected (the editor passes `Handlebars.parse`) so the module stays pure and offline-testable. `getTestDataPath()` returns a status (`value`, `missing`, `object` or `conflict` with `at`). `setTestDataPath()` always writes `String(value)` and refuses with a reason (`invalid-key`, `conflict`, `object`); `removeTestDataPath()` prunes empty parents and never prunes array elements. `withUnsetPaths(data, paths)` returns a clone with each unset path set to `null`, and `pruneUnsetLeaves(data, keepPaths)` drops `null` leaves outside `keepPaths`; `setTestDataView('raw')` runs both so the Raw JSON view lists the email's fields. Segments such as `__proto__` and `constructor` are forbidden keys.
 - **Canonical example:** `refreshTestDataFields()` and `onTestDataRowInput()` in `js/editor.js`.
 
 ### `buildCtaBlock`

@@ -208,7 +208,7 @@
     "inHidden": false
   },
   {
-    "key": "td:Client.Email",
+    "key": "td-input-Client.Email",
     "tag": "input",
     "type": "text",
     "value": "jharper78@example.com",
@@ -216,7 +216,7 @@
     "inHidden": false
   },
   {
-    "key": "td:Client.FirstName",
+    "key": "td-input-Client.FirstName",
     "tag": "input",
     "type": "text",
     "value": "James",
@@ -224,7 +224,7 @@
     "inHidden": false
   },
   {
-    "key": "td:Client.LastName",
+    "key": "td-input-Client.LastName",
     "tag": "input",
     "type": "text",
     "value": "Harper",
@@ -232,7 +232,7 @@
     "inHidden": false
   },
   {
-    "key": "td:Client.Phone",
+    "key": "td-input-Client.Phone",
     "tag": "input",
     "type": "text",
     "value": "555-123-4567",
@@ -240,7 +240,7 @@
     "inHidden": false
   },
   {
-    "key": "td:Client.ClientID",
+    "key": "td-input-Client.ClientID",
     "tag": "input",
     "type": "text",
     "value": "CLJ-20230801-4521",
@@ -248,7 +248,7 @@
     "inHidden": false
   },
   {
-    "key": "td:Request.UniqueUrl",
+    "key": "td-input-Request.UniqueUrl",
     "tag": "input",
     "type": "text",
     "value": "https://kellerpostman.com/claim-review/jharper78",
@@ -256,7 +256,7 @@
     "inHidden": false
   },
   {
-    "key": "td:CaseType.FriendlyName",
+    "key": "td-input-CaseType.FriendlyName",
     "tag": "input",
     "type": "text",
     "value": "personal injury",
@@ -264,7 +264,7 @@
     "inHidden": false
   },
   {
-    "key": "td:CaseType.CaseName",
+    "key": "td-input-CaseType.CaseName",
     "tag": "input",
     "type": "text",
     "value": "Social Security Disability",
@@ -272,7 +272,7 @@
     "inHidden": false
   },
   {
-    "key": "td:Case.CaseType",
+    "key": "td-input-Case.CaseType",
     "tag": "input",
     "type": "text",
     "value": "personal injury",
@@ -280,7 +280,7 @@
     "inHidden": false
   },
   {
-    "key": "td:InjuredParty.First",
+    "key": "td-input-InjuredParty.First",
     "tag": "input",
     "type": "text",
     "value": "Sofia",
@@ -288,7 +288,7 @@
     "inHidden": false
   },
   {
-    "key": "td:Matter.IPRelationship",
+    "key": "td-input-Matter.IPRelationship",
     "tag": "input",
     "type": "text",
     "value": "Child",

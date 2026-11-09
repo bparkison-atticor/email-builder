@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   collectTemplateDataPaths, scanTemplateDataPaths, isValidTestDataKey, getTestDataPath,
-  setTestDataPath, removeTestDataPath, listTestDataLeafKeys, otherSavedKeys,
+  setTestDataPath, removeTestDataPath, listTestDataLeafKeys, otherSavedKeys, withUnsetPaths, pruneUnsetLeaves,
 } from '../../js/testdata.js';
 
 const { cases } = JSON.parse(readFileSync(new URL('./inputs/testdata-asts.json', import.meta.url), 'utf8'));
@@ -124,4 +124,32 @@ test('listTestDataLeafKeys treats nested arrays as leaves and non-objects as emp
 test('otherSavedKeys matches on whole segments, not string prefixes', () => {
   assert.deepEqual(otherSavedKeys({ AB: '1', A: { c: '2' } }, ['A']), ['AB']);
   assert.deepEqual(otherSavedKeys({ AB: '1' }, undefined), ['AB']);
+});
+
+test('withUnsetPaths sets unset scanned paths to null and leaves everything else alone', () => {
+  const data = { Client: { FirstName: 'J' }, Case: 'x', Items: [{ name: 'a' }], Nul: null };
+  const out = withUnsetPaths(data, ['Client.FirstName', 'Client.Phone', 'Request.UniqueUrl', 'Case.CaseType', 'Items', 'Items.foo', 'Nul', 'bad..key', '__proto__.x']);
+  assert.deepEqual(out, {
+    Client: { FirstName: 'J', Phone: null }, Case: 'x', Items: [{ name: 'a' }], Nul: null, Request: { UniqueUrl: null },
+  });
+  assert.deepEqual(data, { Client: { FirstName: 'J' }, Case: 'x', Items: [{ name: 'a' }], Nul: null });
+  assert.equal(({}).x, undefined);
+  assert.deepEqual(withUnsetPaths({ A: null }, ['A.b']), { A: { b: null } });
+  assert.deepEqual(withUnsetPaths({}, undefined), {});
+  assert.deepEqual(withUnsetPaths('x', ['a']), 'x');
+});
+
+test('pruneUnsetLeaves drops null leaves outside keepPaths, prunes empty parents, never touches arrays', () => {
+  const data = { Zz: { Keep: 'k', Stale: null }, Old: null, Hold: null, Arr: [null, { x: null }], Deep: { A: { b: null } } };
+  const out = pruneUnsetLeaves(data, ['Hold']);
+  assert.deepEqual(out, { Zz: { Keep: 'k' }, Hold: null, Arr: [null, { x: null }] });
+  assert.deepEqual(data, { Zz: { Keep: 'k', Stale: null }, Old: null, Hold: null, Arr: [null, { x: null }], Deep: { A: { b: null } } });
+  assert.deepEqual(pruneUnsetLeaves({ A: null }, undefined), {});
+  assert.deepEqual(pruneUnsetLeaves(null, []), {});
+});
+
+test('pruneUnsetLeaves then withUnsetPaths yields saved values plus the current fields', () => {
+  const saved = { Zz: { Keep: 'k', Stale: null }, Old: null };
+  const paths = ['Zz.Keep', 'Zz.Unset', 'New.Field'];
+  assert.deepEqual(withUnsetPaths(pruneUnsetLeaves(saved, paths), paths), { Zz: { Keep: 'k', Unset: null }, New: { Field: null } });
 });

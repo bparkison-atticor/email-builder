@@ -8,7 +8,7 @@ import { isNewsletterLayout, templateDestination, DESTINATION_UI, moosendPreview
 import { isReferralLayout, referralModuleAvailability, referralSectionsShown, referralAssetUrls, buildReferralMjml } from './layouts/referral.js';
 import { isTurndownLayout, turndownVariantDefaults, buildTurndownMjml } from './layouts/turndown.js';
 import { humanizePartnerError, buildLinkReportHtml, partnerIssueDate } from './partner.js';
-import { scanTemplateDataPaths, getTestDataPath, setTestDataPath, removeTestDataPath, otherSavedKeys, isValidTestDataKey } from './testdata.js';
+import { scanTemplateDataPaths, getTestDataPath, setTestDataPath, removeTestDataPath, otherSavedKeys, isValidTestDataKey, withUnsetPaths, pruneUnsetLeaves } from './testdata.js';
 import { TEST_DATA_STORAGE_KEY, SAMPLE_TEST_DATA, buildTestDataContext, safeAttrHtml, DARK_MODE_TRANSFORMS, DARK_MODE_CLIENT_NOTES } from './preview.js';
 
 // Populate template dropdown, alphabetically by label. Sorting here rather than
@@ -686,27 +686,37 @@ function syncTestDataFieldsHint() {
   els.testDataFieldsHint.hidden = !text;
 }
 
+// Rows are built with createElement/textContent only: keys come from marketer
+// copy. A value row is <div.td-row><label.td-key for=id><input.td-input id>
+// [<button.td-remove>]</div>, so the label names exactly its input and the
+// Remove button never sits inside a label. Ids derive from the key so the
+// golden form snapshots stay deterministic.
+const testDataInputId = key => 'td-input-' + key.replace(/[^\w.-]/g, '_');
 function buildTestDataRow(key, data, { removable = false } = {}) {
-  const makeKey = () => {
-    const k = document.createElement('span');
+  const makeKey = forId => {
+    const k = document.createElement(forId ? 'label' : 'span');
     k.className = 'td-key';
-    k.textContent = key;
+    // Long keys break after a dot, not mid-word; <wbr> adds nothing to textContent.
+    const segs = key.split('.');
+    segs.forEach((seg, i) => {
+      k.appendChild(document.createTextNode(i < segs.length - 1 ? seg + '.' : seg));
+      if (i < segs.length - 1) k.appendChild(document.createElement('wbr'));
+    });
+    if (forId) k.htmlFor = forId;
     return k;
   };
   const makeNoteRow = note => {
     const row = document.createElement('div');
-    row.className = 'td-row';
+    row.className = 'td-row td-row-note';
     row.dataset.tdKey = key;
     row.appendChild(makeKey());
     const cell = document.createElement('span');
-    const n = document.createElement('span');
-    n.className = 'td-note';
-    n.textContent = note + ' ';
+    cell.className = 'td-note';
+    cell.appendChild(document.createTextNode(note + ' '));
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'td-raw-link';
     b.textContent = 'Edit in Raw JSON';
-    cell.appendChild(n);
     cell.appendChild(b);
     row.appendChild(cell);
     return row;
@@ -714,12 +724,14 @@ function buildTestDataRow(key, data, { removable = false } = {}) {
   const st = getTestDataPath(data, key);
   if (st.status === 'object') return makeNoteRow('Holds a group or list.');
   if (st.status === 'conflict') return makeNoteRow(st.at + " already holds a value, so this field can't be filled here.");
-  const row = document.createElement('label');
+  const id = testDataInputId(key);
+  const row = document.createElement('div');
   row.className = 'td-row' + (st.status === 'missing' ? ' td-missing' : '') + (removable ? ' td-removable' : '');
   row.dataset.tdKey = key;
-  row.appendChild(makeKey());
+  row.appendChild(makeKey(id));
   const input = document.createElement('input');
   input.type = 'text';
+  input.id = id;
   input.className = 'td-input';
   input.name = 'td:' + key;
   input.dataset.tdKey = key;
@@ -752,7 +764,8 @@ export function renderTestDataRows(paths = testDataFieldPaths, data = state.test
   }
   els.testDataRows.textContent = '';
   paths.forEach(key => els.testDataRows.appendChild(buildTestDataRow(key, data, { removable: false })));
-  const others = otherSavedKeys(data, paths);
+  // A null leaf is "not set" (the preview chips it), so it is not a saved value.
+  const others = otherSavedKeys(data, paths).filter(k => getTestDataPath(data, k).status !== 'missing');
   els.testDataOtherRows.textContent = '';
   others.forEach(key => els.testDataOtherRows.appendChild(buildTestDataRow(key, data, { removable: true })));
   els.testDataOther.hidden = others.length === 0;
@@ -817,7 +830,7 @@ els.testDataFields.addEventListener('input', ev => {
 });
 els.testDataFields.addEventListener('click', ev => {
   if (!ev.target.closest) return;
-  if (ev.target.closest('.td-raw-link')) { setTestDataView('raw'); return; }
+  if (ev.target.closest('.td-raw-link')) { setTestDataView('raw'); els.testData.focus(); return; }
   const rm = ev.target.closest('[data-td-remove]');
   if (rm) {
     if (!state.testDataValid) return;
@@ -876,8 +889,18 @@ export function setTestDataView(view) {
     b.classList.toggle('active', on);
     b.setAttribute('aria-pressed', on ? 'true' : 'false');
   });
-  if (view === 'raw') autoSizeTestData();
-  else renderTestDataRows();
+  if (view === 'raw') {
+    // Raw JSON shows every field the email reads: unset ones as null (the same
+    // "not set" the preview chips) with stale nulls dropped, so the textarea,
+    // state and storage stay one object.
+    if (state.testDataValid) {
+      const next = withUnsetPaths(pruneUnsetLeaves(state.testData, testDataFieldPaths), testDataFieldPaths);
+      if (JSON.stringify(next) !== JSON.stringify(state.testData)) commitTestData(next);
+    }
+    autoSizeTestData();
+  } else {
+    renderTestDataRows();
+  }
 }
 wireSegControl(testDataViewButtons, btn => setTestDataView(btn.dataset.tdView));
 

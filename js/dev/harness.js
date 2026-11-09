@@ -4321,15 +4321,15 @@ export function renderTestHarness() {
     },
     {
       label: 'setTestDataView("raw") shows the textarea and Fields restores',
-      check: () => {
+      check: () => withTestDataRestore(() => {
         try {
           setTestDataView('raw');
           return getComputedStyle(els.testDataRawField).display !== 'none'
             && getComputedStyle(els.testDataFields).display === 'none'
             && document.querySelector('button[data-td-view="raw"]').getAttribute('aria-pressed') === 'true';
         } finally { setTestDataView('fields'); }
-      },
-      description: 'Raw view shows #testDataRawField and hides #testDataFields; aria-pressed follows.',
+      }),
+      description: 'Raw view shows #testDataRawField and hides #testDataFields; aria-pressed follows. Wrapped in withTestDataRestore because opening Raw JSON may scaffold null fields.',
     },
     {
       label: 'A path-list rebuild keeps focus and caret on the same row',
@@ -4551,6 +4551,62 @@ export function renderTestHarness() {
         }
       }),
       description: 'Seeds a key from the current template, switches the select (no change event) to a template that lacks it: the key leaves the Fields rows for Other, #testData is unchanged; switching back restores it. Template, open state and render restored in finally.',
+    },
+    {
+      label: 'Switching to Raw JSON lists unset fields as null and drops stale nulls',
+      check: () => withTestDataRestore(() => {
+        try {
+          els.testData.value = JSON.stringify({ Zz: { Keep: 'k', Stale: null }, Old: null }); parseTestData();
+          refreshTestDataFields('<p>{{Zz.Keep}}{{Zz.Unset}}{{New.Field}}</p>');
+          setTestDataView('raw');
+          const want = JSON.stringify({ Zz: { Keep: 'k', Unset: null }, New: { Field: null } }, null, 2);
+          return els.testData.value === want
+            && JSON.stringify(state.testData, null, 2) === want
+            && localStorage.getItem(TD_STORE_KEY) === want
+            && state.testDataValid === true;
+        } finally { setTestDataView('fields'); }
+      }),
+      description: 'With {{Zz.Keep}}{{Zz.Unset}}{{New.Field}} scanned and { Zz: { Keep, Stale: null }, Old: null } saved, opening Raw JSON leaves { Zz: { Keep, Unset: null }, New: { Field: null } } in #testData, state.testData and storage.',
+    },
+    {
+      label: 'Other saved values skips null leaves (a null is "not set")',
+      check: () => {
+        try {
+          renderTestDataRows(['A'], { A: '1', B: null, C: { d: null }, E: 'e' });
+          return Array.from(els.testDataOtherRows.querySelectorAll('.td-row')).map(n => n.dataset.tdKey).join('|') === 'E';
+        } finally { renderTestDataRows(); }
+      },
+      description: 'With data { A, B: null, C: { d: null }, E } and paths [A], the Other group lists only E.',
+    },
+    {
+      label: 'A field row pairs its label with its input via for/id; Remove sits outside the label',
+      check: () => {
+        try {
+          renderTestDataRows(['Zz.Pair'], { Zz: { Pair: 'v' }, Other: 'o' });
+          const row = els.testDataRows.querySelector('.td-row');
+          const lbl = row.querySelector('label.td-key');
+          const inp = row.querySelector('.td-input');
+          const orow = els.testDataOtherRows.querySelector('.td-row');
+          const rm = orow && orow.querySelector('.td-remove');
+          const ids = Array.from(els.testDataFields.querySelectorAll('.td-input')).map(i => i.id);
+          return row.tagName === 'DIV' && !!lbl && !!inp.id && lbl.htmlFor === inp.id
+            && document.getElementById(inp.id) === inp
+            && !!rm && !rm.closest('label')
+            && new Set(ids).size === ids.length && ids.every(Boolean);
+        } finally { renderTestDataRows(); }
+      },
+      description: 'Rows are <div class="td-row"> with a <label class="td-key" for> naming the input id; ids are unique across both lists; the Other row’s × is not inside a label.',
+    },
+    {
+      label: 'Edit in Raw JSON switches the view and focuses the textarea',
+      check: () => withTestDataRestore(() => {
+        try {
+          renderTestDataRows(['Grp'], { Grp: { a: '1' } });
+          els.testDataRows.querySelector('.td-raw-link').click();
+          return getComputedStyle(els.testDataRawField).display !== 'none' && document.activeElement === els.testData;
+        } finally { setTestDataView('fields'); }
+      }),
+      description: 'Clicking an Edit in Raw JSON button shows #testDataRawField and moves focus to #testData.',
     },
   ]);
 

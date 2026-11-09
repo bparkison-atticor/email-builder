@@ -181,3 +181,56 @@ export function otherSavedKeys(data, paths) {
   return listTestDataLeafKeys(data).filter(leaf =>
     !list.some(p => p === leaf || leaf.startsWith(p + '.') || p.startsWith(leaf + '.')));
 }
+
+// Returns a clone in which every valid `paths` entry that is currently unset
+// (absent at any step, or a null leaf) holds null, creating {} intermediates
+// the way setTestDataPath does. Paths that conflict with a primitive, or that
+// already hold a value, group or list, are left alone. The Raw JSON view uses
+// this so the fields an email reads are visible even before they have a value.
+export function withUnsetPaths(data, paths) {
+  const next = clone(data);
+  if (!isObj(next) || Array.isArray(next)) return next;
+  const list = Array.isArray(paths) ? paths : [];
+  for (const key of list) {
+    if (!isValidTestDataKey(key)) continue;
+    if (getTestDataPath(next, key).status !== 'missing') continue;
+    const segs = key.split('.');
+    let cur = next;
+    let ok = true;
+    for (let i = 0; i < segs.length - 1; i++) {
+      const seg = segs[i];
+      if (Array.isArray(cur) && !/^\d+$/.test(seg)) { ok = false; break; }
+      if (!hasOwn(cur, seg) || cur[seg] === null || cur[seg] === undefined) cur[seg] = {};
+      else if (!isObj(cur[seg])) { ok = false; break; }
+      cur = cur[seg];
+    }
+    if (!ok) continue;
+    const leaf = segs[segs.length - 1];
+    if (Array.isArray(cur) && !/^\d+$/.test(leaf)) continue;
+    cur[leaf] = null;
+  }
+  return next;
+}
+
+// Returns a clone with every null leaf whose dotted key is not in `keepPaths`
+// removed, pruning now-empty plain-object parents and never touching arrays.
+// Together with withUnsetPaths this keeps the Raw JSON view to the saved
+// values plus the current email's fields: a null is "not set", so dropping one
+// loses nothing.
+export function pruneUnsetLeaves(data, keepPaths) {
+  let next = clone(data);
+  if (!isObj(next) || Array.isArray(next)) return next;
+  const keep = new Set(Array.isArray(keepPaths) ? keepPaths : []);
+  const nulls = [];
+  const walk = (node, prefix) => {
+    for (const k of Object.keys(node)) {
+      const v = node[k];
+      const full = prefix ? prefix + '.' + k : k;
+      if (v === null) { if (!keep.has(full)) nulls.push(full); }
+      else if (isObj(v) && !Array.isArray(v)) walk(v, full);
+    }
+  };
+  walk(next, '');
+  for (const key of nulls) next = removeTestDataPath(next, key);
+  return next;
+}
