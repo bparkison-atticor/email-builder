@@ -82,7 +82,8 @@ test('removeTestDataPath', () => {
   assert.deepEqual(removeTestDataPath(d, '__proto__.x'), d);
   assert.deepEqual(removeTestDataPath({ L: ['a'] }, 'L.0'), { L: ['a'] });
   assert.deepEqual(removeTestDataPath({ A: { B: { c: '1' } }, K: '1' }, 'A.B.c'), { K: '1' });
-assert.deepEqual(removeTestDataPath({ Items: [{ name: 'a' }] }, 'Items.0.name'), { Items: [{}] });  assert.deepEqual(removeTestDataPath({ A: [{ B: { c: '1' } }] }, 'A.0.B.c'), { A: [{}] });
+assert.deepEqual(removeTestDataPath({ Items: [{ name: 'a' }] }, 'Items.0.name'), { Items: [{}] });
+  assert.deepEqual(removeTestDataPath({ A: [{ B: { c: '1' } }] }, 'A.0.B.c'), { A: [{}] });
 });
 
 test('listTestDataLeafKeys', () => {
@@ -96,4 +97,31 @@ test('otherSavedKeys', () => {
   assert.deepEqual(otherSavedKeys(d, ['Client.FirstName', 'Items.0.name', 'Matter']), ['Extra.Deep', 'Other']);
   assert.deepEqual(otherSavedKeys({ A: { b: '1' } }, ['A']), []);
   assert.deepEqual(otherSavedKeys({ A: { b: '1' } }, ['A.b.c']), []);
+});
+
+test('setTestDataPath overwrites a null intermediate and does not mutate a frozen input', () => {
+  assert.deepEqual(setTestDataPath({ A: { B: null } }, 'A.B.c', 'v').data, { A: { B: { c: 'v' } } });
+  const frozen = Object.freeze({ A: Object.freeze({ b: '1' }) });
+  const r = setTestDataPath(frozen, 'A.c', '2');
+  assert.deepEqual(r, { ok: true, data: { A: { b: '1', c: '2' } } });
+  assert.deepEqual(frozen, { A: { b: '1' } });
+});
+
+test('removeTestDataPath keeps a parent that still has a sibling key', () => {
+  assert.deepEqual(removeTestDataPath({ A: { B: { c: '1' }, s: '2' } }, 'A.B.c'), { A: { s: '2' } });
+});
+
+test('removeTestDataPath prunes empty objects but stops at an array boundary', () => {
+  assert.deepEqual(removeTestDataPath({ A: [{ B: { C: { d: '1' } } }], K: '1' }, 'A.0.B.C.d'), { A: [{}], K: '1' });
+});
+
+test('listTestDataLeafKeys treats nested arrays as leaves and non-objects as empty', () => {
+  assert.deepEqual(listTestDataLeafKeys({ A: [[1], [2]], B: { C: [{ d: 1 }] } }), ['A', 'B.C']);
+  assert.deepEqual(listTestDataLeafKeys(null), []);
+  assert.deepEqual(listTestDataLeafKeys([1]), []);
+});
+
+test('otherSavedKeys matches on whole segments, not string prefixes', () => {
+  assert.deepEqual(otherSavedKeys({ AB: '1', A: { c: '2' } }, ['A']), ['AB']);
+  assert.deepEqual(otherSavedKeys({ AB: '1' }, undefined), ['AB']);
 });
