@@ -1,7 +1,7 @@
 ---
 sprint: SPRINT-021
-pending_count: 8
-last_updated: "2026-11-09T22:55:41.494Z"
+pending_count: 11
+last_updated: "2026-11-09T23:55:00.000Z"
 ---
 # Findings Queue
 
@@ -101,11 +101,11 @@ SPRINT-021 started with missing infra: playwright; tests deferred.
 - **source:** TASK-091 (verifier)
 - **type:** improvement
 - **severity:** low
-- **status:** open
+- **status:** resolved
 - **location:** js/dev/harness.js:1710 (PRODUCTION_SOURCE_FLOOR = 14)
 - **description:** TASK-091 makes `js/template-groups.js` and `js/listbox-picker.js` statically imported from `js/editor.js`, so the anchor-drift guard's static-import crawl finds two more production files. The harness says to "Raise PRODUCTION_SOURCE_FLOOR when a task adds a statically imported file", but harness.js was read-only for TASK-091, so the floor stays at 14 and will not catch a crawl regression that drops these two files. The harness grew from 601 to 607 rows only because of the six new unique doc grep needles (`function createListboxPicker`, `createListboxPicker(`, `function tenantTemplateGroups`, `id="tenantField"`, `function syncPickersFromTemplate`, `function selectTenant`). There is no new behaviour row yet.
 - **suggested_action:** In TASK-092 (which owns harness rows for the pickers), raise PRODUCTION_SOURCE_FLOOR by 2, and consider raising the ANCHOR_FLOORS for ARCHITECTURE.md and CODE-PATTERNS.md to their new counts.
-- **resolved_by:** 
+- **resolved_by:** TASK-092
 
 ## FIND-SPRINT-021-11
 - **source:** TASK-091 (code-reviewer)
@@ -116,3 +116,43 @@ SPRINT-021 started with missing infra: playwright; tests deferred.
 - **description:** The picker wiring re-implements two helpers that js/template-groups.js already exports and tests. `syncPickersFromTemplate()` reads `templates[els.template.value]` and then `tpl && tpl.tenant`, which is exactly `tenantOfTemplate(templates, key)`. That export (prototype-key safe, covered in template-groups.test.mjs) now has no production caller. `setSelectedTenant()` and `selectTenant()` each repeat the membership test `tenantList.some(t => t.id === id)`, which is the body of `resolveStoredTenant(id, tenantList)`. Separately, `restoreStoredTenant()` has an if/else whose `else refreshPickers()` branch is what `setSelectedTenant(null)` already does.
 - **suggested_action:** Import `tenantOfTemplate` and write `setSelectedTenant(tenantOfTemplate(templates, els.template.value) ?? selectedTenant)` in syncPickersFromTemplate. Replace both `tenantList.some(...)` checks with `resolveStoredTenant(id, tenantList)` (or a local `isKnownTenant` built on it). In restoreStoredTenant, use `if (id) els.template.value = firstTemplateKey(...); setSelectedTenant(id); return id;`. TASK-092 harness rows cover any behavior change.
 - **resolved_by:** 
+
+## FIND-SPRINT-021-12
+- **source:** TASK-092 (verifier)
+- **type:** bug
+- **severity:** low
+- **status:** open
+- **location:** js/dev/harness.js (sections before line 4615 that restore #template by dispatching `change`); js/editor.js:1492-1496 (syncPickersFromTemplate listener)
+- **description:** A full Ctrl+Shift+T run leaves the picker state different from the pre-run state when the page started with no tenant chosen. Measured in headless Edge from a fresh load (no emailBuilder.lastTenant): before the run the tenant trigger reads "Choose a tenant" and the template trigger is disabled; after it, Keches Law Group is selected and the template trigger is enabled. The drift happens before the new IDEA-017 section, which saw `KLG|kechesLead|null` on entry and restored the same values on exit. The older rows restore `#template` by dispatching `change`, and the `syncPickersFromTemplate` listener added in TASK-091 now also selects that template's tenant. No older row snapshots or restores the selected tenant.
+- **suggested_action:** Save `getSelectedTenant()` once when renderTestHarness() starts and call `setSelectedTenant(saved)` after the last section. Another option is to have the shared restore helpers (withTestDataRestore etc.) restore the tenant as well.
+- **resolved_by:** 
+
+## FIND-SPRINT-021-13
+- **source:** TASK-092 (verifier)
+- **type:** bug
+- **severity:** low
+- **status:** open
+- **location:** js/dev/harness.js:4521 ('A template switch moves a saved key between the Fields list and the Other group without changing the data')
+- **description:** This older IDEA-016 row fails when the harness is opened with ndcWkReferral selected. Measured by presetting `#template = ndcWkReferral` (plus `change`) before Ctrl+Shift+T: 617/619, and this row is one of the two FAILs. From the golden runner's fresh state it passes, so CI never sees the problem. golden.mjs harness always starts from `localStorage.clear()` and the default template, so no harness row is exercised from a user-like starting state.
+- **suggested_action:** Make the row pick a fixed standard-layout template before it reads `getTestDataFieldPaths()[0]`. Separately, consider an optional `--preset-template <key>` flag for `golden.mjs harness` so verifiers can check that rows do not depend on the starting state.
+- **resolved_by:** 
+
+## FIND-SPRINT-021-14
+- **source:** TASK-092 (verifier)
+- **type:** claude-md
+- **severity:** low
+- **status:** open
+- **location:** scripts/golden/golden.mjs:170-179 (harness()); scripts/golden/runner.js:154
+- **description:** Plans keep using "harnessPreloaded false" as an acceptance criterion (TASK-092 AC5). runner.js computes it, but `golden.mjs harness` never prints it. The executor could not confirm it, and the verifier needed a patched scratch copy of golden.mjs to read the value.
+- **suggested_action:** Print `harnessPreloaded <bool>` on the summary line in golden.mjs harness() and exit non-zero when it is true. Alternatively, have CLAUDE.md's Test line say how to read the value.
+- **resolved_by:** 
+
+## FIND-SPRINT-021-15
+- **source:** TASK-092 (code-reviewer)
+- **type:** bug
+- **severity:** low
+- **status:** open
+- **location:** js/dev/harness.js:4630-4633 (withPickerRestore) and js/dev/harness.js:4148-4149 (newsletter draft row)
+- **description:** Harness rows that restore the template by setting `#template` and dispatching `change` re-run `applyTemplateLayout` for the marketer's own template. The seeders fill any empty field: `seedReferralDefaults` (callout headline/body/note, steps), `seedTurndownDefaults` (the three Quill editors, sign-off, preheader) and `seedLetterheadDefaults` (sign-off). So if the marketer is on a referral, turn-down or letterhead template and has deliberately emptied one of those fields, running Ctrl+Shift+T writes the default copy back into it, and nothing reverts it. Quill history is restored, but the editor content is not. Starting from the golden runner's fresh state, those fields are already seeded, so CI never sees this.
+- **suggested_action:** Add one shared harness helper (e.g. `snapshotSeedableFields()`) that captures signoff, preheader, the callout and step inputs, and the bodyAbove/bodyBelow/turndownScope HTML, and returns a restore function. Call it after the restoring `change` dispatch in withPickerRestore and in the row at ~4148, in the same way as snapshotEditorHistory.
+- **resolved_by:**
