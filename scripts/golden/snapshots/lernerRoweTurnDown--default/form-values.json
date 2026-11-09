@@ -1,11 +1,27 @@
 [
   {
+    "key": "tenantSearch",
+    "tag": "input",
+    "type": "text",
+    "value": "",
+    "checked": false,
+    "inHidden": true
+  },
+  {
     "key": "template",
     "tag": "select",
     "type": "select-one",
     "value": "lernerRoweTurnDown",
     "checked": false,
-    "inHidden": false
+    "inHidden": true
+  },
+  {
+    "key": "templateSearch",
+    "tag": "input",
+    "type": "text",
+    "value": "",
+    "checked": false,
+    "inHidden": true
   },
   {
     "key": "preheader",
