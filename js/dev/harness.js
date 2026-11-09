@@ -4442,7 +4442,7 @@ export function renderTestHarness() {
         try {
           els.testData.value = JSON.stringify({ Have: 'v', Grp: { a: '1' } }); parseTestData();
           const before = els.testData.value;
-          const cases = [['Bad Key', 'x'], ['A..B', 'x'], ['Zz.New', ''], ['Have', 'x'], ['Have.Sub', 'x'], ['Grp', 'x']];
+          const cases = [['A. B', 'x'], ['A..B', 'x'], ['Zz.New', ''], ['Have', 'x'], ['Have.Sub', 'x'], ['Grp', 'x']];
           return cases.every(([k, v]) => {
             els.testDataAddHint.hidden = true;
             const r = addTestDataField(k, v);
