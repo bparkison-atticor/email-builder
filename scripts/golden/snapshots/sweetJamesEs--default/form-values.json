@@ -1,0 +1,218 @@
+[
+  {
+    "key": "template",
+    "tag": "select",
+    "type": "select-one",
+    "value": "sweetJamesEs",
+    "checked": false,
+    "inHidden": false
+  },
+  {
+    "key": "preheader",
+    "tag": "input",
+    "type": "text",
+    "value": "",
+    "checked": false,
+    "inHidden": false
+  },
+  {
+    "key": "partnerFile",
+    "tag": "input",
+    "type": "file",
+    "value": "",
+    "checked": false,
+    "inHidden": true
+  },
+  {
+    "key": "partnerSource",
+    "tag": "textarea",
+    "type": "textarea",
+    "value": "",
+    "checked": false,
+    "inHidden": true
+  },
+  {
+    "key": "promoHeadline",
+    "tag": "input",
+    "type": "text",
+    "value": "",
+    "checked": false,
+    "inHidden": false
+  },
+  {
+    "key": "promoImageUrl",
+    "tag": "input",
+    "type": "text",
+    "value": "",
+    "checked": false,
+    "inHidden": false
+  },
+  {
+    "key": "promoUrl",
+    "tag": "input",
+    "type": "text",
+    "value": "",
+    "checked": false,
+    "inHidden": false
+  },
+  {
+    "key": "nlIssueLabel",
+    "tag": "input",
+    "type": "text",
+    "value": "",
+    "checked": false,
+    "inHidden": true
+  },
+  {
+    "key": "nlSpanishUrl",
+    "tag": "input",
+    "type": "text",
+    "value": "",
+    "checked": false,
+    "inHidden": true
+  },
+  {
+    "key": "nlAddType",
+    "tag": "select",
+    "type": "select-one",
+    "value": "sectionHeader",
+    "checked": false,
+    "inHidden": true
+  },
+  {
+    "key": "nlDraftFile",
+    "tag": "input",
+    "type": "file",
+    "value": "",
+    "checked": false,
+    "inHidden": true
+  },
+  {
+    "key": "headline",
+    "tag": "input",
+    "type": "text",
+    "value": "",
+    "checked": false,
+    "inHidden": false
+  },
+  {
+    "key": "div[9]>div[1]>div[1]>div[1]>input[1]",
+    "tag": "input",
+    "type": "text",
+    "value": "",
+    "checked": false,
+    "inHidden": false
+  },
+  {
+    "key": "div[10]>div[1]>div[1]>div[1]>input[1]",
+    "tag": "input",
+    "type": "text",
+    "value": "",
+    "checked": false,
+    "inHidden": true
+  },
+  {
+    "key": "calloutHeadline",
+    "tag": "input",
+    "type": "text",
+    "value": "",
+    "checked": false,
+    "inHidden": true
+  },
+  {
+    "key": "calloutBody",
+    "tag": "textarea",
+    "type": "textarea",
+    "value": "",
+    "checked": false,
+    "inHidden": true
+  },
+  {
+    "key": "calloutNote",
+    "tag": "input",
+    "type": "text",
+    "value": "",
+    "checked": false,
+    "inHidden": true
+  },
+  {
+    "key": "referralStep1",
+    "tag": "input",
+    "type": "text",
+    "value": "",
+    "checked": false,
+    "inHidden": true
+  },
+  {
+    "key": "referralStep2",
+    "tag": "input",
+    "type": "text",
+    "value": "",
+    "checked": false,
+    "inHidden": true
+  },
+  {
+    "key": "referralStep3",
+    "tag": "input",
+    "type": "text",
+    "value": "",
+    "checked": false,
+    "inHidden": true
+  },
+  {
+    "key": "referralStep4",
+    "tag": "input",
+    "type": "text",
+    "value": "",
+    "checked": false,
+    "inHidden": true
+  },
+  {
+    "key": "ctaText",
+    "tag": "input",
+    "type": "text",
+    "value": "",
+    "checked": false,
+    "inHidden": false
+  },
+  {
+    "key": "ctaDestination",
+    "tag": "input",
+    "type": "text",
+    "value": "",
+    "checked": false,
+    "inHidden": false
+  },
+  {
+    "key": "div[13]>div[1]>div[4]>div[1]>div[1]>div[1]>input[1]",
+    "tag": "input",
+    "type": "text",
+    "value": "",
+    "checked": false,
+    "inHidden": false
+  },
+  {
+    "key": "div[14]>div[1]>div[1]>div[1]>input[1]",
+    "tag": "input",
+    "type": "text",
+    "value": "",
+    "checked": false,
+    "inHidden": false
+  },
+  {
+    "key": "signoff",
+    "tag": "input",
+    "type": "text",
+    "value": "Atentamente,",
+    "checked": false,
+    "inHidden": false
+  },
+  {
+    "key": "testData",
+    "tag": "textarea",
+    "type": "textarea",
+    "value": "{\n  \"Client\": {\n    \"FirstName\": \"James\",\n    \"LastName\": \"Harper\",\n    \"Email\": \"jharper78@example.com\",\n    \"Phone\": \"555-123-4567\",\n    \"ClientID\": \"CLJ-20230801-4521\"\n  },\n  \"Request\": {\n    \"UniqueUrl\": \"https://kellerpostman.com/claim-review/jharper78\"\n  },\n  \"CaseType\": {\n    \"FriendlyName\": \"personal injury\",\n    \"CaseName\": \"Social Security Disability\"\n  },\n  \"Case\": {\n    \"CaseType\": \"personal injury\"\n  },\n  \"InjuredParty\": {\n    \"First\": \"Sofia\"\n  },\n  \"Matter\": {\n    \"IPRelationship\": \"Child\"\n  }\n}",
+    "checked": false,
+    "inHidden": false
+  }
+]

@@ -2660,6 +2660,51 @@ export function renderTestHarness() {
     },
   ]);
 
+  // --- Section 20c2c: Sweet James (SJ) ENG + ESP — letterheadSM with the optional headerBand ---
+  harnessSection(body, 'Letterhead template — Sweet James (SJ) ENG + ESP (letterheadSM, headerBand)');
+  const sjEn = templates.sweetJames;
+  const sjEs = templates.sweetJamesEs;
+  const sjEnMjml = () => buildLetterheadSMMjml(sjEn, lhContent);
+  const sjEsMjml = () => buildLetterheadSMMjml(sjEs, lhContent);
+  renderPredicateFixtures(body, [
+    {
+      label: 'sweetJames and sweetJamesEs are in the template picker as Sweet James (SJ) - ENG / ESP - Promotional, layout letterheadSM with no unsubscribeHtml / disclosureHtml, phone (800) 900-0000 and an empty badges list',
+      check() {
+        const named = (key, name) => [...templateSelect.options].some(o => o.value === key && o.textContent === name);
+        return [sjEn, sjEs].every(t => isLetterheadSMLayout(t) && !('unsubscribeHtml' in t) && !('disclosureHtml' in t)
+            && t.letterhead.phone === '(800) 900-0000' && Array.isArray(t.letterhead.footer.badges) && t.letterhead.footer.badges.length === 0)
+          && named('sweetJames', 'Sweet James (SJ) - ENG - Promotional') && named('sweetJamesEs', 'Sweet James (SJ) - ESP - Promotional');
+      },
+      description: 'The picker is built from the templates map; the SJ phone is the same in both languages and there are no awards to show as badges.',
+    },
+    {
+      label: 'SJ ENG and ESP compile with zero MJML errors; the header section has the navy #0A1254 background, white #FFFFFF label and yellow #F9E800 phone, a single 4px #F9E800 divider replaces the 2px ink rule, and there is no recognized-by cell',
+      check() {
+        return [sjEnMjml(), sjEsMjml()].every(m => {
+          const header = m.slice(m.indexOf('<mj-body'), m.indexOf('<mj-divider'));
+          return mjml2html(m, { validationLevel: 'soft' }).errors.length === 0
+            && header.includes('background-color="#0A1254"') && header.includes('color:#FFFFFF;margin:0 0 4px 0;')
+            && header.includes('font-weight:700;line-height:1.3;color:#F9E800;')
+            && m.includes('<mj-divider padding="0" border-width="4px" border-color="#F9E800" />')
+            && !m.includes('border-width="2px" border-color="#0A1254"') && !m.includes('class="lh-recog-label"');
+        });
+      },
+      description: 'The logo is white artwork, so the header row sits on a navy band; the double rule becomes one accent bar.',
+    },
+    {
+      label: 'headerBand-absent path unchanged: sweeneyMerrigan still renders the 2px ink + 1px accent double rule, no header section background and no 4px divider',
+      check() {
+        const m = lhMjml();
+        const header = m.slice(m.indexOf('<mj-body'), m.indexOf('<mj-divider'));
+        return !lhTpl.letterhead.headerBand
+          && m.includes('<mj-divider padding="0" border-width="2px" border-color="#1A1818" />')
+          && m.includes('<mj-divider padding="2px 0 0 0" border-width="1px" border-color="#EB150D" />')
+          && !header.includes('background-color="#1A1818"') && !m.includes('border-width="4px"');
+      },
+      description: 'The optional token must not change any existing entry; the golden snapshots guard the full output.',
+    },
+  ]);
+
   // --- Section 20c3: Turn-down layout (IDEA-014) — buildTurndownMjml ---
   harnessSection(body, 'Turn-down layout — buildTurndownMjml (Lerner & Rowe)');
   const tdTpl = templates.lernerRoweTurnDown;
