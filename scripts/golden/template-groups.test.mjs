@@ -165,3 +165,25 @@ test('tenants table', () => {
     assert.equal(t.spanishLine, lines[id] ?? null, id);
   }
 });
+
+const digitsOf = (s) => s.replace(/\D/g, '');
+const phonesIn = (t) => (JSON.stringify(t).match(/\(?\d{3}\)?[ -.]?\d{3}[-.]\d{4}/g) || []).map(digitsOf);
+
+test('spanishLine matches the phone used by the tenant\'s ESP templates', () => {
+  const seen = new Set();
+  for (const [key, t] of Object.entries(templates)) {
+    if (t.lang !== 'ESP') continue;
+    const line = tenants[t.tenant].spanishLine;
+    const phones = phonesIn(t);
+    if (line) {
+      // some ESP layouts carry no phone field at all (e.g. parrishDevaughnEs)
+      if (phones.length) seen.add(t.tenant + ':phone');
+      assert.ok(phones.every((p) => p === digitsOf(line)), `${key}: ${phones} vs ${line}`);
+    } else {
+      // No Spanish line: the ESP template must not use any other tenant's Spanish line.
+      const others = Object.values(tenants).map((x) => x.spanishLine).filter(Boolean).map(digitsOf);
+      assert.ok(phones.every((p) => !others.includes(p)), key);
+    }
+  }
+  for (const [id, t] of Object.entries(tenants)) if (t.spanishLine) assert.ok(seen.has(id + ':phone'), id);
+});
