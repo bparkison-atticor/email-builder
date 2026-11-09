@@ -1,7 +1,8 @@
 import { state, hooks } from '../state.js';
-import { getOwnerEditor, clearCopyErrorTimer, templateSelect, els, PassthroughLink, richToolbar, allowedFormats, bodyAboveQuill, bodyBelowQuill, microcopyToolbar, microcopyFormats, ctaMicrocopyQuill, linkModal, linkDestination, linkTypeButtons, getLinkType, updateLinkFields, openLinkModal, closeLinkModal, createRichEditor, turndownScopeQuill, readCtaContent, buildMjml, readReferralContent, readLetterheadContent, readTurndownContent, applyTurndownVariantDefaults, readNewsletterContent, TEMPLATE_ERROR_SOURCES, applyDarkMode, loadTestData, parseTestData, render, testDataToggle, darkClientControl, darkNote, syncDarkNote, onDarkModeToggle, templateFormLayout, seedLetterheadDefaults, seedTurndownDefaults, nlEditors, renderNewsletterBlockForms, applyNewsletterDraft, onCtaToggle, ctaToggle, promoToggle, recipientToggle, clearPromoFields, clearAllInvalid, copyErrorEl, runCopyAction, validatePartnerCopy, runPartnerCopyAction, linkReportModal, linkReportCopy, openLinkReport, renderTestDataRows, autoSizeTestData, refreshTestDataFields, getTestDataFieldPaths, setTestDataView, addTestDataField } from '../editor.js';
+import { getOwnerEditor, clearCopyErrorTimer, templateSelect, els, PassthroughLink, richToolbar, allowedFormats, bodyAboveQuill, bodyBelowQuill, microcopyToolbar, microcopyFormats, ctaMicrocopyQuill, linkModal, linkDestination, linkTypeButtons, getLinkType, updateLinkFields, openLinkModal, closeLinkModal, createRichEditor, turndownScopeQuill, readCtaContent, buildMjml, readReferralContent, readLetterheadContent, readTurndownContent, applyTurndownVariantDefaults, readNewsletterContent, TEMPLATE_ERROR_SOURCES, applyDarkMode, loadTestData, parseTestData, render, testDataToggle, darkClientControl, darkNote, syncDarkNote, onDarkModeToggle, templateFormLayout, seedLetterheadDefaults, seedTurndownDefaults, nlEditors, renderNewsletterBlockForms, applyNewsletterDraft, onCtaToggle, ctaToggle, promoToggle, recipientToggle, clearPromoFields, clearAllInvalid, copyErrorEl, runCopyAction, validatePartnerCopy, runPartnerCopyAction, linkReportModal, linkReportCopy, openLinkReport, renderTestDataRows, autoSizeTestData, refreshTestDataFields, getTestDataFieldPaths, setTestDataView, addTestDataField, tenantPicker, templatePicker, getSelectedTenant, setSelectedTenant, selectTenant, pickTemplate, syncPickersFromTemplate, restoreStoredTenant, setPartnerMode } from '../editor.js';
 import mjml2html from 'https://esm.sh/mjml-browser@4.15.3';
-import { DEFAULT_UNSUBSCRIBE, turndownConfig, templates } from '../templates.js';
+import { DEFAULT_UNSUBSCRIBE, turndownConfig, templates, tenants } from '../templates.js';
+import { listTenants, tenantTemplateGroups, resolveStoredTenant, TENANT_STORAGE_KEY } from '../template-groups.js';
 import { DEFAULT_FONT, buildMicrocopyBlock, ctaButtonPadding, buildCtaBlock, REFERRAL_SANS, isPlaceholderAsset, referralPlaceholder, serializePromoCard, humanizePromoError } from '../compile.js';
 import { LINK_SCHEME_ALLOWLIST, wireSegControl, escapeHtml, buildLinkHref, hasRichHtml, richTextToMjText, plainTextLength, humanizeTemplateError, readStoredValue, createModuleToggle, validatePromoFields } from '../helpers.js';
 import { isLetterheadLayout, isLetterheadSMLayout, buildLetterheadMjml, buildLetterheadSMMjml, buildLetterheadBadgeRow } from '../layouts/letterhead.js';
@@ -1707,7 +1708,7 @@ export function renderTestHarness() {
       const fixtures = [];
       const seen = new Map(); // needle -> [docs that carry it]
 
-      const PRODUCTION_SOURCE_FLOOR = 14;
+      const PRODUCTION_SOURCE_FLOOR = 16;
       const productionPaths = [...productionFiles.keys()];
       fixtures.push({
         label: 'Production sources discovered by static-import crawl (' + productionPaths.length + '): ' + productionPaths.join(', '),
@@ -4607,6 +4608,196 @@ export function renderTestHarness() {
         } finally { setTestDataView('fields'); }
       }),
       description: 'Clicking an Edit in Raw JSON button shows #testDataRawField and moves focus to #testData.',
+    },
+  ]);
+
+  // --- Tenant and Template pickers (IDEA-017) ---
+  harnessSection(body, 'Tenant and Template pickers (IDEA-017)');
+  const savedTenantKey = () => localStorage.getItem(TENANT_STORAGE_KEY);
+  const restoreTenantKey = (v) => { if (v === null) localStorage.removeItem(TENANT_STORAGE_KEY); else localStorage.setItem(TENANT_STORAGE_KEY, v); };
+  // Snapshots template, tenant, stored key, partner mode and Quill history; closes popovers and restores all of them.
+  function withPickerRestore(fn) {
+    const savedTemplate = els.template.value;
+    const savedTenant = getSelectedTenant();
+    const savedKey = savedTenantKey();
+    const savedPartner = state.partnerMode;
+    const restoreHistory = snapshotEditorHistory([bodyAboveQuill, bodyBelowQuill, turndownScopeQuill]);
+    try { return fn(); }
+    finally {
+      tenantPicker.close({ returnFocus: false });
+      templatePicker.close({ returnFocus: false });
+      if (state.partnerMode !== savedPartner) setPartnerMode(savedPartner);
+      if (els.template.value !== savedTemplate) {
+        els.template.value = savedTemplate;
+        els.template.dispatchEvent(new Event('change'));
+      }
+      setSelectedTenant(savedTenant);
+      restoreTenantKey(savedKey);
+      restoreHistory();
+    }
+  }
+  const pickerKey = (key, target) => target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+  const normalizeColor = (c) => { const s = document.createElement('span'); s.style.backgroundColor = c; return s.style.backgroundColor; };
+  const tenantSearch = () => document.getElementById('tenantSearch');
+  const templateSearch = () => document.getElementById('templateSearch');
+  const optionCount = (id) => document.querySelectorAll('#' + id + ' [role="option"]').length;
+  renderPredicateFixtures(body, [
+    {
+      label: 'Tenant grouping covers every live template once; 10 tenants; ndcWkReferral sits under WK',
+      check: () => {
+        const list = listTenants(templates, tenants);
+        const keys = list.flatMap(t => tenantTemplateGroups(templates, tenants, t.id).flatMap(g => g.rows.map(r => r.key)));
+        const all = Object.keys(templates);
+        return list.length === 10 && keys.length === all.length && new Set(keys).size === keys.length
+          && all.every(k => keys.includes(k)) && templates.ndcWkReferral.tenant === 'WK'
+          && tenantTemplateGroups(templates, tenants, 'WK').some(g => g.rows.some(r => r.key === 'ndcWkReferral'));
+      },
+      description: 'listTenants gives 10 tenants, the grouped keys equal Object.keys(templates) with no repeats, and ndcWkReferral is under WK. A FAIL means a template is missing tenant metadata or listed twice.',
+    },
+    {
+      label: 'Hidden #template select keeps every template as an option and is not displayed',
+      check: () => getComputedStyle(templateSelect).display === 'none'
+        && templateSelect.options.length === Object.keys(templates).length
+        && Array.from(templateSelect.options).every(o => o.textContent === templates[o.value].name)
+        && templateSelect.closest('#templateField') !== null,
+      description: 'The select has display none, one option per template with the template name as text, and sits inside #templateField. A FAIL means the select contract the rest of the app reads has drifted.',
+    },
+    {
+      label: 'Picking a template sets the hidden select value and fires change',
+      check: () => withPickerRestore(() => {
+        setSelectedTenant('LR');
+        pickTemplate('lernerRoweV2');
+        const trig = templatePicker.trigger.textContent;
+        return els.template.value === 'lernerRoweV2'
+          && document.getElementById('ctaPreviewBtn').style.backgroundColor === normalizeColor(templates.lernerRoweV2.ctaBackgroundColor)
+          && trig.includes('Promotional v2') && trig.includes('ENG');
+      }),
+      description: 'pickTemplate(lernerRoweV2) sets #template, the CTA preview picks up the template colour (change listeners ran) and the trigger shows the label and ENG. A FAIL means the picker no longer drives the select.',
+    },
+    {
+      label: 'Switching tenant selects its first template and remembers the tenant',
+      check: () => withPickerRestore(() => {
+        selectTenant('WK');
+        const t1 = tenantPicker.trigger.textContent;
+        const ok1 = els.template.value === 'wettermarkKeith' && savedTenantKey() === 'WK'
+          && t1.includes('Wettermark Keith') && t1.includes('4 templates');
+        selectTenant('LR');
+        return ok1 && tenantPicker.trigger.textContent.includes('Spanish line (520) 357-9776');
+      }),
+      description: 'selectTenant(WK) sets wettermarkKeith, writes emailBuilder.lastTenant and shows name and count; LR shows its Spanish line. A FAIL means tenant switching or the stored key broke.',
+    },
+    {
+      label: 'External template change syncs the pickers without writing the stored tenant',
+      check: () => withPickerRestore(() => {
+        setSelectedTenant('LR');
+        const before = savedTenantKey();
+        els.template.value = 'ndcWkReferral';
+        syncPickersFromTemplate();
+        return getSelectedTenant() === 'WK' && templatePicker.trigger.textContent.includes('ND WK - Referral')
+          && savedTenantKey() === before;
+      }),
+      description: 'Setting #template to ndcWkReferral and calling syncPickersFromTemplate selects WK and relabels the trigger, leaving emailBuilder.lastTenant unchanged. A FAIL means external value changes do not reach the pickers.',
+    },
+    {
+      label: 'Stored tenant fallback: unknown id leaves no tenant selected',
+      check: () => withPickerRestore(() => {
+        const tplBefore = els.template.value;
+        setSelectedTenant(null);
+        localStorage.setItem(TENANT_STORAGE_KEY, 'XX');
+        const r = restoreStoredTenant();
+        return r === null && getSelectedTenant() === null && els.template.value === tplBefore
+          && tenantPicker.trigger.textContent.includes('Choose a tenant')
+          && templatePicker.trigger.disabled === true
+          && templatePicker.trigger.textContent.includes('Choose a tenant first')
+          && resolveStoredTenant('__proto__', listTenants(templates, tenants)) === null;
+      }),
+      description: 'From a no-tenant state, an unknown stored id yields null, leaves no tenant, a disabled template trigger with the prompt, and __proto__ never resolves. A FAIL means a bad stored value is trusted.',
+    },
+    {
+      label: 'Stored tenant fallback: blocked storage does not throw',
+      check: () => withPickerRestore(() => {
+        const orig = Storage.prototype.getItem;
+        try {
+          Storage.prototype.getItem = function () { throw new Error('blocked'); };
+          return restoreStoredTenant() === null;
+        } finally { Storage.prototype.getItem = orig; }
+      }),
+      description: 'With Storage.prototype.getItem throwing, restoreStoredTenant returns null without throwing. A FAIL means blocked storage breaks startup.',
+    },
+    {
+      label: 'Keyboard: ArrowDown moves the active option, Enter selects, Escape closes and returns focus',
+      check: () => withPickerRestore(() => {
+        setSelectedTenant('LR');
+        tenantPicker.trigger.click();
+        const s = tenantSearch();
+        const opened = document.activeElement === s && tenantPicker.trigger.getAttribute('aria-expanded') === 'true';
+        pickerKey('ArrowDown', s);
+        const act = document.getElementById(s.getAttribute('aria-activedescendant') || '');
+        const moved = !!act && act.getAttribute('role') === 'option' && act.classList.contains('is-active');
+        let guard = document.querySelectorAll('#tenantListbox [role="option"]').length;
+        while (guard-- > 0 && document.getElementById(s.getAttribute('aria-activedescendant')).dataset.value === 'LR') pickerKey('ArrowDown', s);
+        const target = document.getElementById(s.getAttribute('aria-activedescendant')).dataset.value;
+        pickerKey('Enter', s);
+        const selected = target !== 'LR' && getSelectedTenant() === target;
+        tenantPicker.trigger.focus();
+        tenantPicker.trigger.click();
+        pickerKey('Escape', tenantSearch());
+        const popover = document.getElementById('tenantPopover');
+        return opened && moved && selected
+          && tenantPicker.trigger.getAttribute('aria-expanded') === 'false'
+          && document.activeElement === tenantPicker.trigger
+          && getComputedStyle(popover).display === 'none';
+      }),
+      description: 'Opening focuses #tenantSearch, ArrowDown sets aria-activedescendant to an is-active option, Enter selects that tenant, Escape closes with focus back on the trigger. A FAIL means keyboard or ARIA wiring broke.',
+    },
+    {
+      label: 'Reopening the template picker resets search and language filter',
+      check: () => withPickerRestore(() => {
+        setSelectedTenant('LR');
+        templatePicker.trigger.click();
+        const s = templateSearch();
+        s.value = 'turn';
+        s.dispatchEvent(new Event('input', { bubbles: true }));
+        document.querySelector('#templatePopover button[data-lb-filter="ESP"]').click();
+        templatePicker.close({ returnFocus: false });
+        templatePicker.trigger.click();
+        const all = document.querySelector('#templatePopover button[data-lb-filter="all"]');
+        const count = tenantTemplateGroups(templates, tenants, 'LR').reduce((n, g) => n + g.rows.length, 0);
+        return templateSearch().value === '' && all.getAttribute('aria-pressed') === 'true' && optionCount('templateListbox') === count;
+      }),
+      description: 'After typing a query and picking ESP, closing and reopening restores an empty search, All pressed and the tenant full template list. A FAIL means stale filter state survives reopen.',
+    },
+    {
+      label: 'No matches shows the empty row and no options',
+      check: () => withPickerRestore(() => {
+        setSelectedTenant('LR');
+        templatePicker.trigger.click();
+        const s = templateSearch();
+        s.value = 'zzzz';
+        s.dispatchEvent(new Event('input', { bubbles: true }));
+        const empty = document.querySelector('#templatePopover .lb-empty');
+        return optionCount('templateListbox') === 0 && !empty.hidden
+          && getComputedStyle(empty).display !== 'none' && empty.textContent === 'No templates match';
+      }),
+      description: 'A query matching nothing leaves zero role=option rows and shows the visible "No templates match" row. A FAIL means the empty state is missing or the list is stale.',
+    },
+    {
+      label: 'A pointerdown outside the picker closes it',
+      check: () => withPickerRestore(() => {
+        tenantPicker.trigger.click();
+        const wasOpen = tenantPicker.isOpen();
+        document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+        return wasOpen && tenantPicker.isOpen() === false;
+      }),
+      description: 'Opening the tenant picker then dispatching pointerdown on document.body closes it. A FAIL means outside clicks leave popovers open.',
+    },
+    {
+      label: 'Partner mode hides the tenant and template fields',
+      check: () => withPickerRestore(() => {
+        setPartnerMode(true);
+        return getComputedStyle(document.getElementById('tenantField').closest('.seg-meta')).display === 'none';
+      }),
+      description: 'In partner mode the .seg-meta block holding #tenantField is display none. A FAIL means the tenant picker stays visible in partner mode.',
     },
   ]);
 
