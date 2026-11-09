@@ -4677,6 +4677,7 @@ export function renderTestHarness() {
     {
       label: 'Switching tenant selects its first template and remembers the tenant',
       check: () => withPickerRestore(() => {
+        setSelectedTenant('LR');
         selectTenant('WK');
         const t1 = tenantPicker.trigger.textContent;
         const ok1 = els.template.value === 'wettermarkKeith' && savedTenantKey() === 'WK'
