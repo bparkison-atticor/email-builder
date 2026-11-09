@@ -1,0 +1,16 @@
+{
+  "version": 2,
+  "sprint": {
+    "id": "SPRINT-020",
+    "status": "complete",
+    "started": "2026-11-09T16:18:19.000Z",
+    "execution_mode": "serial"
+  },
+  "tasks": {},
+  "run": {
+    "branch": "soloflow/run-20261109-111819-SPRINT-020",
+    "base_branch": "main",
+    "base_sha": "cb2d7dcfb52f52d945b678c2d8fbeee33d248900",
+    "created_at": "2026-11-09T16:18:19.000Z"
+  }
+}
