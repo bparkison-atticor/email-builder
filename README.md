@@ -94,6 +94,8 @@ The yellow **Test data** card lists one field for every `{{token}}` in the curre
 
 - The panel and its preview toggle are hidden for Moosend templates, whose preview skips substitution.
 - Substitution **only affects the live preview**. The HTML produced by **Copy HTML** and **View HTML** keeps the raw `{{tokens}}` intact.
+- **Other saved values** (collapsed, shown only when there are any) lists saved values the current email doesn't use, so switching templates never hides them. Edit them like any field, or press the **×** button to remove one.
+- **Add field** saves a new value under a name like `Client.FirstName`. Type the name and a value, then press Add field or Enter. A value is required, and a name that already has a value or holds a group or list is refused (use Raw JSON for those).
 - The **Test data** toggle in the preview header (next to the viewport toggle) flips substitution on/off without losing the JSON. Toggle state and the JSON itself persist across reloads via `localStorage`.
 - `{{{unsubscribe}}}` resolves to a harmless `#unsubscribe-preview` href when no value is provided, so the unsubscribe link is clickable in preview without needing to define it.
 - Tokens with no matching path render as a yellow `[Path.Name — not set]` chip in the preview, so missing data is unmistakable instead of silently blank.
