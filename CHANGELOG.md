@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-11-09 — Added: Sweet James (SJ) promotional templates (ENG + ESP)
+
+### Added
+- `sweetJames` ("Sweet James (SJ) - ENG - Promotional") and `sweetJamesEs` ("Sweet James (SJ) - ESP - Promotional"): `letterheadSM` entries with navy `#0A1254` / yellow `#F9E800` colors, a yellow CTA with black text, no badge row and the (800) 900-0000 line in both languages.
+- Optional `letterhead.headerBand` (`{ background, labelColor, phoneColor }`): the header row sits on a colored band with the given label and phone colors and one 4px accent bar replaces the double rule. Absent = unchanged output for every existing template.
+- Harness rows and golden snapshots for both entries; existing snapshots' `form.html` changed only by the two new picker options.
+
+### Notes
+- The proof line and the disclaimer come from sweetjames.com/results (2026-11-09) and need legal confirmation.
+
 ## 2026-11-03 — Added: Mac packaging script
 
 ### Added
