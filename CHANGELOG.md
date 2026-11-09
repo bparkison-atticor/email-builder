@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-11-09 — Added: tenant, language and type on every template
+
+### Added
+- Every entry in `templates` now carries `tenant`, `lang` (`ENG` / `ESP`) and `type` (Promotional, Turn Down, Referral, Newsletter, Transactional) keys. No `name` changed.
+- A `tenants` table in `js/templates.js` with the ten tenants (name, abbreviation, monogram colours) and each tenant's Spanish line: Lerner & Rowe (520) 357-9776, Keches Law Group (508) 715-8819, Parrish DeVaughn (405) 877-5533; the others use the main line.
+- A new pure module `js/template-groups.js` (tenant list, per-tenant type groups, filters, stored-tenant fallback) with node tests in `scripts/golden/template-groups.test.mjs`.
+- The ND WK referral (`ndcWkReferral`) is filed under WK, because ND is a WK subsidiary.
+- Copied HTML, the preview and the form are unchanged; nothing in the UI reads the new keys yet.
+
 ## 2026-11-09 — Changed: Test data fields are paired rows; Raw JSON lists unset fields
 
 ### Changed
