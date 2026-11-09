@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-11-09 — Changed: Test data is a list of fields
+
+### Changed
+- The Test data card now opens in a **Fields** view: one labelled input per `{{token}}` the email reads, in the order the email uses them (helper arguments such as `{{#if Client.Phone}}` count; `unsubscribe`, helper names and `#each` / `#with` locals do not). A **Raw JSON** button switches to the old textarea; the two views stay in sync both ways. The view is not remembered between loads and no new `localStorage` key is added.
+- Field values are saved as text. Numbers, true/false and lists still go in Raw JSON. Clearing a field removes its key (empty parent groups are removed too), so the preview shows the yellow "not set" chip again.
+- A field whose value is a group or list, or whose parent already holds a plain value, has no input and an **Edit in Raw JSON** button.
+- Editing a field rewrites the stored `emailBuilder.testData` JSON with 2-space indentation, so whitespace in hand-written JSON is normalized and a re-typed key can move position.
+- Invalid JSON disables every field and the card says to fix it in Raw JSON. If the email cannot be parsed the last field list stays, with a plain-English "Field list not updated" line.
+- Copied HTML and the preview are unchanged. Golden `form.html` and `form-values.json` snapshots were recaptured; no compiled or preview snapshot moved.
+
 ## 2026-11-09 — Added: Sweet James (SJ) promotional templates (ENG + ESP)
 
 ### Added

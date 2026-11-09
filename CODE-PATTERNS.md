@@ -15,8 +15,14 @@ to a canonical example — read those for the actual implementation.
 ### `wireSegControl`
 
 - **Location:** `js/helpers.js` — grep `function wireSegControl`.
-- **Use it for:** Registering a group of `.seg-control button` elements as a mutually exclusive toggle that fires a callback on change. Used for CTA type, link type, viewport, the dark-mode client picker, and the Template / Partner newsletter mode switch.
+- **Use it for:** Registering a group of `.seg-control button` elements as a mutually exclusive toggle that fires a callback on change. Used for CTA type, link type, viewport, the dark-mode client picker, the Template / Partner newsletter mode switch, and the Test data Fields / Raw JSON view (`data-td-view`, not persisted).
 - **Canonical example:** grep `wireSegControl(` for all call sites — CTA type (`ctaTypeButtons`) and viewport (`viewportButtons`) are the simplest two.
+
+### `js/testdata.js` helpers
+
+- **Location:** `js/testdata.js` — grep `function setTestDataPath`.
+- **Use it for:** The Test data Fields view. `scanTemplateDataPaths(source, parse)` returns `{ ok, paths }` or `{ ok: false, message }` and never throws; `parse` is injected (the editor passes `Handlebars.parse`) so the module stays pure and offline-testable. `getTestDataPath()` returns a status (`value`, `missing`, `object` or `conflict` with `at`). `setTestDataPath()` always writes `String(value)` and refuses with a reason (`invalid-key`, `conflict`, `object`); `removeTestDataPath()` prunes empty parents and never prunes array elements. Segments such as `__proto__` and `constructor` are forbidden keys.
+- **Canonical example:** `refreshTestDataFields()` and `onTestDataRowInput()` in `js/editor.js`.
 
 ### `buildCtaBlock`
 
@@ -214,7 +220,8 @@ to a canonical example — read those for the actual implementation.
 - **Validation before copy.** Any new required field should participate in the validation pass inside `runCopyAction()` — call `markInvalid()` on missing values and return early before copying. The newsletter layout adds non-blocking `#warn` lines instead of blocking: it routes placeholder and empty-part notices through `newsletterWarnings()` and skips the body and CTA checks.
 - **Destination-aware templates.** Read the sending platform from `templateDestination()` (grep `function templateDestination`) and take hints and titles from the `DESTINATION_UI` table; never hardcode "SendGrid" in a hint. A Moosend template must not emit `{{…}}` tokens or `DEFAULT_UNSUBSCRIBE`; its merge tags are `*|TAG|*` constants. Preview-only tag mapping goes through `moosendPreviewLinks` and never touches `lastHtml`.
 - **Error surface routing.** Two distinct error displays — pick the right one or marketers won't see the error:
-  - `#testDataHint` (`.hint` element below the JSON textarea — grep `id="testDataHint"`) — JSON parse errors only, set via `setTestDataHint()`. Do NOT use for Handlebars compile or render errors.
+  - `#testDataHint` (`.hint` element below both Test data views — grep `id="testDataHint"`) — JSON parse errors only, set via `setTestDataHint()`. Do NOT use for Handlebars compile or render errors.
+  - `#testDataFieldsHint` (grep `id="testDataFieldsHint"`) is the Fields-view status line (invalid JSON, paused field list, no tokens). It is not a compile-error surface: template errors still go to `#warn`, and its parse-failure text must come from `humanizeTemplateError`.
   - `#warn` (`.warn` banner above the preview iframe — grep `id="warn"`) — template compile errors, MJML warnings, and placeholder image notices. Set via `showWarn()`. Template errors are staged in `state.templateError` (set inside `applyTestData()`) and folded in by `render()` at the `warnings.unshift(state.templateError)` call. Any new error that requires marketer attention during preview must go through `#warn`.
 - **`hidden` needs a `[hidden]` rule.** A class rule that sets `display` beats the UA `[hidden] { display: none }`, so `el.hidden = true` does nothing on such an element. Add `.cls[hidden] { display: none; }` beside the class (grep `.module-toggle[hidden]`). Harness visibility rows must check `getComputedStyle(el).display`, never only `el.hidden`.
 
