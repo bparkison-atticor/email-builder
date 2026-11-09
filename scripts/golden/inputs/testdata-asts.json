@@ -1,0 +1,1247 @@
+{
+ "captured": "Handlebars 4.7.8 Handlebars.parse(), loc removed, captured 2026-11-09 via node script loading the jsdelivr dist/handlebars.min.js",
+ "cases": [
+  {
+   "name": "plain-and-triple-dedupe",
+   "source": "<p>Hi {{Client.FirstName}}</p><a href=\"{{Request.UniqueUrl}}\">x</a>{{{Request.UniqueUrl}}} {{Client.FirstName}}",
+   "expected": [
+    "Client.FirstName",
+    "Request.UniqueUrl"
+   ],
+   "ast": {
+    "type": "Program",
+    "body": [
+     {
+      "type": "ContentStatement",
+      "original": "<p>Hi ",
+      "value": "<p>Hi "
+     },
+     {
+      "type": "MustacheStatement",
+      "path": {
+       "type": "PathExpression",
+       "data": false,
+       "depth": 0,
+       "parts": [
+        "Client",
+        "FirstName"
+       ],
+       "original": "Client.FirstName"
+      },
+      "params": [],
+      "escaped": true,
+      "strip": {
+       "open": false,
+       "close": false
+      }
+     },
+     {
+      "type": "ContentStatement",
+      "original": "</p><a href=\"",
+      "value": "</p><a href=\""
+     },
+     {
+      "type": "MustacheStatement",
+      "path": {
+       "type": "PathExpression",
+       "data": false,
+       "depth": 0,
+       "parts": [
+        "Request",
+        "UniqueUrl"
+       ],
+       "original": "Request.UniqueUrl"
+      },
+      "params": [],
+      "escaped": true,
+      "strip": {
+       "open": false,
+       "close": false
+      }
+     },
+     {
+      "type": "ContentStatement",
+      "original": "\">x</a>",
+      "value": "\">x</a>"
+     },
+     {
+      "type": "MustacheStatement",
+      "path": {
+       "type": "PathExpression",
+       "data": false,
+       "depth": 0,
+       "parts": [
+        "Request",
+        "UniqueUrl"
+       ],
+       "original": "Request.UniqueUrl"
+      },
+      "params": [],
+      "escaped": false,
+      "strip": {
+       "open": false,
+       "close": false
+      }
+     },
+     {
+      "type": "ContentStatement",
+      "original": " ",
+      "value": " "
+     },
+     {
+      "type": "MustacheStatement",
+      "path": {
+       "type": "PathExpression",
+       "data": false,
+       "depth": 0,
+       "parts": [
+        "Client",
+        "FirstName"
+       ],
+       "original": "Client.FirstName"
+      },
+      "params": [],
+      "escaped": true,
+      "strip": {
+       "open": false,
+       "close": false
+      }
+     }
+    ],
+    "strip": {}
+   }
+  },
+  {
+   "name": "helper-args",
+   "source": "{{#if Client.Phone}}{{Client.Phone}}{{/if}}{{#equals Case.CaseType \"x\"}}y{{else}}z{{/equals}}{{insert Matter.Note \"default=n/a\"}}{{formatDate Request.Date \"MM/DD/YYYY\"}}",
+   "expected": [
+    "Client.Phone",
+    "Case.CaseType",
+    "Matter.Note",
+    "Request.Date"
+   ],
+   "ast": {
+    "type": "Program",
+    "body": [
+     {
+      "type": "BlockStatement",
+      "path": {
+       "type": "PathExpression",
+       "data": false,
+       "depth": 0,
+       "parts": [
+        "if"
+       ],
+       "original": "if"
+      },
+      "params": [
+       {
+        "type": "PathExpression",
+        "data": false,
+        "depth": 0,
+        "parts": [
+         "Client",
+         "Phone"
+        ],
+        "original": "Client.Phone"
+       }
+      ],
+      "program": {
+       "type": "Program",
+       "body": [
+        {
+         "type": "MustacheStatement",
+         "path": {
+          "type": "PathExpression",
+          "data": false,
+          "depth": 0,
+          "parts": [
+           "Client",
+           "Phone"
+          ],
+          "original": "Client.Phone"
+         },
+         "params": [],
+         "escaped": true,
+         "strip": {
+          "open": false,
+          "close": false
+         }
+        }
+       ],
+       "strip": {}
+      },
+      "openStrip": {
+       "open": false,
+       "close": false
+      },
+      "closeStrip": {
+       "open": false,
+       "close": false
+      }
+     },
+     {
+      "type": "BlockStatement",
+      "path": {
+       "type": "PathExpression",
+       "data": false,
+       "depth": 0,
+       "parts": [
+        "equals"
+       ],
+       "original": "equals"
+      },
+      "params": [
+       {
+        "type": "PathExpression",
+        "data": false,
+        "depth": 0,
+        "parts": [
+         "Case",
+         "CaseType"
+        ],
+        "original": "Case.CaseType"
+       },
+       {
+        "type": "StringLiteral",
+        "value": "x",
+        "original": "x"
+       }
+      ],
+      "program": {
+       "type": "Program",
+       "body": [
+        {
+         "type": "ContentStatement",
+         "original": "y",
+         "value": "y"
+        }
+       ],
+       "strip": {}
+      },
+      "inverse": {
+       "type": "Program",
+       "body": [
+        {
+         "type": "ContentStatement",
+         "original": "z",
+         "value": "z"
+        }
+       ],
+       "strip": {}
+      },
+      "openStrip": {
+       "open": false,
+       "close": false
+      },
+      "inverseStrip": {
+       "open": false,
+       "close": false
+      },
+      "closeStrip": {
+       "open": false,
+       "close": false
+      }
+     },
+     {
+      "type": "MustacheStatement",
+      "path": {
+       "type": "PathExpression",
+       "data": false,
+       "depth": 0,
+       "parts": [
+        "insert"
+       ],
+       "original": "insert"
+      },
+      "params": [
+       {
+        "type": "PathExpression",
+        "data": false,
+        "depth": 0,
+        "parts": [
+         "Matter",
+         "Note"
+        ],
+        "original": "Matter.Note"
+       },
+       {
+        "type": "StringLiteral",
+        "value": "default=n/a",
+        "original": "default=n/a"
+       }
+      ],
+      "escaped": true,
+      "strip": {
+       "open": false,
+       "close": false
+      }
+     },
+     {
+      "type": "MustacheStatement",
+      "path": {
+       "type": "PathExpression",
+       "data": false,
+       "depth": 0,
+       "parts": [
+        "formatDate"
+       ],
+       "original": "formatDate"
+      },
+      "params": [
+       {
+        "type": "PathExpression",
+        "data": false,
+        "depth": 0,
+        "parts": [
+         "Request",
+         "Date"
+        ],
+        "original": "Request.Date"
+       },
+       {
+        "type": "StringLiteral",
+        "value": "MM/DD/YYYY",
+        "original": "MM/DD/YYYY"
+       }
+      ],
+      "escaped": true,
+      "strip": {
+       "open": false,
+       "close": false
+      }
+     }
+    ],
+    "strip": {}
+   }
+  },
+  {
+   "name": "subexpr-and-hash",
+   "source": "{{#and Client.Email (equals CaseType.FriendlyName \"x\")}}a{{/and}}{{formatDate Request.Date format=Matter.DateFormat}}",
+   "expected": [
+    "Client.Email",
+    "CaseType.FriendlyName",
+    "Request.Date",
+    "Matter.DateFormat"
+   ],
+   "ast": {
+    "type": "Program",
+    "body": [
+     {
+      "type": "BlockStatement",
+      "path": {
+       "type": "PathExpression",
+       "data": false,
+       "depth": 0,
+       "parts": [
+        "and"
+       ],
+       "original": "and"
+      },
+      "params": [
+       {
+        "type": "PathExpression",
+        "data": false,
+        "depth": 0,
+        "parts": [
+         "Client",
+         "Email"
+        ],
+        "original": "Client.Email"
+       },
+       {
+        "type": "SubExpression",
+        "path": {
+         "type": "PathExpression",
+         "data": false,
+         "depth": 0,
+         "parts": [
+          "equals"
+         ],
+         "original": "equals"
+        },
+        "params": [
+         {
+          "type": "PathExpression",
+          "data": false,
+          "depth": 0,
+          "parts": [
+           "CaseType",
+           "FriendlyName"
+          ],
+          "original": "CaseType.FriendlyName"
+         },
+         {
+          "type": "StringLiteral",
+          "value": "x",
+          "original": "x"
+         }
+        ]
+       }
+      ],
+      "program": {
+       "type": "Program",
+       "body": [
+        {
+         "type": "ContentStatement",
+         "original": "a",
+         "value": "a"
+        }
+       ],
+       "strip": {}
+      },
+      "openStrip": {
+       "open": false,
+       "close": false
+      },
+      "closeStrip": {
+       "open": false,
+       "close": false
+      }
+     },
+     {
+      "type": "MustacheStatement",
+      "path": {
+       "type": "PathExpression",
+       "data": false,
+       "depth": 0,
+       "parts": [
+        "formatDate"
+       ],
+       "original": "formatDate"
+      },
+      "params": [
+       {
+        "type": "PathExpression",
+        "data": false,
+        "depth": 0,
+        "parts": [
+         "Request",
+         "Date"
+        ],
+        "original": "Request.Date"
+       }
+      ],
+      "hash": {
+       "type": "Hash",
+       "pairs": [
+        {
+         "type": "HashPair",
+         "key": "format",
+         "value": {
+          "type": "PathExpression",
+          "data": false,
+          "depth": 0,
+          "parts": [
+           "Matter",
+           "DateFormat"
+          ],
+          "original": "Matter.DateFormat"
+         }
+        }
+       ]
+      },
+      "escaped": true,
+      "strip": {
+       "open": false,
+       "close": false
+      }
+     }
+    ],
+    "strip": {}
+   }
+  },
+  {
+   "name": "each-with-scope",
+   "source": "{{#each Items}}{{name}}{{this}}{{@index}}{{../Client.LastName}}{{else}}{{Fallback.Text}}{{/each}}{{#with Client}}{{FirstName}}{{/with}}",
+   "expected": [
+    "Items",
+    "Client.LastName",
+    "Fallback.Text",
+    "Client"
+   ],
+   "ast": {
+    "type": "Program",
+    "body": [
+     {
+      "type": "BlockStatement",
+      "path": {
+       "type": "PathExpression",
+       "data": false,
+       "depth": 0,
+       "parts": [
+        "each"
+       ],
+       "original": "each"
+      },
+      "params": [
+       {
+        "type": "PathExpression",
+        "data": false,
+        "depth": 0,
+        "parts": [
+         "Items"
+        ],
+        "original": "Items"
+       }
+      ],
+      "program": {
+       "type": "Program",
+       "body": [
+        {
+         "type": "MustacheStatement",
+         "path": {
+          "type": "PathExpression",
+          "data": false,
+          "depth": 0,
+          "parts": [
+           "name"
+          ],
+          "original": "name"
+         },
+         "params": [],
+         "escaped": true,
+         "strip": {
+          "open": false,
+          "close": false
+         }
+        },
+        {
+         "type": "MustacheStatement",
+         "path": {
+          "type": "PathExpression",
+          "data": false,
+          "depth": 0,
+          "parts": [],
+          "original": "this"
+         },
+         "params": [],
+         "escaped": true,
+         "strip": {
+          "open": false,
+          "close": false
+         }
+        },
+        {
+         "type": "MustacheStatement",
+         "path": {
+          "type": "PathExpression",
+          "data": true,
+          "depth": 0,
+          "parts": [
+           "index"
+          ],
+          "original": "@index"
+         },
+         "params": [],
+         "escaped": true,
+         "strip": {
+          "open": false,
+          "close": false
+         }
+        },
+        {
+         "type": "MustacheStatement",
+         "path": {
+          "type": "PathExpression",
+          "data": false,
+          "depth": 1,
+          "parts": [
+           "Client",
+           "LastName"
+          ],
+          "original": "../Client.LastName"
+         },
+         "params": [],
+         "escaped": true,
+         "strip": {
+          "open": false,
+          "close": false
+         }
+        }
+       ],
+       "strip": {}
+      },
+      "inverse": {
+       "type": "Program",
+       "body": [
+        {
+         "type": "MustacheStatement",
+         "path": {
+          "type": "PathExpression",
+          "data": false,
+          "depth": 0,
+          "parts": [
+           "Fallback",
+           "Text"
+          ],
+          "original": "Fallback.Text"
+         },
+         "params": [],
+         "escaped": true,
+         "strip": {
+          "open": false,
+          "close": false
+         }
+        }
+       ],
+       "strip": {}
+      },
+      "openStrip": {
+       "open": false,
+       "close": false
+      },
+      "inverseStrip": {
+       "open": false,
+       "close": false
+      },
+      "closeStrip": {
+       "open": false,
+       "close": false
+      }
+     },
+     {
+      "type": "BlockStatement",
+      "path": {
+       "type": "PathExpression",
+       "data": false,
+       "depth": 0,
+       "parts": [
+        "with"
+       ],
+       "original": "with"
+      },
+      "params": [
+       {
+        "type": "PathExpression",
+        "data": false,
+        "depth": 0,
+        "parts": [
+         "Client"
+        ],
+        "original": "Client"
+       }
+      ],
+      "program": {
+       "type": "Program",
+       "body": [
+        {
+         "type": "MustacheStatement",
+         "path": {
+          "type": "PathExpression",
+          "data": false,
+          "depth": 0,
+          "parts": [
+           "FirstName"
+          ],
+          "original": "FirstName"
+         },
+         "params": [],
+         "escaped": true,
+         "strip": {
+          "open": false,
+          "close": false
+         }
+        }
+       ],
+       "strip": {}
+      },
+      "openStrip": {
+       "open": false,
+       "close": false
+      },
+      "closeStrip": {
+       "open": false,
+       "close": false
+      }
+     }
+    ],
+    "strip": {}
+   }
+  },
+  {
+   "name": "else-if-chain",
+   "source": "{{#if Client.Phone}}a{{else if Client.Email}}b{{else}}c{{/if}}",
+   "expected": [
+    "Client.Phone",
+    "Client.Email"
+   ],
+   "ast": {
+    "type": "Program",
+    "body": [
+     {
+      "type": "BlockStatement",
+      "path": {
+       "type": "PathExpression",
+       "data": false,
+       "depth": 0,
+       "parts": [
+        "if"
+       ],
+       "original": "if"
+      },
+      "params": [
+       {
+        "type": "PathExpression",
+        "data": false,
+        "depth": 0,
+        "parts": [
+         "Client",
+         "Phone"
+        ],
+        "original": "Client.Phone"
+       }
+      ],
+      "program": {
+       "type": "Program",
+       "body": [
+        {
+         "type": "ContentStatement",
+         "original": "a",
+         "value": "a"
+        }
+       ],
+       "strip": {}
+      },
+      "inverse": {
+       "type": "Program",
+       "body": [
+        {
+         "type": "BlockStatement",
+         "path": {
+          "type": "PathExpression",
+          "data": false,
+          "depth": 0,
+          "parts": [
+           "if"
+          ],
+          "original": "if"
+         },
+         "params": [
+          {
+           "type": "PathExpression",
+           "data": false,
+           "depth": 0,
+           "parts": [
+            "Client",
+            "Email"
+           ],
+           "original": "Client.Email"
+          }
+         ],
+         "program": {
+          "type": "Program",
+          "body": [
+           {
+            "type": "ContentStatement",
+            "original": "b",
+            "value": "b"
+           }
+          ],
+          "strip": {}
+         },
+         "inverse": {
+          "type": "Program",
+          "body": [
+           {
+            "type": "ContentStatement",
+            "original": "c",
+            "value": "c"
+           }
+          ],
+          "strip": {}
+         },
+         "openStrip": {
+          "open": false,
+          "close": false
+         },
+         "inverseStrip": {
+          "open": false,
+          "close": false
+         },
+         "closeStrip": {
+          "open": false,
+          "close": false
+         }
+        }
+       ],
+       "strip": {},
+       "chained": true
+      },
+      "openStrip": {
+       "open": false,
+       "close": false
+      },
+      "inverseStrip": {
+       "open": false,
+       "close": false
+      },
+      "closeStrip": {
+       "open": false,
+       "close": false
+      }
+     }
+    ],
+    "strip": {}
+   }
+  },
+  {
+   "name": "this-root-data-unsub-partial-comment",
+   "source": "{{this.Client.FirstName}}{{@root.Request.UniqueUrl}}{{@first}}{{{unsubscribe}}}{{formatDate}}{{> footer}}{{!-- {{Hidden.Key}} --}}",
+   "expected": [
+    "Client.FirstName",
+    "Request.UniqueUrl"
+   ],
+   "ast": {
+    "type": "Program",
+    "body": [
+     {
+      "type": "MustacheStatement",
+      "path": {
+       "type": "PathExpression",
+       "data": false,
+       "depth": 0,
+       "parts": [
+        "Client",
+        "FirstName"
+       ],
+       "original": "this.Client.FirstName"
+      },
+      "params": [],
+      "escaped": true,
+      "strip": {
+       "open": false,
+       "close": false
+      }
+     },
+     {
+      "type": "MustacheStatement",
+      "path": {
+       "type": "PathExpression",
+       "data": true,
+       "depth": 0,
+       "parts": [
+        "root",
+        "Request",
+        "UniqueUrl"
+       ],
+       "original": "@root.Request.UniqueUrl"
+      },
+      "params": [],
+      "escaped": true,
+      "strip": {
+       "open": false,
+       "close": false
+      }
+     },
+     {
+      "type": "MustacheStatement",
+      "path": {
+       "type": "PathExpression",
+       "data": true,
+       "depth": 0,
+       "parts": [
+        "first"
+       ],
+       "original": "@first"
+      },
+      "params": [],
+      "escaped": true,
+      "strip": {
+       "open": false,
+       "close": false
+      }
+     },
+     {
+      "type": "MustacheStatement",
+      "path": {
+       "type": "PathExpression",
+       "data": false,
+       "depth": 0,
+       "parts": [
+        "unsubscribe"
+       ],
+       "original": "unsubscribe"
+      },
+      "params": [],
+      "escaped": false,
+      "strip": {
+       "open": false,
+       "close": false
+      }
+     },
+     {
+      "type": "MustacheStatement",
+      "path": {
+       "type": "PathExpression",
+       "data": false,
+       "depth": 0,
+       "parts": [
+        "formatDate"
+       ],
+       "original": "formatDate"
+      },
+      "params": [],
+      "escaped": true,
+      "strip": {
+       "open": false,
+       "close": false
+      }
+     },
+     {
+      "type": "PartialStatement",
+      "name": {
+       "type": "PathExpression",
+       "data": false,
+       "depth": 0,
+       "parts": [
+        "footer"
+       ],
+       "original": "footer"
+      },
+      "params": [],
+      "indent": "",
+      "strip": {
+       "open": false,
+       "close": false
+      }
+     },
+     {
+      "type": "CommentStatement",
+      "value": " {{Hidden.Key}} ",
+      "strip": {
+       "open": false,
+       "close": false
+      }
+     }
+    ],
+    "strip": {}
+   }
+  },
+  {
+   "name": "paramless-block-and-inverse-section",
+   "source": "{{#Client}}{{FirstName}}{{/Client}}{{^Matter}}{{Matter.IPRelationship}}{{/Matter}}",
+   "expected": [
+    "Client",
+    "Matter",
+    "Matter.IPRelationship"
+   ],
+   "ast": {
+    "type": "Program",
+    "body": [
+     {
+      "type": "BlockStatement",
+      "path": {
+       "type": "PathExpression",
+       "data": false,
+       "depth": 0,
+       "parts": [
+        "Client"
+       ],
+       "original": "Client"
+      },
+      "params": [],
+      "program": {
+       "type": "Program",
+       "body": [
+        {
+         "type": "MustacheStatement",
+         "path": {
+          "type": "PathExpression",
+          "data": false,
+          "depth": 0,
+          "parts": [
+           "FirstName"
+          ],
+          "original": "FirstName"
+         },
+         "params": [],
+         "escaped": true,
+         "strip": {
+          "open": false,
+          "close": false
+         }
+        }
+       ],
+       "strip": {}
+      },
+      "openStrip": {
+       "open": false,
+       "close": false
+      },
+      "closeStrip": {
+       "open": false,
+       "close": false
+      }
+     },
+     {
+      "type": "BlockStatement",
+      "path": {
+       "type": "PathExpression",
+       "data": false,
+       "depth": 0,
+       "parts": [
+        "Matter"
+       ],
+       "original": "Matter"
+      },
+      "params": [],
+      "inverse": {
+       "type": "Program",
+       "body": [
+        {
+         "type": "MustacheStatement",
+         "path": {
+          "type": "PathExpression",
+          "data": false,
+          "depth": 0,
+          "parts": [
+           "Matter",
+           "IPRelationship"
+          ],
+          "original": "Matter.IPRelationship"
+         },
+         "params": [],
+         "escaped": true,
+         "strip": {
+          "open": false,
+          "close": false
+         }
+        }
+       ],
+       "strip": {}
+      },
+      "openStrip": {
+       "open": false,
+       "close": false
+      },
+      "closeStrip": {
+       "open": false,
+       "close": false
+      }
+     }
+    ],
+    "strip": {}
+   }
+  },
+  {
+   "name": "above-root-and-forbidden",
+   "source": "{{../Client.FirstName}}{{constructor.name}}{{Client.__proto__}}",
+   "expected": [],
+   "ast": {
+    "type": "Program",
+    "body": [
+     {
+      "type": "MustacheStatement",
+      "path": {
+       "type": "PathExpression",
+       "data": false,
+       "depth": 1,
+       "parts": [
+        "Client",
+        "FirstName"
+       ],
+       "original": "../Client.FirstName"
+      },
+      "params": [],
+      "escaped": true,
+      "strip": {
+       "open": false,
+       "close": false
+      }
+     },
+     {
+      "type": "MustacheStatement",
+      "path": {
+       "type": "PathExpression",
+       "data": false,
+       "depth": 0,
+       "parts": [
+        "constructor",
+        "name"
+       ],
+       "original": "constructor.name"
+      },
+      "params": [],
+      "escaped": true,
+      "strip": {
+       "open": false,
+       "close": false
+      }
+     },
+     {
+      "type": "MustacheStatement",
+      "path": {
+       "type": "PathExpression",
+       "data": false,
+       "depth": 0,
+       "parts": [
+        "Client",
+        "__proto__"
+       ],
+       "original": "Client.__proto__"
+      },
+      "params": [],
+      "escaped": true,
+      "strip": {
+       "open": false,
+       "close": false
+      }
+     }
+    ],
+    "strip": {}
+   }
+  },
+  {
+   "name": "block-params",
+   "source": "{{#each Items as |item|}}{{item.name}}{{/each}}",
+   "expected": [
+    "Items"
+   ],
+   "ast": {
+    "type": "Program",
+    "body": [
+     {
+      "type": "BlockStatement",
+      "path": {
+       "type": "PathExpression",
+       "data": false,
+       "depth": 0,
+       "parts": [
+        "each"
+       ],
+       "original": "each"
+      },
+      "params": [
+       {
+        "type": "PathExpression",
+        "data": false,
+        "depth": 0,
+        "parts": [
+         "Items"
+        ],
+        "original": "Items"
+       }
+      ],
+      "program": {
+       "type": "Program",
+       "body": [
+        {
+         "type": "MustacheStatement",
+         "path": {
+          "type": "PathExpression",
+          "data": false,
+          "depth": 0,
+          "parts": [
+           "item",
+           "name"
+          ],
+          "original": "item.name"
+         },
+         "params": [],
+         "escaped": true,
+         "strip": {
+          "open": false,
+          "close": false
+         }
+        }
+       ],
+       "strip": {},
+       "blockParams": [
+        "item"
+       ]
+      },
+      "openStrip": {
+       "open": false,
+       "close": false
+      },
+      "closeStrip": {
+       "open": false,
+       "close": false
+      }
+     }
+    ],
+    "strip": {}
+   }
+  },
+  {
+   "name": "lookup",
+   "source": "{{lookup Client \"FirstName\"}}",
+   "expected": [
+    "Client"
+   ],
+   "ast": {
+    "type": "Program",
+    "body": [
+     {
+      "type": "MustacheStatement",
+      "path": {
+       "type": "PathExpression",
+       "data": false,
+       "depth": 0,
+       "parts": [
+        "lookup"
+       ],
+       "original": "lookup"
+      },
+      "params": [
+       {
+        "type": "PathExpression",
+        "data": false,
+        "depth": 0,
+        "parts": [
+         "Client"
+        ],
+        "original": "Client"
+       },
+       {
+        "type": "StringLiteral",
+        "value": "FirstName",
+        "original": "FirstName"
+       }
+      ],
+      "escaped": true,
+      "strip": {
+       "open": false,
+       "close": false
+      }
+     }
+    ],
+    "strip": {}
+   }
+  },
+  {
+   "name": "index-literal-segment",
+   "source": "{{Items.[0].name}}",
+   "expected": [
+    "Items.0.name"
+   ],
+   "ast": {
+    "type": "Program",
+    "body": [
+     {
+      "type": "MustacheStatement",
+      "path": {
+       "type": "PathExpression",
+       "data": false,
+       "depth": 0,
+       "parts": [
+        "Items",
+        "0",
+        "name"
+       ],
+       "original": "Items.0.name"
+      },
+      "params": [],
+      "escaped": true,
+      "strip": {
+       "open": false,
+       "close": false
+      }
+     }
+    ],
+    "strip": {}
+   }
+  }
+ ]
+}

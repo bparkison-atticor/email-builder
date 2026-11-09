@@ -9,7 +9,8 @@ import { isNewsletterLayout, templateDestination, DESTINATION_UI, moosendPreview
 import { isReferralLayout, referralAssetUrls, buildReferralHeaderTable, buildReferralMjml } from '../layouts/referral.js';
 import { isTurndownLayout, buildTurndownPanel, turndownVariantDefaults, buildTurndownMjml } from '../layouts/turndown.js';
 import { SWEET_JAMES_PARTNER, humanizePartnerError, unwrapPartnerHtml, partnerSentenceHtml, buildPartnerHeaderMjml, getPartnerHeaderHtml, injectPartnerHeader, findHtmlCommentRanges, findElementRange, findEnclosingElement, findPartnerHrefs, removeMailchimpArtifacts, PARTNER_DISCLAIMER_SLOT, buildPartnerFooterMjml, getPartnerFooterHtml, pnFindDisclaimer, classifyPartnerHref, rewritePartnerUtm, slugifyPartnerLabel, rewritePartnerLinks, buildLinkReportHtml, partnerIssueDate, lintPartnerSource, buildPartnerNewsletter } from '../partner.js';
-import { SAMPLE_TEST_DATA, safeAttrHtml, injectPreviewStyle, gmailDarkTransform, parseCssColor, relLuminance, contrastRatio, rgbToHsl, remapLightness, liftForContrast, OUTLOOK_DARK_SURFACE, remapInlineColors, outlookDarkTransform, detectAuthorDarkScheme, appleMailDarkTransform, DARK_MODE_TRANSFORMS, DARK_MODE_CLIENT_NOTES } from '../preview.js';
+import { SAMPLE_TEST_DATA, buildTestDataContext, safeAttrHtml, injectPreviewStyle, gmailDarkTransform, parseCssColor, relLuminance, contrastRatio, rgbToHsl, remapLightness, liftForContrast, OUTLOOK_DARK_SURFACE, remapInlineColors, outlookDarkTransform, detectAuthorDarkScheme, appleMailDarkTransform, DARK_MODE_TRANSFORMS, DARK_MODE_CLIENT_NOTES } from '../preview.js';
+import { TEST_DATA_HELPER_NAMES, TEST_DATA_SEEDED_KEYS, scanTemplateDataPaths } from '../testdata.js';
 
 // ============================================================================
 // ===== DEV TEST HARNESS (Ctrl+Shift+T) =====
@@ -4156,6 +4157,43 @@ export function renderTestHarness() {
         }
       },
       description: 'Live: loading replaces every field and the block list, ids are regenerated, and the editor mount strips the javascript: link and the onerror image; state is restored afterwards.',
+    },
+  ]);
+
+  // --- Test data token scanner (IDEA-016) ---
+  harnessSection(body, 'Test data token scanner (IDEA-016)');
+  const TD_SCAN_FIXTURES = [
+    { label: "plain-and-triple-dedupe", input: "<p>Hi {{Client.FirstName}}</p><a href=\"{{Request.UniqueUrl}}\">x</a>{{{Request.UniqueUrl}}} {{Client.FirstName}}", expected: ["Client.FirstName", "Request.UniqueUrl"] },
+    { label: "helper-args", input: "{{#if Client.Phone}}{{Client.Phone}}{{/if}}{{#equals Case.CaseType \"x\"}}y{{else}}z{{/equals}}{{insert Matter.Note \"default=n/a\"}}{{formatDate Request.Date \"MM/DD/YYYY\"}}", expected: ["Client.Phone", "Case.CaseType", "Matter.Note", "Request.Date"] },
+    { label: "subexpr-and-hash", input: "{{#and Client.Email (equals CaseType.FriendlyName \"x\")}}a{{/and}}{{formatDate Request.Date format=Matter.DateFormat}}", expected: ["Client.Email", "CaseType.FriendlyName", "Request.Date", "Matter.DateFormat"] },
+    { label: "each-with-scope", input: "{{#each Items}}{{name}}{{this}}{{@index}}{{../Client.LastName}}{{else}}{{Fallback.Text}}{{/each}}{{#with Client}}{{FirstName}}{{/with}}", expected: ["Items", "Client.LastName", "Fallback.Text", "Client"] },
+    { label: "else-if-chain", input: "{{#if Client.Phone}}a{{else if Client.Email}}b{{else}}c{{/if}}", expected: ["Client.Phone", "Client.Email"] },
+    { label: "this-root-data-unsub-partial-comment", input: "{{this.Client.FirstName}}{{@root.Request.UniqueUrl}}{{@first}}{{{unsubscribe}}}{{formatDate}}{{> footer}}{{!-- {{Hidden.Key}} --}}", expected: ["Client.FirstName", "Request.UniqueUrl"] },
+    { label: "paramless-block-and-inverse-section", input: "{{#Client}}{{FirstName}}{{/Client}}{{^Matter}}{{Matter.IPRelationship}}{{/Matter}}", expected: ["Client", "Matter", "Matter.IPRelationship"] },
+    { label: "above-root-and-forbidden", input: "{{../Client.FirstName}}{{constructor.name}}{{Client.__proto__}}", expected: [] },
+    { label: "block-params", input: "{{#each Items as |item|}}{{item.name}}{{/each}}", expected: ["Items"] },
+    { label: "lookup", input: "{{lookup Client \"FirstName\"}}", expected: ["Client"] },
+    { label: "index-literal-segment", input: "{{Items.[0].name}}", expected: ["Items.0.name"] },
+  ];
+  renderHarnessRows(body, TD_SCAN_FIXTURES, (fixture) => {
+    const r = scanTemplateDataPaths(fixture.input, s => Handlebars.parse(s));
+    return { actual: r.ok ? r.paths : r.message, pass: r.ok && JSON.stringify(r.paths) === JSON.stringify(fixture.expected) };
+  }, { json: true });
+  renderPredicateFixtures(body, [
+    {
+      label: 'Every Handlebars.helpers key is in TEST_DATA_HELPER_NAMES',
+      check: () => Object.keys(Handlebars.helpers).every(k => TEST_DATA_HELPER_NAMES.has(k)),
+      description: 'A helper registered by Handlebars or js/preview.js but missing from TEST_DATA_HELPER_NAMES would be reported as a data field.',
+    },
+    {
+      label: 'Every key buildTestDataContext seeds is in TEST_DATA_SEEDED_KEYS',
+      check: () => Object.keys(buildTestDataContext({})).every(k => TEST_DATA_SEEDED_KEYS.has(k)),
+      description: 'Object.keys(buildTestDataContext({})) is a subset of TEST_DATA_SEEDED_KEYS.',
+    },
+    {
+      label: 'A broken source returns ok:false without throwing',
+      check: () => scanTemplateDataPaths('<p>{{#if Client.Phone}}', s => Handlebars.parse(s)).ok === false,
+      description: "scanTemplateDataPaths('<p>{{#if Client.Phone}}', parse).ok === false.",
     },
   ]);
 
