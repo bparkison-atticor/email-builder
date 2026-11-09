@@ -733,6 +733,7 @@ function buildTestDataRow(key, data, { removable = false } = {}) {
     rm.type = 'button';
     rm.className = 'td-remove';
     rm.dataset.tdRemove = key;
+    rm.disabled = !state.testDataValid;
     rm.setAttribute('aria-label', 'Remove ' + key);
     rm.textContent = '×';
     row.appendChild(rm);
@@ -819,6 +820,7 @@ els.testDataFields.addEventListener('click', ev => {
   if (ev.target.closest('.td-raw-link')) { setTestDataView('raw'); return; }
   const rm = ev.target.closest('[data-td-remove]');
   if (rm) {
+    if (!state.testDataValid) return;
     commitTestData(removeTestDataPath(state.testData, rm.dataset.tdRemove));
     renderTestDataRows();
   }
@@ -838,6 +840,7 @@ export function addTestDataField(rawKey, rawValue) {
     els.testDataAddHint.hidden = false;
     return { ok: false, message };
   };
+  if (!state.testDataValid) return refuse('Fix the JSON in Raw JSON to add fields.');
   if (!isValidTestDataKey(key)) return refuse(testDataAddRefusal(key, 'invalid-key'));
   if (rawValue === '') return refuse('Type a value for the field.');
   const st = getTestDataPath(state.testData, key);

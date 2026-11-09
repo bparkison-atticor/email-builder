@@ -4495,6 +4495,25 @@ export function renderTestHarness() {
       }),
       description: 'With invalid Raw JSON, #testDataAddKey, #testDataAddValue and #testDataAddBtn are disabled.',
     },
+    {
+      label: 'Remove is disabled and Add refuses while the JSON is invalid, leaving the typed text intact',
+      check: () => withTestDataRestore(() => {
+        els.testData.value = '{"Zz":{"Keep":"1"}}'; parseTestData();
+        renderTestDataRows(['Client.FirstName'], { Zz: { Keep: '1' } });
+        const bad = '{ nope';
+        els.testData.value = bad;
+        els.testData.dispatchEvent(new Event('input', { bubbles: true }));
+        renderTestDataRows(['Client.FirstName'], { Zz: { Keep: '1' } });
+        const rm = els.testDataOtherRows.querySelector('[data-td-remove="Zz.Keep"]');
+        if (!rm || !rm.disabled) return false;
+        rm.disabled = false; rm.click(); rm.disabled = true;
+        const r = addTestDataField('Zz.New', 'v');
+        return r.ok === false
+          && els.testData.value === bad
+          && localStorage.getItem(TD_STORE_KEY) === bad;
+      }),
+      description: 'With an Other key present and invalid Raw JSON typed: the .td-remove button is disabled, a forced click and addTestDataField("Zz.New","v") change nothing, and #testData and storage still hold the typed text.',
+    },
   ]);
 
   // --- Section 21: Partner newsletter mode (IDEA-010) ---
