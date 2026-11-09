@@ -1,5 +1,5 @@
 import { state, hooks } from '../state.js';
-import { getOwnerEditor, clearCopyErrorTimer, templateSelect, els, PassthroughLink, richToolbar, allowedFormats, bodyAboveQuill, bodyBelowQuill, microcopyToolbar, microcopyFormats, ctaMicrocopyQuill, linkModal, linkDestination, linkTypeButtons, getLinkType, updateLinkFields, openLinkModal, closeLinkModal, createRichEditor, turndownScopeQuill, readCtaContent, buildMjml, readReferralContent, readLetterheadContent, readTurndownContent, applyTurndownVariantDefaults, readNewsletterContent, TEMPLATE_ERROR_SOURCES, applyDarkMode, loadTestData, parseTestData, render, testDataToggle, darkClientControl, darkNote, syncDarkNote, onDarkModeToggle, templateFormLayout, seedLetterheadDefaults, seedTurndownDefaults, nlEditors, renderNewsletterBlockForms, applyNewsletterDraft, onCtaToggle, ctaToggle, promoToggle, recipientToggle, clearPromoFields, clearAllInvalid, copyErrorEl, runCopyAction, validatePartnerCopy, runPartnerCopyAction, linkReportModal, linkReportCopy, openLinkReport } from '../editor.js';
+import { getOwnerEditor, clearCopyErrorTimer, templateSelect, els, PassthroughLink, richToolbar, allowedFormats, bodyAboveQuill, bodyBelowQuill, microcopyToolbar, microcopyFormats, ctaMicrocopyQuill, linkModal, linkDestination, linkTypeButtons, getLinkType, updateLinkFields, openLinkModal, closeLinkModal, createRichEditor, turndownScopeQuill, readCtaContent, buildMjml, readReferralContent, readLetterheadContent, readTurndownContent, applyTurndownVariantDefaults, readNewsletterContent, TEMPLATE_ERROR_SOURCES, applyDarkMode, loadTestData, parseTestData, render, testDataToggle, darkClientControl, darkNote, syncDarkNote, onDarkModeToggle, templateFormLayout, seedLetterheadDefaults, seedTurndownDefaults, nlEditors, renderNewsletterBlockForms, applyNewsletterDraft, onCtaToggle, ctaToggle, promoToggle, recipientToggle, clearPromoFields, clearAllInvalid, copyErrorEl, runCopyAction, validatePartnerCopy, runPartnerCopyAction, linkReportModal, linkReportCopy, openLinkReport, renderTestDataRows, refreshTestDataFields, getTestDataFieldPaths, setTestDataView } from '../editor.js';
 import mjml2html from 'https://esm.sh/mjml-browser@4.15.3';
 import { DEFAULT_UNSUBSCRIBE, turndownConfig, templates } from '../templates.js';
 import { DEFAULT_FONT, buildMicrocopyBlock, ctaButtonPadding, buildCtaBlock, REFERRAL_SANS, isPlaceholderAsset, referralPlaceholder, serializePromoCard, humanizePromoError } from '../compile.js';
@@ -10,7 +10,7 @@ import { isReferralLayout, referralAssetUrls, buildReferralHeaderTable, buildRef
 import { isTurndownLayout, buildTurndownPanel, turndownVariantDefaults, buildTurndownMjml } from '../layouts/turndown.js';
 import { SWEET_JAMES_PARTNER, humanizePartnerError, unwrapPartnerHtml, partnerSentenceHtml, buildPartnerHeaderMjml, getPartnerHeaderHtml, injectPartnerHeader, findHtmlCommentRanges, findElementRange, findEnclosingElement, findPartnerHrefs, removeMailchimpArtifacts, PARTNER_DISCLAIMER_SLOT, buildPartnerFooterMjml, getPartnerFooterHtml, pnFindDisclaimer, classifyPartnerHref, rewritePartnerUtm, slugifyPartnerLabel, rewritePartnerLinks, buildLinkReportHtml, partnerIssueDate, lintPartnerSource, buildPartnerNewsletter } from '../partner.js';
 import { SAMPLE_TEST_DATA, buildTestDataContext, safeAttrHtml, injectPreviewStyle, gmailDarkTransform, parseCssColor, relLuminance, contrastRatio, rgbToHsl, remapLightness, liftForContrast, OUTLOOK_DARK_SURFACE, remapInlineColors, outlookDarkTransform, detectAuthorDarkScheme, appleMailDarkTransform, DARK_MODE_TRANSFORMS, DARK_MODE_CLIENT_NOTES } from '../preview.js';
-import { TEST_DATA_HELPER_NAMES, TEST_DATA_SEEDED_KEYS, scanTemplateDataPaths } from '../testdata.js';
+import { TEST_DATA_HELPER_NAMES, TEST_DATA_SEEDED_KEYS, scanTemplateDataPaths, setTestDataPath } from '../testdata.js';
 
 // ============================================================================
 // ===== DEV TEST HARNESS (Ctrl+Shift+T) =====
@@ -1707,7 +1707,7 @@ export function renderTestHarness() {
       const fixtures = [];
       const seen = new Map(); // needle -> [docs that carry it]
 
-      const PRODUCTION_SOURCE_FLOOR = 13;
+      const PRODUCTION_SOURCE_FLOOR = 14;
       const productionPaths = [...productionFiles.keys()];
       fixtures.push({
         label: 'Production sources discovered by static-import crawl (' + productionPaths.length + '): ' + productionPaths.join(', '),
@@ -4194,6 +4194,142 @@ export function renderTestHarness() {
       label: 'A broken source returns ok:false without throwing',
       check: () => scanTemplateDataPaths('<p>{{#if Client.Phone}}', s => Handlebars.parse(s)).ok === false,
       description: "scanTemplateDataPaths('<p>{{#if Client.Phone}}', parse).ok === false.",
+    },
+  ]);
+
+  // --- Test data fields (IDEA-016) ---
+  harnessSection(body, 'Test data fields (IDEA-016)');
+  const TD_STORE_KEY = 'emailBuilder.testData';
+  // Snapshots textarea + storage, runs fn, then restores both and re-renders.
+  function withTestDataRestore(fn) {
+    const savedText = els.testData.value;
+    const savedStore = localStorage.getItem(TD_STORE_KEY);
+    try { return fn(); }
+    finally {
+      els.testData.value = savedText;
+      parseTestData();
+      if (savedStore === null) localStorage.removeItem(TD_STORE_KEY); else localStorage.setItem(TD_STORE_KEY, savedStore);
+      render();
+    }
+  }
+  const tdRowKeys = () => Array.from(els.testDataRows.querySelectorAll('.td-row')).map(n => n.dataset.tdKey);
+  const tdInput = key => Array.from(els.testDataRows.querySelectorAll('.td-input')).find(i => i.dataset.tdKey === key);
+  render();
+  renderPredicateFixtures(body, [
+    {
+      label: 'Fields view is the default and the Raw JSON field is hidden',
+      check: () => {
+        setTestDataView('fields');
+        const btn = document.querySelector('button[data-td-view="fields"]');
+        return getComputedStyle(els.testDataFields).display !== 'none'
+          && getComputedStyle(els.testDataRawField).display === 'none'
+          && btn.getAttribute('aria-pressed') === 'true';
+      },
+      description: "After setTestDataView('fields'): #testDataFields displayed, #testDataRawField display none, Fields button aria-pressed true.",
+    },
+    {
+      label: 'Row keys equal getTestDataFieldPaths() and a fresh scan of state.lastHtml',
+      check: () => {
+        const keys = tdRowKeys().join('|');
+        return keys === getTestDataFieldPaths().join('|')
+          && keys === scanTemplateDataPaths(state.lastHtml, s => Handlebars.parse(s)).paths.join('|')
+          && keys !== '';
+      },
+      description: 'Ordered data-td-key list equals the module path list and scanTemplateDataPaths(state.lastHtml).paths.',
+    },
+    {
+      label: 'Editing a row writes a string at the path, the textarea and storage',
+      check: () => withTestDataRestore(() => {
+        const key = 'Zz.Harness.Write';
+        els.testData.value = '{}'; parseTestData();
+        renderTestDataRows([key]);
+        const input = tdInput(key);
+        input.value = '42';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        return state.testData.Zz.Harness.Write === '42'
+          && JSON.parse(els.testData.value).Zz.Harness.Write === '42'
+          && els.testData.value === JSON.stringify(state.testData, null, 2)
+          && localStorage.getItem(TD_STORE_KEY) === els.testData.value;
+      }),
+      description: 'Typing 42 into a row stores the string "42" at the nested path in state.testData, #testData and emailBuilder.testData.',
+    },
+    {
+      label: 'Clearing a row removes the key, prunes empty parents and marks the row missing',
+      check: () => withTestDataRestore(() => {
+        const key = 'Zz.Harness.Clear';
+        els.testData.value = JSON.stringify({ Zz: { Harness: { Clear: 'x' } }, Keep: 'k' }); parseTestData();
+        renderTestDataRows([key]);
+        const input = tdInput(key);
+        input.value = '';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        return !('Zz' in state.testData) && state.testData.Keep === 'k'
+          && input.closest('.td-row').classList.contains('td-missing');
+      }),
+      description: 'Clearing the input deletes the key, prunes empty parents and adds td-missing.',
+    },
+    {
+      label: 'Valid Raw JSON edits update the row values',
+      check: () => withTestDataRestore(() => {
+        const key = getTestDataFieldPaths()[0];
+        els.testData.value = '{}'; parseTestData();
+        els.testData.value = JSON.stringify(setTestDataPath({}, key, 'hello').data);
+        els.testData.dispatchEvent(new Event('input', { bubbles: true }));
+        return tdInput(key).value === 'hello';
+      }),
+      description: 'Setting #testData and dispatching input refreshes the row value.',
+    },
+    {
+      label: 'Invalid JSON disables every row and keeps the error in #testDataHint',
+      check: () => withTestDataRestore(() => {
+        els.testData.value = '{ nope';
+        els.testData.dispatchEvent(new Event('input', { bubbles: true }));
+        const inputs = Array.from(els.testDataRows.querySelectorAll('.td-input'));
+        return inputs.length > 0 && inputs.every(i => i.disabled)
+          && els.testDataHint.classList.contains('error')
+          && els.testDataFieldsHint.textContent.includes('Fix the JSON in Raw JSON');
+      }),
+      description: 'Every .td-input disabled, #testDataHint has class error, fields hint tells the marketer to fix the JSON.',
+    },
+    {
+      label: 'Object, conflict, missing and value rows render their shapes',
+      check: () => {
+        try {
+          renderTestDataRows(['Grp', 'Case.CaseType', 'Miss.Key', 'Val'], { Grp: { a: '1' }, Case: 'x', Val: 'v' });
+          const rows = Array.from(els.testDataRows.children);
+          return rows.length === 4
+            && !rows[0].querySelector('input') && !!rows[0].querySelector('.td-raw-link')
+            && !rows[1].querySelector('input') && !!rows[1].querySelector('.td-raw-link') && rows[1].textContent.includes('Case already holds a value')
+            && rows[2].classList.contains('td-missing') && rows[2].querySelector('input').placeholder === 'not set'
+            && rows[3].querySelector('input').value === 'v' && !rows[3].classList.contains('td-missing');
+        } finally { renderTestDataRows(); }
+      },
+      description: 'Object and conflict rows have an Edit in Raw JSON button and no input; missing rows carry td-missing and placeholder "not set".',
+    },
+    {
+      label: 'Parse failure keeps the last list and shows a humanized hint',
+      check: () => {
+        try {
+          refreshTestDataFields('<p>{{Client.FirstName}}</p>');
+          refreshTestDataFields('<p>{{#if Client.Phone}}');
+          const hint = els.testDataFieldsHint.textContent;
+          return getTestDataFieldPaths().join('|') === 'Client.FirstName'
+            && hint.startsWith('Field list not updated')
+            && !/Parse error|Expecting|line \d/.test(hint);
+        } finally { render(); }
+      },
+      description: 'Paths stay [Client.FirstName]; hint starts with "Field list not updated" and has no raw parser text.',
+    },
+    {
+      label: 'setTestDataView("raw") shows the textarea and Fields restores',
+      check: () => {
+        try {
+          setTestDataView('raw');
+          return getComputedStyle(els.testDataRawField).display !== 'none'
+            && getComputedStyle(els.testDataFields).display === 'none'
+            && document.querySelector('button[data-td-view="raw"]').getAttribute('aria-pressed') === 'true';
+        } finally { setTestDataView('fields'); }
+      },
+      description: 'Raw view shows #testDataRawField and hides #testDataFields; aria-pressed follows.',
     },
   ]);
 

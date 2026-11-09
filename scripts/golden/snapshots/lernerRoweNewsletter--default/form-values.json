@@ -208,6 +208,22 @@
     "inHidden": true
   },
   {
+    "key": "td:CaseType.FriendlyName",
+    "tag": "input",
+    "type": "text",
+    "value": "personal injury",
+    "checked": false,
+    "inHidden": true
+  },
+  {
+    "key": "td:Client.Email",
+    "tag": "input",
+    "type": "text",
+    "value": "jharper78@example.com",
+    "checked": false,
+    "inHidden": true
+  },
+  {
     "key": "testData",
     "tag": "textarea",
     "type": "textarea",
