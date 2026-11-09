@@ -162,6 +162,12 @@ export function createListboxPicker(opts) {
     if (!root.contains(e.target)) close({ returnFocus: false });
   }
 
+  // Focus moving into the preview iframe or another window never fires a
+  // document pointerdown, so close on window blur too (no focus return).
+  function onWindowBlur() {
+    close({ returnFocus: false });
+  }
+
   function open() {
     if (trigger.disabled || opened) return;
     opened = true;
@@ -174,6 +180,8 @@ export function createListboxPicker(opts) {
     popover.hidden = false;
     trigger.setAttribute('aria-expanded', 'true');
     document.addEventListener('pointerdown', onDocPointerDown, true);
+    const win = document.defaultView;
+    if (win) win.addEventListener('blur', onWindowBlur);
     applyActive();
     search.focus();
   }
@@ -184,6 +192,8 @@ export function createListboxPicker(opts) {
     popover.hidden = true;
     trigger.setAttribute('aria-expanded', 'false');
     document.removeEventListener('pointerdown', onDocPointerDown, true);
+    const win = document.defaultView;
+    if (win) win.removeEventListener('blur', onWindowBlur);
     list.textContent = '';
     rows = [];
     options = [];

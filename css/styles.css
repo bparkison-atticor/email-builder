@@ -485,8 +485,9 @@
     box-shadow: 0 8px 24px rgba(0,0,0,0.12);
     padding: 8px;
   }
-  /* Required: the author rules on .lb-popover and .lb-empty set display or
-     positioning and would otherwise override the UA [hidden] style. */
+  /* The [hidden] pairs for .lb-popover and .lb-empty are needed because the
+     elements are toggled via el.hidden and their rules set display/position,
+     which would otherwise override the UA [hidden] style. */
   .lb-popover[hidden] { display: none; }
   .lb-search {
     width: 100%;
