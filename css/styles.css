@@ -533,6 +533,33 @@
     font-size: 13px;
   }
   .lb-empty[hidden] { display: none; }
+  .tenant-mono {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 700;
+    flex: none;
+  }
+  .tenant-mono.is-empty { background: var(--border); color: var(--muted); }
+  .lb-trigger-text { display: flex; flex-direction: column; min-width: 0; }
+  .lb-trigger-main { font-size: 13px; font-weight: 500; }
+  .lb-trigger-sub, .lb-meta { font-size: 12px; color: var(--muted); }
+  .lb-meta { margin-left: auto; }
+  .lb-check { color: var(--accent); font-weight: 600; }
+  .tpl-pill {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    padding: 1px 6px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    margin-left: auto;
+  }
+  .tpl-pill-esp { border-color: var(--accent); color: var(--accent); }
 
   /* ---------- CTA preview chip ---------- */
   .cta-preview {

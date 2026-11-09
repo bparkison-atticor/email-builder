@@ -1,6 +1,6 @@
 import { state, hooks } from './state.js';
 import mjml2html from 'https://esm.sh/mjml-browser@4.15.3';
-import { templates } from './templates.js';
+import { templates, tenants } from './templates.js';
 import { buildStandardMjml, isPlaceholderAsset, serializePromoCard, humanizePromoError } from './compile.js';
 import { sanitizeLinkUrl, wireSegControl, escapeHtml, phoneDigits, buildLinkHref, hasRichHtml, plainTextLength, humanizeTemplateError, readStoredValue, writeStoredValue, createModuleToggle, isValidPhone, isHttpsUrl, validatePromoFields } from './helpers.js';
 import { isLetterheadLayout, isLetterheadSMLayout, buildLetterheadMjml, buildLetterheadSMMjml } from './layouts/letterhead.js';
@@ -10,8 +10,10 @@ import { isTurndownLayout, turndownVariantDefaults, buildTurndownMjml } from './
 import { humanizePartnerError, buildLinkReportHtml, partnerIssueDate } from './partner.js';
 import { scanTemplateDataPaths, getTestDataPath, setTestDataPath, removeTestDataPath, otherSavedKeys, isValidTestDataKey, withUnsetPaths, pruneUnsetLeaves } from './testdata.js';
 import { TEST_DATA_STORAGE_KEY, SAMPLE_TEST_DATA, buildTestDataContext, safeAttrHtml, DARK_MODE_TRANSFORMS, DARK_MODE_CLIENT_NOTES } from './preview.js';
+import { TENANT_STORAGE_KEY, listTenants, tenantTemplateGroups, firstTemplateKey, filterTemplateGroups, filterTenants, templateLabel, resolveStoredTenant } from './template-groups.js';
+import { createListboxPicker } from './listbox-picker.js';
 
-// Populate template dropdown, alphabetically by label. Sorting here rather than
+// Populate the hidden template select (driven by the Tenant / Template pickers), alphabetically by label. Sorting here rather than
 // reordering the `templates` literal keeps the map grouped by how it is edited
 // (siblings like parrishDevaughn/parrishDevaughnEs stay adjacent in source) and
 // means a brand added anywhere in the literal still lands in the right slot.
@@ -1362,6 +1364,147 @@ export function seedTurndownDefaults(tpl, onBehalf = false) {
 }
 els.template.addEventListener('change', applyTemplateLayout);
 
+// Tenant and Template pickers. #template stays in the DOM as a hidden select;
+// the pickers set its .value and dispatch 'change', and any 'change' (draft
+// import, golden runner, harness) re-syncs both triggers without writing storage.
+const tenantList = listTenants(templates, tenants);
+let selectedTenant = null;
+export function getSelectedTenant() { return selectedTenant; }
+
+const tenantMono = (t) => {
+  const m = document.createElement('span');
+  m.className = 'tenant-mono';
+  m.textContent = t.abbr;
+  m.style.backgroundColor = t.color;
+  m.style.color = t.textColor;
+  return m;
+};
+const langPill = (lang) => {
+  const p = document.createElement('span');
+  p.className = 'tpl-pill tpl-pill-' + (lang === 'ESP' ? 'esp' : 'eng');
+  p.textContent = lang;
+  return p;
+};
+const textSpan = (cls, text) => {
+  const s = document.createElement('span');
+  s.className = cls;
+  s.textContent = text;
+  return s;
+};
+
+function paintTenantTrigger(btn) {
+  btn.textContent = '';
+  const t = tenantList.find(x => x.id === selectedTenant);
+  if (!t) {
+    btn.appendChild(textSpan('tenant-mono is-empty', '?'));
+    btn.appendChild(textSpan('lb-trigger-main', 'Choose a tenant'));
+    return;
+  }
+  btn.appendChild(tenantMono(t));
+  const wrap = document.createElement('span');
+  wrap.className = 'lb-trigger-text';
+  wrap.appendChild(textSpan('lb-trigger-main', t.name));
+  wrap.appendChild(textSpan('lb-trigger-sub',
+    `${t.count} template${t.count === 1 ? '' : 's'}` + (t.spanishLine ? ` · Spanish line ${t.spanishLine}` : '')));
+  btn.appendChild(wrap);
+}
+function paintTenantRow(opt, row) {
+  row.appendChild(tenantMono(opt.data));
+  row.appendChild(textSpan('lb-option-main', opt.data.name));
+  row.appendChild(textSpan('lb-meta', String(opt.data.count)));
+  if (opt.selected) {
+    const c = textSpan('lb-check', '✓');
+    c.setAttribute('aria-hidden', 'true');
+    row.appendChild(c);
+  }
+}
+function paintTemplateTrigger(btn) {
+  btn.textContent = '';
+  if (!selectedTenant) {
+    btn.appendChild(textSpan('lb-trigger-main', 'Choose a tenant first'));
+    return;
+  }
+  const tpl = templates[els.template.value];
+  if (!tpl) return;
+  if (tpl.tenant === selectedTenant) {
+    btn.appendChild(textSpan('lb-trigger-main', templateLabel(tpl, tenants[tpl.tenant])));
+    btn.appendChild(langPill(tpl.lang));
+  } else {
+    btn.appendChild(textSpan('lb-trigger-main', tpl.name));
+  }
+}
+function paintTemplateRow(opt, row) {
+  row.appendChild(textSpan('lb-option-main', opt.data.label));
+  row.appendChild(langPill(opt.data.lang));
+}
+
+export const tenantPicker = createListboxPicker({
+  idPrefix: 'tenant',
+  labelId: 'tenantLabel',
+  listLabel: 'Tenants',
+  searchPlaceholder: 'Search tenants',
+  emptyText: 'No tenants match',
+  getSections: (q) => [{ heading: null, options: filterTenants(tenantList, q).map(t => ({ value: t.id, selected: t.id === selectedTenant, data: t })) }],
+  renderOption: paintTenantRow,
+  renderTrigger: paintTenantTrigger,
+  onSelect: id => selectTenant(id)
+});
+export const templatePicker = createListboxPicker({
+  idPrefix: 'template',
+  labelId: 'templateLabel',
+  listLabel: 'Templates',
+  searchPlaceholder: 'Search templates',
+  emptyText: 'No templates match',
+  filters: [{ value: 'all', label: 'All' }, { value: 'ENG', label: 'ENG' }, { value: 'ESP', label: 'ESP' }],
+  getSections: (q, lang) => selectedTenant
+    ? filterTemplateGroups(tenantTemplateGroups(templates, tenants, selectedTenant), q, lang)
+        .map(g => ({ heading: g.type, options: g.rows.map(r => ({ value: r.key, selected: r.key === els.template.value, data: r })) }))
+    : [],
+  renderOption: paintTemplateRow,
+  renderTrigger: paintTemplateTrigger,
+  onSelect: key => pickTemplate(key)
+});
+document.getElementById('tenantField').appendChild(tenantPicker.element);
+document.getElementById('templateField').appendChild(templatePicker.element);
+
+export function pickTemplate(key) {
+  if (!Object.hasOwn(templates, key)) return;
+  els.template.value = key;
+  els.template.dispatchEvent(new Event('change'));
+}
+export function refreshPickers() {
+  tenantPicker.refresh();
+  templatePicker.setDisabled(!selectedTenant);
+  templatePicker.refresh();
+}
+export function setSelectedTenant(id) {
+  selectedTenant = tenantList.some(t => t.id === id) ? id : null;
+  refreshPickers();
+}
+export function selectTenant(id) {
+  if (!tenantList.some(t => t.id === id)) return false;
+  const changed = id !== selectedTenant;
+  writeStoredValue(TENANT_STORAGE_KEY, id);
+  setSelectedTenant(id);
+  if (changed) pickTemplate(firstTemplateKey(templates, tenants, id));
+  return true;
+}
+export function syncPickersFromTemplate() {
+  const tpl = templates[els.template.value];
+  setSelectedTenant(tpl && tpl.tenant ? tpl.tenant : selectedTenant);
+}
+els.template.addEventListener('change', syncPickersFromTemplate);
+export function restoreStoredTenant() {
+  const id = resolveStoredTenant(readStoredValue(TENANT_STORAGE_KEY), tenantList);
+  if (id) {
+    els.template.value = firstTemplateKey(templates, tenants, id);
+    setSelectedTenant(id);
+  } else {
+    refreshPickers();
+  }
+  return id;
+}
+
 // Newsletter block editor. The form is a pure function of newsletterBlocks:
 // structural changes rebuild every card; text edits write props in place.
 export const nlEditors = new Map();
@@ -2031,6 +2174,7 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
+restoreStoredTenant();
 loadTestData();
 autoSizeTestData();
 updateCtaPreview();

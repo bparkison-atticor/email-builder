@@ -53,9 +53,14 @@
     <div class="seg seg-mode"><div class="field"><label>Mode</label><div class="seg-control" role="group" aria-label="Builder mode"><button type="button" class="active" data-mode="template" aria-pressed="true">Template</button><button type="button" data-mode="partner" aria-pressed="false">Partner newsletter</button></div></div></div>
 
     <div class="seg seg-meta">
-      <div class="field">
-        <label for="template">Template</label>
-        <select id="template"></select>
+      <div class="field" id="tenantField">
+        <label id="tenantLabel">Tenant</label>
+        <!-- tenant picker appended here by JS -->
+      </div>
+      <div class="field" id="templateField">
+        <label id="templateLabel">Template</label>
+        <select id="template" hidden></select>
+        <!-- template picker appended here by JS -->
       </div>
       <div class="field">
         <label for="preheader">Preheader</label>
