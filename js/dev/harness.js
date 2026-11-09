@@ -1,5 +1,5 @@
 import { state, hooks } from '../state.js';
-import { getOwnerEditor, clearCopyErrorTimer, templateSelect, els, PassthroughLink, richToolbar, allowedFormats, bodyAboveQuill, bodyBelowQuill, microcopyToolbar, microcopyFormats, ctaMicrocopyQuill, linkModal, linkDestination, linkTypeButtons, getLinkType, updateLinkFields, openLinkModal, closeLinkModal, createRichEditor, turndownScopeQuill, readCtaContent, buildMjml, readReferralContent, readLetterheadContent, readTurndownContent, applyTurndownVariantDefaults, readNewsletterContent, TEMPLATE_ERROR_SOURCES, applyDarkMode, loadTestData, parseTestData, render, testDataToggle, darkClientControl, darkNote, syncDarkNote, onDarkModeToggle, templateFormLayout, seedLetterheadDefaults, seedTurndownDefaults, nlEditors, renderNewsletterBlockForms, applyNewsletterDraft, onCtaToggle, ctaToggle, promoToggle, recipientToggle, clearPromoFields, clearAllInvalid, copyErrorEl, runCopyAction, validatePartnerCopy, runPartnerCopyAction, linkReportModal, linkReportCopy, openLinkReport, renderTestDataRows, autoSizeTestData, refreshTestDataFields, getTestDataFieldPaths, setTestDataView } from '../editor.js';
+import { getOwnerEditor, clearCopyErrorTimer, templateSelect, els, PassthroughLink, richToolbar, allowedFormats, bodyAboveQuill, bodyBelowQuill, microcopyToolbar, microcopyFormats, ctaMicrocopyQuill, linkModal, linkDestination, linkTypeButtons, getLinkType, updateLinkFields, openLinkModal, closeLinkModal, createRichEditor, turndownScopeQuill, readCtaContent, buildMjml, readReferralContent, readLetterheadContent, readTurndownContent, applyTurndownVariantDefaults, readNewsletterContent, TEMPLATE_ERROR_SOURCES, applyDarkMode, loadTestData, parseTestData, render, testDataToggle, darkClientControl, darkNote, syncDarkNote, onDarkModeToggle, templateFormLayout, seedLetterheadDefaults, seedTurndownDefaults, nlEditors, renderNewsletterBlockForms, applyNewsletterDraft, onCtaToggle, ctaToggle, promoToggle, recipientToggle, clearPromoFields, clearAllInvalid, copyErrorEl, runCopyAction, validatePartnerCopy, runPartnerCopyAction, linkReportModal, linkReportCopy, openLinkReport, renderTestDataRows, autoSizeTestData, refreshTestDataFields, getTestDataFieldPaths, setTestDataView, addTestDataField } from '../editor.js';
 import mjml2html from 'https://esm.sh/mjml-browser@4.15.3';
 import { DEFAULT_UNSUBSCRIBE, turndownConfig, templates } from '../templates.js';
 import { DEFAULT_FONT, buildMicrocopyBlock, ctaButtonPadding, buildCtaBlock, REFERRAL_SANS, isPlaceholderAsset, referralPlaceholder, serializePromoCard, humanizePromoError } from '../compile.js';
@@ -4383,6 +4383,117 @@ export function renderTestHarness() {
         } finally { els.testData.style.height = saved; }
       },
       description: 'With the Fields view active, autoSizeTestData leaves #testData style.height untouched.',
+    },
+    {
+      label: 'Other saved values lists unused keys, is collapsed, and hides when empty',
+      check: () => withTestDataRestore(() => {
+        const other = () => Array.from(els.testDataOtherRows.querySelectorAll('.td-row')).map(n => n.dataset.tdKey);
+        els.testDataOther.open = false;
+        renderTestDataRows(['Client.FirstName'], { Client: { FirstName: 'A', Phone: '1' }, Zed: 'z' });
+        const listed = other().join('|') === 'Client.Phone|Zed'
+          && els.testDataOther.open === false
+          && getComputedStyle(els.testDataOther).display !== 'none'
+          && els.testDataOtherRows.querySelectorAll('.td-remove').length === 2;
+        renderTestDataRows(['Client.FirstName'], { Client: { FirstName: 'A' } });
+        return listed && getComputedStyle(els.testDataOther).display === 'none';
+      }),
+      description: "Fixture { Client: { FirstName, Phone }, Zed } with paths [Client.FirstName]: #testDataOtherRows keys are Client.Phone|Zed, #testDataOther.open false; with only scanned keys the group computes display none.",
+    },
+    {
+      label: 'Remove deletes the key from state, textarea and storage, pruning empty parents',
+      check: () => withTestDataRestore(() => {
+        els.testData.value = JSON.stringify({ Zz: { Only: 'x' }, Keep: 'k' }); parseTestData();
+        renderTestDataRows([]);
+        const btn = els.testDataOtherRows.querySelector('[data-td-remove="Zz.Only"]');
+        if (!btn) return false;
+        btn.click();
+        const gone = !els.testDataOtherRows.querySelector('[data-td-key="Zz.Only"]');
+        return gone && !('Zz' in state.testData) && state.testData.Keep === 'k'
+          && !('Zz' in JSON.parse(els.testData.value))
+          && !('Zz' in JSON.parse(localStorage.getItem(TD_STORE_KEY)));
+      }),
+      description: 'Clicking the Remove button for Zz.Only deletes it and the empty Zz parent from state.testData, #testData and storage and removes the row.',
+    },
+    {
+      label: 'Add field writes a new string key, clears the inputs and opens the Other group',
+      check: () => withTestDataRestore(() => {
+        try {
+          els.testData.value = '{}'; parseTestData();
+          els.testDataOther.open = false;
+          els.testDataAddKey.value = ' Zz.Add.Key ';
+          els.testDataAddValue.value = '7';
+          const r = addTestDataField(els.testDataAddKey.value, els.testDataAddValue.value);
+          return r.ok === true && state.testData.Zz.Add.Key === '7'
+            && JSON.parse(els.testData.value).Zz.Add.Key === '7'
+            && localStorage.getItem(TD_STORE_KEY) === els.testData.value
+            && els.testDataAddKey.value === '' && els.testDataAddValue.value === ''
+            && els.testDataAddHint.hidden === true
+            && els.testDataOther.open === true
+            && !!els.testDataOtherRows.querySelector('[data-td-key="Zz.Add.Key"]');
+        } finally {
+          els.testDataAddKey.value = ''; els.testDataAddValue.value = ''; els.testDataOther.open = false;
+        }
+      }),
+      description: 'addTestDataField(" Zz.Add.Key ", "7") stores the string "7", clears both inputs, hides the hint and opens #testDataOther.',
+    },
+    {
+      label: 'Add field refuses invalid key, empty value, existing value, conflict and group without changing data',
+      check: () => withTestDataRestore(() => {
+        try {
+          els.testData.value = JSON.stringify({ Have: 'v', Grp: { a: '1' } }); parseTestData();
+          const before = els.testData.value;
+          const cases = [['Bad Key', 'x'], ['A..B', 'x'], ['Zz.New', ''], ['Have', 'x'], ['Have.Sub', 'x'], ['Grp', 'x']];
+          return cases.every(([k, v]) => {
+            els.testDataAddHint.hidden = true;
+            const r = addTestDataField(k, v);
+            return r.ok === false && r.message && els.testDataAddHint.hidden === false
+              && els.testDataAddHint.textContent === r.message
+              && els.testData.value === before
+              && JSON.stringify(state.testData) === JSON.stringify({ Have: 'v', Grp: { a: '1' } });
+          });
+        } finally { els.testDataAddHint.hidden = true; els.testDataAddHint.textContent = ''; }
+      }),
+      description: 'Each refused case returns ok false with a message in #testDataAddHint; state.testData and #testData are unchanged.',
+    },
+    {
+      label: 'Add field refuses __proto__ and does not pollute Object.prototype',
+      check: () => withTestDataRestore(() => {
+        try {
+          els.testData.value = '{}'; parseTestData();
+          const r = addTestDataField('__proto__.x', 'y');
+          return r.ok === false && ({}).x === undefined && els.testData.value === '{}';
+        } finally { els.testDataAddHint.hidden = true; els.testDataAddHint.textContent = ''; }
+      }),
+      description: "addTestDataField('__proto__.x', 'y') returns ok false, leaves ({}).x undefined and the textarea unchanged.",
+    },
+    {
+      label: 'Enter in either add input triggers Add field',
+      check: () => withTestDataRestore(() => {
+        try {
+          els.testData.value = '{}'; parseTestData();
+          els.testDataAddKey.value = 'Zz.Enter.Key';
+          els.testDataAddValue.value = 'v';
+          const ev = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+          els.testDataAddValue.dispatchEvent(ev);
+          const first = state.testData.Zz && state.testData.Zz.Enter && state.testData.Zz.Enter.Key === 'v' && ev.defaultPrevented;
+          els.testDataAddKey.value = 'Zz.Enter.Two';
+          els.testDataAddValue.value = 'w';
+          els.testDataAddKey.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+          return !!first && state.testData.Zz.Enter.Two === 'w';
+        } finally {
+          els.testDataAddKey.value = ''; els.testDataAddValue.value = ''; els.testDataOther.open = false;
+        }
+      }),
+      description: 'A keydown Enter on #testDataAddValue and on #testDataAddKey each add the field and preventDefault.',
+    },
+    {
+      label: 'Add inputs and button are disabled while the JSON is invalid',
+      check: () => withTestDataRestore(() => {
+        els.testData.value = '{ nope';
+        els.testData.dispatchEvent(new Event('input', { bubbles: true }));
+        return els.testDataAddKey.disabled && els.testDataAddValue.disabled && els.testDataAddBtn.disabled;
+      }),
+      description: 'With invalid Raw JSON, #testDataAddKey, #testDataAddValue and #testDataAddBtn are disabled.',
     },
   ]);
 

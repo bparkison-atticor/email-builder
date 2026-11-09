@@ -224,6 +224,94 @@
     "inHidden": true
   },
   {
+    "key": "td:Client.FirstName",
+    "tag": "input",
+    "type": "text",
+    "value": "James",
+    "checked": false,
+    "inHidden": true
+  },
+  {
+    "key": "td:Client.LastName",
+    "tag": "input",
+    "type": "text",
+    "value": "Harper",
+    "checked": false,
+    "inHidden": true
+  },
+  {
+    "key": "td:Client.Phone",
+    "tag": "input",
+    "type": "text",
+    "value": "555-123-4567",
+    "checked": false,
+    "inHidden": true
+  },
+  {
+    "key": "td:Client.ClientID",
+    "tag": "input",
+    "type": "text",
+    "value": "CLJ-20230801-4521",
+    "checked": false,
+    "inHidden": true
+  },
+  {
+    "key": "td:Request.UniqueUrl",
+    "tag": "input",
+    "type": "text",
+    "value": "https://kellerpostman.com/claim-review/jharper78",
+    "checked": false,
+    "inHidden": true
+  },
+  {
+    "key": "td:CaseType.CaseName",
+    "tag": "input",
+    "type": "text",
+    "value": "Social Security Disability",
+    "checked": false,
+    "inHidden": true
+  },
+  {
+    "key": "td:Case.CaseType",
+    "tag": "input",
+    "type": "text",
+    "value": "personal injury",
+    "checked": false,
+    "inHidden": true
+  },
+  {
+    "key": "td:InjuredParty.First",
+    "tag": "input",
+    "type": "text",
+    "value": "Sofia",
+    "checked": false,
+    "inHidden": true
+  },
+  {
+    "key": "td:Matter.IPRelationship",
+    "tag": "input",
+    "type": "text",
+    "value": "Child",
+    "checked": false,
+    "inHidden": true
+  },
+  {
+    "key": "testDataAddKey",
+    "tag": "input",
+    "type": "text",
+    "value": "",
+    "checked": false,
+    "inHidden": true
+  },
+  {
+    "key": "testDataAddValue",
+    "tag": "input",
+    "type": "text",
+    "value": "",
+    "checked": false,
+    "inHidden": true
+  },
+  {
     "key": "testData",
     "tag": "textarea",
     "type": "textarea",
