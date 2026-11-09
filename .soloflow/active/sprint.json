@@ -2,7 +2,7 @@
   "version": 2,
   "sprint": {
     "id": "SPRINT-020",
-    "status": "active",
+    "status": "complete",
     "started": "2026-11-09T16:18:19.000Z",
     "execution_mode": "serial"
   },
