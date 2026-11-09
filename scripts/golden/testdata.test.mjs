@@ -82,6 +82,7 @@ test('removeTestDataPath', () => {
   assert.deepEqual(removeTestDataPath(d, '__proto__.x'), d);
   assert.deepEqual(removeTestDataPath({ L: ['a'] }, 'L.0'), { L: ['a'] });
   assert.deepEqual(removeTestDataPath({ A: { B: { c: '1' } }, K: '1' }, 'A.B.c'), { K: '1' });
+assert.deepEqual(removeTestDataPath({ Items: [{ name: 'a' }] }, 'Items.0.name'), { Items: [{}] });  assert.deepEqual(removeTestDataPath({ A: [{ B: { c: '1' } }] }, 'A.0.B.c'), { A: [{}] });
 });
 
 test('listTestDataLeafKeys', () => {

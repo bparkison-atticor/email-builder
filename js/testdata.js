@@ -156,7 +156,7 @@ export function removeTestDataPath(data, key) {
   delete cur[leaf];
   for (let i = chain.length - 1; i > 0; i--) {
     const node = chain[i];
-    if (Array.isArray(node) || Object.keys(node).length > 0) break;
+    if (Array.isArray(node) || Array.isArray(chain[i - 1]) || Object.keys(node).length > 0) break;
     delete chain[i - 1][segs[i - 1]];
   }
   return next;
