@@ -1254,6 +1254,92 @@ export const templates = {
       ]
     },
     turndown: turndownConfigEs({ firm: "Sweeney Merrigan", phone: "(617) 391-9001" })
+  },
+  sweetJames: {
+    name: "Sweet James (SJ) - ENG - Promotional",
+    layout: 'letterheadSM',
+    // Based on sweeneyMerrigan's letterheadSM format. Navy headerBand because the logo is
+    // white artwork on transparent; no badge row (no awards on the results page); proof
+    // line and disclaimer from sweetjames.com/results (confirm with legal).
+    ctaBackgroundColor: "#F9E800",
+    ctaTextColor: "#000000",
+    ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
+    ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
+    // No unsubscribeHtml / disclosureHtml (letterheadSM contract: legal copy lives in footer.legalHtml).
+    letterhead: {
+      colors: { ink: "#0A1254", accent: "#F9E800", muted: "#6b6b6b", canvas: "#F0F2FA" },
+      headerBand: { background: "#0A1254", labelColor: "#FFFFFF", phoneColor: "#F9E800" },
+      logoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/ee4d7253-14a0-4f62-9c80-dbf64da0cede/238x74.png",
+      logoAlt: "Sweet James Accident Attorneys",
+      logoWidth: 200,
+      logoHeight: 62,
+      logoPlaceholder: "SJ logo",
+      logoHref: "https://sweetjames.com",
+      contactLabel: "Get Help Now. Open 24/7",
+      phone: "(800) 900-0000",
+      signoff: "Sincerely,",
+      signature: "The Sweet James Team",
+      signatureLines: [
+        "Sweet James Accident Attorneys",
+        "(800) 900-0000"
+      ],
+      footer: {
+        ruleColor: "#D0D5E8",
+        badges: [],
+        proofLine: "Over $1 billion recovered for clients, including a $22.75 million jury verdict in a wrongful death case.",
+        linkLabel: "See case results",
+        linkUrl: "https://sweetjames.com/results/",
+        legalHtml: `
+          <p style="margin:0 0 6px 0;">You have received this email because you contacted Sweet James to represent you in a potential {{CaseType.FriendlyName}} claim. If you no longer wish to receive these messages, please contact us immediately.</p>
+          <p style="margin:0 0 6px 0;">Attorney Advertising. Past results do not guarantee future outcomes; each case is unique and results depend on the specific facts and legal claims. Not all cases result in a recovery. Offices throughout the country including Los Angeles (B. Taghavi); Las Vegas (N. Hagen); Phoenix (D. Catanese); Atlanta (A. McCumber).</p>
+          <p style="margin:0 0 6px 0;">This message was sent to: {{Client.Email}}<br>This message was sent by: Sweet James Accident Attorneys, 4220 Von Karman Ave, Suite 200, Newport Beach, CA 92660</p>
+          <p style="margin:0;"><a href="{{{unsubscribe}}}" style="color:#0A1254;text-decoration:underline;">Unsubscribe</a></p>
+        `
+      }
+    }
+  },
+  sweetJamesEs: {
+    name: "Sweet James (SJ) - ESP - Promotional",
+    layout: 'letterheadSM',
+    // Spanish clone of sweetJames (same builder, palette, logo and band). Firm name stays
+    // English in the signature lines. proofLine / linkLabel are escaped (literal UTF-8);
+    // only legalHtml is trusted HTML and uses entities.
+    ctaBackgroundColor: "#F9E800",
+    ctaTextColor: "#000000",
+    ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
+    ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
+    letterhead: {
+      colors: { ink: "#0A1254", accent: "#F9E800", muted: "#6b6b6b", canvas: "#F0F2FA" },
+      headerBand: { background: "#0A1254", labelColor: "#FFFFFF", phoneColor: "#F9E800" },
+      logoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/ee4d7253-14a0-4f62-9c80-dbf64da0cede/238x74.png",
+      logoAlt: "Sweet James Accident Attorneys",
+      logoWidth: 200,
+      logoHeight: 62,
+      logoPlaceholder: "SJ logo",
+      logoHref: "https://abogado.sweetjames.com/",
+      contactLabel: "Obtenga ayuda ahora. Abierto las 24 horas",
+      phone: "(800) 900-0000",
+      signoff: "Atentamente,",
+      signature: "El equipo de Sweet James",
+      signatureLines: [
+        "Sweet James Accident Attorneys",
+        "(800) 900-0000"
+      ],
+      footer: {
+        ruleColor: "#D0D5E8",
+        badges: [],
+        proofLine: "Más de $1 mil millones recuperados para nuestros clientes, incluido un veredicto del jurado de $22.75 millones en un caso de muerte por negligencia.",
+        linkLabel: "Ver resultados de casos",
+        linkUrl: "https://abogado.sweetjames.com/resultados/",
+        // No {{CaseType.FriendlyName}}: the case-type value is English and would land mid-sentence.
+        legalHtml: `
+          <p style="margin:0 0 6px 0;">Ud. ha recibido este correo electr&oacute;nico porque se puso en contacto con Sweet James para que le represente en una posible reclamaci&oacute;n. Si ya no desea recibir estos mensajes, comun&iacute;quese con nosotros de inmediato.</p>
+          <p style="margin:0 0 6px 0;">Publicidad de abogados. Los resultados anteriores no garantizan resultados futuros; cada caso es &uacute;nico y los resultados dependen de los hechos espec&iacute;ficos y las reclamaciones legales. No todos los casos resultan en una compensaci&oacute;n. Oficinas en todo el pa&iacute;s, incluidas Los &Aacute;ngeles (B. Taghavi); Las Vegas (N. Hagen); Phoenix (D. Catanese); Atlanta (A. McCumber).</p>
+          <p style="margin:0 0 6px 0;">Este mensaje fue enviado a: {{Client.Email}}<br>Este mensaje fue enviado por: Sweet James Accident Attorneys, 4220 Von Karman Ave, Suite 200, Newport Beach, CA 92660</p>
+          <p style="margin:0;"><a href="{{{unsubscribe}}}" style="color:#0A1254;text-decoration:underline;">Cancelar suscripci&oacute;n</a></p>
+        `
+      }
+    }
   }
 };
 // ============================================================

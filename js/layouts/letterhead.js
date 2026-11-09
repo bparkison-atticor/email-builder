@@ -11,6 +11,9 @@ import { escapeHtml, phoneDigits, richTextToMjText } from '../helpers.js';
 // 'letterheadSM' (built by buildLetterheadSMMjml) moves the legal footer inside
 // the card and closes the card with a bottom border, while 'letterhead' keeps
 // it on the canvas.
+// An optional letterhead.headerBand ({ background, labelColor, phoneColor })
+// puts the header row on a colored band (for white logos) and swaps the double
+// rule for a single 4px accent bar; without it the output is unchanged.
 export const LETTERHEAD_SERIF = "Georgia, 'Times New Roman', Times, serif";
 
 // Both letterhead variants share the form (Headline, Sign-off, CTA, both body
@@ -27,12 +30,14 @@ export function isLetterheadSMLayout(tpl) {
 
 // Pure. The letterhead header row (logo | contact label + phone) as an
 // <mj-table>. Contact label 16px, phone 19px bold (sized up ~20% from the
-// reference design's 13 / 16 at the marketer's request). Same indentation contract as buildReferralHeaderTable: first
+// reference design's 13 / 16 at the marketer's request). With letterhead.headerBand
+// the label and phone take the band's labelColor / phoneColor. Same indentation contract as buildReferralHeaderTable: first
 // line unindented, the rest at their absolute indentation. The logo slot
 // reuses the referral image / placeholder helpers (they are layout-agnostic).
 export function buildLetterheadHeaderTable(tpl) {
   const l = tpl.letterhead;
   const c = l.colors;
+  const band = l.headerBand;
   const w = l.logoWidth || 200;
   const h = l.logoHeight || Math.round(w / 3);
   const placeholder = isPlaceholderAsset(l.logoUrl);
@@ -43,10 +48,10 @@ export function buildLetterheadHeaderTable(tpl) {
     ? `<a href="${escapeHtml(l.logoHref)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">${img}</a>`
     : img;
   const phone = l.phone
-    ? `<a href="tel:${phoneDigits(l.phone)}" style="font-family:${DEFAULT_FONT};font-size:19px;font-weight:700;line-height:1.3;color:${c.ink};text-decoration:none;">${escapeHtml(l.phone)}</a>`
+    ? `<a href="tel:${phoneDigits(l.phone)}" style="font-family:${DEFAULT_FONT};font-size:19px;font-weight:700;line-height:1.3;color:${band ? band.phoneColor : c.ink};text-decoration:none;">${escapeHtml(l.phone)}</a>`
     : '';
   const label = l.contactLabel
-    ? `<div style="font-family:${DEFAULT_FONT};font-size:16px;line-height:1.3;color:${c.muted};margin:0 0 4px 0;">${escapeHtml(l.contactLabel)}</div>`
+    ? `<div style="font-family:${DEFAULT_FONT};font-size:16px;line-height:1.3;color:${band ? band.labelColor : c.muted};margin:0 0 4px 0;">${escapeHtml(l.contactLabel)}</div>`
     : '';
   return `<mj-table padding="0" cellpadding="0" cellspacing="0">
             <tr>
@@ -64,11 +69,26 @@ export function buildLetterheadHeaderTable(tpl) {
 // The 480px side-padding rule, at its 8-space indentation inside <mj-style>.
 export const LETTERHEAD_PAD_RULE = '.lh-pad > table > tbody > tr > td { padding-left: 20px !important; padding-right: 20px !important; }';
 
-// Pure. The header row and the 2px ink / 1px accent dividers. Indentation
-// contract: first line unindented, later lines at their absolute indentation
-// (the caller interpolates it after 6 spaces, as with buildMjmlHeadPreamble).
+// Pure. The header row and the 2px ink / 1px accent dividers (with
+// letterhead.headerBand: the header row on the band color and one 4px accent
+// bar instead). Indentation contract: first line unindented, later lines at
+// their absolute indentation (the caller interpolates it after 6 spaces, as
+// with buildMjmlHeadPreamble).
 export function buildLetterheadTopSections(tpl, sidePad) {
   const c = tpl.letterhead.colors;
+  const band = tpl.letterhead.headerBand;
+  if (band) {
+    return `<mj-section padding="24px ${sidePad} 24px ${sidePad}" background-color="${band.background}" css-class="lh-pad">
+        <mj-column>
+          ${buildLetterheadHeaderTable(tpl)}
+        </mj-column>
+      </mj-section>
+      <mj-section padding="0">
+        <mj-column>
+          <mj-divider padding="0" border-width="4px" border-color="${c.accent}" />
+        </mj-column>
+      </mj-section>`;
+  }
   return `<mj-section padding="28px ${sidePad} 0 ${sidePad}" css-class="lh-pad">
         <mj-column>
           ${buildLetterheadHeaderTable(tpl)}
