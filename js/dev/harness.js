@@ -4507,12 +4507,50 @@ export function renderTestHarness() {
         const rm = els.testDataOtherRows.querySelector('[data-td-remove="Zz.Keep"]');
         if (!rm || !rm.disabled) return false;
         rm.disabled = false; rm.click(); rm.disabled = true;
-        const r = addTestDataField('Zz.New', 'v');
-        return r.ok === false
-          && els.testData.value === bad
-          && localStorage.getItem(TD_STORE_KEY) === bad;
+        try {
+          const r = addTestDataField('Zz.New', 'v');
+          return r.ok === false
+            && els.testData.value === bad
+            && localStorage.getItem(TD_STORE_KEY) === bad;
+        } finally { els.testDataAddHint.hidden = true; els.testDataAddHint.textContent = ''; }
       }),
       description: 'With an Other key present and invalid Raw JSON typed: the .td-remove button is disabled, a forced click and addTestDataField("Zz.New","v") change nothing, and #testData and storage still hold the typed text.',
+    },
+    {
+      label: 'A template switch moves a saved key between the Fields list and the Other group without changing the data',
+      check: () => withTestDataRestore(() => {
+        const savedTpl = els.template.value;
+        const savedOpen = els.testDataOther.open;
+        try {
+          render();
+          const key = getTestDataFieldPaths()[0];
+          if (!key) return false;
+          const parts = key.split('.');
+          const data = {};
+          parts.reduce((o, p, i) => (o[p] = i === parts.length - 1 ? 'v' : {}), data);
+          els.testData.value = JSON.stringify(data); parseTestData();
+          render();
+          const text = els.testData.value;
+          const inFields = !!tdInput(key) && !els.testDataOtherRows.querySelector('[data-td-key="' + key + '"]');
+          let other = null;
+          for (const o of templateSelect.options) {
+            els.template.value = o.value;
+            render();
+            if (!getTestDataFieldPaths().includes(key)) { other = o.value; break; }
+          }
+          if (!inFields || !other) return false;
+          const moved = !tdInput(key) && !!els.testDataOtherRows.querySelector('[data-td-key="' + key + '"]')
+            && els.testData.value === text;
+          els.template.value = savedTpl;
+          render();
+          return moved && !!tdInput(key) && !els.testDataOtherRows.querySelector('[data-td-key="' + key + '"]')
+            && els.testData.value === text;
+        } finally {
+          els.template.value = savedTpl;
+          els.testDataOther.open = savedOpen;
+        }
+      }),
+      description: 'Seeds a key from the current template, switches the select (no change event) to a template that lacks it: the key leaves the Fields rows for Other, #testData is unchanged; switching back restores it. Template, open state and render restored in finally.',
     },
   ]);
 
