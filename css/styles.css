@@ -277,6 +277,14 @@
   .td-note { color: #6b7280; font-size: 12px; }
   .td-raw-link { background: none; border: 0; padding: 0; color: #2563eb; text-decoration: underline; cursor: pointer; font: inherit; font-size: 12px; justify-self: start; }
   .td-raw-link[hidden] { display: none; }
+  .td-other { margin-top: 10px; }
+  .td-other[hidden] { display: none; }
+  .td-other summary { cursor: pointer; font-size: 12px; }
+  .td-removable { grid-template-columns: minmax(0,1fr) minmax(0,1.3fr) auto; }
+  .td-remove { background: none; border: 0; padding: 0 6px; color: #6b7280; cursor: pointer; font-size: 16px; line-height: 1; }
+  .td-remove:hover { color: #b91c1c; }
+  .td-add { display: flex; gap: 6px; margin-top: 10px; }
+  .td-add input { flex: 1; min-width: 0; }
   .seg.seg-referral { background: #f7f8fb; border-color: #e0e3ea; }
   .seg.seg-turndown { background: #f7f8fb; border-color: #e0e3ea; }
   .seg-referral textarea { min-height: 64px; }

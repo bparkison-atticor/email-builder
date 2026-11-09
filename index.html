@@ -296,6 +296,17 @@
       <div class="seg-control td-view" role="group" aria-label="Test data view"><button type="button" class="active" data-td-view="fields" aria-pressed="true">Fields</button><button type="button" data-td-view="raw" aria-pressed="false">Raw JSON</button></div>
       <div class="field" id="testDataFields">
         <div class="td-rows" id="testDataRows"></div>
+        <details class="td-other" id="testDataOther" hidden>
+          <summary>Other saved values</summary>
+          <div class="hint">Saved values this email doesn't use. They're kept for other templates.</div>
+          <div class="td-rows" id="testDataOtherRows"></div>
+        </details>
+        <div class="td-add" id="testDataAdd">
+          <input type="text" id="testDataAddKey" placeholder="Field, e.g. Client.FirstName" aria-label="New field name" spellcheck="false">
+          <input type="text" id="testDataAddValue" placeholder="Value" aria-label="New field value">
+          <button type="button" class="btn-secondary" id="testDataAddBtn">Add field</button>
+        </div>
+        <div class="hint" id="testDataAddHint" hidden></div>
         <div class="hint" id="testDataFieldsHint" hidden></div>
         <div class="hint">Values are saved as text. For numbers, true/false or lists, use Raw JSON.</div>
       </div>
