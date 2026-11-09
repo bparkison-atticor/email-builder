@@ -1,7 +1,7 @@
 ---
 sprint: SPRINT-021
-pending_count: 6
-last_updated: "2026-11-09T22:42:00.473Z"
+pending_count: 8
+last_updated: "2026-11-09T22:55:41.494Z"
 ---
 # Findings Queue
 
@@ -85,4 +85,34 @@ SPRINT-021 started with missing infra: playwright; tests deferred.
 - **location:** js/listbox-picker.js:63 (filter row aria-label); js/listbox-picker.js:157-158,172-177,208-210,235-237 (applyActive call sequence)
 - **description:** Two small issues in the reusable factory. (1) The filter group's accessible name is hard-coded to `'Language'`, which ties a generic factory to its one current consumer. Any second picker with filters would announce the wrong group name. (2) `renderList()` ends with `applyActive()` using the stale or clamped previous index, and each caller (`open`, the `input` handler, the filter click handler) then sets `active` and calls `applyActive()` again. So every re-render toggles classes and calls `scrollIntoView` twice, the first time on a row that is about to lose the active state.
 - **suggested_action:** (1) Add an optional `filtersLabel` option (default `'Filter'`), and pass `'Language'` from the TASK-091 template picker. (2) Give `renderList(nextActive)` a parameter: it sets `active = nextActive` (clamped) before its single `applyActive()`, and the callers pass `initialActiveIndex(options)`-style or `0`/`-1` values instead of reassigning afterwards. For `open()`, compute the initial index inside `renderList` via a flag, or keep the second call only there.
+- **resolved_by:** 
+
+## FIND-SPRINT-021-9
+- **source:** TASK-091 (verifier)
+- **type:** cleanup
+- **severity:** low
+- **status:** resolved
+- **location:** ARCHITECTURE.md:55-57,63 (Data Model)
+- **description:** Plan step 8 asked for the Data Model first bullet's "template select" to become "the hidden `#template` select (driven by the pickers; the template itself is not persisted)". The executor added a new first bullet with that content instead, so the old "DOM form values" bullet (line 57) still lists "template select" as a not-persisted DOM value, and the template is now described twice. Separately, the `localStorage` bullet (line 63) now opens with the new `emailBuilder.lastTenant` key but still contains the older test-data clause "...are not persisted, and no key was added", which reads as if it contradicts the key just listed. Neither is wrong, but both make the prose harder to follow.
+- **suggested_action:** Drop "template select," from the DOM form values bullet (the new first bullet covers it), and reword the test-data clause in the `localStorage` bullet to "the Fields / Raw JSON view ... are not persisted (that feature added no key)", or split `emailBuilder.lastTenant` into its own sub-sentence.
+- **resolved_by:** 952295e
+
+## FIND-SPRINT-021-10
+- **source:** TASK-091 (verifier)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** js/dev/harness.js:1710 (PRODUCTION_SOURCE_FLOOR = 14)
+- **description:** TASK-091 makes `js/template-groups.js` and `js/listbox-picker.js` statically imported from `js/editor.js`, so the anchor-drift guard's static-import crawl finds two more production files. The harness says to "Raise PRODUCTION_SOURCE_FLOOR when a task adds a statically imported file", but harness.js was read-only for TASK-091, so the floor stays at 14 and will not catch a crawl regression that drops these two files. The harness grew from 601 to 607 rows only because of the six new unique doc grep needles (`function createListboxPicker`, `createListboxPicker(`, `function tenantTemplateGroups`, `id="tenantField"`, `function syncPickersFromTemplate`, `function selectTenant`). There is no new behaviour row yet.
+- **suggested_action:** In TASK-092 (which owns harness rows for the pickers), raise PRODUCTION_SOURCE_FLOOR by 2, and consider raising the ANCHOR_FLOORS for ARCHITECTURE.md and CODE-PATTERNS.md to their new counts.
+- **resolved_by:** 
+
+## FIND-SPRINT-021-11
+- **source:** TASK-091 (code-reviewer)
+- **type:** cleanup
+- **severity:** low
+- **status:** open
+- **location:** js/editor.js:1480-1505 (setSelectedTenant, selectTenant, syncPickersFromTemplate, restoreStoredTenant)
+- **description:** The picker wiring re-implements two helpers that js/template-groups.js already exports and tests. `syncPickersFromTemplate()` reads `templates[els.template.value]` and then `tpl && tpl.tenant`, which is exactly `tenantOfTemplate(templates, key)`. That export (prototype-key safe, covered in template-groups.test.mjs) now has no production caller. `setSelectedTenant()` and `selectTenant()` each repeat the membership test `tenantList.some(t => t.id === id)`, which is the body of `resolveStoredTenant(id, tenantList)`. Separately, `restoreStoredTenant()` has an if/else whose `else refreshPickers()` branch is what `setSelectedTenant(null)` already does.
+- **suggested_action:** Import `tenantOfTemplate` and write `setSelectedTenant(tenantOfTemplate(templates, els.template.value) ?? selectedTenant)` in syncPickersFromTemplate. Replace both `tenantList.some(...)` checks with `resolveStoredTenant(id, tenantList)` (or a local `isKnownTenant` built on it). In restoreStoredTenant, use `if (id) els.template.value = firstTemplateKey(...); setSelectedTenant(id); return id;`. TASK-092 harness rows cover any behavior change.
 - **resolved_by:** 
