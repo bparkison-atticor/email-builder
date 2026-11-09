@@ -23,7 +23,7 @@ The server binds to `127.0.0.1` (localhost only) so nothing on your Wi-Fi can re
 
 ## Workflow
 
-1. Pick template — the dropdown lists every brand that ships; see [Templates](#templates) below for what each entry holds
+1. Pick the tenant, then the template — the Tenant picker lists every firm that ships and the Template picker lists that tenant's templates grouped by type, with search and an All / ENG / ESP filter. The last tenant you chose is remembered; the first visit opens with no tenant chosen. See [Templates](#templates) below for what each entry holds
 2. Write the preheader — the preview text that shows up next to the subject in the inbox (under 90 chars recommended)
 3. Paste body copy above CTA — rich text editor supports **bold**, *italics*, bullet/numbered lists, and hyperlinks
 4. Referral templates: switch the Callout and Steps toggles on or off. Letterhead templates (Sweeney Merrigan ENG and ESP, Lerner & Rowe v2, Keches ESP v2): type the optional **Headline** under the letterhead and edit the **Sign-off** line (filled in with the template's default, e.g. "Sincerely,", when you pick the template; clear it to drop the line)
@@ -161,7 +161,7 @@ The switch and the selected client **reset on reload**, unlike the Test data tog
 
 ### Partner newsletter mode (Sweet James)
 
-Use **Mode > Partner newsletter** (above the Template picker) to prepare a finished partner newsletter instead of building one from a template. The template form is hidden; only the Mode switch, the partner card and the Test data card remain.
+Use **Mode > Partner newsletter** (above the Tenant and Template pickers) to prepare a finished partner newsletter instead of building one from a template. The template form is hidden; only the Mode switch, the partner card and the Test data card remain.
 
 - **Load the file.** Upload the exported `.html` file, or paste the whole file into the text box. The status line names the file and says when an outer wrapper was removed.
 - **Wrapper removal.** Some exports wrap the real newsletter in an outer "Untitled Document" page. The app cuts the real newsletter out exactly as it was written.
@@ -178,9 +178,9 @@ Use **Mode > Partner newsletter** (above the Template picker) to prepare a finis
 
 ## Templates
 
-Brands are configured in the `templates` map in `js/templates.js` — grep `const templates`. The map's keys are the authoritative brand list; each entry's `name` is the label shown in the template dropdown. Open `js/templates.js` and find the `TEMPLATE CONFIGS` block (grep `TEMPLATE CONFIGS`) to edit them. Each brand has:
+Brands are configured in the `templates` map in `js/templates.js` — grep `const templates`. The map's keys are the authoritative brand list; each entry's `name` is the full label, kept as the option text of the hidden template select; the Template picker shows it without the tenant prefix and language, grouped by `type`. Open `js/templates.js` and find the `TEMPLATE CONFIGS` block (grep `TEMPLATE CONFIGS`) to edit them. Each brand has:
 
-- `name` — the label shown in the template dropdown.
+- `name` — the full label (kept as the hidden select's option text); the Template picker shows it without the tenant prefix and language.
 - `tenant` — the firm the template belongs to: a key of the `tenants` map (grep `export const tenants`). `ndcWkReferral` is filed under `WK` because ND is a WK subsidiary.
 - `lang` — `"ENG"` or `"ESP"`.
 - `type` — one of `Promotional`, `Turn Down`, `Referral`, `Newsletter` or `Transactional`; the Template picker groups by it.

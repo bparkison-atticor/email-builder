@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-11-09 — Changed: Tenant and Template pickers replace the Template dropdown
+
+### Changed
+- The Template dropdown is replaced by two pickers: a Tenant picker (monogram, name, template count, Spanish line) and a Template picker that lists only that tenant's templates grouped by type, with an ENG / ESP pill on each row.
+- Both pickers have search; the Template picker also has an All / ENG / ESP filter. Search and the filter reset every time a picker opens, and an empty search shows "No tenants match" or "No templates match".
+- Keyboard: Up / Down move, Enter picks, Esc closes and returns focus to the picker button.
+- Switching tenant selects its first template (ENG Promotional). Picking a template keeps the copy you have typed.
+- New `localStorage` key `emailBuilder.lastTenant` remembers the tenant only. With no key, an unknown key or blocked storage, no tenant is chosen: the Tenant picker prompts "Choose a tenant", the Template picker is disabled, and the template underneath is unchanged.
+- Partner newsletter mode hides both pickers, as it hid the dropdown.
+- `#template` is now a hidden select that the pickers drive; loading a newsletter draft re-syncs both pickers to the draft's template without changing the remembered tenant.
+- Copied HTML and the preview are unchanged. The golden `form.html` and `form-values.json` snapshots were recaptured for the `--default` variant; no compiled or preview snapshot moved.
+
 ## 2026-11-09 — Added: tenant, language and type on every template
 
 ### Added
