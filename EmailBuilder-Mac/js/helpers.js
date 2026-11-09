@@ -172,7 +172,8 @@ export function stripQuillEmptyParagraphs(html) {
 }
 
 // Pure: does this Quill innerHTML carry any real content? Quill's "empty"
-// states are '', '<p><br></p>', and '<p></p>'.
+// states are enumerated in stripQuillEmptyParagraphs; this function
+// additionally treats a cleaned result of exactly '<p></p>' as empty.
 export function hasRichHtml(html) {
   if (!html) return false;
   const cleaned = stripQuillEmptyParagraphs(html);
@@ -234,7 +235,7 @@ export function richTextToMjText(html, tpl, opts = {}) {
   });
 
   // Typed bullet paragraphs: convert <p> elements whose visible text begins with
-  // •, -, –, or * (followed by whitespace) into real <ul><li> elements so they
+  // a bullet glyph in BULLET_PREFIX (followed by whitespace) into real <ul><li> elements so they
   // route through the existing ul/ol and li styling passes below.
   // Placed AFTER the Quill list conversion (toolbar lists are already <ul>/<ol>,
   // not <p>) and BEFORE autoLinkPhones so phone numbers inside bullets are linked.
@@ -251,11 +252,10 @@ export function richTextToMjText(html, tpl, opts = {}) {
     // (em dash) is deliberately NOT in the class — "em dash + space" is
     // ordinary prose (an aside, a dialogue dash, an attribution), and
     // including it would silently turn such sentences into one-item lists.
-    // \s+ itself excludes nothing; its job is only to require a separator
+    // \s+ excludes no glyph from the class; it only requires a separator
     // after the glyph, so "*bold*" or "-5 degrees" is not mistaken for a
-    // bullet — it is required for a match, so on its own it cannot be the
-    // reason U+2014 fails to match ("— when, where..." would match this
-    // regex just fine if U+2014 were added to the class).
+    // bullet. It is not why U+2014 fails to match ("— when, where..." would
+    // match this regex just fine if U+2014 were added to the class).
     const BULLET_PREFIX = /^[*\-\u2022\u25E6\u25AA\u25AB\u2023\u2043\u2219\u00B7\u25CF\u25CB\u25A0\u25A1\u2013\uF0B7\uF0A7\uF076]\s+/;
     const children = Array.from(div.children);
     const runs = [];
@@ -313,7 +313,9 @@ export function richTextToMjText(html, tpl, opts = {}) {
   });
   div.querySelectorAll('a[data-link-type="phone"]').forEach(a => {
     a.setAttribute('style', `color:${phoneLinkColor};text-decoration:underline;`);
-    // Strip the marker before emit; SendGrid doesn't care, but it keeps output clean.
+    // Strip the marker before emit. Manual links only: auto-linked phones keep
+    // data-autolinked="phone" in the output (inert in email clients, and pinned
+    // by the "Byte-parity: plaintext phone auto-link" fixture).
     a.removeAttribute('data-link-type');
     // Quill's Link blot stamps target="_blank" rel="noopener noreferrer" on
     // every anchor it creates, including tel: links from the link dialog.

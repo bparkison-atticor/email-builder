@@ -6,7 +6,7 @@ Local MJML wrapper for assembling SendGrid-ready HTML emails from approved copy.
 
 **Simplest:** double-click `Email Builder.bat`. It starts a local server (Python if available, falls back to `npx serve`) and opens your default browser automatically. Leave the terminal window open while you're using it; close the window to stop the server.
 
-**On a Mac:** zip the `EmailBuilder-Mac/` folder, move it over, and unzip. It contains a copy of the app (`index.html`, `css/`, `js/` and the favicons), a double-clickable `Email Builder.command` launcher, and a `README.txt` with the one-time first-run steps.
+**On a Mac:** run `python scripts/package-mac.py` on the project machine. It refreshes the `EmailBuilder-Mac/` folder from the current app and writes `dist/EmailBuilder-Mac.zip`. Send that zip to the Mac and unzip it there. It contains a copy of the app (`index.html`, `css/`, `js/` and the favicons), a double-clickable `Email Builder.command` launcher (already executable), and a `README.txt` with the one-time first-run steps (getting past Gatekeeper, and the Command Line Tools install that provides Python).
 
 **Manual alternative:** open a terminal in this folder and run one of:
 
@@ -274,7 +274,7 @@ The other six turn-down entries use the same layout, panel and wording (from `tu
 ## Files
 
 - `Email Builder.bat` — double-click launcher (Windows)
-- `EmailBuilder-Mac/` — zip-and-go Mac bundle, a folder copy of the app (`index.html`, `css/`, `js/` and the favicons) plus the `Email Builder.command` launcher and the first-run `README.txt`
+- `EmailBuilder-Mac/` — zip-and-go Mac bundle, a folder copy of the app (`index.html`, `css/`, `js/` and the favicons) plus the `Email Builder.command` launcher and the first-run `README.txt`; refresh and zip it with `python scripts/package-mac.py` (writes `dist/EmailBuilder-Mac.zip`, git-ignored)
 - `index.html` — the page markup and a single module script tag that loads `js/editor.js`, where the app itself lives.
 - `css/styles.css` — the app's styles.
 - `js/` — the app as native ES modules, with no build step (`js/templates.js` holds the brand configs). ARCHITECTURE.md is the module map.

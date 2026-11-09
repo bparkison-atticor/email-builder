@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-11-03 — Added: Mac packaging script
+
+### Added
+- `scripts/package-mac.py` (stdlib Python, runs on Windows or macOS): mirrors `index.html`, `css/`, `js/` and the three favicons into `EmailBuilder-Mac/` (deleting `css/`/`js/` files no longer in the source), fails if `Email Builder.command` has CRLF endings, and writes `dist/EmailBuilder-Mac.zip` with Unix mode bits: 0755 for the launcher, 0644 for everything else. macOS Archive Utility keeps the executable bit, so the `chmod +x` first-run step is no longer needed. `dist/` is git-ignored.
+- First run of the script refreshed seven stale bundle files: `js/editor.js`, `js/helpers.js`, `js/partner.js`, `js/preview.js`, `js/templates.js`, `js/dev/harness.js` and `favicon.svg` (line endings only).
+
+### Changed
+- `EmailBuilder-Mac/Email Builder.command` picks Python with `python3 -c 'import http.server'` instead of `command -v python3`. Without the Xcode Command Line Tools, `/usr/bin/python3` is a stub that exists but only offers to install them, so the old check passed and the server never started. Now the stub's install prompt appears and the launcher falls back to `npx serve` if Node is installed. Its git mode is now 100755.
+- `EmailBuilder-Mac/README.txt`: first-run steps cover the macOS 15 Gatekeeper flow (System Settings > Privacy & Security > Open Anyway; right-click > Open still works on macOS 14 and older) and the Command Line Tools prompt. `chmod +x` is now a fallback, and "Keeping it current" points at the script.
+- Docs: README (Mac setup and Files list), ARCHITECTURE.md (bundle bullet), CLAUDE.md (Layout).
+
 ## 2026-11-02 — Changed: multi-file app layout and Mac bundle folder copy
 
 ### Changed
