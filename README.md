@@ -32,7 +32,7 @@ The server binds to `127.0.0.1` (localhost only) so nothing on your Wi-Fi can re
 7. Enter destination (phone number in any format, or variable name without braces)
 8. Optional: add CTA microcopy — a short supporting sentence rendered as small, muted text directly under the button
 9. Optional: body copy below CTA (also rich text)
-10. Optional: edit the **Test data** JSON to substitute `{{tokens}}` in the live preview (does not affect copied HTML)
+10. Optional: fill in the **Test data** fields to substitute `{{tokens}}` in the live preview (does not affect copied HTML)
 11. Toggle viewport between **Desktop** and **Mobile** in the preview header to spot-check responsive layout
 12. Toggle **Dark mode** and pick a client (Gmail, Outlook, or Apple Mail) in the preview header to preview how each renders the email in dark mode
 13. Hit **Copy HTML** (or open **View HTML** to inspect / copy from the raw HTML modal)
@@ -90,14 +90,19 @@ An optional sentence or two rendered under the CTA button — a reassurance line
 
 ### Test data panel
 
-The yellow **Test data** card holds a JSON object used for preview-only Handlebars substitution. It mirrors SendGrid's "test data" panel — `{{Path.To.Value}}` and `{{{Path.To.Value}}}` tokens in the rendered HTML resolve against this object so you can see real names/links instead of raw tokens. Powered by Handlebars 4.7 with shims for SendGrid's documented helper set, so the preview matches what SendGrid will produce at send time.
+The yellow **Test data** card lists one field for every `{{token}}` in the current email; type a value and the preview updates. A **Raw JSON** button switches to the underlying JSON object, which stays in sync with the fields (the card always opens on Fields). It is used for preview-only Handlebars substitution. It mirrors SendGrid's "test data" panel — `{{Path.To.Value}}` and `{{{Path.To.Value}}}` tokens in the rendered HTML resolve against this object so you can see real names/links instead of raw tokens. Powered by Handlebars 4.7 with shims for SendGrid's documented helper set, so the preview matches what SendGrid will produce at send time.
 
 - The panel and its preview toggle are hidden for Moosend templates, whose preview skips substitution.
 - Substitution **only affects the live preview**. The HTML produced by **Copy HTML** and **View HTML** keeps the raw `{{tokens}}` intact.
+- **Other saved values** (collapsed, shown only when there are any) lists saved values the current email doesn't use, so switching templates never hides them. Edit them like any field, or press the **×** button to remove one.
+- **Add field** saves a new value under a name like `Client.FirstName`. Type the name and a value, then press Add field or Enter. A value is required, and a name that already has a value or holds a group or list is refused (use Raw JSON for those).
 - The **Test data** toggle in the preview header (next to the viewport toggle) flips substitution on/off without losing the JSON. Toggle state and the JSON itself persist across reloads via `localStorage`.
 - `{{{unsubscribe}}}` resolves to a harmless `#unsubscribe-preview` href when no value is provided, so the unsubscribe link is clickable in preview without needing to define it.
 - Tokens with no matching path render as a yellow `[Path.Name — not set]` chip in the preview, so missing data is unmistakable instead of silently blank.
-- Invalid JSON disables substitution and shows the parse error under the textarea; the field outline turns red.
+- Fields save text only. For numbers, true/false or lists, edit the Raw JSON; a field holding a group or list shows **Edit in Raw JSON** instead of an input.
+- Clearing a field removes it (shown as "not set", with the yellow chip in the preview). To store an empty string, use Raw JSON.
+- Editing a field rewrites the stored JSON with 2-space indentation.
+- Invalid JSON disables substitution, greys out the fields (fix it in Raw JSON) and shows the parse error under the card; the textarea outline turns red.
 
 #### Supported Handlebars helpers
 

@@ -8,6 +8,7 @@ import { isNewsletterLayout, templateDestination, DESTINATION_UI, moosendPreview
 import { isReferralLayout, referralModuleAvailability, referralSectionsShown, referralAssetUrls, buildReferralMjml } from './layouts/referral.js';
 import { isTurndownLayout, turndownVariantDefaults, buildTurndownMjml } from './layouts/turndown.js';
 import { humanizePartnerError, buildLinkReportHtml, partnerIssueDate } from './partner.js';
+import { scanTemplateDataPaths, getTestDataPath, setTestDataPath, removeTestDataPath, otherSavedKeys, isValidTestDataKey } from './testdata.js';
 import { TEST_DATA_STORAGE_KEY, SAMPLE_TEST_DATA, buildTestDataContext, safeAttrHtml, DARK_MODE_TRANSFORMS, DARK_MODE_CLIENT_NOTES } from './preview.js';
 
 // Populate template dropdown, alphabetically by label. Sorting here rather than
@@ -47,6 +48,16 @@ export const els = {
   warn: document.getElementById('warn'),
   testData: document.getElementById('testData'),
   testDataHint: document.getElementById('testDataHint'),
+  testDataFields: document.getElementById('testDataFields'),
+  testDataRawField: document.getElementById('testDataRawField'),
+  testDataRows: document.getElementById('testDataRows'),
+  testDataOther: document.getElementById('testDataOther'),
+  testDataOtherRows: document.getElementById('testDataOtherRows'),
+  testDataAddKey: document.getElementById('testDataAddKey'),
+  testDataAddValue: document.getElementById('testDataAddValue'),
+  testDataAddBtn: document.getElementById('testDataAddBtn'),
+  testDataAddHint: document.getElementById('testDataAddHint'),
+  testDataFieldsHint: document.getElementById('testDataFieldsHint'),
   ctaSeg: document.querySelector('.seg-cta'),
   bodyAboveTag: document.getElementById('bodyAboveTag'),
   bodyBelowTag: document.getElementById('bodyBelowTag'),
@@ -662,6 +673,214 @@ export function loadTestData() {
   parseTestData();
 }
 
+let testDataFieldPaths = [];
+let testDataScanError = '';
+export function getTestDataFieldPaths() { return testDataFieldPaths.slice(); }
+
+function syncTestDataFieldsHint() {
+  let text = '';
+  if (!state.testDataValid) text = 'Fix the JSON in Raw JSON to edit these fields.';
+  else if (testDataScanError) text = 'Field list not updated \u2014 ' + testDataScanError;
+  else if (!testDataFieldPaths.length) text = 'This email has no {{tokens}} to fill.';
+  els.testDataFieldsHint.textContent = text;
+  els.testDataFieldsHint.hidden = !text;
+}
+
+function buildTestDataRow(key, data, { removable = false } = {}) {
+  const makeKey = () => {
+    const k = document.createElement('span');
+    k.className = 'td-key';
+    k.textContent = key;
+    return k;
+  };
+  const makeNoteRow = note => {
+    const row = document.createElement('div');
+    row.className = 'td-row';
+    row.dataset.tdKey = key;
+    row.appendChild(makeKey());
+    const cell = document.createElement('span');
+    const n = document.createElement('span');
+    n.className = 'td-note';
+    n.textContent = note + ' ';
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'td-raw-link';
+    b.textContent = 'Edit in Raw JSON';
+    cell.appendChild(n);
+    cell.appendChild(b);
+    row.appendChild(cell);
+    return row;
+  };
+  const st = getTestDataPath(data, key);
+  if (st.status === 'object') return makeNoteRow('Holds a group or list.');
+  if (st.status === 'conflict') return makeNoteRow(st.at + " already holds a value, so this field can't be filled here.");
+  const row = document.createElement('label');
+  row.className = 'td-row' + (st.status === 'missing' ? ' td-missing' : '') + (removable ? ' td-removable' : '');
+  row.dataset.tdKey = key;
+  row.appendChild(makeKey());
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.className = 'td-input';
+  input.name = 'td:' + key;
+  input.dataset.tdKey = key;
+  input.spellcheck = false;
+  input.placeholder = 'not set';
+  input.value = st.status === 'value' ? st.value : '';
+  input.disabled = !state.testDataValid;
+  row.appendChild(input);
+  if (removable) {
+    const rm = document.createElement('button');
+    rm.type = 'button';
+    rm.className = 'td-remove';
+    rm.dataset.tdRemove = key;
+    rm.disabled = !state.testDataValid;
+    rm.setAttribute('aria-label', 'Remove ' + key);
+    rm.textContent = '×';
+    row.appendChild(rm);
+  }
+  return row;
+}
+
+export function renderTestDataRows(paths = testDataFieldPaths, data = state.testData) {
+  const active = document.activeElement;
+  let focusKey = null, focusList = null, selStart = 0, selEnd = 0;
+  if (active && active.classList && active.classList.contains('td-input')) {
+    for (const list of [els.testDataRows, els.testDataOtherRows]) {
+      if (list.contains(active)) { focusKey = active.dataset.tdKey; focusList = list; break; }
+    }
+    if (focusKey !== null) { selStart = active.selectionStart; selEnd = active.selectionEnd; }
+  }
+  els.testDataRows.textContent = '';
+  paths.forEach(key => els.testDataRows.appendChild(buildTestDataRow(key, data, { removable: false })));
+  const others = otherSavedKeys(data, paths);
+  els.testDataOtherRows.textContent = '';
+  others.forEach(key => els.testDataOtherRows.appendChild(buildTestDataRow(key, data, { removable: true })));
+  els.testDataOther.hidden = others.length === 0;
+  const addOff = !state.testDataValid;
+  els.testDataAddKey.disabled = addOff;
+  els.testDataAddValue.disabled = addOff;
+  els.testDataAddBtn.disabled = addOff;
+  if (focusKey !== null) {
+    const again = Array.from(focusList.querySelectorAll('.td-input')).find(i => i.dataset.tdKey === focusKey);
+    if (again && !again.disabled) {
+      again.focus();
+      try { again.setSelectionRange(selStart, selEnd); } catch (e) { /* ignore */ }
+    }
+  }
+  syncTestDataFieldsHint();
+}
+
+export function refreshTestDataFields(html) {
+  const scan = scanTemplateDataPaths(html, src => Handlebars.parse(src));
+  if (scan.ok) {
+    testDataScanError = '';
+    if (scan.paths.join('\n') !== testDataFieldPaths.join('\n')) {
+      testDataFieldPaths = scan.paths;
+      renderTestDataRows();
+    } else {
+      syncTestDataFieldsHint();
+    }
+  } else {
+    testDataScanError = humanizeTemplateError(scan.message, attributeTemplateError(scan.message));
+    syncTestDataFieldsHint();
+  }
+}
+
+export function commitTestData(data) {
+  state.testData = data;
+  state.testDataValid = true;
+  els.testData.value = JSON.stringify(data, null, 2);
+  els.testData.classList.remove('invalid');
+  setTestDataHint('JSON parsed \u00b7 preview substitution active.', 'success');
+  writeStoredValue(TEST_DATA_STORAGE_KEY, els.testData.value);
+  autoSizeTestData();
+  scheduleRender();
+}
+
+export function onTestDataRowInput(key, value) {
+  if (value === '') {
+    commitTestData(removeTestDataPath(state.testData, key));
+    return true;
+  }
+  const r = setTestDataPath(state.testData, key, value);
+  if (!r.ok) { renderTestDataRows(); return false; }
+  commitTestData(r.data);
+  return true;
+}
+
+els.testDataFields.addEventListener('input', ev => {
+  const input = ev.target;
+  if (!input.classList || !input.classList.contains('td-input')) return;
+  onTestDataRowInput(input.dataset.tdKey, input.value);
+  const row = input.closest('.td-row');
+  if (row) row.classList.toggle('td-missing', input.value === '');
+});
+els.testDataFields.addEventListener('click', ev => {
+  if (!ev.target.closest) return;
+  if (ev.target.closest('.td-raw-link')) { setTestDataView('raw'); return; }
+  const rm = ev.target.closest('[data-td-remove]');
+  if (rm) {
+    if (!state.testDataValid) return;
+    commitTestData(removeTestDataPath(state.testData, rm.dataset.tdRemove));
+    renderTestDataRows();
+  }
+});
+
+function testDataAddRefusal(key, reason, at) {
+  if (reason === 'invalid-key') return 'Use a field name like Client.FirstName \u2014 letters, numbers and dots, no empty parts.';
+  if (reason === 'value') return key + ' already has a value \u2014 change it in its field.';
+  if (reason === 'object') return key + ' holds a group or list \u2014 use Raw JSON.';
+  return at + " already holds a value, so " + key + " can't be added here \u2014 use Raw JSON.";
+}
+
+export function addTestDataField(rawKey, rawValue) {
+  const key = String(rawKey).trim();
+  const refuse = message => {
+    els.testDataAddHint.textContent = message;
+    els.testDataAddHint.hidden = false;
+    return { ok: false, message };
+  };
+  if (!state.testDataValid) return refuse('Fix the JSON in Raw JSON to add fields.');
+  if (!isValidTestDataKey(key)) return refuse(testDataAddRefusal(key, 'invalid-key'));
+  if (rawValue === '') return refuse('Type a value for the field.');
+  const st = getTestDataPath(state.testData, key);
+  if (st.status === 'value' || st.status === 'object') return refuse(testDataAddRefusal(key, st.status));
+  if (st.status === 'conflict') return refuse(testDataAddRefusal(key, 'conflict', st.at));
+  const r = setTestDataPath(state.testData, key, rawValue);
+  if (!r.ok) return refuse(testDataAddRefusal(key, r.reason, key.split('.')[0]));
+  commitTestData(r.data);
+  renderTestDataRows();
+  els.testDataAddKey.value = '';
+  els.testDataAddValue.value = '';
+  els.testDataAddHint.textContent = '';
+  els.testDataAddHint.hidden = true;
+  if (!testDataFieldPaths.includes(key)) els.testDataOther.open = true;
+  return { ok: true };
+}
+
+const runTestDataAdd = () => addTestDataField(els.testDataAddKey.value, els.testDataAddValue.value);
+els.testDataAddBtn.addEventListener('click', runTestDataAdd);
+[els.testDataAddKey, els.testDataAddValue].forEach(inp => {
+  inp.addEventListener('keydown', ev => {
+    if (ev.key === 'Enter') { ev.preventDefault(); runTestDataAdd(); }
+  });
+  inp.addEventListener('input', () => { els.testDataAddHint.hidden = true; });
+});
+
+export const testDataViewButtons = document.querySelectorAll('.seg-control button[data-td-view]');
+export function setTestDataView(view) {
+  els.testDataFields.hidden = view === 'raw';
+  els.testDataRawField.hidden = view !== 'raw';
+  testDataViewButtons.forEach(b => {
+    const on = b.dataset.tdView === view;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+  if (view === 'raw') autoSizeTestData();
+  else renderTestDataRows();
+}
+wireSegControl(testDataViewButtons, btn => setTestDataView(btn.dataset.tdView));
+
 export function parseTestData() {
   const raw = els.testData.value.trim();
   if (!raw) {
@@ -669,6 +888,7 @@ export function parseTestData() {
     state.testDataValid = true;
     els.testData.classList.remove('invalid');
     setTestDataHint('Empty — preview will show raw {{tokens}}.', null);
+    renderTestDataRows();
     return;
   }
   try {
@@ -685,9 +905,11 @@ export function parseTestData() {
     els.testData.classList.add('invalid');
     setTestDataHint(`Invalid JSON: ${e.message}`, 'error');
   }
+  renderTestDataRows();
 }
 
 export function autoSizeTestData() {
+  if (els.testDataRawField.hidden) return;
   els.testData.style.height = 'auto';
   els.testData.style.height = els.testData.scrollHeight + 'px';
 }
@@ -722,6 +944,7 @@ export function render() {
     // inert anchor; lastHtml keeps the raw tags either way.
     const moosend = templateDestination(tpl) === 'moosend';
     if (moosend) state.templateError = '';
+    if (!moosend) refreshTestDataFields(result.html);
     const previewBase = moosend ? moosendPreviewLinks(result.html) : applyTestData(result.html);
     els.preview.srcdoc = hooks.withPreviewLinkHandler(applyDarkMode(previewBase));
 
@@ -784,6 +1007,7 @@ export function renderPartnerNewsletter() {
       showWarn(result.error);
     } else {
       state.lastHtml = result.html;
+      refreshTestDataFields(result.html);
       els.preview.srcdoc = hooks.withPreviewLinkHandler(applyDarkMode(applyTestData(result.html)));
       const warnings = [];
       if (state.templateError) warnings.unshift(state.templateError);

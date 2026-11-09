@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-11-09 — Added: Other saved values and Add field in Test data
+
+### Added
+- A collapsed **Other saved values** group under the Test data fields lists every saved value the current email does not read, each as an editable field with a **Remove** button (×). Switching templates moves a key between the Fields list and this group; no data is lost. The group is hidden when there is nothing to show and always starts closed. Remove deletes the key (empty parent groups too) from the JSON, the Raw JSON view and storage.
+- An **Add field** control (field name, value, button; Enter in either box also adds) saves a new dotted key such as `Client.FirstName` as text, for values only SendGrid-side templates or later copy will read. A value is required (an empty string is a Raw JSON-only case). A key that already has a value, sits under a plain value, or holds a group or list is refused with a plain-English line and nothing changes.
+- No new `localStorage` key: the data is still `emailBuilder.testData`, and whether the group is open is session-only.
+- Copied HTML and the preview are unchanged. Golden `form.html` and `form-values.json` snapshots were recaptured; no compiled or preview snapshot moved.
+
+## 2026-11-09 — Changed: Test data is a list of fields
+
+### Changed
+- The Test data card now opens in a **Fields** view: one labelled input per `{{token}}` the email reads, in the order the email uses them (helper arguments such as `{{#if Client.Phone}}` count; `unsubscribe`, helper names and `#each` / `#with` locals do not). A **Raw JSON** button switches to the old textarea; the two views stay in sync both ways. The view is not remembered between loads and no new `localStorage` key is added.
+- Field values are saved as text. Numbers, true/false and lists still go in Raw JSON. Clearing a field removes its key (empty parent groups are removed too), so the preview shows the yellow "not set" chip again.
+- A field whose value is a group or list, or whose parent already holds a plain value, has no input and an **Edit in Raw JSON** button.
+- Editing a field rewrites the stored `emailBuilder.testData` JSON with 2-space indentation, so whitespace in hand-written JSON is normalized and a re-typed key can move position.
+- Invalid JSON disables every field and the card says to fix it in Raw JSON. If the email cannot be parsed the last field list stays, with a plain-English "Field list not updated" line.
+- Copied HTML and the preview are unchanged. Golden `form.html` and `form-values.json` snapshots were recaptured; no compiled or preview snapshot moved.
+
 ## 2026-11-09 — Added: Sweet James (SJ) promotional templates (ENG + ESP)
 
 ### Added
