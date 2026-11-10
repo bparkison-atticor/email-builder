@@ -1,9 +1,9 @@
 ---
-pending_count: 9
+pending_count: 10
 buckets:
   decisions: 1
   actions: 0
-  testing: 8
+  testing: 9
   deferred_visual: 0
 items: []
 ---
@@ -124,6 +124,16 @@ _No items._
     - Real-client rendering of the note panel (bgcolor + border-left on td) in Outlook and iPhone
   level: goal_backward
   severity: medium
+
+- task: TASK-091
+  type: action_required
+  bucket: testing
+  plan_ref: .soloflow/active/plans/template-pickers/TASK-091-plan.md
+  action: "Serve the app (Email Builder.bat, or python -m http.server 8080 --bind 127.0.0.1), open it in Edge and look at the new Tenant and Template pickers: the monogram square (size, colours), the two-line tenant trigger (name over \"N templates · Spanish line ...\"), the ENG/ESP pills (ESP accent-tinted), the tint on the selected row in both lists and the checkmark on the current tenant row. Confirm they look acceptable or note what the design pass should change. Behaviour (grouping, filters, empty rows, reset-on-open, storage) was verified headlessly; only the look is unchecked. TASK-092 adds harness rows for the behaviour."
+  blocked_checks:
+    - "AC8 visual: monogram/pill styling and selected-row tint strength in the served app"
+  level: requirements
+  severity: low
 
 ## Deferred Visual
 
