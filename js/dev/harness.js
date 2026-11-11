@@ -9,7 +9,7 @@ import { isLetterheadLayout, isLetterheadSMLayout, buildLetterheadMjml, buildLet
 import { isNewsletterLayout, templateDestination, DESTINATION_UI, moosendPreviewLinks, nlHref, NEWSLETTER_BLOCK_TYPES, buildNewsletterBlock, buildNewsletterMjml, newsletterWarnings, nlCreateBlock, nlMoveBlock, nlRemoveBlock, nlDuplicateBlock, NEWSLETTER_DRAFT_VERSION, serializeNewsletterDraft, parseNewsletterDraft, humanizeDraftError } from '../layouts/newsletter.js';
 import { isReferralLayout, referralAssetUrls, buildReferralHeaderTable, buildReferralMjml } from '../layouts/referral.js';
 import { isTurndownLayout, buildTurndownPanel, turndownVariantDefaults, buildTurndownMjml } from '../layouts/turndown.js';
-import { SWEET_JAMES_PARTNER, humanizePartnerError, unwrapPartnerHtml, partnerSentenceHtml, buildPartnerHeaderMjml, getPartnerHeaderHtml, injectPartnerHeader, findHtmlCommentRanges, findElementRange, findEnclosingElement, findPartnerHrefs, removeMailchimpArtifacts, PARTNER_DISCLAIMER_SLOT, buildPartnerFooterMjml, getPartnerFooterHtml, pnFindDisclaimer, classifyPartnerHref, rewritePartnerUtm, slugifyPartnerLabel, rewritePartnerLinks, buildLinkReportHtml, partnerIssueDate, lintPartnerSource, buildPartnerNewsletter } from '../partner.js';
+import { SWEET_JAMES_PARTNER, humanizePartnerError, unwrapPartnerHtml, partnerSentenceHtml, buildPartnerHeaderMjml, getPartnerHeaderHtml, injectPartnerHeader, findHtmlCommentRanges, findElementRange, findEnclosingElement, findPartnerHrefs, removeMailchimpArtifacts, PARTNER_DISCLAIMER_SLOT, buildPartnerFooterMjml, getPartnerFooterHtml, pnFindDisclaimer, classifyPartnerHref, rewritePartnerUtm, slugifyPartnerLabel, rewritePartnerLinks, buildLinkReportHtml, partnerIssueDate, lintPartnerSource, buildPartnerNewsletter, pnFindLayoutAnchors } from '../partner.js';
 import { TEST_DATA_STORAGE_KEY, SAMPLE_TEST_DATA, buildTestDataContext, safeAttrHtml, injectPreviewStyle, gmailDarkTransform, parseCssColor, relLuminance, contrastRatio, rgbToHsl, remapLightness, liftForContrast, OUTLOOK_DARK_SURFACE, remapInlineColors, outlookDarkTransform, detectAuthorDarkScheme, appleMailDarkTransform, DARK_MODE_TRANSFORMS, DARK_MODE_CLIENT_NOTES } from '../preview.js';
 import { TEST_DATA_HELPER_NAMES, TEST_DATA_SEEDED_KEYS, scanTemplateDataPaths, setTestDataPath } from '../testdata.js';
 
@@ -4895,7 +4895,7 @@ export function renderTestHarness() {
     {
       label: 'Partner: humanizePartnerError covers every code and falls back for unknown codes',
       check() {
-        return ['not-a-document', 'file-read-failed', 'file-not-html', 'header-anchor-missing', 'already-processed', 'header-compile-failed', 'internal', 'no-such-code']
+        return ['not-a-document', 'file-read-failed', 'file-not-html', 'header-anchor-missing', 'already-processed', 'header-compile-failed', 'footer-missing', 'footer-unsafe', 'disclaimer-missing', 'internal', 'no-such-code']
           .every(c => { const m = humanizePartnerError(c); return m.startsWith('Partner newsletter: ') && !/[<>]/.test(m); });
       },
       description: 'Every message is prefixed, plain English and free of angle brackets.',
@@ -5037,6 +5037,41 @@ export function renderTestHarness() {
         return out.error.startsWith('Partner newsletter:') && !/[<>]/.test(out.error);
       },
       description: 'No anchor means no guess: the error is humanized and Copy stays blocked.',
+    },
+    {
+      label: 'Partner header: a <center> inside an Outlook comment is not an anchor (header-anchor-missing)',
+      check() {
+        const input = '<!DOCTYPE html><html><head><title>T</title></head><body><div style="display:none">Pre</div><div>' + PN_C + '[if mso]><v:roundrect><center>Btn</center></v:roundrect><![endif]' + PN_E + '<p>Body</p></div></body></html>';
+        const out = injectPartnerHeader(input, PH_STUB);
+        return out.error === humanizePartnerError('header-anchor-missing') && out.html === input;
+      },
+      description: 'A center that exists only in an Outlook conditional comment is not the layout wrapper; the file is refused unchanged.',
+    },
+    {
+      label: 'Partner header: a commented-out <center> before the layout is skipped',
+      check() {
+        const cm = PN_C + ' <center>old</center> ' + PN_E;
+        const input = '<!DOCTYPE html><html><head></head><body><div style="display:none">Pre</div>' + cm + '<center><p>real</p></center></body></html>';
+        const out = injectPartnerHeader(input, PH_STUB);
+        return out.error === '' && out.html.includes(PH_STUB + '<center><p>real') && out.html.includes(cm);
+      },
+      description: 'The header goes before the first real center and the comment is left byte-identical.',
+    },
+    {
+      label: 'Partner scan: pnFindLayoutAnchors ignores <body>, <center> and </center> inside comments',
+      check() {
+        const s = PN_C + ' <body> ' + PN_E + '<html><body class="b">' + PN_C + ' <center>x</center> ' + PN_E + '<center>real</center>' + PN_C + ' </center> ' + PN_E + '<p>t</p></body></html>';
+        const a = pnFindLayoutAnchors(s, findHtmlCommentRanges(s));
+        const bo = '<body class="b">';
+        const okFull = a.bodyOpenEnd === s.indexOf(bo) + bo.length
+          && a.firstCenter === s.indexOf('<center>real')
+          && a.lastCenterCloseEnd === s.indexOf('real</center>') + 'real</center>'.length
+          && a.bodyClose === s.indexOf('</body>');
+        const n = '<html><body><p>x</p></body></html>';
+        const b = pnFindLayoutAnchors(n, findHtmlCommentRanges(n));
+        return okFull && b.firstCenter === -1 && b.lastCenterCloseEnd === -1;
+      },
+      description: 'The shared anchor helper applies one comment rule to the body and center tags, and reports -1 when a tag is absent.',
     },
     {
       label: 'Partner header: already-processed input is refused',
@@ -5242,6 +5277,44 @@ export function renderTestHarness() {
         return r.error === '' && r.html.split(p).length - 1 === 1 && tail.includes(p);
       },
       description: 'A hit nested inside another hit element is not duplicated in the KP footer.',
+    },
+    {
+      label: 'Partner footer: an &nbsp; disclaimer is carried alongside a short heading',
+      check() {
+        const h = '<p>ATTORNEY ADVERTISING</p>';
+        const p = '<p>Attorney&nbsp;Advertising. Prior results do not guarantee a similar outcome.</p>';
+        const r = buildPartnerNewsletter(PC_DOC('<p>Body</p>' + PC_FOOT('<p>Address</p>' + h + p)), PC_PARTS);
+        const tail = r.html.slice(r.html.lastIndexOf('</center>'));
+        return r.error === '' && tail.includes(h + p) && !r.html.includes('Address');
+      },
+      description: 'A disclaimer joined by a non-breaking space is matched, so a short heading cannot hide it.',
+    },
+    {
+      label: 'Partner footer: a disclaimer split by <br> is found',
+      check() {
+        const p = '<p>Attorney<br>advertising. Prior results do not guarantee a similar outcome.</p>';
+        const r = buildPartnerNewsletter(PC_DOC('<p>Body</p>' + PC_FOOT('<p>Address</p>' + p)), PC_PARTS);
+        return r.error === '' && r.html.split(p).length - 1 === 1;
+      },
+      description: 'A line break between the two words no longer makes the disclaimer invisible to the matcher.',
+    },
+    {
+      label: 'Partner footer: an inline disclaimer in a shared td is carried without the rest of the cell',
+      check() {
+        const span = '<span style="font-size: 8px">' + PC_DISC + '</span>';
+        const r = buildPartnerNewsletter(PC_DOC(PC_FOOT(span + '<br>Copyright 2026 Sweet James. 123 Main St.')), PC_PARTS);
+        const tail = r.html.slice(r.html.lastIndexOf('</center>'));
+        return r.error === '' && tail.split(span).length - 1 === 1 && !r.html.includes('Copyright');
+      },
+      description: 'The span is carried alone, not with the other text in its cell.',
+    },
+    {
+      label: 'Partner: parts with only footer keys still get the real KP header',
+      check() {
+        const r = buildPartnerNewsletter(PC_DOC('<p>Body</p>' + PC_FOOT('<p>' + PC_DISC + '</p>')), { footerHtml: PC_FOOTER_STUB, footerError: '' });
+        return r.error === '' && r.html.includes('class="kp-partner-header"') && !r.html.includes('undefined');
+      },
+      description: 'Missing header keys fall back to the memoized header instead of undefined.',
     },
     {
       label: "Partner footer: a '$&' inside the disclaimer survives the slot replacement",
