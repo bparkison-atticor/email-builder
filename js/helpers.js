@@ -1,12 +1,14 @@
 export const LINK_SCHEME_ALLOWLIST = ['http:', 'https:', 'mailto:', 'tel:', 'sms:'];
 
+const HB_BODY = String.raw`(?:[^{}'"\[]|'(?:\\'|[^'])*'|"(?:\\"|[^"])*"|\[(?:\\\]|[^\]])*\])*`;
+
 const HANDLEBARS_TOKEN_PATTERNS = [
   /\{\{\{\{\/?[^{}]*\}\}\}\}/g, // raw-block delimiters; their CONTENT is emitted verbatim, so it stays in the probe
   /\{\{~?!--[\s\S]*?--~?\}\}/g, // long comments, which may contain "}}"
   /\{\{~?![\s\S]*?\}\}/g,      // short comments (lexer rule), which may contain "}" or "{"
-  /\{\{\{[^{}]*\}\}\}/g,        // triple-stash
-  /\{\{[^{}]*\}\}/g,            // double-stash: variables, block open/close, else
-];
+  /\{\{~?\{HB_BODY\}~?\}\}/g,    // triple-stash (quoted strings and [..] segments are units, so a "}}" inside one does not end the token)
+  /\{\{HB_BODY\}\}/g,            // double-stash: variables, block open/close, else (same string/segment handling)
+].map(re => new RegExp(re.source.replaceAll('HB_BODY', HB_BODY), 'g'));
 
 // Resolves a scheme from `url` and allows it through only if it is in
 // LINK_SCHEME_ALLOWLIST, or the value is an in-page "#" anchor, or the
@@ -30,14 +32,20 @@ const HANDLEBARS_TOKEN_PATTERNS = [
 // come right after long comments because their body may hold braces that the
 // double-stash pattern cannot match.
 //
-// Fail closed: if the probe still contains "{{" after the strip, the tokens
-// could not be parsed (string literals or [..] segments holding braces, or an
-// unterminated token, which Handlebars rejects anyway), so the value returns
-// '#' instead of the raw value.
+// Double- and triple-stash bodies (HB_BODY) treat quoted strings and [..]
+// segments as units, because the Handlebars lexer does not end a token at a
+// "}}" inside one ('{{log '}}'}}' is one token).
+//
+// Fail closed: if the probe still contains ANY "{" or "}" after the strip, the
+// strip did not parse the value the way Handlebars will (an unterminated
+// token, a stray brace, or a grammar shape the patterns do not model), so the
+// value cannot be judged and returns '#' instead of the raw value.
 //
 // Tokens are stripped before whitespace is removed, because the Handlebars
 // lexer sees the original text ('{{! } }}' ends at its first "}}" only while
-// the space between the braces is still there).
+// the space between the braces is still there). Whitespace removal then covers
+// all JS whitespace (s) plus U+0000-U+0020, since a "~" in a token strips
+// Unicode spaces and U+FEFF that a narrower probe would leave in the scheme.
 //
 // The scheme is resolved from a control-character-stripped, lowercased
 // *probe* of the input — never from the raw value, which is what gets
@@ -50,8 +58,8 @@ export function sanitizeLinkUrl(url) {
   const probe = HANDLEBARS_TOKEN_PATTERNS.reduce(
     (p, re) => p.replace(re, ''),
     raw.toLowerCase()
-  ).replace(/[\u0000-\u0020]/g, '');
-  if (probe.includes('{{')) return '#';
+  ).replace(/[\s\u0000-\u0020]/g, '');
+  if (/[{}]/.test(probe)) return '#';
   if (probe.startsWith('#')) return raw;
   const scheme = (probe.match(/^[a-z][a-z0-9+.\-]*:/) || [''])[0];
   if (!scheme) return raw;

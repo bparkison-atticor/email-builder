@@ -47,8 +47,27 @@ test('sanitizeLinkUrl rejects token bodies containing braces and unparseable tok
     '{{[a}]}}javascript:alert(1)',
     '{{#equals a "}"}}{{/equals}}javascript:alert(1)',
     '{{x',
+    "{{#equals a '}}'}}{{/equals}}javascript:alert(1)",
+    "{{log '}}'}}javascript:alert(1)",
+    '{{[}}]}}javascript:alert(1)',
+    'java{{[}}]}}script:alert(1)',
+    "java{{x '}}' '{{'}}script:alert(1)",
+    'java\u2003{{~x}}script:alert(1)',
+    'java\u3000{{~!}}script:alert(1)',
+    '\ufeff{{~x}}javascript:alert(1)',
+    '{{x}}}javascript:alert(1)',
+    '{x}',
   ]) assert.equal(sanitizeLinkUrl(u), '#');
-  assert.equal(sanitizeLinkUrl('{{! } }}'), '{{! } }}');
+  for (const u of [
+    '{{url}}',
+    '{{{url}}}',
+    '{{{unsubscribe}}}',
+    '{{a}}/{{b}}',
+    'https://example.com/{{slug}}',
+    "{{insert url 'default=https://a.com'}}",
+    '{{#if a}}https://a.com{{else}}https://b.com{{/if}}',
+    '{{! } }}',
+  ]) assert.equal(sanitizeLinkUrl(u), u);
 });
 
 test('sanitizeLinkUrl treats null and undefined as empty', () => {
