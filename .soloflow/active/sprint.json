@@ -8,9 +8,11 @@
   },
   "tasks": {
     "TASK-076": {
-      "status": "pending",
+      "status": "stuck",
       "depends_on": [],
-      "idea": "SPRINT-010-proposal"
+      "idea": "SPRINT-010-proposal",
+      "started": "2026-11-11T14:32:54.783Z",
+      "verdict_at": "2026-11-11T15:09:52.439Z"
     },
     "TASK-077": {
       "status": "pending",
