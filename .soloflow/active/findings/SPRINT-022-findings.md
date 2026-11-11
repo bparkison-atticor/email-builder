@@ -1,7 +1,7 @@
 ---
 sprint: SPRINT-022
-pending_count: 8
-last_updated: 2026-11-11T20:00:00Z
+pending_count: 10
+last_updated: 2026-11-11T21:30:00Z
 ---
 
 # Findings Queue
@@ -85,4 +85,24 @@ SPRINT-022 started with missing infra: playwright; tests deferred.
 - **location:** js/partner.js:1004 (buildPartnerNewsletter parts merge)
 - **description:** When `parts` is missing any key, the merge calls `defaultPartnerParts()`. That function compiles both the header and the footer through MJML, even when only one of them is missing. It also runs before the empty-source early return. The old code compiled only the footer, and only after the header steps had passed. The results are cached in memory, so this costs time once and does not change output. Still, a caller that supplies its own header now triggers a header compile it never uses.
 - **suggested_action:** Fill missing keys lazily, per side (header keys from getPartnerHeaderHtml(), footer keys from getPartnerFooterHtml()), after the empty check.
+- **resolved_by:**
+
+## FIND-SPRINT-022-9
+- **source:** TASK-079 (verifier)
+- **type:** cleanup
+- **severity:** low
+- **status:** open
+- **location:** .soloflow/archive/findings/SPRINT-016-findings.md (FIND-SPRINT-016-9, -17, -31, -32, -35)
+- **description:** TASK-079 fixes the five defects its plan names (Load draft label, focus after Remove/Duplicate, select change remounting Quill editors, camelCase/`undefined` in draft errors). All five are still `status: open` in the archived SPRINT-016 findings file. That file is outside the executor's files_owned and outside the verifier's editable scope, so neither agent could flip them. The commits also carry no `Resolves:` trailer.
+- **suggested_action:** Orchestrator or compounder: set those five entries to `status: resolved`, `resolved_by: TASK-079 (c0cddfb)`. Consider letting the plan list cross-sprint FIND IDs in a field the orchestrator resolves on merge.
+- **resolved_by:**
+
+## FIND-SPRINT-022-10
+- **source:** TASK-079 (code-reviewer)
+- **type:** cleanup
+- **severity:** low
+- **status:** open
+- **location:** js/layouts/newsletter.js:592-597 (comment above `parseNewsletterDraft`)
+- **description:** The comment says "No rich field has showWhen (guarded by a harness row), so every one is mounted". Since TASK-079, `buildNewsletterBlockCard` mounts every field, including `showWhen`-hidden ones (it sets `field.hidden` instead of skipping), so the rich-field mount, and therefore sanitization, no longer depends on the absence of `showWhen`. The causal "so" is now misleading. CODE-PATTERNS.md was updated in the same task with the new reasoning, but this source comment was not.
+- **suggested_action:** Reword to: "Every field is mounted by renderNewsletterBlockForms (showWhen only sets `hidden`), so every rich prop is sanitized on load. A rich field still never carries showWhen (harness-guarded) so a rich editor is never hidden."
 - **resolved_by:**
