@@ -29,6 +29,16 @@ test('sanitizeLinkUrl keeps Handlebars tokens, anchors, and scheme-less values',
   assert.equal(sanitizeLinkUrl('/relative/path'), '/relative/path');
 });
 
+test('sanitizeLinkUrl checks the text around Handlebars tokens', () => {
+  for (const u of [
+    '{{x}}javascript:alert(1)',
+    'java{{!}}script:alert(1)',
+    '{{!-- }} --}}javascript:alert(1)',
+    '{{{{raw}}}}javascript:alert(1){{{{/raw}}}}',
+  ]) assert.equal(sanitizeLinkUrl(u), '#');
+  for (const u of ['{{a}}/{{b}}', 'https://example.com/{{slug}}']) assert.equal(sanitizeLinkUrl(u), u);
+});
+
 test('sanitizeLinkUrl treats null and undefined as empty', () => {
   assert.equal(sanitizeLinkUrl(null), '');
   assert.equal(sanitizeLinkUrl(undefined), '');

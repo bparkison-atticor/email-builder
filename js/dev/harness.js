@@ -170,7 +170,9 @@ const SAFE_ATTR_FIXTURES = [
 // a null input pinning the `String(url ?? '')` coercion at the top of
 // sanitize() — the one line no string-input fixture above exercises, and
 // the guard that keeps a nullish value (e.g. a Quill format-clear op) from
-// reaching `.replace()` unstringified.
+// reaching `.replace()` unstringified. The token rows pin the Handlebars
+// token strip, including the two shapes a naive `{{…}}`/`{{{…}}}` strip
+// misses (raw blocks, long comments containing `}}`).
 const LINK_SANITIZE_FIXTURES = [
   {
     label: 'deny: javascript: scheme',
@@ -218,6 +220,30 @@ const LINK_SANITIZE_FIXTURES = [
     description: 'vbscript: is not on LINK_SCHEME_ALLOWLIST and must be rejected',
   },
   {
+    label: 'deny: {{x}}javascript: — token prefix does not exempt the rest',
+    input: '{{x}}javascript:alert(1)',
+    expected: '#',
+    description: 'A leading Handlebars token must be stripped from the probe, so the javascript: scheme after it is still rejected',
+  },
+  {
+    label: 'deny: java{{!}}script: — comment token inside the scheme',
+    input: 'java{{!}}script:alert(1)',
+    expected: '#',
+    description: 'A comment token inside the scheme renders to nothing, so this is a live javascript: URL and must be rejected',
+  },
+  {
+    label: 'deny: {{!-- }} --}}javascript: — long comment containing }}',
+    input: '{{!-- }} --}}javascript:alert(1)',
+    expected: '#',
+    description: 'A long comment may contain }}; stripping it as a short token would leave the payload hidden behind --}}',
+  },
+  {
+    label: 'deny: {{{{raw}}}}javascript: raw-block content is checked',
+    input: '{{{{raw}}}}javascript:alert(1){{{{/raw}}}}',
+    expected: '#',
+    description: 'Raw-block delimiters are stripped but their content is emitted verbatim, so it stays in the probe and is rejected',
+  },
+  {
     label: 'allow: https:// URL',
     input: 'https://example.com/x',
     expected: 'https://example.com/x',
@@ -252,6 +278,18 @@ const LINK_SANITIZE_FIXTURES = [
     input: '{{{unsubscribe}}}',
     expected: '{{{unsubscribe}}}',
     description: 'Triple-brace Handlebars token — matches DEFAULT_UNSUBSCRIBE\'s unsubscribe href',
+  },
+  {
+    label: 'allow: {{a}}/{{b}} — only tokens and a path',
+    input: '{{a}}/{{b}}',
+    expected: '{{a}}/{{b}}',
+    description: 'Tokens around a scheme-less path leave no scheme, so the value passes through unchanged',
+  },
+  {
+    label: 'allow: https://example.com/{{slug}} — token after an allowlisted scheme',
+    input: 'https://example.com/{{slug}}',
+    expected: 'https://example.com/{{slug}}',
+    description: 'An allowlisted scheme followed by a token passes through verbatim',
   },
   {
     label: 'allow: #unsubscribe-preview in-page anchor',

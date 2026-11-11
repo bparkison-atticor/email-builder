@@ -1,8 +1,15 @@
 export const LINK_SCHEME_ALLOWLIST = ['http:', 'https:', 'mailto:', 'tel:', 'sms:'];
 
+const HANDLEBARS_TOKEN_PATTERNS = [
+  /\{\{\{\{\/?[^{}]*\}\}\}\}/g, // raw-block delimiters; their CONTENT is emitted verbatim, so it stays in the probe
+  /\{\{~?!--[\s\S]*?--~?\}\}/g, // long comments, which may contain "}}"
+  /\{\{\{[^{}]*\}\}\}/g,        // triple-stash
+  /\{\{[^{}]*\}\}/g,            // double-stash: variables, block open/close, else, short comments
+];
+
 // Resolves a scheme from `url` and allows it through only if it is in
-// LINK_SCHEME_ALLOWLIST, or the value is a Handlebars token ({{...}} /
-// {{{...}}}) or an in-page "#" anchor, or the value has no scheme at all
+// LINK_SCHEME_ALLOWLIST, or the value is an in-page "#" anchor, or the
+// value has no scheme at all
 // (a bare host like "www.example.com" or a relative path — not a
 // javascript: URL by construction, so there is nothing to gain by
 // rejecting it). Everything else returns '#' rather than delegating to
@@ -12,6 +19,14 @@ export const LINK_SCHEME_ALLOWLIST = ['http:', 'https:', 'mailto:', 'tel:', 'sms
 // in-page anchor, and it does not depend on a specific CDN build's
 // internals (the quill@2 CDN tag floats).
 //
+// Handlebars tokens are stripped from the probe before the scheme is
+// resolved, so a value made only of tokens passes and text around a token
+// is checked like any other href ('{{x}}javascript:...' is rejected). The
+// patterns run in a fixed order because raw-block delimiters must go before
+// triple-stash and long comments before double-stash, or the shorter
+// pattern eats the middle of the longer token and leaves junk in front of
+// the payload.
+//
 // The scheme is resolved from a control-character-stripped, lowercased
 // *probe* of the input — never from the raw value, which is what gets
 // returned. Browsers strip ASCII whitespace/control characters from
@@ -20,8 +35,10 @@ export const LINK_SCHEME_ALLOWLIST = ['http:', 'https:', 'mailto:', 'tel:', 'sms
 // startsWith('javascript:') check would miss.
 export function sanitizeLinkUrl(url) {
   const raw = String(url ?? '');
-  const probe = raw.replace(/[\u0000-\u0020]/g, '').toLowerCase();
-  if (probe.startsWith('{{')) return raw;
+  const probe = HANDLEBARS_TOKEN_PATTERNS.reduce(
+    (p, re) => p.replace(re, ''),
+    raw.replace(/[\u0000-\u0020]/g, '').toLowerCase()
+  );
   if (probe.startsWith('#')) return raw;
   const scheme = (probe.match(/^[a-z][a-z0-9+.\-]*:/) || [''])[0];
   if (!scheme) return raw;
