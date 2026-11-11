@@ -47,6 +47,13 @@
         "TASK-095"
       ],
       "idea": "IDEA-018"
+    },
+    "TASK-077": {
+      "status": "blocked",
+      "depends_on": [
+        "TASK-076"
+      ],
+      "idea": "SPRINT-010-proposal"
     }
   }
 }

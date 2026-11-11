@@ -2,7 +2,7 @@
   "version": 2,
   "sprint": {
     "id": "SPRINT-022",
-    "status": "active",
+    "status": "complete",
     "started": "2026-11-11T14:32:15.187Z",
     "execution_mode": "serial"
   },
@@ -13,13 +13,6 @@
       "idea": "SPRINT-010-proposal",
       "started": "2026-11-11T14:32:54.783Z",
       "verdict_at": "2026-11-11T15:09:52.439Z"
-    },
-    "TASK-077": {
-      "status": "pending",
-      "depends_on": [
-        "TASK-076"
-      ],
-      "idea": "SPRINT-010-proposal"
     },
     "TASK-078": {
       "status": "human_needed",
