@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-11-11 — Fixed: link sanitizer checks the text around Handlebars tokens
+
+### Fixed
+- TASK-076: `sanitizeLinkUrl` (`js/helpers.js`) returned any value starting with `{{` unchanged, so `{{x}}javascript:alert(1)` skipped the scheme allowlist (FIND-SPRINT-010-12). `java{{!}}script:alert(1)` also passed before this change, because the scheme match stopped at the brace.
+- Handlebars tokens, comments and raw-block delimiters are now stripped from the probe before the scheme is resolved (four ordered patterns, `HANDLEBARS_TOKEN_PATTERNS`). Raw-block content and long comments containing `}}` are handled.
+- Result change: a value whose scheme, once tokens are removed, is not on the allowlist now returns `#` (`{{x}}javascript:…`, `{{x}}data:…`, `java{{!}}script:…`, `{{!-- }} --}}javascript:…`, `{{{{raw}}}}javascript:…{{{{/raw}}}}`, `{{#if a}}javascript:x{{/if}}`).
+- Unchanged: values made only of tokens (`{{url}}`, `{{{unsubscribe}}}`, `{{a}}/{{b}}`), allowlisted schemes around tokens, `#` anchors, scheme-less values, and every href shape the app builds. `PassthroughLink.sanitize` and `nlHref` delegate and pick up the fix with no edits.
+- Tests: six new `LINK_SANITIZE_FIXTURES` rows in the Ctrl+Shift+T harness (four deny, two allow) and a new `node:test` case in `scripts/golden/helpers.test.mjs`. Golden snapshots are unaffected.
+
 ## 2026-11-10 — Added: Sweet James transactional templates (ENG + ESP)
 
 ### Added
