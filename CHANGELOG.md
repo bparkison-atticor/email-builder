@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-11-11 — Fixed: partner header anchor and disclaimer carry
+
+### Fixed
+- TASK-078: the partner header anchor ignored comments, so a `<center>` inside an Outlook conditional comment (for example a VML button) could receive the Keller Postman header with no error (FIND-SPRINT-014-25). The header and the footer splice now read their anchors from one comment-aware helper, `pnFindLayoutAnchors`; a file whose only `<center>` is inside a comment is refused with `header-anchor-missing` and left unchanged.
+- `SWEET_JAMES_PARTNER.disclaimerMatcher` now tolerates `&nbsp;`, `&#160;`, `&#xa0;`, `<br>` and runs of whitespace between "attorney" and "advertising", so a short heading can no longer hide a disclaimer written that way (FIND-SPRINT-014-11a). Differential over the fixture and every existing harness string: unchanged; only the new `&nbsp;`, `&#160;`, `&#xA0;`, `<br>`, `<br/>`, `<br />`, newline and double-space probes changed.
+- A disclaimer that is an inline element (a `span`) directly inside a footer cell holding other text is carried alone, not with the rest of the cell (FIND-SPRINT-014-10). Bare text directly in a cell still carries the whole cell.
+- A footer removal that would cut an Outlook comment now reports `footer-unsafe` instead of `footer-missing` (FIND-SPRINT-014-14).
+- `buildPartnerNewsletter` fills any missing `parts` key from the memoized header or footer, so footer-only parts get the real header (FIND-SPRINT-014-26).
+- Harness: seven new rows (three in the KP header section, four in the cleanup and footer section) and a widened `humanizePartnerError` coverage row. The Sweet James fixture output is unchanged (verified old against new on the same pipeline in Node; the Edge-based golden check was not run in this session).
+
 ## 2026-11-11 — Fixed: link sanitizer checks the text around Handlebars tokens
 
 ### Fixed
