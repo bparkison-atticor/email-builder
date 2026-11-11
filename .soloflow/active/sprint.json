@@ -1,16 +1,44 @@
 {
   "version": 2,
   "sprint": {
-    "id": "SPRINT-021",
-    "status": "complete",
-    "started": "2026-11-09T22:20:16.602Z",
+    "id": "SPRINT-022",
+    "status": "active",
+    "started": "2026-11-11T14:32:15.187Z",
     "execution_mode": "serial"
   },
-  "tasks": {},
+  "tasks": {
+    "TASK-076": {
+      "status": "pending",
+      "depends_on": [],
+      "idea": "SPRINT-010-proposal"
+    },
+    "TASK-077": {
+      "status": "pending",
+      "depends_on": [
+        "TASK-076"
+      ],
+      "idea": "SPRINT-010-proposal"
+    },
+    "TASK-078": {
+      "status": "pending",
+      "depends_on": [],
+      "idea": "SPRINT-011-019-proposal"
+    },
+    "TASK-079": {
+      "status": "pending",
+      "depends_on": [],
+      "idea": "SPRINT-011-019-proposal"
+    },
+    "TASK-080": {
+      "status": "pending",
+      "depends_on": [],
+      "idea": "SPRINT-011-019-proposal"
+    }
+  },
   "run": {
-    "branch": "soloflow/run-20261109-172016-SPRINT-021",
+    "branch": "soloflow/run-20261111-093215-SPRINT-022",
     "base_branch": "main",
-    "base_sha": "7a1a91aeb9ada82ecb08fdf8f82fa951b82bcc6c",
-    "created_at": "2026-11-09T22:20:16.602Z"
+    "base_sha": "5df697a5c9e771e8127da2aa83be28d11a6eb11b",
+    "created_at": "2026-11-11T14:32:15.187Z"
   }
 }
