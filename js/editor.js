@@ -2155,6 +2155,7 @@ copyFromModal.addEventListener('click', async () => {
 // Dev harness (Ctrl+Shift+T) is loaded lazily: import() fetches js/dev/harness.js on the
 // first press so marketers never download it. Never import it statically (the Section 16
 // guard treats the static-import closure of index.html as production source).
+// If the import fails, the catch renders a plain-English FAIL row instead of an empty panel.
 let harnessLoading = false;
 document.addEventListener('keydown', (e) => {
   if (e.ctrlKey && e.shiftKey && (e.key === 'T' || e.key === 't')) {
@@ -2173,6 +2174,26 @@ document.addEventListener('keydown', (e) => {
         // wherever it was (often the hidden CTA microcopy Quill editor, via the
         // MICROCOPY_DOM_GUARDS link-handler guard) and a stray keystroke types
         // into the compiled email behind the overlay.
+        document.getElementById('testHarnessClose').focus();
+      }).catch((err) => {
+        const body = document.getElementById('testHarnessBody');
+        body.textContent = '';
+        const row = document.createElement('div');
+        row.className = 'harness-row fail';
+        const label = document.createElement('div');
+        label.className = 'harness-row-label';
+        const text = document.createElement('span');
+        text.textContent = 'Load the test harness -> js/dev/harness.js did not load';
+        const badge = document.createElement('span');
+        badge.className = 'harness-badge';
+        badge.textContent = 'FAIL';
+        label.append(text, badge);
+        const field = document.createElement('div');
+        field.className = 'harness-field';
+        field.textContent = 'The test harness could not start. Reload the page and press Ctrl+Shift+T again. If it keeps failing, the app\'s own code did not finish loading; open the browser console for details. (' + String((err && err.message) || err) + ')';
+        row.append(label, field);
+        body.appendChild(row);
+        panel.classList.add('visible');
         document.getElementById('testHarnessClose').focus();
       }).finally(() => { harnessLoading = false; });
     }

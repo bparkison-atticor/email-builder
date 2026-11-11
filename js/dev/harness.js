@@ -410,16 +410,19 @@ export function renderTestHarness() {
   // actual-shaped fixtures). check() is called inside a try/catch so a
   // throwing predicate renders as FAIL rather than aborting the whole
   // harness. New predicate sections should call this; new input/expected/
-  // actual sections should call renderHarnessRows.
+  // actual sections should call renderHarnessRows. A failText starting with
+  // SKIPPED marks a by-design skip: the row keeps the .fail class but renders
+  // a SKIPPED badge and a neutral .skip style instead of a red FAIL.
   function renderPredicateFixtures(body, fixtures, failText = 'FAIL') {
     for (const fixture of fixtures) {
       const pass = (() => { try { return fixture.check(); } catch { return false; } })();
+      const skip = !pass && /^SKIPPED/.test(failText);
       const row = document.createElement('div');
-      row.className = 'harness-row ' + (pass ? 'pass' : 'fail');
+      row.className = 'harness-row ' + (pass ? 'pass' : 'fail') + (skip ? ' skip' : '');
       row.innerHTML =
         '<div class="harness-row-label">' +
           '<span>' + escapeHtml(fixture.label) + '</span>' +
-          '<span class="harness-badge">' + (pass ? 'PASS' : 'FAIL') + '</span>' +
+          '<span class="harness-badge">' + (pass ? 'PASS' : skip ? 'SKIPPED' : 'FAIL') + '</span>' +
         '</div>' +
         '<div class="harness-field"><strong>Check:</strong> <code>' + escapeHtml(fixture.description) + '</code></div>' +
         '<div class="harness-field"><strong>Result:</strong> <code>' + (pass ? 'PASS' : escapeHtml(failText)) + '</code></div>';
@@ -1667,7 +1670,7 @@ export function renderTestHarness() {
     const countIn = (hay, ndl) => hay.split(ndl).length - 1;
 
     // Production source = index.html plus every file
-    // statically reachable from it: <link rel="stylesheet" href>, <script
+    // statically reachable from it: <link rel="stylesheet" href> and <link rel="modulepreload" href>, <script
     // type="module" src>, and relative `import ... from` / `import '...'` /
     // `export ... from` specifiers, followed recursively (breadth-first, capped
     // at 100 files). Absolute (http/https/protocol-relative) specifiers are CDN
@@ -1687,7 +1690,7 @@ export function renderTestHarness() {
         if (/^(?:https?:|\/\/)/i.test(spec)) return;
         const u = new URL(spec, fromUrl);
         u.hash = ''; u.search = '';
-        if (!u.href.startsWith(pageDir)) return;
+        if (!u.href.startsWith(pageDir)) throw new Error(spec + ' -> resolves outside the app folder');
         const rel = u.href.slice(pageDir.length);
         if (queued.has(rel)) return;
         queued.add(rel);
@@ -1696,7 +1699,7 @@ export function renderTestHarness() {
       const scan = (text, fromUrl, isHtml) => {
         if (isHtml) {
           for (const m of text.matchAll(/<link\b[^>]*>/gi)) {
-            if (!/\brel\s*=\s*["']?stylesheet/i.test(m[0])) continue;
+            if (!/\brel\s*=\s*["']?(?:stylesheet|modulepreload)/i.test(m[0])) continue;
             const h = m[0].match(/\bhref\s*=\s*["']([^"']+)["']/i);
             if (h) enqueue(h[1], fromUrl);
           }
@@ -1729,15 +1732,16 @@ export function renderTestHarness() {
       productionFiles = await discoverProductionSources(src);
     } catch (err) {
       renderPredicateFixtures(anchorSection, [{
-        label: 'Discover production sources by static-import crawl',
+        label: 'Discover production sources by static-import crawl -> ' + String((err && err.message) || err),
         check() { return false; },
         description: 'The static-import crawl failed (' + String((err && err.message) || err) + '). Every file index.html imports or links must be fetchable over http:// from the page\'s own folder.',
       }], 'FAIL — fix the missing or unreadable production file');
       return;
     }
-    // Every discovered file is concatenated whole, in discovery order.
+    // Every discovered file is concatenated in discovery order; comments are stripped per file, so an
+    // unpaired opener in one module cannot swallow the next. outsideAll stays unstripped for the comment-count hint.
     const outsideAll = [...productionFiles.values()].join('\n');
-    const prodSrc = stripHtmlComments(outsideAll);
+    const prodSrc = [...productionFiles.values()].map(stripHtmlComments).join('\n');
 
     // The fetch stage above has its own catch; this one covers row-building.
     // Without it, a throw here dies as an unhandled rejection and the section
