@@ -40,7 +40,9 @@ sweeneyMerriganEs SM ESP Promotional
 sweeneyMerriganTurnDown SM ENG Turn Down
 sweeneyMerriganTurnDownEs SM ESP Turn Down
 sweetJames SJ ENG Promotional
-sweetJamesEs SJ ESP Promotional`.split('\n').map((l) => {
+sweetJamesEs SJ ESP Promotional
+sweetJamesTransactional SJ ENG Transactional
+sweetJamesTransactionalEs SJ ESP Transactional`.split('\n').map((l) => {
   const [key, tenant, lang, ...t] = l.split(' ');
   return { key, tenant, lang, type: t.join(' ') };
 });
@@ -56,8 +58,8 @@ test('constants', () => {
 
 test('metadata: valid and matches the mapping table', () => {
   assert.deepEqual(validateTemplateMeta(templates, tenants), []);
-  assert.equal(MAP.length, 34);
-  assert.equal(Object.keys(templates).length, 34);
+  assert.equal(MAP.length, 36);
+  assert.equal(Object.keys(templates).length, 36);
   for (const m of MAP) {
     const t = templates[m.key];
     assert.equal(t.tenant, m.tenant, m.key);

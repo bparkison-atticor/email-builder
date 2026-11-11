@@ -181,17 +181,40 @@ ${buildLetterheadSignature(tpl, content.signoff, c.ink)}
 </mjml>`;
 }
 
+// Pure. The letterheadSM in-card footer: the full-width rule, the optional badge
+// row, the optional proof line (in `text`) and link, the short accent dash and
+// the legal block. footer.proofLine and the link (linkLabel + linkUrl) are
+// optional: a transactional entry omits them (no promotional content), and
+// with neither and no badge row the dash sits right under the rule.
+// Indentation contract as buildLetterheadSignature: fully indented, no trailing
+// newline; the caller interpolates it at column 0.
+export function buildLetterheadSMFooter(tpl, text) {
+  const c = tpl.letterhead.colors;
+  const f = tpl.letterhead.footer;
+  const badgeRow = buildLetterheadBadgeRow(tpl);
+  const proof = f.proofLine
+    ? `          <mj-text padding="18px 0 0 0" font-size="15px" line-height="1.5" color="${text}">${escapeHtml(f.proofLine)}</mj-text>\n`
+    : '';
+  const link = f.linkLabel && f.linkUrl
+    ? `          <mj-text padding="8px 0 0 0" font-family="${DEFAULT_FONT}" font-size="12px" line-height="1.4"><a href="${escapeHtml(f.linkUrl)}" target="_blank" rel="noopener noreferrer" style="color:${c.ink};text-decoration:none;border-bottom:1px solid ${c.accent};padding-bottom:1px;">${escapeHtml(f.linkLabel)}</a></mj-text>\n`
+    : '';
+  const dashPad = badgeRow || proof || link ? '28px 0 12px 0' : '0 0 12px 0';
+  return `          <mj-divider padding="32px 0 20px 0" border-width="1px" border-color="${f.ruleColor}" />
+${badgeRow ? '          ' + badgeRow + '\n' : ''}${proof}${link}          <mj-divider padding="${dashPad}" width="28px" align="left" border-width="2px" border-color="${c.accent}" />
+          <mj-text padding="0 0 28px 0" font-family="${DEFAULT_FONT}" font-size="11px" line-height="1.6" color="${c.muted}">
+            ${f.legalHtml}
+          </mj-text>`;
+}
+
 // Pure. Same `content` shape as buildLetterheadMjml. The chrome is shared
 // through buildLetterheadTopSections / buildLetterheadSignature / LETTERHEAD_PAD_RULE;
 // byte-identity is guarded by the golden snapshots (FIND-SPRINT-018-2,
 // FIND-SPRINT-017-3). The footer comes from tpl.letterhead.footer
 // and sits inside the card, which closes with a 5px ink bottom border. Nothing
-// renders on the canvas after the card.
+// renders on the canvas after the card (buildLetterheadSMFooter).
 export function buildLetterheadSMMjml(tpl, content) {
   const l = tpl.letterhead;
   const c = l.colors;
-  const f = l.footer;
-  const badgeRow = buildLetterheadBadgeRow(tpl);
   // lh-pad narrows the side padding under MJML's 480px breakpoint (mj-style below).
   const sidePad = '32px';
   // Running text (body copy, sign-off, signature, proof line) takes colors.text
@@ -230,13 +253,7 @@ export function buildLetterheadSMMjml(tpl, content) {
 ${headline}${richTextToMjText(content.bodyAboveHtml, tpl, bodyOpts)}
 ${buildCtaBlock(content.cta, tpl)}${richTextToMjText(content.bodyBelowHtml, tpl, bodyOpts)}
 ${buildLetterheadSignature(tpl, content.signoff, text)}
-          <mj-divider padding="32px 0 20px 0" border-width="1px" border-color="${f.ruleColor}" />
-${badgeRow ? '          ' + badgeRow + '\n' : ''}          <mj-text padding="18px 0 0 0" font-size="15px" line-height="1.5" color="${text}">${escapeHtml(f.proofLine)}</mj-text>
-          <mj-text padding="8px 0 0 0" font-family="${DEFAULT_FONT}" font-size="12px" line-height="1.4"><a href="${escapeHtml(f.linkUrl)}" target="_blank" rel="noopener noreferrer" style="color:${c.ink};text-decoration:none;border-bottom:1px solid ${c.accent};padding-bottom:1px;">${escapeHtml(f.linkLabel)}</a></mj-text>
-          <mj-divider padding="28px 0 12px 0" width="28px" align="left" border-width="2px" border-color="${c.accent}" />
-          <mj-text padding="0 0 28px 0" font-family="${DEFAULT_FONT}" font-size="11px" line-height="1.6" color="${c.muted}">
-            ${f.legalHtml}
-          </mj-text>
+${buildLetterheadSMFooter(tpl, text)}
         </mj-column>
       </mj-section>
     </mj-wrapper>

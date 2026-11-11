@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-11-10 — Added: Sweet James transactional templates (ENG + ESP)
+
+### Added
+- `sweetJamesTransactional` ("Sweet James (SJ) - ENG - Transactional") and `sweetJamesTransactionalEs` ("Sweet James (SJ) - ESP - Transactional"): `letterheadSM` entries for signed clients, listed under a new Transactional group in the Sweet James template picker (now four templates).
+- Same palette, logo, navy header band, (800) 900-0000 line, signature and yellow CTA as the Promotional entries. Differences: the header label is "Questions about your case?" / "¿Preguntas sobre su caso?"; the footer has no proof line and no case-results link; the legal block has no "Attorney Advertising" disclaimer and no unsubscribe link, and says the recipient hired Sweet James.
+
+### Changed
+- All four Sweet James entries (`sweetJames`, `sweetJamesEs` and the two new ones) now sign with the placeholder "[Name]" over "Client Care Manager" ("[Nombre]" over "Gerente de Atención al Cliente" in Spanish), then the firm name and phone, in place of "The Sweet James Team" / "El equipo de Sweet James". The placeholder is literal text in the template config; replace it there before production sends.
+- All four Sweet James entries set `colors.text` to `#222222`: body copy, the sign-off line, the signature and the proof line are now near-black instead of navy `#0A1254`. The navy stays on the card borders, header band, headline and footer link.
+- `letterheadSM` footer: `footer.proofLine` and the footer link (`footer.linkLabel` + `footer.linkUrl`) are now optional. An entry without them gets the rule, the accent dash and the legal block; with no badge row either, the dash sits directly under the rule.
+- The footer markup moved into a new pure helper `buildLetterheadSMFooter(tpl, text)` in `js/layouts/letterhead.js`, with node tests in `scripts/golden/letterhead.test.mjs`. The footers of the five existing `letterheadSM` entries are byte-identical (compared old against new for each).
+- Golden snapshots were not recaptured: `golden.mjs capture` could not start Edge in this session (it fails the same way on the unchanged tree). Until `node scripts/golden/golden.mjs capture` is run, the two new entries have no snapshots and `golden.mjs check` will report the signature and body-colour changes on the `sweetJames` and `sweetJamesEs` compiled and preview snapshots.
+
 ## 2026-11-09 — Changed: Tenant and Template pickers replace the Template dropdown
 
 ### Changed

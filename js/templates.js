@@ -1308,7 +1308,9 @@ export const templates = {
     name: "Sweet James (SJ) - ENG - Promotional",
     tenant: "SJ", lang: "ENG", type: "Promotional",
     layout: 'letterheadSM',
-    // Based on sweeneyMerrigan's letterheadSM format. Navy headerBand because the logo is
+    // Based on sweeneyMerrigan's letterheadSM format. Body copy, sign-off, signature and proof
+    // line are near-black (colors.text); navy ink stays on the bars, headline and links.
+    // Navy headerBand because the logo is
     // white artwork on transparent; no badge row (no awards on the results page); proof
     // line and disclaimer from sweetjames.com/results (confirm with legal).
     ctaBackgroundColor: "#F9E800",
@@ -1317,7 +1319,7 @@ export const templates = {
     ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
     // No unsubscribeHtml / disclosureHtml (letterheadSM contract: legal copy lives in footer.legalHtml).
     letterhead: {
-      colors: { ink: "#0A1254", accent: "#F9E800", muted: "#6b6b6b", canvas: "#F0F2FA" },
+      colors: { ink: "#0A1254", text: "#222222", accent: "#F9E800", muted: "#6b6b6b", canvas: "#F0F2FA" },
       headerBand: { background: "#0A1254", labelColor: "#FFFFFF", phoneColor: "#F9E800" },
       logoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/ee4d7253-14a0-4f62-9c80-dbf64da0cede/238x74.png",
       logoAlt: "Sweet James Accident Attorneys",
@@ -1328,8 +1330,11 @@ export const templates = {
       contactLabel: "Get Help Now. Open 24/7",
       phone: "(800) 900-0000",
       signoff: "Sincerely,",
-      signature: "The Sweet James Team",
+      // "[Name]" is a literal placeholder until the firm names the sender; the signature is
+      // fixed config, not a form field. Same block on all four Sweet James entries.
+      signature: "[Name]",
       signatureLines: [
+        "Client Care Manager",
         "Sweet James Accident Attorneys",
         "(800) 900-0000"
       ],
@@ -1360,7 +1365,7 @@ export const templates = {
     ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
     ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
     letterhead: {
-      colors: { ink: "#0A1254", accent: "#F9E800", muted: "#6b6b6b", canvas: "#F0F2FA" },
+      colors: { ink: "#0A1254", text: "#222222", accent: "#F9E800", muted: "#6b6b6b", canvas: "#F0F2FA" },
       headerBand: { background: "#0A1254", labelColor: "#FFFFFF", phoneColor: "#F9E800" },
       logoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/ee4d7253-14a0-4f62-9c80-dbf64da0cede/238x74.png",
       logoAlt: "Sweet James Accident Attorneys",
@@ -1371,8 +1376,9 @@ export const templates = {
       contactLabel: "Obtenga ayuda ahora. Abierto las 24 horas",
       phone: "(800) 900-0000",
       signoff: "Atentamente,",
-      signature: "El equipo de Sweet James",
+      signature: "[Nombre]",
       signatureLines: [
+        "Gerente de Atención al Cliente",
         "Sweet James Accident Attorneys",
         "(800) 900-0000"
       ],
@@ -1388,6 +1394,85 @@ export const templates = {
           <p style="margin:0 0 6px 0;">Publicidad de abogados. Los resultados anteriores no garantizan resultados futuros; cada caso es &uacute;nico y los resultados dependen de los hechos espec&iacute;ficos y las reclamaciones legales. No todos los casos resultan en una compensaci&oacute;n. Oficinas en todo el pa&iacute;s, incluidas Los &Aacute;ngeles (B. Taghavi); Las Vegas (N. Hagen); Phoenix (D. Catanese); Atlanta (A. McCumber).</p>
           <p style="margin:0 0 6px 0;">Este mensaje fue enviado a: {{Client.Email}}<br>Este mensaje fue enviado por: Sweet James Accident Attorneys, 4220 Von Karman Ave, Suite 200, Newport Beach, CA 92660</p>
           <p style="margin:0;"><a href="{{{unsubscribe}}}" style="color:#0A1254;text-decoration:underline;">Cancelar suscripci&oacute;n</a></p>
+        `
+      }
+    }
+  },
+  sweetJamesTransactional: {
+    name: "Sweet James (SJ) - ENG - Transactional",
+    tenant: "SJ", lang: "ENG", type: "Transactional",
+    layout: 'letterheadSM',
+    // Transactional variant of sweetJames for signed clients (case updates, document
+    // requests). Same palette, logo and band. No promotional content: the footer has no
+    // proofLine / link, no "Attorney Advertising" disclaimer and no unsubscribe link (an
+    // unsubscribe would suppress later case mail). Header label is neutral, not "Get Help Now".
+    ctaBackgroundColor: "#F9E800",
+    ctaTextColor: "#000000",
+    ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
+    ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
+    letterhead: {
+      colors: { ink: "#0A1254", text: "#222222", accent: "#F9E800", muted: "#6b6b6b", canvas: "#F0F2FA" },
+      headerBand: { background: "#0A1254", labelColor: "#FFFFFF", phoneColor: "#F9E800" },
+      logoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/ee4d7253-14a0-4f62-9c80-dbf64da0cede/238x74.png",
+      logoAlt: "Sweet James Accident Attorneys",
+      logoWidth: 200,
+      logoHeight: 62,
+      logoPlaceholder: "SJ logo",
+      logoHref: "https://sweetjames.com",
+      contactLabel: "Questions about your case?",
+      phone: "(800) 900-0000",
+      signoff: "Sincerely,",
+      signature: "[Name]",
+      signatureLines: [
+        "Client Care Manager",
+        "Sweet James Accident Attorneys",
+        "(800) 900-0000"
+      ],
+      footer: {
+        ruleColor: "#D0D5E8",
+        badges: [],
+        legalHtml: `
+          <p style="margin:0 0 6px 0;">You have received this email because you hired Sweet James to represent you in a {{CaseType.FriendlyName}} claim. If you no longer wish to receive these messages, please contact us immediately.</p>
+          <p style="margin:0;">This message was sent to: {{Client.Email}}<br>This message was sent by: Sweet James Accident Attorneys, 4220 Von Karman Ave, Suite 200, Newport Beach, CA 92660</p>
+        `
+      }
+    }
+  },
+  sweetJamesTransactionalEs: {
+    name: "Sweet James (SJ) - ESP - Transactional",
+    tenant: "SJ", lang: "ESP", type: "Transactional",
+    layout: 'letterheadSM',
+    // Spanish clone of sweetJamesTransactional. Firm name stays English in the signature
+    // lines; legalHtml is trusted HTML and uses entities; no {{CaseType.FriendlyName}}
+    // (the value is English).
+    ctaBackgroundColor: "#F9E800",
+    ctaTextColor: "#000000",
+    ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
+    ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
+    letterhead: {
+      colors: { ink: "#0A1254", text: "#222222", accent: "#F9E800", muted: "#6b6b6b", canvas: "#F0F2FA" },
+      headerBand: { background: "#0A1254", labelColor: "#FFFFFF", phoneColor: "#F9E800" },
+      logoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/ee4d7253-14a0-4f62-9c80-dbf64da0cede/238x74.png",
+      logoAlt: "Sweet James Accident Attorneys",
+      logoWidth: 200,
+      logoHeight: 62,
+      logoPlaceholder: "SJ logo",
+      logoHref: "https://abogado.sweetjames.com/",
+      contactLabel: "¿Preguntas sobre su caso?",
+      phone: "(800) 900-0000",
+      signoff: "Atentamente,",
+      signature: "[Nombre]",
+      signatureLines: [
+        "Gerente de Atención al Cliente",
+        "Sweet James Accident Attorneys",
+        "(800) 900-0000"
+      ],
+      footer: {
+        ruleColor: "#D0D5E8",
+        badges: [],
+        legalHtml: `
+          <p style="margin:0 0 6px 0;">Ud. ha recibido este correo electr&oacute;nico porque contrat&oacute; a Sweet James para que le represente en su reclamaci&oacute;n. Si ya no desea recibir estos mensajes, comun&iacute;quese con nosotros de inmediato.</p>
+          <p style="margin:0;">Este mensaje fue enviado a: {{Client.Email}}<br>Este mensaje fue enviado por: Sweet James Accident Attorneys, 4220 Von Karman Ave, Suite 200, Newport Beach, CA 92660</p>
         `
       }
     }
