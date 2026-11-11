@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-11-11 — Changed: newsletter form keyboard access, focus and draft messages
+
+### Changed
+- TASK-079: Load draft is now a real button (`#nlDraftLoad`) that Tab reaches and that opens the hidden file picker, instead of a label.
+- After Remove, focus moves to the Remove button now at that position (the previous card at the end, or the Add section picker when empty); after Duplicate, to the copy's first field.
+- Changing a block select no longer rebuilds the cards: every field is mounted and a select change only shows or hides that card's dependent fields, so Quill editors keep their undo history.
+- Draft load errors name the field by its display label (no camelCase keys or "undefined") and end with an action; a non-object block entry is reported as a damaged section.
+- Harness: three new rows and the humanize row extended (total 636). The golden `form.html` snapshots were recaptured for the Load draft markup only.
+
 ## 2026-11-11 — Fixed: partner header anchor and disclaimer carry
 
 ### Fixed
