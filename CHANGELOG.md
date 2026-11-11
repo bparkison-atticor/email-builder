@@ -4,10 +4,10 @@
 
 ### Fixed
 - TASK-076: `sanitizeLinkUrl` (`js/helpers.js`) returned any value starting with `{{` unchanged, so `{{x}}javascript:alert(1)` skipped the scheme allowlist (FIND-SPRINT-010-12). `java{{!}}script:alert(1)` also passed before this change, because the scheme match stopped at the brace.
-- Handlebars tokens, comments and raw-block delimiters are now stripped from the probe before the scheme is resolved (four ordered patterns, `HANDLEBARS_TOKEN_PATTERNS`). Raw-block content and long comments containing `}}` are handled.
+- Handlebars tokens, comments and raw-block delimiters are now stripped from the probe before the scheme is resolved (five ordered patterns, `HANDLEBARS_TOKEN_PATTERNS`, applied before whitespace is removed). Raw-block content, long comments containing `}}`, and short comments or token bodies containing braces (`{{! } }}`, `{{!{}}`, `{{[a}]}}`, `{{#equals a "}"}}`) are handled. Fail-closed rule: if `{{` is still present after the strip, the tokens cannot be parsed and the value returns `#` (`{{x` now returns `#`; Handlebars rejects it with a parse error anyway).
 - Result change: a value whose scheme, once tokens are removed, is not on the allowlist now returns `#` (`{{x}}javascript:…`, `{{x}}data:…`, `java{{!}}script:…`, `{{!-- }} --}}javascript:…`, `{{{{raw}}}}javascript:…{{{{/raw}}}}`, `{{#if a}}javascript:x{{/if}}`).
 - Unchanged: values made only of tokens (`{{url}}`, `{{{unsubscribe}}}`, `{{a}}/{{b}}`), allowlisted schemes around tokens, `#` anchors, scheme-less values, and every href shape the app builds. `PassthroughLink.sanitize` and `nlHref` delegate and pick up the fix with no edits.
-- Tests: six new `LINK_SANITIZE_FIXTURES` rows in the Ctrl+Shift+T harness (four deny, two allow) and a new `node:test` case in `scripts/golden/helpers.test.mjs`. Golden snapshots are unaffected.
+- Tests: six new `LINK_SANITIZE_FIXTURES` rows in the Ctrl+Shift+T harness (four deny, two allow), so the expected harness total is the previous total + 6, and two new `node:test` cases in `scripts/golden/helpers.test.mjs` (the brace-body and unparseable-token deny cases live there only). The Edge golden check and harness are pending a local run; in the meantime, all 147 distinct hrefs in the repo's snapshots, templates and fixtures sanitize identically under the old and new code.
 
 ## 2026-11-10 — Added: Sweet James transactional templates (ENG + ESP)
 
