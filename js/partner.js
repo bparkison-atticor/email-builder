@@ -192,7 +192,7 @@ export const PARTNER_MARKER_RE = /\bkp-partner-(header|footer)\b/;
 export function pnFindLayoutAnchors(s, comments) {
   const out = { bodyOpenEnd: -1, firstCenter: -1, lastCenterCloseEnd: -1, bodyClose: -1 };
   let m;
-  const openRe = /<body[^>]*>/gi;
+  const openRe = /<body\b[^>]*>/gi;
   while ((m = openRe.exec(s)) !== null) {
     if (pnCommentAt(comments, m.index) === -1) { out.bodyOpenEnd = m.index + m[0].length; break; }
   }
@@ -200,7 +200,7 @@ export function pnFindLayoutAnchors(s, comments) {
   while ((m = closeRe.exec(s)) !== null) if (pnCommentAt(comments, m.index) === -1) out.bodyClose = m.index;
   const limit = out.bodyClose === -1 ? s.length : out.bodyClose;
   if (out.bodyOpenEnd !== -1) {
-    const cRe = /<center/gi;
+    const cRe = /<center\b/gi;
     cRe.lastIndex = out.bodyOpenEnd;
     while ((m = cRe.exec(s)) !== null && m.index < limit) {
       if (pnCommentAt(comments, m.index) === -1) { out.firstCenter = m.index; break; }
