@@ -1,7 +1,7 @@
 ---
 sprint: SPRINT-022
-pending_count: 10
-last_updated: 2026-11-11T21:30:00Z
+pending_count: 13
+last_updated: 2026-11-11T23:00:00Z
 ---
 
 # Findings Queue
@@ -105,4 +105,34 @@ SPRINT-022 started with missing infra: playwright; tests deferred.
 - **location:** js/layouts/newsletter.js:592-597 (comment above `parseNewsletterDraft`)
 - **description:** The comment says "No rich field has showWhen (guarded by a harness row), so every one is mounted". Since TASK-079, `buildNewsletterBlockCard` mounts every field, including `showWhen`-hidden ones (it sets `field.hidden` instead of skipping), so the rich-field mount, and therefore sanitization, no longer depends on the absence of `showWhen`. The causal "so" is now misleading. CODE-PATTERNS.md was updated in the same task with the new reasoning, but this source comment was not.
 - **suggested_action:** Reword to: "Every field is mounted by renderNewsletterBlockForms (showWhen only sets `hidden`), so every rich prop is sanitized on load. A rich field still never carries showWhen (harness-guarded) so a rich editor is never hidden."
+- **resolved_by:**
+
+## FIND-SPRINT-022-11
+- **source:** TASK-080 (verifier)
+- **type:** claude-md
+- **severity:** low
+- **status:** open
+- **location:** .soloflow/archive/findings/SPRINT-019-findings.md (FIND-SPRINT-019-1, -2, -3, -5, -21, -23, -38, -39, -43)
+- **description:** TASK-080 fixes all nine findings its plan names, and the verifier's scratch-copy probes confirmed each one (staged capture, valueless --root/--edge, post-close killTree only off win32, clean runner labels, crawl-failure label and settle, per-file comment strip, harnessPreloaded enforced, import-failure row, SKIPPED badge). All nine are still `status: open` in the archived SPRINT-019 findings file. That file is outside both the executor's files_owned and the verifier's editable scope, and the commits carry no `Resolves:` trailer. This is the same gap as FIND-SPRINT-022-9.
+- **suggested_action:** Orchestrator or compounder: set those nine entries to `status: resolved`, `resolved_by: TASK-080 (3a9abe6, fe33c0f)`.
+- **resolved_by:**
+
+## FIND-SPRINT-022-12
+- **source:** TASK-080 (verifier)
+- **type:** cleanup
+- **severity:** low
+- **status:** open
+- **location:** js/editor.js:2178 (`.catch` on the `import('./dev/harness.js')` chain)
+- **description:** The catch sits after `.then((m) => { m.renderTestHarness(); ... })`, so it also handles a synchronous throw from `renderTestHarness()` itself or from the `focus()` call. That case is reported as "Load the test harness -> js/dev/harness.js did not load" although the module loaded. The error text is appended in parentheses, so the cause is still visible, but the label misleads. The plan prescribed this placement.
+- **suggested_action:** Use `import(...).then(onLoad, onImportError)` so only an import rejection gets the "did not load" label, or label the row by phase ("did not load" vs "threw while rendering").
+- **resolved_by:**
+
+## FIND-SPRINT-022-13
+- **source:** TASK-080 (verifier)
+- **type:** cleanup
+- **severity:** low
+- **status:** open
+- **location:** js/dev/harness.js:1672-1682 (Section 16 crawl comment); CODE-PATTERNS.md "Golden snapshots and the headless harness" (`--root` limits bullet)
+- **description:** Two pieces of prose lag the TASK-080 behaviour. (1) The crawl comment still says only that absolute specifiers are skipped. It does not say that a relative specifier resolving outside the page folder now throws (`-> resolves outside the app folder`) and fails the crawl. (2) The `--root` limits bullet says that against `EmailBuilder-Mac/` the two by-design rows "render a SKIPPED badge". The bundle's `js/dev/harness.js` predates TASK-080 (grep `skip ? 'SKIPPED'` returns 0 there), so those rows still render a FAIL badge, and the runner counts them as skipped only through the Result-cell fallback.
+- **suggested_action:** Add one sentence to the crawl comment about the out-of-folder throw. Reword the bullet to say that current harness copies render a SKIPPED badge, while older copies show a FAIL badge with a SKIPPED Result and are counted through the runner's fallback.
 - **resolved_by:**
