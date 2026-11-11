@@ -57,6 +57,13 @@ test('sanitizeLinkUrl rejects token bodies containing braces and unparseable tok
     '\ufeff{{~x}}javascript:alert(1)',
     '{{x}}}javascript:alert(1)',
     '{x}',
+    // comment opener inside a string/segment of a real token
+    "{{log '{{!' }}javascript:alert(1)//'}}",
+    '{{log "{{!" }}javascript:alert(1)//"}}',
+    "{{log '{{!--' }}javascript:alert(1)//--}}'}}",
+    "{{{log '{{!'}}}javascript:alert(1)//'}}}",
+    "{{#if '{{!'}}{{/if}}javascript:alert(1)//'}}",
+    '{{log [{{!] }}javascript:alert(1)//]}}',
   ]) assert.equal(sanitizeLinkUrl(u), '#');
   for (const u of [
     '{{url}}',
@@ -68,6 +75,21 @@ test('sanitizeLinkUrl rejects token bodies containing braces and unparseable tok
     '{{#if a}}https://a.com{{else}}https://b.com{{/if}}',
     '{{! } }}',
   ]) assert.equal(sanitizeLinkUrl(u), u);
+});
+
+test('sanitizeLinkUrl stays linear on adversarial unterminated tokens', () => {
+  const bs = '\\"'.repeat(5000);
+  const inputs = [
+    '{{"' + bs, '{{{"' + bs, 'javascript:{{"' + bs,
+    "{{'" + "\'".repeat(5000), "{{{'" + "\'".repeat(5000), "javascript:{{'" + "\'".repeat(5000),
+    '{{[' + '\]'.repeat(5000), '{{{[' + '\]'.repeat(5000), 'javascript:{{[' + '\]'.repeat(5000),
+    '{{{{' + 'a'.repeat(5000), '{{!--' + '-'.repeat(5000), '{{!' + '{'.repeat(5000),
+  ];
+  for (const u of inputs) {
+    const t = performance.now();
+    assert.equal(sanitizeLinkUrl(u), '#');
+    assert.ok(performance.now() - t < 50, 'slow input: ' + u.slice(0, 20));
+  }
 });
 
 test('sanitizeLinkUrl treats null and undefined as empty', () => {
