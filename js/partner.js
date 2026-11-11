@@ -49,7 +49,7 @@ export const PARTNER_ERROR_MESSAGES = {
   'already-processed': 'Partner newsletter: this file already has the Keller Postman header. It looks like output copied from this tool. Paste the original Sweet James file instead.',
   'header-compile-failed': 'Partner newsletter: the Keller Postman header couldn\'t be built. This is a problem in the app, not in your file. Tell the Email Builder maintainer.',
   'footer-missing': 'Partner newsletter: couldn\'t find Mailchimp\'s footer section, so Sweet James\'s unsubscribe links can\'t be removed safely. Re-export the newsletter from Mailchimp, or ask Sweet James for the original file.',
-  'footer-unsafe': 'Partner newsletter: Mailchimp's footer couldn't be removed without breaking the Outlook layout of this file. Don't send it; tell the Email Builder maintainer.',
+  'footer-unsafe': 'Partner newsletter: Mailchimp\'s footer couldn\'t be removed without breaking the Outlook layout of this file. Don\'t send it; tell the Email Builder maintainer.',
   'disclaimer-missing': 'Partner newsletter: couldn\'t find Sweet James\'s attorney-advertising disclaimer. It must be included when Keller Postman sends this. Ask Sweet James to confirm it is in this month\'s file.',
   'mailchimp-link-left': 'Partner newsletter: a Mailchimp link is still in the email after cleanup. Don\'t send it; tell the Email Builder maintainer.',
   'footer-compile-failed': 'Partner newsletter: the Keller Postman footer couldn\'t be built. This is a problem in the app, not in your file. Tell the Email Builder maintainer.',
