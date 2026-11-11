@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-11-11 — Tooling: safer golden capture and clearer harness results
+
+### Changed
+- TASK-080: `golden.mjs capture`/`check` stage every case in a temp folder and replace `scripts/golden/snapshots/` only after all batches succeed; a failed run leaves the snapshots untouched and prints the restore hint if the tree is dirty.
+- `--root` / `--edge` without a value exit 2 with a `Missing value` message instead of a stack trace.
+- The harness CLI prints `harnessPreloaded` and exits 1 when it is `true`; the Section 16 crawl now follows `rel="modulepreload"` links, and comments are stripped per file.
+- Runner FAIL/SKIPPED labels no longer carry the badge text.
+- A crawl failure names its URL and settles immediately; an out-of-folder specifier fails the crawl.
+- By-design skips render a SKIPPED badge (neutral style) instead of a red FAIL.
+- A failed lazy import of the harness shows a plain-English FAIL row instead of an empty panel.
+- Edge's PID tree is swept after close only off Windows.
+- Probes: staged capture left snapshots untouched (exit 2, `partner--sj-fixture`); modulepreload, missing-css, skips-only and missing-harness copies behaved as specified. Golden check clean; harness total unchanged (636, fail 0, skip 0).
+
 ## 2026-11-11 — Changed: newsletter form keyboard access, focus and draft messages
 
 ### Changed
