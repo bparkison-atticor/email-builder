@@ -1,5 +1,5 @@
 import { state, hooks } from '../state.js';
-import { getOwnerEditor, clearCopyErrorTimer, templateSelect, els, PassthroughLink, richToolbar, allowedFormats, bodyAboveQuill, bodyBelowQuill, microcopyToolbar, microcopyFormats, ctaMicrocopyQuill, linkModal, linkDestination, linkTypeButtons, getLinkType, updateLinkFields, openLinkModal, closeLinkModal, createRichEditor, turndownScopeQuill, readCtaContent, buildMjml, readReferralContent, readLetterheadContent, readTurndownContent, applyTurndownVariantDefaults, readNewsletterContent, TEMPLATE_ERROR_SOURCES, applyDarkMode, loadTestData, parseTestData, render, testDataToggle, darkClientControl, darkNote, syncDarkNote, onDarkModeToggle, templateFormLayout, seedLetterheadDefaults, seedTurndownDefaults, nlEditors, renderNewsletterBlockForms, applyNewsletterDraft, onCtaToggle, ctaToggle, promoToggle, recipientToggle, clearPromoFields, clearAllInvalid, copyErrorEl, runCopyAction, validatePartnerCopy, runPartnerCopyAction, linkReportModal, linkReportCopy, openLinkReport, renderTestDataRows, autoSizeTestData, refreshTestDataFields, getTestDataFieldPaths, setTestDataView, addTestDataField, tenantPicker, templatePicker, getSelectedTenant, setSelectedTenant, selectTenant, pickTemplate, syncPickersFromTemplate, restoreStoredTenant, setPartnerMode } from '../editor.js';
+import { getOwnerEditor, clearCopyErrorTimer, templateSelect, els, PassthroughLink, richToolbar, allowedFormats, bodyAboveQuill, bodyBelowQuill, microcopyToolbar, microcopyFormats, ctaMicrocopyQuill, linkModal, linkDestination, linkTypeButtons, getLinkType, updateLinkFields, openLinkModal, closeLinkModal, createRichEditor, turndownScopeQuill, readCtaContent, buildMjml, readReferralContent, readLetterheadContent, readTurndownContent, applyTurndownVariantDefaults, readNewsletterContent, TEMPLATE_ERROR_SOURCES, applyDarkMode, loadTestData, parseTestData, render, testDataToggle, darkClientControl, darkNote, syncDarkNote, onDarkModeToggle, templateFormLayout, seedLetterheadDefaults, seedTurndownDefaults, nlEditors, renderNewsletterBlockForms, removeNewsletterBlock, duplicateNewsletterBlock, applyNewsletterDraft, onCtaToggle, ctaToggle, promoToggle, recipientToggle, clearPromoFields, clearAllInvalid, copyErrorEl, runCopyAction, validatePartnerCopy, runPartnerCopyAction, linkReportModal, linkReportCopy, openLinkReport, renderTestDataRows, autoSizeTestData, refreshTestDataFields, getTestDataFieldPaths, setTestDataView, addTestDataField, tenantPicker, templatePicker, getSelectedTenant, setSelectedTenant, selectTenant, pickTemplate, syncPickersFromTemplate, restoreStoredTenant, setPartnerMode } from '../editor.js';
 import mjml2html from 'https://esm.sh/mjml-browser@4.15.3';
 import { DEFAULT_UNSUBSCRIBE, turndownConfig, templates, tenants } from '../templates.js';
 import { listTenants, tenantTemplateGroups, resolveStoredTenant, TENANT_STORAGE_KEY } from '../template-groups.js';
@@ -4111,9 +4111,9 @@ export function renderTestHarness() {
         const odd = nldFail(nldBase({ blocks: [{ type: 'toString', props: {} }] }));
         const none = nldFail(nldBase({ blocks: ['x'] }));
         return !r.ok && r.code === 'block-type-unknown' && r.detail.index === 1 && msg.includes('section 2') && msg.includes('"carousel"')
-          && odd.code === 'block-type-unknown' && none.code === 'block-type-unknown';
+          && odd.code === 'block-type-unknown' && none.code === 'block-props-invalid' && none.detail.index === 0;
       },
-      description: 'An unknown type (also a prototype key or a non-object entry) never reaches buildNewsletterBlockCard.',
+      description: 'An unknown type (also a prototype key) never reaches buildNewsletterBlockCard; a non-object entry is a damaged section.',
     },
     {
       label: 'Newsletter drafts: malformed props are rejected (non-object, non-string value, select value outside its options)',
@@ -4153,7 +4153,25 @@ export function renderTestHarness() {
         const real = parseNewsletterDraft('{oops');
         const msgs = codes.map(c => humanizeDraftError(c, { index: 0, type: 'x', key: 'k', field: 'f' })).concat([humanizeDraftError(real.code, real.detail), humanizeDraftError(undefined)]);
         return raw.length > 0 && msgs.every(m => m.startsWith('Newsletter draft: ') && !m.includes('JSON.parse') && !m.includes('Unexpected token') && !m.includes(raw))
-          && new Set(msgs.slice(0, 12)).size === 12;
+          && new Set(msgs.slice(0, 12)).size === 12
+          && (() => {
+            const hm = (o) => { const r = nldFail(o); return humanizeDraftError(r.code, r.detail); };
+            const art = (props) => nldBase({ blocks: [{ type: 'article', props }] });
+            const cases = [
+              [nldBase({ preheader: 3 }), 'Preheader'],
+              [nldBase({ wrapper: { issueLabel: 3 } }), 'Issue label'],
+              [nldBase({ blocks: ['x'] }), 'section 1'],
+              [nldBase({ blocks: [{ props: {} }] }), 'has no section type'],
+              [art({ headline: 5 }), 'Headline'],
+              [art({ layout: 'diagonal' }), 'Layout'],
+            ];
+            const out = cases.map(([o, want]) => ({ m: hm(o), want }));
+            const action = 'Re-save the draft or pick a different file.';
+            const blocksInvalid = hm(nldBase({ blocks: {} }));
+            return out.every(x => x.m.includes(x.want) && !/[a-z][A-Z]/.test(x.m) && !x.m.includes('undefined'))
+              && !/[a-z][A-Z]/.test(blocksInvalid) && blocksInvalid.endsWith(action)
+              && out.every(x => x.m.endsWith(action));
+          })();
       },
       description: 'Every code, including an unknown one, maps to a fixed sentence; a real JSON.parse failure is never leaked.',
     },
@@ -4196,6 +4214,92 @@ export function renderTestHarness() {
         }
       },
       description: 'Live: loading replaces every field and the block list, ids are regenerated, and the editor mount strips the javascript: link and the onerror image; state is restored afterwards.',
+    },
+    {
+      label: 'Newsletter drafts: Load draft is a focusable button that opens the file picker',
+      check() {
+        const b = els.nlDraftLoad;
+        if (!(b && b.tagName === 'BUTTON' && b.type === 'button' && b.tabIndex >= 0 && !b.hidden)) return false;
+        let called = false;
+        els.nlDraftFile.click = () => { called = true; };
+        try {
+          b.click();
+          return called;
+        } finally {
+          delete els.nlDraftFile.click;
+        }
+      },
+      description: 'Load draft is a real type=button button (Tab reaches it) whose click forwards to the hidden file input.',
+    },
+    {
+      label: 'Newsletter blocks: Remove and Duplicate keep keyboard focus in the section list',
+      check() {
+        const savedBlocks = state.newsletterBlocks;
+        const savedSeq = state.nlIdSeq;
+        const savedHidden = els.newsletterSeg.hidden;
+        const savedActive = document.activeElement;
+        const removeBtn = (id) => els.nlBlocks.querySelector(`[data-block-id="${id}"] [data-nl-action="remove"]`);
+        try {
+          els.newsletterSeg.hidden = false;
+          state.newsletterBlocks = [nlHdr('f1', 'A'), nlHdr('f2', 'B'), nlHdr('f3', 'C')];
+          renderNewsletterBlockForms();
+          removeNewsletterBlock('f2');
+          const a = document.activeElement === removeBtn('f3');
+          removeNewsletterBlock('f3');
+          const b = document.activeElement === removeBtn('f1');
+          duplicateNewsletterBlock('f1');
+          const cards = els.nlBlocks.querySelectorAll('.nl-block-card');
+          const ae = document.activeElement;
+          const c = cards.length === 2 && cards[1].contains(ae) && ae.tagName === 'INPUT' && !ae.closest('[hidden]');
+          const ids = state.newsletterBlocks.map(x => x.id);
+          ids.forEach(id => removeNewsletterBlock(id));
+          const d = document.activeElement === els.nlAddType;
+          return a && b && c && d;
+        } finally {
+          state.newsletterBlocks = savedBlocks;
+          state.nlIdSeq = savedSeq;
+          els.newsletterSeg.hidden = savedHidden;
+          renderNewsletterBlockForms();
+          render();
+          if (savedActive && savedActive.focus) savedActive.focus();
+        }
+      },
+      description: 'After Remove focus lands on the Remove button now at that index (previous card at the end, the Add section picker when empty); after Duplicate on the copy\'s first visible field.',
+    },
+    {
+      label: 'Newsletter blocks: a select change keeps the card and its editors and toggles showWhen fields in place',
+      check() {
+        const savedBlocks = state.newsletterBlocks;
+        const savedSeq = state.nlIdSeq;
+        const savedHidden = els.newsletterSeg.hidden;
+        try {
+          els.newsletterSeg.hidden = false;
+          const block = nlCreateBlock('article', 'g1');
+          block.props.layout = 'imageTop';
+          state.newsletterBlocks = [block];
+          renderNewsletterBlockForms();
+          const card = els.nlBlocks.querySelector('[data-block-id="g1"]');
+          const ed = nlEditors.get('g1')[0];
+          const url = card.querySelector('[data-nl-field="imageUrl"]');
+          const alt = card.querySelector('[data-nl-field="imageAlt"]');
+          const sel = card.querySelector('[data-nl-field="layout"] select');
+          if (!card || !ed || !url || !alt || !sel) return false;
+          sel.value = 'compact';
+          sel.dispatchEvent(new Event('change'));
+          const hid = card.isConnected && nlEditors.get('g1')[0] === ed && url.hidden && alt.hidden && block.props.layout === 'compact';
+          sel.value = 'imageTop';
+          sel.dispatchEvent(new Event('change'));
+          return hid && !url.hidden && !alt.hidden && block.props.layout === 'imageTop' && nlEditors.get('g1')[0] === ed
+            && els.nlBlocks.querySelector('[data-block-id="g1"]') === card;
+        } finally {
+          state.newsletterBlocks = savedBlocks;
+          state.nlIdSeq = savedSeq;
+          els.newsletterSeg.hidden = savedHidden;
+          renderNewsletterBlockForms();
+          render();
+        }
+      },
+      description: 'Changing the article layout select toggles imageUrl/imageAlt in place; the card node and its Quill editor survive, so undo history is kept.',
     },
   ]);
 

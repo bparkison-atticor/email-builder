@@ -79,6 +79,7 @@ export const els = {
   nlAddType: document.getElementById('nlAddType'),
   nlAddBtn: document.getElementById('nlAddBtn'),
   nlDraftSave: document.getElementById('nlDraftSave'),
+  nlDraftLoad: document.getElementById('nlDraftLoad'),
   nlDraftFile: document.getElementById('nlDraftFile'),
   nlDraftStatus: document.getElementById('nlDraftStatus'),
   headlineSeg: document.getElementById('headlineSeg'),
@@ -1506,7 +1507,9 @@ export function restoreStoredTenant() {
 }
 
 // Newsletter block editor. The form is a pure function of newsletterBlocks:
-// structural changes rebuild every card; text edits write props in place.
+// structural changes (add, move, duplicate, remove, draft load) rebuild every
+// card; a select change only toggles that card's dependent (showWhen) fields;
+// text edits write props in place.
 export const nlEditors = new Map();
 export function nlNextId() { return 'b' + (++state.nlIdSeq); }
 
@@ -1559,10 +1562,11 @@ export function buildNewsletterBlockCard(block, index, total) {
 
   const editors = [];
   def.fields.forEach(f => {
-    if (f.showWhen && !f.showWhen(block.props)) return;
     const id = `nl-${block.id}-${f.key}`;
     const field = document.createElement('div');
     field.className = 'field';
+    field.hidden = !!(f.showWhen && !f.showWhen(block.props));
+    field.dataset.nlField = f.key;
     const label = document.createElement('label');
     label.id = id + '-label';
     label.textContent = f.label;
@@ -1588,10 +1592,12 @@ export function buildNewsletterBlockCard(block, index, total) {
       sel.value = block.props[f.key];
       sel.addEventListener('change', () => {
         block.props[f.key] = sel.value;
-        renderNewsletterBlockForms();
+        def.fields.forEach(g => {
+          if (!g.showWhen) return;
+          const el = card.querySelector(`[data-nl-field="${g.key}"]`);
+          if (el) el.hidden = !g.showWhen(block.props);
+        });
         scheduleRender();
-        const again = document.getElementById(id);
-        if (again) again.focus();
       });
       field.appendChild(sel);
     } else {
@@ -1635,9 +1641,12 @@ export function moveNewsletterBlock(id, delta) {
 export function duplicateNewsletterBlock(id) {
   const i = nlFindIndex(id);
   if (i < 0) return;
-  state.newsletterBlocks = nlDuplicateBlock(state.newsletterBlocks, i, nlNextId());
+  const newId = nlNextId();
+  state.newsletterBlocks = nlDuplicateBlock(state.newsletterBlocks, i, newId);
   renderNewsletterBlockForms();
   scheduleRender();
+  const copy = els.nlBlocks.querySelector(`[data-block-id="${newId}"]`);
+  if (copy) nlFocusFirstField(copy);
 }
 
 export function removeNewsletterBlock(id) {
@@ -1646,6 +1655,15 @@ export function removeNewsletterBlock(id) {
   state.newsletterBlocks = nlRemoveBlock(state.newsletterBlocks, i);
   renderNewsletterBlockForms();
   scheduleRender();
+  const cards = els.nlBlocks.querySelectorAll('.nl-block-card');
+  const card = cards[Math.min(i, cards.length - 1)];
+  const target = card ? card.querySelector('[data-nl-action="remove"]') : els.nlAddType;
+  if (target) target.focus();
+}
+
+export function nlFocusFirstField(card) {
+  const first = card.querySelector('.field:not([hidden]) > input, .field:not([hidden]) > select, .field:not([hidden]) .ql-editor');
+  if (first) first.focus();
 }
 
 export function addNewsletterBlock(type) {
@@ -1656,8 +1674,7 @@ export function addNewsletterBlock(type) {
   const card = els.nlBlocks.querySelector(`[data-block-id="${block.id}"]`);
   if (card) {
     card.scrollIntoView({ block: 'nearest' });
-    const first = card.querySelector('.field > input, .field > select, .ql-editor');
-    if (first) first.focus();
+    nlFocusFirstField(card);
   }
   scheduleRender();
 }
@@ -1708,6 +1725,7 @@ export function nlLocalDateStamp() {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
+els.nlDraftLoad.addEventListener('click', () => els.nlDraftFile.click());
 els.nlDraftSave.addEventListener('click', () => {
   const text = serializeNewsletterDraft({
     templateKey: els.template.value,
