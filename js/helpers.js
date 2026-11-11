@@ -3,8 +3,9 @@ export const LINK_SCHEME_ALLOWLIST = ['http:', 'https:', 'mailto:', 'tel:', 'sms
 const HANDLEBARS_TOKEN_PATTERNS = [
   /\{\{\{\{\/?[^{}]*\}\}\}\}/g, // raw-block delimiters; their CONTENT is emitted verbatim, so it stays in the probe
   /\{\{~?!--[\s\S]*?--~?\}\}/g, // long comments, which may contain "}}"
+  /\{\{~?![\s\S]*?\}\}/g,      // short comments (lexer rule), which may contain "}" or "{"
   /\{\{\{[^{}]*\}\}\}/g,        // triple-stash
-  /\{\{[^{}]*\}\}/g,            // double-stash: variables, block open/close, else, short comments
+  /\{\{[^{}]*\}\}/g,            // double-stash: variables, block open/close, else
 ];
 
 // Resolves a scheme from `url` and allows it through only if it is in
@@ -25,7 +26,18 @@ const HANDLEBARS_TOKEN_PATTERNS = [
 // patterns run in a fixed order because raw-block delimiters must go before
 // triple-stash and long comments before double-stash, or the shorter
 // pattern eats the middle of the longer token and leaves junk in front of
-// the payload.
+// the payload. Short comments (`{{!` ... `}}`, lexer rule `{{~?![\s\S]*?}}`)
+// come right after long comments because their body may hold braces that the
+// double-stash pattern cannot match.
+//
+// Fail closed: if the probe still contains "{{" after the strip, the tokens
+// could not be parsed (string literals or [..] segments holding braces, or an
+// unterminated token, which Handlebars rejects anyway), so the value returns
+// '#' instead of the raw value.
+//
+// Tokens are stripped before whitespace is removed, because the Handlebars
+// lexer sees the original text ('{{! } }}' ends at its first "}}" only while
+// the space between the braces is still there).
 //
 // The scheme is resolved from a control-character-stripped, lowercased
 // *probe* of the input — never from the raw value, which is what gets
@@ -37,8 +49,9 @@ export function sanitizeLinkUrl(url) {
   const raw = String(url ?? '');
   const probe = HANDLEBARS_TOKEN_PATTERNS.reduce(
     (p, re) => p.replace(re, ''),
-    raw.replace(/[\u0000-\u0020]/g, '').toLowerCase()
-  );
+    raw.toLowerCase()
+  ).replace(/[\u0000-\u0020]/g, '');
+  if (probe.includes('{{')) return '#';
   if (probe.startsWith('#')) return raw;
   const scheme = (probe.match(/^[a-z][a-z0-9+.\-]*:/) || [''])[0];
   if (!scheme) return raw;

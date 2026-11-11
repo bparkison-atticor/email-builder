@@ -39,6 +39,18 @@ test('sanitizeLinkUrl checks the text around Handlebars tokens', () => {
   for (const u of ['{{a}}/{{b}}', 'https://example.com/{{slug}}']) assert.equal(sanitizeLinkUrl(u), u);
 });
 
+test('sanitizeLinkUrl rejects token bodies containing braces and unparseable tokens', () => {
+  for (const u of [
+    '{{! } }}javascript:alert(1)',
+    '{{!{}}javascript:alert(1)',
+    '{{~!{}}javascript:alert(1)',
+    '{{[a}]}}javascript:alert(1)',
+    '{{#equals a "}"}}{{/equals}}javascript:alert(1)',
+    '{{x',
+  ]) assert.equal(sanitizeLinkUrl(u), '#');
+  assert.equal(sanitizeLinkUrl('{{! } }}'), '{{! } }}');
+});
+
 test('sanitizeLinkUrl treats null and undefined as empty', () => {
   assert.equal(sanitizeLinkUrl(null), '');
   assert.equal(sanitizeLinkUrl(undefined), '');
