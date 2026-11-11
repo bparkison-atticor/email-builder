@@ -22,9 +22,11 @@
       "idea": "SPRINT-010-proposal"
     },
     "TASK-078": {
-      "status": "pending",
+      "status": "human_needed",
       "depends_on": [],
-      "idea": "SPRINT-011-019-proposal"
+      "idea": "SPRINT-011-019-proposal",
+      "started": "2026-11-11T15:09:55.852Z",
+      "verdict_at": "2026-11-11T15:19:55.941Z"
     },
     "TASK-079": {
       "status": "pending",

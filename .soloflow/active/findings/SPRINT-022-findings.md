@@ -1,7 +1,7 @@
 ---
 sprint: SPRINT-022
-pending_count: 5
-last_updated: 2026-11-11T18:00:00Z
+pending_count: 8
+last_updated: 2026-11-11T20:00:00Z
 ---
 
 # Findings Queue
@@ -55,4 +55,34 @@ SPRINT-022 started with missing infra: playwright; tests deferred.
 - **location:** js/helpers.js:20 (long-comment alternative)
 - **description:** Four rounds of fuzzing (more than 1.1M inputs in total) never found the `{{!--}}` early-close bypass. The fuzz token lists were written by hand from "typical" token shapes, and none of them held the minimal lexer-legal form in which the closing `--}}` overlaps the opening `!--`. The executor checked the regex against what the lexer rule means, not against its literal text. Handlebars' com rule is `/^(?:[\s\S]*?--(~)?\}\})/`, applied from the `{{` after `unput`, so `{{!--}}` and `{{!---}}` are complete comments.
 - **suggested_action:** In CODE-PATTERNS.md, when emulating a lexer, derive each alternative mechanically from the library's compiled `lexer.rules` array (quote the rule next to the emulation). Seed fuzzers with the shortest string each rule accepts, as well as typical shapes.
+- **resolved_by:**
+
+## FIND-SPRINT-022-6
+- **source:** TASK-078 (verifier)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** js/dev/harness.js:4896 (humanizePartnerError coverage row)
+- **description:** The widened 21a row adds 'footer-unsafe', 'footer-missing' and 'disclaimer-missing', but its predicate only checks the "Partner newsletter: " prefix and the absence of angle brackets. The generic fallback for unknown codes satisfies both, so the row also passes against the base commit, where 'footer-unsafe' has no entry in PARTNER_ERROR_MESSAGES (checked by running the HEAD harness rows against the base partner.js in Node). The row does not prove that each listed code has its own message.
+- **suggested_action:** For every listed code except 'no-such-code', also assert `m !== humanizePartnerError('no-such-code')` (or `Object.hasOwn(PARTNER_ERROR_MESSAGES, c)`).
+- **resolved_by:**
+
+## FIND-SPRINT-022-7
+- **source:** TASK-078 (verifier)
+- **type:** claude-md
+- **severity:** low
+- **status:** open
+- **location:** .soloflow/active/plans/TASK-078-plan.md (Step 2 probe list)
+- **description:** The plan's Step 2 probe list includes a literal U+00A0 (no-break space) form, which looks exactly like an ordinary space. When the executor copied it into the differential script, it became a normal space. The done report and the CHANGELOG then list only eight changed probes, and the U+00A0 row was never tested. When the verifier re-ran the probe with a real ` `, it changed from no match to a match as the plan expected, so the code is fine, but the evidence had a hole that nobody could see.
+- **suggested_action:** In CLAUDE.md's "Matching-predicate changes are verified differentially" rule (or CODE-PATTERNS.md), require invisible or confusable characters in plans and probe corpora to be written as escapes (` `, `​`), never as literal characters.
+- **resolved_by:**
+
+## FIND-SPRINT-022-8
+- **source:** TASK-078 (verifier)
+- **type:** cleanup
+- **severity:** low
+- **status:** open
+- **location:** js/partner.js:1004 (buildPartnerNewsletter parts merge)
+- **description:** When `parts` is missing any key, the merge calls `defaultPartnerParts()`. That function compiles both the header and the footer through MJML, even when only one of them is missing. It also runs before the empty-source early return. The old code compiled only the footer, and only after the header steps had passed. The results are cached in memory, so this costs time once and does not change output. Still, a caller that supplies its own header now triggers a header compile it never uses.
+- **suggested_action:** Fill missing keys lazily, per side (header keys from getPartnerHeaderHtml(), footer keys from getPartnerFooterHtml()), after the empty check.
 - **resolved_by:**
