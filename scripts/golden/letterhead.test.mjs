@@ -79,15 +79,15 @@ test('letterheadSM footer: a link needs both label and URL; a lone proof line ke
   assert.ok(noUrl.includes('Over $1 billion recovered') && noUrl.includes(DASH('28px 0 12px 0')));
 });
 
-test('Sweet James signature (all four entries): placeholder name over the Client Care Manager title', () => {
+test('Sweet James signature (all four entries): Justin over the Client Care Manager title', () => {
   for (const key of ['sweetJames', 'sweetJamesTransactional']) {
     const en = templates[key].letterhead;
-    assert.equal(en.signature, '[Name]', key);
+    assert.equal(en.signature, 'Justin', key);
     assert.deepEqual(en.signatureLines, ['Client Care Manager', 'Sweet James Accident Attorneys', '(800) 900-0000'], key);
   }
   for (const key of ['sweetJamesEs', 'sweetJamesTransactionalEs']) {
     const es = templates[key].letterhead;
-    assert.equal(es.signature, '[Nombre]', key);
+    assert.equal(es.signature, 'Justin', key);
     assert.deepEqual(es.signatureLines, ['Gerente de Atención al Cliente', 'Sweet James Accident Attorneys', '(800) 900-0000'], key);
   }
 });

@@ -1321,7 +1321,7 @@ export const templates = {
     letterhead: {
       colors: { ink: "#0A1254", text: "#222222", accent: "#F9E800", muted: "#6b6b6b", canvas: "#F0F2FA" },
       headerBand: { background: "#0A1254", labelColor: "#FFFFFF", phoneColor: "#F9E800" },
-      logoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/ee4d7253-14a0-4f62-9c80-dbf64da0cede/238x74.png",
+      logoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/eec3e1a5-bc06-4b91-9b6a-622439db496e/1200x370.png",
       logoAlt: "Sweet James Accident Attorneys",
       logoWidth: 200,
       logoHeight: 62,
@@ -1330,9 +1330,9 @@ export const templates = {
       contactLabel: "Get Help Now. Open 24/7",
       phone: "(800) 900-0000",
       signoff: "Sincerely,",
-      // "[Name]" is a literal placeholder until the firm names the sender; the signature is
+      // "Justin" is an interim sender name until the firm confirms one; the signature is
       // fixed config, not a form field. Same block on all four Sweet James entries.
-      signature: "[Name]",
+      signature: "Justin",
       signatureLines: [
         "Client Care Manager",
         "Sweet James Accident Attorneys",
@@ -1367,7 +1367,7 @@ export const templates = {
     letterhead: {
       colors: { ink: "#0A1254", text: "#222222", accent: "#F9E800", muted: "#6b6b6b", canvas: "#F0F2FA" },
       headerBand: { background: "#0A1254", labelColor: "#FFFFFF", phoneColor: "#F9E800" },
-      logoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/ee4d7253-14a0-4f62-9c80-dbf64da0cede/238x74.png",
+      logoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/eec3e1a5-bc06-4b91-9b6a-622439db496e/1200x370.png",
       logoAlt: "Sweet James Accident Attorneys",
       logoWidth: 200,
       logoHeight: 62,
@@ -1376,7 +1376,7 @@ export const templates = {
       contactLabel: "Obtenga ayuda ahora. Abierto las 24 horas",
       phone: "(800) 900-0000",
       signoff: "Atentamente,",
-      signature: "[Nombre]",
+      signature: "Justin",
       signatureLines: [
         "Gerente de Atención al Cliente",
         "Sweet James Accident Attorneys",
@@ -1413,7 +1413,7 @@ export const templates = {
     letterhead: {
       colors: { ink: "#0A1254", text: "#222222", accent: "#F9E800", muted: "#6b6b6b", canvas: "#F0F2FA" },
       headerBand: { background: "#0A1254", labelColor: "#FFFFFF", phoneColor: "#F9E800" },
-      logoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/ee4d7253-14a0-4f62-9c80-dbf64da0cede/238x74.png",
+      logoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/eec3e1a5-bc06-4b91-9b6a-622439db496e/1200x370.png",
       logoAlt: "Sweet James Accident Attorneys",
       logoWidth: 200,
       logoHeight: 62,
@@ -1422,7 +1422,7 @@ export const templates = {
       contactLabel: "Questions about your case?",
       phone: "(800) 900-0000",
       signoff: "Sincerely,",
-      signature: "[Name]",
+      signature: "Justin",
       signatureLines: [
         "Client Care Manager",
         "Sweet James Accident Attorneys",
@@ -1452,7 +1452,7 @@ export const templates = {
     letterhead: {
       colors: { ink: "#0A1254", text: "#222222", accent: "#F9E800", muted: "#6b6b6b", canvas: "#F0F2FA" },
       headerBand: { background: "#0A1254", labelColor: "#FFFFFF", phoneColor: "#F9E800" },
-      logoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/ee4d7253-14a0-4f62-9c80-dbf64da0cede/238x74.png",
+      logoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/eec3e1a5-bc06-4b91-9b6a-622439db496e/1200x370.png",
       logoAlt: "Sweet James Accident Attorneys",
       logoWidth: 200,
       logoHeight: 62,
@@ -1461,7 +1461,7 @@ export const templates = {
       contactLabel: "¿Preguntas sobre su caso?",
       phone: "(800) 900-0000",
       signoff: "Atentamente,",
-      signature: "[Nombre]",
+      signature: "Justin",
       signatureLines: [
         "Gerente de Atención al Cliente",
         "Sweet James Accident Attorneys",

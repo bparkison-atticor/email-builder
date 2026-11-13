@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-11 — Changed: Sweet James logo
+
+### Changed
+- All four Sweet James entries (`sweetJames`, `sweetJamesEs`, `sweetJamesTransactional`, `sweetJamesTransactionalEs`) now use the higher-resolution white logo (`eec3e1a5-…/1200x370.png`) in place of the 238×74 file (`ee4d7253-…`). Same aspect ratio, so the render size stays 200×62. Golden snapshots for the twelve SJ cases were recaptured; only the logo URL changed.
+- All four Sweet James entries now sign as "Justin" (interim name) in place of the "[Name]" / "[Nombre]" placeholder; the title, firm name and phone lines are unchanged.
+
 ## 2026-11-11 — Tooling: safer golden capture and clearer harness results
 
 ### Changed
