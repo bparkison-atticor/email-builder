@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-13 — Changed: Sweet James and Sweeney Merrigan signatures
+
+### Changed
+- All four Sweet James entries now sign as "Marvin" in place of the interim "Justin"; the title, firm name and phone lines are unchanged.
+- All four Sweeney Merrigan entries (`sweeneyMerrigan`, `sweeneyMerriganEs`, `sweeneyMerriganTurnDown`, `sweeneyMerriganTurnDownEs`) now sign as "Marvin" over a "Client Care Manager" title line (in place of "The Sweeney Merrigan Team" / "El equipo de Sweeney Merrigan"). The ESP Turn Down uses "Gerente de Atención al Cliente"; the ESP Promotional keeps the English title, matching its English firm-branding block. Sign-off defaults are unchanged.
+
 ## 2026-11-11 — Changed: Sweet James logo
 
 ### Changed

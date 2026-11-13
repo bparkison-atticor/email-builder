@@ -79,17 +79,29 @@ test('letterheadSM footer: a link needs both label and URL; a lone proof line ke
   assert.ok(noUrl.includes('Over $1 billion recovered') && noUrl.includes(DASH('28px 0 12px 0')));
 });
 
-test('Sweet James signature (all four entries): Justin over the Client Care Manager title', () => {
+test('Sweet James signature (all four entries): Marvin over the Client Care Manager title', () => {
   for (const key of ['sweetJames', 'sweetJamesTransactional']) {
     const en = templates[key].letterhead;
-    assert.equal(en.signature, 'Justin', key);
+    assert.equal(en.signature, 'Marvin', key);
     assert.deepEqual(en.signatureLines, ['Client Care Manager', 'Sweet James Accident Attorneys', '(800) 900-0000'], key);
   }
   for (const key of ['sweetJamesEs', 'sweetJamesTransactionalEs']) {
     const es = templates[key].letterhead;
-    assert.equal(es.signature, 'Justin', key);
+    assert.equal(es.signature, 'Marvin', key);
     assert.deepEqual(es.signatureLines, ['Gerente de Atención al Cliente', 'Sweet James Accident Attorneys', '(800) 900-0000'], key);
   }
+});
+
+test('Sweeney Merrigan signature (all four entries): Marvin over the Client Care Manager title', () => {
+  const firm = 'Sweeney Merrigan Personal Injury Lawyers';
+  for (const key of ['sweeneyMerrigan', 'sweeneyMerriganEs', 'sweeneyMerriganTurnDown']) {
+    const lh = templates[key].letterhead;
+    assert.equal(lh.signature, 'Marvin', key);
+    assert.deepEqual(lh.signatureLines, ['Client Care Manager', firm, '(617) 391-9001'], key);
+  }
+  const es = templates.sweeneyMerriganTurnDownEs.letterhead;
+  assert.equal(es.signature, 'Marvin');
+  assert.deepEqual(es.signatureLines, ['Gerente de Atención al Cliente', firm, '(617) 391-9001']);
 });
 
 test('Sweet James body text is near-black, not the navy ink', () => {
