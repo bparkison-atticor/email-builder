@@ -1,8 +1,31 @@
 export const LINK_SCHEME_ALLOWLIST = ['http:', 'https:', 'mailto:', 'tel:', 'sms:'];
 
+// Token body: any run of non-brace text, quoted strings and [..] segments.
+// Each string/segment is matched atomically (lookahead capture + backreference)
+// so an unterminated one fails in linear time instead of backtracking
+// exponentially over backslash runs. `n` is the first capture group number of
+// this copy; every copy needs its own three numbers.
+const hbBody = n => {
+  const ref = k => '\\' + k; // backreference \k
+  return String.raw`(?:[^{}'"\[]|'(?=((?:\\'|[^'])*'))` + ref(n) +
+    String.raw`|"(?=((?:\\"|[^"])*"))` + ref(n + 1) +
+    String.raw`|\[(?=((?:\\\]|[^\]])*\]))` + ref(n + 2) + ')*';
+};
+
+// ONE alternation, applied in a single left-to-right pass. Leftmost match
+// wins, so a "{{!" inside a string of a real token is consumed as part of
+// that token and can never be mistaken for a comment opener.
+const HANDLEBARS_TOKEN_RE = new RegExp([
+  String.raw`\{\{\{\{\/?[^{}]*\}\}\}\}`,                // raw-block delimiters; their CONTENT is emitted verbatim, so it stays in the probe
+  String.raw`\{\{~?!--[\s\S]*?--~?\}\}`,               // long comments, which may contain "}}"
+  String.raw`\{\{~?![\s\S]*?\}\}`,                     // short comments (lexer rule), which may contain "}" or "{"
+  String.raw`\{\{~?\{${hbBody(1)}\}~?\}\}`,            // triple-stash
+  String.raw`\{\{${hbBody(4)}\}\}`,                    // double-stash: variables, block open/close, else
+].join('|'), 'g');
+
 // Resolves a scheme from `url` and allows it through only if it is in
-// LINK_SCHEME_ALLOWLIST, or the value is a Handlebars token ({{...}} /
-// {{{...}}}) or an in-page "#" anchor, or the value has no scheme at all
+// LINK_SCHEME_ALLOWLIST, or the value is an in-page "#" anchor, or the
+// value has no scheme at all
 // (a bare host like "www.example.com" or a relative path — not a
 // javascript: URL by construction, so there is nothing to gain by
 // rejecting it). Everything else returns '#' rather than delegating to
@@ -12,6 +35,34 @@ export const LINK_SCHEME_ALLOWLIST = ['http:', 'https:', 'mailto:', 'tel:', 'sms
 // in-page anchor, and it does not depend on a specific CDN build's
 // internals (the quill@2 CDN tag floats).
 //
+// Handlebars tokens are stripped from the probe before the scheme is
+// resolved, so a value made only of tokens passes and text around a token
+// is checked like any other href ('{{x}}javascript:...' is rejected). The
+// strip is one regex with five alternatives (raw-block delimiter, long
+// comment, short comment, triple-stash, double-stash) applied in a single
+// left-to-right pass. Leftmost match wins, so a "{{!" inside a quoted string
+// of a real token ('{{log '{{!' }}...') belongs to that token and is never read
+// as a comment opener; sequential passes let one pass eat part of a token and
+// a later pass re-pair the remains. Short comments (`{{!` ... `}}`, lexer
+// rule `{{~?![\s\S]*?}}`) may hold braces that the stash bodies cannot match.
+//
+// Stash bodies treat quoted strings and [..] segments as units, because the
+// Handlebars lexer does not end a token at a "}}" inside one ('{{log '}}'}}'
+// is one token). Each string/segment is matched atomically (lookahead capture
+// plus backreference), so unterminated input with backslash runs cannot cause
+// catastrophic backtracking.
+//
+// Fail closed: if the probe still contains ANY "{" or "}" after the strip, the
+// strip did not parse the value the way Handlebars will (an unterminated
+// token, a stray brace, or a grammar shape the patterns do not model), so the
+// value cannot be judged and returns '#' instead of the raw value.
+//
+// Tokens are stripped before whitespace is removed, because the Handlebars
+// lexer sees the original text ('{{! } }}' ends at its first "}}" only while
+// the space between the braces is still there). Whitespace removal then covers
+// all JS whitespace (\s) plus U+0000-U+0020, since a "~" in a token strips
+// Unicode spaces and U+FEFF that a narrower probe would leave in the scheme.
+//
 // The scheme is resolved from a control-character-stripped, lowercased
 // *probe* of the input — never from the raw value, which is what gets
 // returned. Browsers strip ASCII whitespace/control characters from
@@ -20,8 +71,8 @@ export const LINK_SCHEME_ALLOWLIST = ['http:', 'https:', 'mailto:', 'tel:', 'sms
 // startsWith('javascript:') check would miss.
 export function sanitizeLinkUrl(url) {
   const raw = String(url ?? '');
-  const probe = raw.replace(/[\u0000-\u0020]/g, '').toLowerCase();
-  if (probe.startsWith('{{')) return raw;
+  const probe = raw.toLowerCase().replace(HANDLEBARS_TOKEN_RE, '').replace(/[\s\u0000-\u0020]/g, '');
+  if (/[{}]/.test(probe)) return '#';
   if (probe.startsWith('#')) return raw;
   const scheme = (probe.match(/^[a-z][a-z0-9+.\-]*:/) || [''])[0];
   if (!scheme) return raw;

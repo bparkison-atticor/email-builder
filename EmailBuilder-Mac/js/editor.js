@@ -1,6 +1,6 @@
 import { state, hooks } from './state.js';
 import mjml2html from 'https://esm.sh/mjml-browser@4.15.3';
-import { templates } from './templates.js';
+import { templates, tenants } from './templates.js';
 import { buildStandardMjml, isPlaceholderAsset, serializePromoCard, humanizePromoError } from './compile.js';
 import { sanitizeLinkUrl, wireSegControl, escapeHtml, phoneDigits, buildLinkHref, hasRichHtml, plainTextLength, humanizeTemplateError, readStoredValue, writeStoredValue, createModuleToggle, isValidPhone, isHttpsUrl, validatePromoFields } from './helpers.js';
 import { isLetterheadLayout, isLetterheadSMLayout, buildLetterheadMjml, buildLetterheadSMMjml } from './layouts/letterhead.js';
@@ -8,9 +8,12 @@ import { isNewsletterLayout, templateDestination, DESTINATION_UI, moosendPreview
 import { isReferralLayout, referralModuleAvailability, referralSectionsShown, referralAssetUrls, buildReferralMjml } from './layouts/referral.js';
 import { isTurndownLayout, turndownVariantDefaults, buildTurndownMjml } from './layouts/turndown.js';
 import { humanizePartnerError, buildLinkReportHtml, partnerIssueDate } from './partner.js';
+import { scanTemplateDataPaths, getTestDataPath, setTestDataPath, removeTestDataPath, otherSavedKeys, isValidTestDataKey, withUnsetPaths, pruneUnsetLeaves } from './testdata.js';
 import { TEST_DATA_STORAGE_KEY, SAMPLE_TEST_DATA, buildTestDataContext, safeAttrHtml, DARK_MODE_TRANSFORMS, DARK_MODE_CLIENT_NOTES } from './preview.js';
+import { TENANT_STORAGE_KEY, listTenants, tenantTemplateGroups, firstTemplateKey, filterTemplateGroups, filterTenants, templateLabel, resolveStoredTenant } from './template-groups.js';
+import { createListboxPicker } from './listbox-picker.js';
 
-// Populate template dropdown, alphabetically by label. Sorting here rather than
+// Populate the hidden template select (driven by the Tenant / Template pickers), alphabetically by label. Sorting here rather than
 // reordering the `templates` literal keeps the map grouped by how it is edited
 // (siblings like parrishDevaughn/parrishDevaughnEs stay adjacent in source) and
 // means a brand added anywhere in the literal still lands in the right slot.
@@ -47,6 +50,16 @@ export const els = {
   warn: document.getElementById('warn'),
   testData: document.getElementById('testData'),
   testDataHint: document.getElementById('testDataHint'),
+  testDataFields: document.getElementById('testDataFields'),
+  testDataRawField: document.getElementById('testDataRawField'),
+  testDataRows: document.getElementById('testDataRows'),
+  testDataOther: document.getElementById('testDataOther'),
+  testDataOtherRows: document.getElementById('testDataOtherRows'),
+  testDataAddKey: document.getElementById('testDataAddKey'),
+  testDataAddValue: document.getElementById('testDataAddValue'),
+  testDataAddBtn: document.getElementById('testDataAddBtn'),
+  testDataAddHint: document.getElementById('testDataAddHint'),
+  testDataFieldsHint: document.getElementById('testDataFieldsHint'),
   ctaSeg: document.querySelector('.seg-cta'),
   bodyAboveTag: document.getElementById('bodyAboveTag'),
   bodyBelowTag: document.getElementById('bodyBelowTag'),
@@ -66,6 +79,7 @@ export const els = {
   nlAddType: document.getElementById('nlAddType'),
   nlAddBtn: document.getElementById('nlAddBtn'),
   nlDraftSave: document.getElementById('nlDraftSave'),
+  nlDraftLoad: document.getElementById('nlDraftLoad'),
   nlDraftFile: document.getElementById('nlDraftFile'),
   nlDraftStatus: document.getElementById('nlDraftStatus'),
   headlineSeg: document.getElementById('headlineSeg'),
@@ -662,6 +676,237 @@ export function loadTestData() {
   parseTestData();
 }
 
+let testDataFieldPaths = [];
+let testDataScanError = '';
+export function getTestDataFieldPaths() { return testDataFieldPaths.slice(); }
+
+function syncTestDataFieldsHint() {
+  let text = '';
+  if (!state.testDataValid) text = 'Fix the JSON in Raw JSON to edit these fields.';
+  else if (testDataScanError) text = 'Field list not updated \u2014 ' + testDataScanError;
+  else if (!testDataFieldPaths.length) text = 'This email has no {{tokens}} to fill.';
+  els.testDataFieldsHint.textContent = text;
+  els.testDataFieldsHint.hidden = !text;
+}
+
+// Rows are built with createElement/textContent only: keys come from marketer
+// copy. A value row is <div.td-row><label.td-key for=id><input.td-input id>
+// [<button.td-remove>]</div>, so the label names exactly its input and the
+// Remove button never sits inside a label. Ids derive from the key so the
+// golden form snapshots stay deterministic.
+const testDataInputId = key => 'td-input-' + key.replace(/[^\w.-]/g, '_');
+function buildTestDataRow(key, data, { removable = false } = {}) {
+  const makeKey = forId => {
+    const k = document.createElement(forId ? 'label' : 'span');
+    k.className = 'td-key';
+    // Long keys break after a dot, not mid-word; <wbr> adds nothing to textContent.
+    const segs = key.split('.');
+    segs.forEach((seg, i) => {
+      k.appendChild(document.createTextNode(i < segs.length - 1 ? seg + '.' : seg));
+      if (i < segs.length - 1) k.appendChild(document.createElement('wbr'));
+    });
+    if (forId) k.htmlFor = forId;
+    return k;
+  };
+  const makeNoteRow = note => {
+    const row = document.createElement('div');
+    row.className = 'td-row td-row-note';
+    row.dataset.tdKey = key;
+    row.appendChild(makeKey());
+    const cell = document.createElement('span');
+    cell.className = 'td-note';
+    cell.appendChild(document.createTextNode(note + ' '));
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'td-raw-link';
+    b.textContent = 'Edit in Raw JSON';
+    cell.appendChild(b);
+    row.appendChild(cell);
+    return row;
+  };
+  const st = getTestDataPath(data, key);
+  if (st.status === 'object') return makeNoteRow('Holds a group or list.');
+  if (st.status === 'conflict') return makeNoteRow(st.at + " already holds a value, so this field can't be filled here.");
+  const id = testDataInputId(key);
+  const row = document.createElement('div');
+  row.className = 'td-row' + (st.status === 'missing' ? ' td-missing' : '') + (removable ? ' td-removable' : '');
+  row.dataset.tdKey = key;
+  row.appendChild(makeKey(id));
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.id = id;
+  input.className = 'td-input';
+  input.name = 'td:' + key;
+  input.dataset.tdKey = key;
+  input.spellcheck = false;
+  input.placeholder = 'not set';
+  input.value = st.status === 'value' ? st.value : '';
+  input.disabled = !state.testDataValid;
+  row.appendChild(input);
+  if (removable) {
+    const rm = document.createElement('button');
+    rm.type = 'button';
+    rm.className = 'td-remove';
+    rm.dataset.tdRemove = key;
+    rm.disabled = !state.testDataValid;
+    rm.setAttribute('aria-label', 'Remove ' + key);
+    rm.textContent = '×';
+    row.appendChild(rm);
+  }
+  return row;
+}
+
+export function renderTestDataRows(paths = testDataFieldPaths, data = state.testData) {
+  const active = document.activeElement;
+  let focusKey = null, focusList = null, selStart = 0, selEnd = 0;
+  if (active && active.classList && active.classList.contains('td-input')) {
+    for (const list of [els.testDataRows, els.testDataOtherRows]) {
+      if (list.contains(active)) { focusKey = active.dataset.tdKey; focusList = list; break; }
+    }
+    if (focusKey !== null) { selStart = active.selectionStart; selEnd = active.selectionEnd; }
+  }
+  els.testDataRows.textContent = '';
+  paths.forEach(key => els.testDataRows.appendChild(buildTestDataRow(key, data, { removable: false })));
+  // A null leaf is "not set" (the preview chips it), so it is not a saved value.
+  const others = otherSavedKeys(data, paths).filter(k => getTestDataPath(data, k).status !== 'missing');
+  els.testDataOtherRows.textContent = '';
+  others.forEach(key => els.testDataOtherRows.appendChild(buildTestDataRow(key, data, { removable: true })));
+  els.testDataOther.hidden = others.length === 0;
+  const addOff = !state.testDataValid;
+  els.testDataAddKey.disabled = addOff;
+  els.testDataAddValue.disabled = addOff;
+  els.testDataAddBtn.disabled = addOff;
+  if (focusKey !== null) {
+    const again = Array.from(focusList.querySelectorAll('.td-input')).find(i => i.dataset.tdKey === focusKey);
+    if (again && !again.disabled) {
+      again.focus();
+      try { again.setSelectionRange(selStart, selEnd); } catch (e) { /* ignore */ }
+    }
+  }
+  syncTestDataFieldsHint();
+}
+
+export function refreshTestDataFields(html) {
+  const scan = scanTemplateDataPaths(html, src => Handlebars.parse(src));
+  if (scan.ok) {
+    testDataScanError = '';
+    if (scan.paths.join('\n') !== testDataFieldPaths.join('\n')) {
+      testDataFieldPaths = scan.paths;
+      renderTestDataRows();
+    } else {
+      syncTestDataFieldsHint();
+    }
+  } else {
+    testDataScanError = humanizeTemplateError(scan.message, attributeTemplateError(scan.message));
+    syncTestDataFieldsHint();
+  }
+}
+
+export function commitTestData(data) {
+  state.testData = data;
+  state.testDataValid = true;
+  els.testData.value = JSON.stringify(data, null, 2);
+  els.testData.classList.remove('invalid');
+  setTestDataHint('JSON parsed \u00b7 preview substitution active.', 'success');
+  writeStoredValue(TEST_DATA_STORAGE_KEY, els.testData.value);
+  autoSizeTestData();
+  scheduleRender();
+}
+
+export function onTestDataRowInput(key, value) {
+  if (value === '') {
+    commitTestData(removeTestDataPath(state.testData, key));
+    return true;
+  }
+  const r = setTestDataPath(state.testData, key, value);
+  if (!r.ok) { renderTestDataRows(); return false; }
+  commitTestData(r.data);
+  return true;
+}
+
+els.testDataFields.addEventListener('input', ev => {
+  const input = ev.target;
+  if (!input.classList || !input.classList.contains('td-input')) return;
+  onTestDataRowInput(input.dataset.tdKey, input.value);
+  const row = input.closest('.td-row');
+  if (row) row.classList.toggle('td-missing', input.value === '');
+});
+els.testDataFields.addEventListener('click', ev => {
+  if (!ev.target.closest) return;
+  if (ev.target.closest('.td-raw-link')) { setTestDataView('raw'); els.testData.focus(); return; }
+  const rm = ev.target.closest('[data-td-remove]');
+  if (rm) {
+    if (!state.testDataValid) return;
+    commitTestData(removeTestDataPath(state.testData, rm.dataset.tdRemove));
+    renderTestDataRows();
+  }
+});
+
+function testDataAddRefusal(key, reason, at) {
+  if (reason === 'invalid-key') return 'Use a field name like Client.FirstName \u2014 letters, numbers and dots, no empty parts.';
+  if (reason === 'value') return key + ' already has a value \u2014 change it in its field.';
+  if (reason === 'object') return key + ' holds a group or list \u2014 use Raw JSON.';
+  return at + " already holds a value, so " + key + " can't be added here \u2014 use Raw JSON.";
+}
+
+export function addTestDataField(rawKey, rawValue) {
+  const key = String(rawKey).trim();
+  const refuse = message => {
+    els.testDataAddHint.textContent = message;
+    els.testDataAddHint.hidden = false;
+    return { ok: false, message };
+  };
+  if (!state.testDataValid) return refuse('Fix the JSON in Raw JSON to add fields.');
+  if (!isValidTestDataKey(key)) return refuse(testDataAddRefusal(key, 'invalid-key'));
+  if (rawValue === '') return refuse('Type a value for the field.');
+  const st = getTestDataPath(state.testData, key);
+  if (st.status === 'value' || st.status === 'object') return refuse(testDataAddRefusal(key, st.status));
+  if (st.status === 'conflict') return refuse(testDataAddRefusal(key, 'conflict', st.at));
+  const r = setTestDataPath(state.testData, key, rawValue);
+  if (!r.ok) return refuse(testDataAddRefusal(key, r.reason, key.split('.')[0]));
+  commitTestData(r.data);
+  renderTestDataRows();
+  els.testDataAddKey.value = '';
+  els.testDataAddValue.value = '';
+  els.testDataAddHint.textContent = '';
+  els.testDataAddHint.hidden = true;
+  if (!testDataFieldPaths.includes(key)) els.testDataOther.open = true;
+  return { ok: true };
+}
+
+const runTestDataAdd = () => addTestDataField(els.testDataAddKey.value, els.testDataAddValue.value);
+els.testDataAddBtn.addEventListener('click', runTestDataAdd);
+[els.testDataAddKey, els.testDataAddValue].forEach(inp => {
+  inp.addEventListener('keydown', ev => {
+    if (ev.key === 'Enter') { ev.preventDefault(); runTestDataAdd(); }
+  });
+  inp.addEventListener('input', () => { els.testDataAddHint.hidden = true; });
+});
+
+export const testDataViewButtons = document.querySelectorAll('.seg-control button[data-td-view]');
+export function setTestDataView(view) {
+  els.testDataFields.hidden = view === 'raw';
+  els.testDataRawField.hidden = view !== 'raw';
+  testDataViewButtons.forEach(b => {
+    const on = b.dataset.tdView === view;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+  if (view === 'raw') {
+    // Raw JSON shows every field the email reads: unset ones as null (the same
+    // "not set" the preview chips) with stale nulls dropped, so the textarea,
+    // state and storage stay one object.
+    if (state.testDataValid) {
+      const next = withUnsetPaths(pruneUnsetLeaves(state.testData, testDataFieldPaths), testDataFieldPaths);
+      if (JSON.stringify(next) !== JSON.stringify(state.testData)) commitTestData(next);
+    }
+    autoSizeTestData();
+  } else {
+    renderTestDataRows();
+  }
+}
+wireSegControl(testDataViewButtons, btn => setTestDataView(btn.dataset.tdView));
+
 export function parseTestData() {
   const raw = els.testData.value.trim();
   if (!raw) {
@@ -669,6 +914,7 @@ export function parseTestData() {
     state.testDataValid = true;
     els.testData.classList.remove('invalid');
     setTestDataHint('Empty — preview will show raw {{tokens}}.', null);
+    renderTestDataRows();
     return;
   }
   try {
@@ -685,9 +931,11 @@ export function parseTestData() {
     els.testData.classList.add('invalid');
     setTestDataHint(`Invalid JSON: ${e.message}`, 'error');
   }
+  renderTestDataRows();
 }
 
 export function autoSizeTestData() {
+  if (els.testDataRawField.hidden) return;
   els.testData.style.height = 'auto';
   els.testData.style.height = els.testData.scrollHeight + 'px';
 }
@@ -722,6 +970,7 @@ export function render() {
     // inert anchor; lastHtml keeps the raw tags either way.
     const moosend = templateDestination(tpl) === 'moosend';
     if (moosend) state.templateError = '';
+    if (!moosend) refreshTestDataFields(result.html);
     const previewBase = moosend ? moosendPreviewLinks(result.html) : applyTestData(result.html);
     els.preview.srcdoc = hooks.withPreviewLinkHandler(applyDarkMode(previewBase));
 
@@ -784,6 +1033,7 @@ export function renderPartnerNewsletter() {
       showWarn(result.error);
     } else {
       state.lastHtml = result.html;
+      refreshTestDataFields(result.html);
       els.preview.srcdoc = hooks.withPreviewLinkHandler(applyDarkMode(applyTestData(result.html)));
       const warnings = [];
       if (state.templateError) warnings.unshift(state.templateError);
@@ -1115,8 +1365,151 @@ export function seedTurndownDefaults(tpl, onBehalf = false) {
 }
 els.template.addEventListener('change', applyTemplateLayout);
 
+// Tenant and Template pickers. #template stays in the DOM as a hidden select;
+// the pickers set its .value and dispatch 'change', and any 'change' (draft
+// import, golden runner, harness) re-syncs both triggers without writing storage.
+const tenantList = listTenants(templates, tenants);
+let selectedTenant = null;
+export function getSelectedTenant() { return selectedTenant; }
+
+const tenantMono = (t) => {
+  const m = document.createElement('span');
+  m.className = 'tenant-mono';
+  m.textContent = t.abbr;
+  m.style.backgroundColor = t.color;
+  m.style.color = t.textColor;
+  return m;
+};
+const langPill = (lang) => {
+  const p = document.createElement('span');
+  p.className = 'tpl-pill tpl-pill-' + (lang === 'ESP' ? 'esp' : 'eng');
+  p.textContent = lang;
+  return p;
+};
+const textSpan = (cls, text) => {
+  const s = document.createElement('span');
+  s.className = cls;
+  s.textContent = text;
+  return s;
+};
+
+function paintTenantTrigger(btn) {
+  btn.textContent = '';
+  const t = tenantList.find(x => x.id === selectedTenant);
+  if (!t) {
+    btn.appendChild(textSpan('tenant-mono is-empty', '?'));
+    btn.appendChild(textSpan('lb-trigger-main', 'Choose a tenant'));
+    return;
+  }
+  btn.appendChild(tenantMono(t));
+  const wrap = document.createElement('span');
+  wrap.className = 'lb-trigger-text';
+  wrap.appendChild(textSpan('lb-trigger-main', t.name));
+  wrap.appendChild(textSpan('lb-trigger-sub',
+    `${t.count} template${t.count === 1 ? '' : 's'}` + (t.spanishLine ? ` · Spanish line ${t.spanishLine}` : '')));
+  btn.appendChild(wrap);
+}
+function paintTenantRow(opt, row) {
+  row.appendChild(tenantMono(opt.data));
+  row.appendChild(textSpan('lb-option-main', opt.data.name));
+  row.appendChild(textSpan('lb-meta', String(opt.data.count)));
+  if (opt.selected) {
+    const c = textSpan('lb-check', '✓');
+    c.setAttribute('aria-hidden', 'true');
+    row.appendChild(c);
+  }
+}
+function paintTemplateTrigger(btn) {
+  btn.textContent = '';
+  if (!selectedTenant) {
+    btn.appendChild(textSpan('lb-trigger-main', 'Choose a tenant first'));
+    return;
+  }
+  const tpl = templates[els.template.value];
+  if (!tpl) return;
+  if (tpl.tenant === selectedTenant) {
+    btn.appendChild(textSpan('lb-trigger-main', templateLabel(tpl, tenants[tpl.tenant])));
+    btn.appendChild(langPill(tpl.lang));
+  } else {
+    btn.appendChild(textSpan('lb-trigger-main', tpl.name));
+  }
+}
+function paintTemplateRow(opt, row) {
+  row.appendChild(textSpan('lb-option-main', opt.data.label));
+  row.appendChild(langPill(opt.data.lang));
+}
+
+export const tenantPicker = createListboxPicker({
+  idPrefix: 'tenant',
+  labelId: 'tenantLabel',
+  listLabel: 'Tenants',
+  searchPlaceholder: 'Search tenants',
+  emptyText: 'No tenants match',
+  getSections: (q) => [{ heading: null, options: filterTenants(tenantList, q).map(t => ({ value: t.id, selected: t.id === selectedTenant, data: t })) }],
+  renderOption: paintTenantRow,
+  renderTrigger: paintTenantTrigger,
+  onSelect: id => selectTenant(id)
+});
+export const templatePicker = createListboxPicker({
+  idPrefix: 'template',
+  labelId: 'templateLabel',
+  listLabel: 'Templates',
+  searchPlaceholder: 'Search templates',
+  emptyText: 'No templates match',
+  filters: [{ value: 'all', label: 'All' }, { value: 'ENG', label: 'ENG' }, { value: 'ESP', label: 'ESP' }],
+  getSections: (q, lang) => selectedTenant
+    ? filterTemplateGroups(tenantTemplateGroups(templates, tenants, selectedTenant), q, lang)
+        .map(g => ({ heading: g.type, options: g.rows.map(r => ({ value: r.key, selected: r.key === els.template.value, data: r })) }))
+    : [],
+  renderOption: paintTemplateRow,
+  renderTrigger: paintTemplateTrigger,
+  onSelect: key => pickTemplate(key)
+});
+document.getElementById('tenantField').appendChild(tenantPicker.element);
+document.getElementById('templateField').appendChild(templatePicker.element);
+
+export function pickTemplate(key) {
+  if (!Object.hasOwn(templates, key)) return;
+  els.template.value = key;
+  els.template.dispatchEvent(new Event('change'));
+}
+export function refreshPickers() {
+  tenantPicker.refresh();
+  templatePicker.setDisabled(!selectedTenant);
+  templatePicker.refresh();
+}
+export function setSelectedTenant(id) {
+  selectedTenant = tenantList.some(t => t.id === id) ? id : null;
+  refreshPickers();
+}
+export function selectTenant(id) {
+  if (!tenantList.some(t => t.id === id)) return false;
+  const changed = id !== selectedTenant;
+  writeStoredValue(TENANT_STORAGE_KEY, id);
+  setSelectedTenant(id);
+  if (changed) pickTemplate(firstTemplateKey(templates, tenants, id));
+  return true;
+}
+export function syncPickersFromTemplate() {
+  const tpl = templates[els.template.value];
+  setSelectedTenant(tpl && tpl.tenant ? tpl.tenant : selectedTenant);
+}
+els.template.addEventListener('change', syncPickersFromTemplate);
+export function restoreStoredTenant() {
+  const id = resolveStoredTenant(readStoredValue(TENANT_STORAGE_KEY), tenantList);
+  if (id) {
+    els.template.value = firstTemplateKey(templates, tenants, id);
+    setSelectedTenant(id);
+  } else {
+    refreshPickers();
+  }
+  return id;
+}
+
 // Newsletter block editor. The form is a pure function of newsletterBlocks:
-// structural changes rebuild every card; text edits write props in place.
+// structural changes (add, move, duplicate, remove, draft load) rebuild every
+// card; a select change only toggles that card's dependent (showWhen) fields;
+// text edits write props in place.
 export const nlEditors = new Map();
 export function nlNextId() { return 'b' + (++state.nlIdSeq); }
 
@@ -1169,10 +1562,11 @@ export function buildNewsletterBlockCard(block, index, total) {
 
   const editors = [];
   def.fields.forEach(f => {
-    if (f.showWhen && !f.showWhen(block.props)) return;
     const id = `nl-${block.id}-${f.key}`;
     const field = document.createElement('div');
     field.className = 'field';
+    field.hidden = !!(f.showWhen && !f.showWhen(block.props));
+    field.dataset.nlField = f.key;
     const label = document.createElement('label');
     label.id = id + '-label';
     label.textContent = f.label;
@@ -1198,10 +1592,12 @@ export function buildNewsletterBlockCard(block, index, total) {
       sel.value = block.props[f.key];
       sel.addEventListener('change', () => {
         block.props[f.key] = sel.value;
-        renderNewsletterBlockForms();
+        def.fields.forEach(g => {
+          if (!g.showWhen) return;
+          const el = card.querySelector(`[data-nl-field="${g.key}"]`);
+          if (el) el.hidden = !g.showWhen(block.props);
+        });
         scheduleRender();
-        const again = document.getElementById(id);
-        if (again) again.focus();
       });
       field.appendChild(sel);
     } else {
@@ -1245,9 +1641,12 @@ export function moveNewsletterBlock(id, delta) {
 export function duplicateNewsletterBlock(id) {
   const i = nlFindIndex(id);
   if (i < 0) return;
-  state.newsletterBlocks = nlDuplicateBlock(state.newsletterBlocks, i, nlNextId());
+  const newId = nlNextId();
+  state.newsletterBlocks = nlDuplicateBlock(state.newsletterBlocks, i, newId);
   renderNewsletterBlockForms();
   scheduleRender();
+  const copy = els.nlBlocks.querySelector(`[data-block-id="${newId}"]`);
+  if (copy) nlFocusFirstField(copy);
 }
 
 export function removeNewsletterBlock(id) {
@@ -1256,6 +1655,15 @@ export function removeNewsletterBlock(id) {
   state.newsletterBlocks = nlRemoveBlock(state.newsletterBlocks, i);
   renderNewsletterBlockForms();
   scheduleRender();
+  const cards = els.nlBlocks.querySelectorAll('.nl-block-card');
+  const card = cards[Math.min(i, cards.length - 1)];
+  const target = card ? card.querySelector('[data-nl-action="remove"]') : els.nlAddType;
+  if (target) target.focus();
+}
+
+export function nlFocusFirstField(card) {
+  const first = card.querySelector('.field:not([hidden]) > input, .field:not([hidden]) > select, .field:not([hidden]) .ql-editor');
+  if (first) first.focus();
 }
 
 export function addNewsletterBlock(type) {
@@ -1266,8 +1674,7 @@ export function addNewsletterBlock(type) {
   const card = els.nlBlocks.querySelector(`[data-block-id="${block.id}"]`);
   if (card) {
     card.scrollIntoView({ block: 'nearest' });
-    const first = card.querySelector('.field > input, .field > select, .ql-editor');
-    if (first) first.focus();
+    nlFocusFirstField(card);
   }
   scheduleRender();
 }
@@ -1318,6 +1725,7 @@ export function nlLocalDateStamp() {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
+els.nlDraftLoad.addEventListener('click', () => els.nlDraftFile.click());
 els.nlDraftSave.addEventListener('click', () => {
   const text = serializeNewsletterDraft({
     templateKey: els.template.value,
@@ -1747,6 +2155,7 @@ copyFromModal.addEventListener('click', async () => {
 // Dev harness (Ctrl+Shift+T) is loaded lazily: import() fetches js/dev/harness.js on the
 // first press so marketers never download it. Never import it statically (the Section 16
 // guard treats the static-import closure of index.html as production source).
+// If the import fails, the catch renders a plain-English FAIL row instead of an empty panel.
 let harnessLoading = false;
 document.addEventListener('keydown', (e) => {
   if (e.ctrlKey && e.shiftKey && (e.key === 'T' || e.key === 't')) {
@@ -1766,6 +2175,26 @@ document.addEventListener('keydown', (e) => {
         // MICROCOPY_DOM_GUARDS link-handler guard) and a stray keystroke types
         // into the compiled email behind the overlay.
         document.getElementById('testHarnessClose').focus();
+      }).catch((err) => {
+        const body = document.getElementById('testHarnessBody');
+        body.textContent = '';
+        const row = document.createElement('div');
+        row.className = 'harness-row fail';
+        const label = document.createElement('div');
+        label.className = 'harness-row-label';
+        const text = document.createElement('span');
+        text.textContent = 'Load the test harness -> js/dev/harness.js did not load';
+        const badge = document.createElement('span');
+        badge.className = 'harness-badge';
+        badge.textContent = 'FAIL';
+        label.append(text, badge);
+        const field = document.createElement('div');
+        field.className = 'harness-field';
+        field.textContent = 'The test harness could not start. Reload the page and press Ctrl+Shift+T again. If it keeps failing, the app\'s own code did not finish loading; open the browser console for details. (' + String((err && err.message) || err) + ')';
+        row.append(label, field);
+        body.appendChild(row);
+        panel.classList.add('visible');
+        document.getElementById('testHarnessClose').focus();
       }).finally(() => { harnessLoading = false; });
     }
     return;
@@ -1784,6 +2213,7 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
+restoreStoredTenant();
 loadTestData();
 autoSizeTestData();
 updateCtaPreview();

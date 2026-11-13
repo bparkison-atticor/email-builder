@@ -78,9 +78,27 @@ export function turndownConfigEs({ firm, phone = '', caseType = '{{CaseType.Frie
   };
 }
 
+// One entry per tenant (firm). Keys are the ids used by each template's tenant key.
+// color is the monogram background, textColor the monogram letter colour (white when omitted),
+// spanishLine the tenant's Spanish phone line, or null when Spanish templates use the main line
+// (see README "Spanish phone lines"). ND is a WK subsidiary, so the ND WK referral is filed under WK.
+export const tenants = {
+  KLG: { name: "Keches Law Group",        abbr: "KLG", color: "#245280", spanishLine: "(508) 715-8819" },
+  KP:  { name: "Keller Postman",          abbr: "KP",  color: "#0A1D40", spanishLine: null },
+  LR:  { name: "Lerner & Rowe",           abbr: "LR",  color: "#FFF200", textColor: "#000000", spanishLine: "(520) 357-9776" },
+  ND:  { name: "National Disability",     abbr: "ND",  color: "#1B2A47", spanishLine: null },
+  NJC: { name: "National Justice Center", abbr: "NJC", color: "#61203e", spanishLine: null },
+  PDV: { name: "Parrish DeVaughn",        abbr: "PDV", color: "#ED1C24", spanishLine: "(405) 877-5533" },
+  PL:  { name: "Postman Law",             abbr: "PL",  color: "#000000", spanishLine: null },
+  SJ:  { name: "Sweet James",             abbr: "SJ",  color: "#0A1254", textColor: "#F9E800", spanishLine: null },
+  SM:  { name: "Sweeney Merrigan",        abbr: "SM",  color: "#1A1818", spanishLine: null },
+  WK:  { name: "Wettermark Keith",        abbr: "WK",  color: "#040707", textColor: "#DDC35E", spanishLine: null }
+};
+
 export const templates = {
   postmanLaw: {
     name: "Postman Law (PL) - ENG - Promotional",
+    tenant: "PL", lang: "ENG", type: "Promotional",
     bannerImageUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/92844aec-254b-4cfb-94fb-f35d4a47c76c/1875x469.png",
     bannerAlt: "Postman Law",
     bannerWidth: "600px",
@@ -103,6 +121,7 @@ export const templates = {
   },
   nationalDisabilityCenter: {
     name: "National Disability (ND) - ENG - Promotional",
+    tenant: "ND", lang: "ENG", type: "Promotional",
     bannerImageUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/9e0b2f4d-4afb-4e1b-9963-fcdb65c3dccb/587x185.png",
     bannerAlt: "National Disability",
     bannerWidth: "600px",
@@ -120,6 +139,7 @@ export const templates = {
   },
   ndcWkReferral: {
     name: "ND WK - ENG - Referral",
+    tenant: "WK", lang: "ENG", type: "Referral", // filed under WK because ND is a WK subsidiary
     layout: 'referral',
     // No CTA button in this layout. ctaBackgroundColor is unused here and
     // kept so every brand entry carries the same keys.
@@ -181,6 +201,7 @@ export const templates = {
   },
   nationalDisabilityCenterTurnDown: {
     name: "National Disability (ND) - ENG - Turn Down",
+    tenant: "ND", lang: "ENG", type: "Turn Down",
     layout: 'turndown',
     // Same format as lernerRoweTurnDown. The copy names National Disability (the name on
     // nationdisability.com), keeps the ndcWkReferral DBC lockup and uses the NDC promotional
@@ -222,6 +243,7 @@ export const templates = {
   },
   nationalDisabilityCenterTurnDownEs: {
     name: "National Disability (ND) - ESP - Turn Down",
+    tenant: "ND", lang: "ESP", type: "Turn Down",
     layout: 'turndown',
     // Spanish clone of nationalDisabilityCenterTurnDown. ND has no Spanish line, so the phone
     // is the main line (README "Spanish phone lines"). ND has no ESP promotional entry, so the disclosure is the English
@@ -261,6 +283,7 @@ export const templates = {
   },
   kellerPostman: {
     name: "Keller Postman (KP) - ENG - Transactional",
+    tenant: "KP", lang: "ENG", type: "Transactional",
     bannerImageUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/04d89848-a010-4269-aa0b-446fc30c3748/1875x469.png",
     bannerAlt: "Keller Postman",
     bannerWidth: "600px",
@@ -283,6 +306,7 @@ export const templates = {
   },
   kellerPostmanLead: {
     name: "Keller Postman (KP) - ENG - Promotional",
+    tenant: "KP", lang: "ENG", type: "Promotional",
     bannerHtml: `<div style="text-align:center;font-family:'Times New Roman',Times,serif;font-size:48px;line-height:1.2;color:#ffffff;padding:32px 0;"><span style="color:#ffffff;">Keller </span><span style="color:#20ce9c;">|</span><span style="color:#ffffff;"> Postman</span></div>`,
     bannerBackgroundColor: "#00183e",
     bannerHref: "https://www.kellerpostman.com",
@@ -304,6 +328,7 @@ export const templates = {
   },
   kpSweetJamesReferral: {
     name: "Keller Postman (KP) - ENG - Referral",
+    tenant: "KP", lang: "ENG", type: "Referral",
     layout: 'referral',
     // Body-only referral: no callout and no steps config, so those sections
     // and their form segments are unavailable for this template. No CTA
@@ -353,6 +378,7 @@ export const templates = {
   },
   kellerPostmanTurnDown: {
     name: "Keller Postman (KP) - ENG - Turn Down",
+    tenant: "KP", lang: "ENG", type: "Turn Down",
     layout: 'turndown',
     // Same format as lernerRoweTurnDown with the kpSweetJamesReferral palette and logo.
     // The disclosure is kellerPostmanLead's lead-stage legal lines without the firm blurb.
@@ -394,6 +420,7 @@ export const templates = {
   },
   wettermarkKeith: {
     name: "Wettermark Keith (WK) - ENG - Promotional",
+    tenant: "WK", lang: "ENG", type: "Promotional",
     bannerImageUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/e7e3bc1e-0aa2-4716-9f6c-94dc32b0072b/3750x938.png",
     bannerAlt: "Wettermark Keith",
     bannerWidth: "600px",
@@ -414,6 +441,7 @@ export const templates = {
   },
   wettermarkKeithTurnDown: {
     name: "Wettermark Keith (WK) - ENG - Turn Down",
+    tenant: "WK", lang: "ENG", type: "Turn Down",
     layout: 'turndown',
     // Same format as lernerRoweTurnDown. The disclosure is wettermarkKeith's legal lines
     // without the firm blurb; its {{Case.CaseType}} token is used in the copy too.
@@ -456,6 +484,7 @@ export const templates = {
   },
   wettermarkKeithTurnDownEs: {
     name: "Wettermark Keith (WK) - ESP - Turn Down",
+    tenant: "WK", lang: "ESP", type: "Turn Down",
     layout: 'turndown',
     // Spanish clone of wettermarkKeithTurnDown. WK has no ESP promotional entry, so the
     // disclosure is wettermarkKeithTurnDown's, worded like the other ESP disclosures
@@ -496,6 +525,7 @@ export const templates = {
   },
   nationalJusticeCenter: {
     name: "National Justice Center (NJC) - ENG - Promotional",
+    tenant: "NJC", lang: "ENG", type: "Promotional",
     bannerHtml: `<div style="padding: 24px 20px;"><div style="font-family: inherit; padding-right: 10px; border-left-width: 1px; border-bottom-color: rgb(255, 255, 255); padding-left: 10px; border-bottom-right-radius: 5px; border-bottom-width: 1px; border-image-outset: initial; padding-bottom: 10px; border-top-color: rgb(255, 255, 255); border-left-style: solid; border-top-width: 1px; border-image-source: initial; border-image-repeat: initial; border-bottom-style: solid; border-right-color: rgb(255, 255, 255); border-image-width: initial; border-right-width: 1px; border-bottom-left-radius: 5px; text-align: center; border-top-style: solid; padding-top: 10px; border-top-right-radius: 5px; border-left-color: rgb(255, 255, 255); border-top-left-radius: 5px; border-image-slice: initial; border-right-style: solid"><span style="font-size: 24px; color: #ffffff">NATIONAL JUSTICE CENTER</span></div></div>`,
     bannerBackgroundColor: "#61203e",
     ctaBackgroundColor: "#61203e",
@@ -513,6 +543,7 @@ export const templates = {
   },
   parrishDevaughn: {
     name: "Parrish DeVaughn (PDV) - ENG - Promotional",
+    tenant: "PDV", lang: "ENG", type: "Promotional",
     bannerHtml: `<div style="padding:28px 0;"><a href="https://parrishdevaughn.com" target="_blank" style="text-decoration:none;"><img src="https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/49e64f09-08fe-42b8-9b9b-c795188fd424/697x193.png" alt="Parrish DeVaughn Injury Lawyers" width="380" style="display:block;margin:0 auto;width:380px;max-width:70%;height:auto;border:0;" /></a></div>`,
     ctaBackgroundColor: "#ED1C24",
     ctaTextColor: "#ffffff",
@@ -532,6 +563,7 @@ export const templates = {
   },
   parrishDevaughnEs: {
     name: "Parrish DeVaughn (PDV) - ESP - Promotional",
+    tenant: "PDV", lang: "ESP", type: "Promotional",
     bannerHtml: `<div style="padding:28px 0;"><a href="https://parrishdevaughn.com" target="_blank" style="text-decoration:none;"><img src="https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/49e64f09-08fe-42b8-9b9b-c795188fd424/697x193.png" alt="Parrish DeVaughn Injury Lawyers" width="380" style="display:block;margin:0 auto;width:380px;max-width:70%;height:auto;border:0;" /></a></div>`,
     ctaBackgroundColor: "#ED1C24",
     ctaTextColor: "#ffffff",
@@ -551,6 +583,7 @@ export const templates = {
   },
   parrishDevaughnTurnDown: {
     name: "Parrish DeVaughn (PDV) - ENG - Turn Down",
+    tenant: "PDV", lang: "ENG", type: "Turn Down",
     layout: 'turndown',
     // Same format as lernerRoweTurnDown. The disclosure is parrishDevaughn's legal lines
     // without the firm blurb.
@@ -592,6 +625,7 @@ export const templates = {
   },
   parrishDevaughnTurnDownEs: {
     name: "Parrish DeVaughn (PDV) - ESP - Turn Down",
+    tenant: "PDV", lang: "ESP", type: "Turn Down",
     layout: 'turndown',
     // Spanish clone of parrishDevaughnTurnDown. The disclosure is parrishDevaughnEs's legal
     // lines without the firm blurb.
@@ -631,6 +665,7 @@ export const templates = {
   },
   kechesLead: {
     name: "Keches Law Group (KLG) - ENG - Promotional",
+    tenant: "KLG", lang: "ENG", type: "Promotional",
     bannerHtml: `<div style="padding:28px 0;"><a href="https://kecheslaw.com" target="_blank" style="text-decoration:none;"><img src="https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/1b228a4f-9664-4913-bc4d-03fc799814dd/600x149.png" alt="Keches Law Group" width="300" style="display:block;margin:0 auto;width:300px;max-width:70%;height:auto;border:0;" /></a></div>`,
     bannerBackgroundColor: "#245280",
     ctaBackgroundColor: "#245280",
@@ -651,6 +686,7 @@ export const templates = {
   },
   kechesLeadEs: {
     name: "Keches Law Group (KLG) - ESP - Promotional",
+    tenant: "KLG", lang: "ESP", type: "Promotional",
     bannerHtml: `<div style="padding:28px 0;"><a href="https://kecheslaw.com" target="_blank" style="text-decoration:none;"><img src="https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/1b228a4f-9664-4913-bc4d-03fc799814dd/600x149.png" alt="Keches Law Group" width="300" style="display:block;margin:0 auto;width:300px;max-width:70%;height:auto;border:0;" /></a></div>`,
     bannerBackgroundColor: "#245280",
     ctaBackgroundColor: "#245280",
@@ -671,6 +707,7 @@ export const templates = {
   },
   kechesLeadEsV2: {
     name: "Keches Law Group (KLG) - ESP - Promotional v2",
+    tenant: "KLG", lang: "ESP", type: "Promotional",
     layout: 'letterheadSM',
     // Spanish-language clone of the Sweeney Merrigan letterhead format (same
     // builder, buildLetterheadSMMjml, footer inside the card) with the Keches
@@ -749,6 +786,7 @@ export const templates = {
   },
   kechesTurnDown: {
     name: "Keches Law Group (KLG) - ENG - Turn Down",
+    tenant: "KLG", lang: "ENG", type: "Turn Down",
     layout: 'turndown',
     // Same format as lernerRoweTurnDown with kechesLeadEsV2's palette and lockup. The
     // disclosure is kechesLead's legal lines without the firm blurb.
@@ -791,6 +829,7 @@ export const templates = {
   },
   kechesTurnDownEs: {
     name: "Keches Law Group (KLG) - ESP - Turn Down",
+    tenant: "KLG", lang: "ESP", type: "Turn Down",
     layout: 'turndown',
     // Spanish clone of kechesTurnDown. The disclosure is kechesLeadEs's legal lines without
     // the firm blurb, ending in the LR ESP "comuníquese con nosotros" line (no unsubscribe link).
@@ -831,6 +870,7 @@ export const templates = {
   },
   lernerRowe: {
     name: "Lerner & Rowe (LR) - ENG - Promotional",
+    tenant: "LR", lang: "ENG", type: "Promotional",
     bannerHtml: `<div style="padding:28px 0;"><img src="https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/699e1bba-1db6-4852-9378-b6664f350b89/536x193.png" alt="Lerner and Rowe Injury Attorneys" width="322" style="display:block;margin:0 auto;width:322px;max-width:70%;height:auto;border:0;" /></div>`,
     ctaBackgroundColor: "#FFF200",
     ctaTextColor: "#000000",
@@ -846,6 +886,7 @@ export const templates = {
   },
   lernerRoweEs: {
     name: "Lerner & Rowe (LR) - ESP - Promotional",
+    tenant: "LR", lang: "ESP", type: "Promotional",
     bannerHtml: `<div style="padding:28px 0;"><img src="https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/699e1bba-1db6-4852-9378-b6664f350b89/536x193.png" alt="Lerner and Rowe Injury Attorneys" width="322" style="display:block;margin:0 auto;width:322px;max-width:70%;height:auto;border:0;" /></div>`,
     ctaBackgroundColor: "#FFF200",
     ctaTextColor: "#000000",
@@ -861,6 +902,7 @@ export const templates = {
   },
   lernerRoweV2: {
     name: "Lerner & Rowe (LR) - ENG - Promotional v2",
+    tenant: "LR", lang: "ENG", type: "Promotional",
     layout: 'letterhead',
     // Letterhead-format clone (same letterhead format as sweeneyMerrigan, with the canvas footer) with Lerner
     // & Rowe's assets. The CTA keeps the brand's yellow button, black text.
@@ -904,6 +946,7 @@ export const templates = {
   },
   lernerRoweTurnDown: {
     name: "Lerner & Rowe (LR) - ENG - Turn Down",
+    tenant: "LR", lang: "ENG", type: "Turn Down",
     layout: 'turndown',
     // Header, rules and sign-off are shared with the LR v2 letterhead through the
     // buildLetterhead* helpers; the disclosure-only footer, summary panel and default copy
@@ -944,6 +987,7 @@ export const templates = {
   },
   lernerRoweTurnDownEs: {
     name: "Lerner & Rowe (LR) - ESP - Turn Down",
+    tenant: "LR", lang: "ESP", type: "Turn Down",
     layout: 'turndown',
     // Spanish clone of lernerRoweTurnDown: the footer is lernerRoweEs's disclosure, and the
     // phone everywhere is the firm's Spanish line (README "Spanish phone lines").
@@ -983,6 +1027,7 @@ export const templates = {
   },
   lernerRoweNewsletter: {
     name: "Lerner & Rowe (LR) - ENG - Newsletter",
+    tenant: "LR", lang: "ENG", type: "Newsletter",
     layout: 'newsletter',
     // The issue is pasted into Moosend, whose merge tags are *|TAG|*. SendGrid
     // {{...}} tokens must not be used in this template.
@@ -1058,6 +1103,7 @@ export const templates = {
   },
   sweeneyMerrigan: {
     name: "Sweeney Merrigan (SM) - ENG - Promotional",
+    tenant: "SM", lang: "ENG", type: "Promotional",
     layout: 'letterheadSM',
     // Letterhead form and header with its own builder (buildLetterheadSMMjml),
     // whose footer sits inside the card. No banner image: the logo sits in the
@@ -1121,6 +1167,7 @@ export const templates = {
   },
   sweeneyMerriganEs: {
     name: "Sweeney Merrigan (SM) - ESP - Promotional",
+    tenant: "SM", lang: "ESP", type: "Promotional",
     layout: 'letterheadSM',
     // Spanish-language clone of sweeneyMerrigan (same builder, palette, logo, badges and
     // links). Copy from the firm's "Email Template - Traducción Spanish (MX)" doc. Firm
@@ -1177,6 +1224,7 @@ export const templates = {
   },
   sweeneyMerriganTurnDown: {
     name: "Sweeney Merrigan (SM) - ENG - Turn Down",
+    tenant: "SM", lang: "ENG", type: "Turn Down",
     layout: 'turndown',
     // Same format as lernerRoweTurnDown (canvas footer, not the in-card letterheadSM footer)
     // with sweeneyMerrigan's header assets. The disclosure is that entry's legalHtml split
@@ -1217,6 +1265,7 @@ export const templates = {
   },
   sweeneyMerriganTurnDownEs: {
     name: "Sweeney Merrigan (SM) - ESP - Turn Down",
+    tenant: "SM", lang: "ESP", type: "Turn Down",
     layout: 'turndown',
     // Spanish clone of sweeneyMerriganTurnDown. The disclosure is sweeneyMerriganEs's legal lines
     // split into the standard four lines, without the unsubscribe link. No Spanish line: the
@@ -1254,6 +1303,179 @@ export const templates = {
       ]
     },
     turndown: turndownConfigEs({ firm: "Sweeney Merrigan", phone: "(617) 391-9001" })
+  },
+  sweetJames: {
+    name: "Sweet James (SJ) - ENG - Promotional",
+    tenant: "SJ", lang: "ENG", type: "Promotional",
+    layout: 'letterheadSM',
+    // Based on sweeneyMerrigan's letterheadSM format. Body copy, sign-off, signature and proof
+    // line are near-black (colors.text); navy ink stays on the bars, headline and links.
+    // Navy headerBand because the logo is
+    // white artwork on transparent; no badge row (no awards on the results page); proof
+    // line and disclaimer from sweetjames.com/results (confirm with legal).
+    ctaBackgroundColor: "#F9E800",
+    ctaTextColor: "#000000",
+    ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
+    ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
+    // No unsubscribeHtml / disclosureHtml (letterheadSM contract: legal copy lives in footer.legalHtml).
+    letterhead: {
+      colors: { ink: "#0A1254", text: "#222222", accent: "#F9E800", muted: "#6b6b6b", canvas: "#F0F2FA" },
+      headerBand: { background: "#0A1254", labelColor: "#FFFFFF", phoneColor: "#F9E800" },
+      logoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/eec3e1a5-bc06-4b91-9b6a-622439db496e/1200x370.png",
+      logoAlt: "Sweet James Accident Attorneys",
+      logoWidth: 200,
+      logoHeight: 62,
+      logoPlaceholder: "SJ logo",
+      logoHref: "https://sweetjames.com",
+      contactLabel: "Get Help Now. Open 24/7",
+      phone: "(800) 900-0000",
+      signoff: "Sincerely,",
+      // "Justin" is an interim sender name until the firm confirms one; the signature is
+      // fixed config, not a form field. Same block on all four Sweet James entries.
+      signature: "Justin",
+      signatureLines: [
+        "Client Care Manager",
+        "Sweet James Accident Attorneys",
+        "(800) 900-0000"
+      ],
+      footer: {
+        ruleColor: "#D0D5E8",
+        badges: [],
+        proofLine: "Over $1 billion recovered for clients, including a $22.75 million jury verdict in a wrongful death case.",
+        linkLabel: "See case results",
+        linkUrl: "https://sweetjames.com/results/",
+        legalHtml: `
+          <p style="margin:0 0 6px 0;">You have received this email because you contacted Sweet James to represent you in a potential {{CaseType.FriendlyName}} claim. If you no longer wish to receive these messages, please contact us immediately.</p>
+          <p style="margin:0 0 6px 0;">Attorney Advertising. Past results do not guarantee future outcomes; each case is unique and results depend on the specific facts and legal claims. Not all cases result in a recovery. Offices throughout the country including Los Angeles (B. Taghavi); Las Vegas (N. Hagen); Phoenix (D. Catanese); Atlanta (A. McCumber).</p>
+          <p style="margin:0 0 6px 0;">This message was sent to: {{Client.Email}}<br>This message was sent by: Sweet James Accident Attorneys, 4220 Von Karman Ave, Suite 200, Newport Beach, CA 92660</p>
+          <p style="margin:0;"><a href="{{{unsubscribe}}}" style="color:#0A1254;text-decoration:underline;">Unsubscribe</a></p>
+        `
+      }
+    }
+  },
+  sweetJamesEs: {
+    name: "Sweet James (SJ) - ESP - Promotional",
+    tenant: "SJ", lang: "ESP", type: "Promotional",
+    layout: 'letterheadSM',
+    // Spanish clone of sweetJames (same builder, palette, logo and band). Firm name stays
+    // English in the signature lines. proofLine / linkLabel are escaped (literal UTF-8);
+    // only legalHtml is trusted HTML and uses entities.
+    ctaBackgroundColor: "#F9E800",
+    ctaTextColor: "#000000",
+    ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
+    ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
+    letterhead: {
+      colors: { ink: "#0A1254", text: "#222222", accent: "#F9E800", muted: "#6b6b6b", canvas: "#F0F2FA" },
+      headerBand: { background: "#0A1254", labelColor: "#FFFFFF", phoneColor: "#F9E800" },
+      logoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/eec3e1a5-bc06-4b91-9b6a-622439db496e/1200x370.png",
+      logoAlt: "Sweet James Accident Attorneys",
+      logoWidth: 200,
+      logoHeight: 62,
+      logoPlaceholder: "SJ logo",
+      logoHref: "https://abogado.sweetjames.com/",
+      contactLabel: "Obtenga ayuda ahora. Abierto las 24 horas",
+      phone: "(800) 900-0000",
+      signoff: "Atentamente,",
+      signature: "Justin",
+      signatureLines: [
+        "Gerente de Atención al Cliente",
+        "Sweet James Accident Attorneys",
+        "(800) 900-0000"
+      ],
+      footer: {
+        ruleColor: "#D0D5E8",
+        badges: [],
+        proofLine: "Más de $1 mil millones recuperados para nuestros clientes, incluido un veredicto del jurado de $22.75 millones en un caso de muerte por negligencia.",
+        linkLabel: "Ver resultados de casos",
+        linkUrl: "https://abogado.sweetjames.com/resultados/",
+        // No {{CaseType.FriendlyName}}: the case-type value is English and would land mid-sentence.
+        legalHtml: `
+          <p style="margin:0 0 6px 0;">Ud. ha recibido este correo electr&oacute;nico porque se puso en contacto con Sweet James para que le represente en una posible reclamaci&oacute;n. Si ya no desea recibir estos mensajes, comun&iacute;quese con nosotros de inmediato.</p>
+          <p style="margin:0 0 6px 0;">Publicidad de abogados. Los resultados anteriores no garantizan resultados futuros; cada caso es &uacute;nico y los resultados dependen de los hechos espec&iacute;ficos y las reclamaciones legales. No todos los casos resultan en una compensaci&oacute;n. Oficinas en todo el pa&iacute;s, incluidas Los &Aacute;ngeles (B. Taghavi); Las Vegas (N. Hagen); Phoenix (D. Catanese); Atlanta (A. McCumber).</p>
+          <p style="margin:0 0 6px 0;">Este mensaje fue enviado a: {{Client.Email}}<br>Este mensaje fue enviado por: Sweet James Accident Attorneys, 4220 Von Karman Ave, Suite 200, Newport Beach, CA 92660</p>
+          <p style="margin:0;"><a href="{{{unsubscribe}}}" style="color:#0A1254;text-decoration:underline;">Cancelar suscripci&oacute;n</a></p>
+        `
+      }
+    }
+  },
+  sweetJamesTransactional: {
+    name: "Sweet James (SJ) - ENG - Transactional",
+    tenant: "SJ", lang: "ENG", type: "Transactional",
+    layout: 'letterheadSM',
+    // Transactional variant of sweetJames for signed clients (case updates, document
+    // requests). Same palette, logo and band. No promotional content: the footer has no
+    // proofLine / link, no "Attorney Advertising" disclaimer and no unsubscribe link (an
+    // unsubscribe would suppress later case mail). Header label is neutral, not "Get Help Now".
+    ctaBackgroundColor: "#F9E800",
+    ctaTextColor: "#000000",
+    ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
+    ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
+    letterhead: {
+      colors: { ink: "#0A1254", text: "#222222", accent: "#F9E800", muted: "#6b6b6b", canvas: "#F0F2FA" },
+      headerBand: { background: "#0A1254", labelColor: "#FFFFFF", phoneColor: "#F9E800" },
+      logoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/eec3e1a5-bc06-4b91-9b6a-622439db496e/1200x370.png",
+      logoAlt: "Sweet James Accident Attorneys",
+      logoWidth: 200,
+      logoHeight: 62,
+      logoPlaceholder: "SJ logo",
+      logoHref: "https://sweetjames.com",
+      contactLabel: "Questions about your case?",
+      phone: "(800) 900-0000",
+      signoff: "Sincerely,",
+      signature: "Justin",
+      signatureLines: [
+        "Client Care Manager",
+        "Sweet James Accident Attorneys",
+        "(800) 900-0000"
+      ],
+      footer: {
+        ruleColor: "#D0D5E8",
+        badges: [],
+        legalHtml: `
+          <p style="margin:0 0 6px 0;">You have received this email because you hired Sweet James to represent you in a {{CaseType.FriendlyName}} claim. If you no longer wish to receive these messages, please contact us immediately.</p>
+          <p style="margin:0;">This message was sent to: {{Client.Email}}<br>This message was sent by: Sweet James Accident Attorneys, 4220 Von Karman Ave, Suite 200, Newport Beach, CA 92660</p>
+        `
+      }
+    }
+  },
+  sweetJamesTransactionalEs: {
+    name: "Sweet James (SJ) - ESP - Transactional",
+    tenant: "SJ", lang: "ESP", type: "Transactional",
+    layout: 'letterheadSM',
+    // Spanish clone of sweetJamesTransactional. Firm name stays English in the signature
+    // lines; legalHtml is trusted HTML and uses entities; no {{CaseType.FriendlyName}}
+    // (the value is English).
+    ctaBackgroundColor: "#F9E800",
+    ctaTextColor: "#000000",
+    ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
+    ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
+    letterhead: {
+      colors: { ink: "#0A1254", text: "#222222", accent: "#F9E800", muted: "#6b6b6b", canvas: "#F0F2FA" },
+      headerBand: { background: "#0A1254", labelColor: "#FFFFFF", phoneColor: "#F9E800" },
+      logoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/eec3e1a5-bc06-4b91-9b6a-622439db496e/1200x370.png",
+      logoAlt: "Sweet James Accident Attorneys",
+      logoWidth: 200,
+      logoHeight: 62,
+      logoPlaceholder: "SJ logo",
+      logoHref: "https://abogado.sweetjames.com/",
+      contactLabel: "¿Preguntas sobre su caso?",
+      phone: "(800) 900-0000",
+      signoff: "Atentamente,",
+      signature: "Justin",
+      signatureLines: [
+        "Gerente de Atención al Cliente",
+        "Sweet James Accident Attorneys",
+        "(800) 900-0000"
+      ],
+      footer: {
+        ruleColor: "#D0D5E8",
+        badges: [],
+        legalHtml: `
+          <p style="margin:0 0 6px 0;">Ud. ha recibido este correo electr&oacute;nico porque contrat&oacute; a Sweet James para que le represente en su reclamaci&oacute;n. Si ya no desea recibir estos mensajes, comun&iacute;quese con nosotros de inmediato.</p>
+          <p style="margin:0;">Este mensaje fue enviado a: {{Client.Email}}<br>Este mensaje fue enviado por: Sweet James Accident Attorneys, 4220 Von Karman Ave, Suite 200, Newport Beach, CA 92660</p>
+        `
+      }
+    }
   }
 };
 // ============================================================
