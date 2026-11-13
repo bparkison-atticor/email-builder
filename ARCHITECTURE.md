@@ -24,7 +24,6 @@ Email Builder is a local browser tool (no build step: `index.html`, `css/styles.
 - **`scripts/golden/`** — dev-only oracle, not shipped: `golden.mjs` (Node CLI, no dependencies) drives headless Edge through the app's DOM to write or check golden snapshots (`snapshots/`) and to run the Ctrl+Shift+T harness. See CODE-PATTERNS.md "Golden snapshots and the headless harness".
 - **`README.md`** — end-user workflow docs; also documents the template config schema.
 - **`CHANGELOG.md`** — change log with detailed diffs per entry.
-- **`Claude Design Handoff - UI ENH-001/`** — mid-fidelity React/JSX prototypes used as design references for the panel/top-bar redesign; reference only, not production code.
 
 ## Major Components / Layers
 
