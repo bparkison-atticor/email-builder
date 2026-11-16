@@ -54,6 +54,44 @@
         "TASK-076"
       ],
       "idea": "SPRINT-010-proposal"
+    },
+    "TASK-097": {
+      "status": "ready",
+      "depends_on": [
+        "TASK-096"
+      ],
+      "idea": "IDEA-020"
+    },
+    "TASK-098": {
+      "status": "ready",
+      "depends_on": [
+        "TASK-097"
+      ],
+      "idea": "IDEA-020"
+    },
+    "TASK-099": {
+      "status": "ready",
+      "depends_on": [
+        "TASK-097",
+        "TASK-098"
+      ],
+      "idea": "IDEA-020"
+    },
+    "TASK-100": {
+      "status": "ready",
+      "depends_on": [
+        "TASK-096",
+        "TASK-099"
+      ],
+      "idea": "IDEA-020"
+    },
+    "TASK-101": {
+      "status": "ready",
+      "depends_on": [
+        "TASK-096",
+        "TASK-100"
+      ],
+      "idea": "IDEA-020"
     }
   }
 }
