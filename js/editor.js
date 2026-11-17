@@ -10,7 +10,7 @@ import { isTurndownLayout, turndownVariantDefaults, buildTurndownMjml } from './
 import { humanizePartnerError, buildLinkReportHtml, partnerIssueDate } from './partner.js';
 import { scanTemplateDataPaths, getTestDataPath, setTestDataPath, removeTestDataPath, otherSavedKeys, isValidTestDataKey, withUnsetPaths, pruneUnsetLeaves } from './testdata.js';
 import { TEST_DATA_STORAGE_KEY, SAMPLE_TEST_DATA, buildTestDataContext, safeAttrHtml, DARK_MODE_TRANSFORMS, DARK_MODE_CLIENT_NOTES } from './preview.js';
-import { TENANT_STORAGE_KEY, listTenants, tenantTemplateGroups, firstTemplateKey, filterTemplateGroups, filterTenants, templateLabel, resolveStoredTenant } from './template-groups.js';
+import { TENANT_STORAGE_KEY, listTenants, tenantTemplateGroups, firstTemplateKey, filterTemplateGroups, filterTenants, templateLabel, resolveStoredTenant, isTransactionalTemplate } from './template-groups.js';
 import { createListboxPicker } from './listbox-picker.js';
 
 // Populate the hidden template select (driven by the Tenant / Template pickers), alphabetically by label. Sorting here rather than
@@ -504,6 +504,8 @@ export const PARTNER_SANDBOX_FLAGS = 'allow-scripts allow-popups allow-popups-to
 export function buildPromoJsonLd() {
   state.promoJsonError = '';
   if (!promoToggle.isOn()) return '';
+  // The toggle state is global, so a hidden segment (Transactional entries) must not emit.
+  if (templateFormLayout(templates[els.template.value], state.calloutEnabled, state.stepsEnabled).promoSegHidden) return '';
   const headline = (els.promoHeadline.value || '').trim();
   const imageUrl = (els.promoImageUrl.value || '').trim();
   const url = (els.promoUrl.value || '').trim();
@@ -1232,8 +1234,15 @@ els.ctaText.addEventListener('input', updateCtaPreview);
 els.template.addEventListener('change', updateCtaPreview);
 
 // Pure: which form segments show and how the body editors are labelled,
-// for a template and the two referral toggle states.
+// for a template and the two referral toggle states. A Transactional entry
+// (isTransactionalTemplate) never shows the Gmail Promo segment, whatever its layout.
 export function templateFormLayout(tpl, calloutOn, stepsOn) {
+  const layout = layoutFormSegments(tpl, calloutOn, stepsOn);
+  if (isTransactionalTemplate(tpl)) layout.promoSegHidden = true;
+  return layout;
+}
+
+function layoutFormSegments(tpl, calloutOn, stepsOn) {
   // Turn-down: only opening / scope / closing / Sign-off / preheader are edited; the CTA,
   // Headline, Callout, Steps, Newsletter and Gmail Promo segments are hidden.
   if (isTurndownLayout(tpl)) {

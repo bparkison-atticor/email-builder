@@ -73,6 +73,23 @@ export function buildCtaBlock(cta, tpl, opts = {}) {
 ${microcopyBlock ? microcopyBlock + '\n' : ''}`;
 }
 
+// Pure. The canvas unsubscribe row shared by the standard and 'letterhead' layouts,
+// as a whole <mj-section> line block (4-space indent, trailing newline). Returns ''
+// when the entry has no unsubscribeHtml (Transactional entries), and the caller then
+// gives the disclosure section the top padding this row would have supplied.
+// sectionAttrs / textAttrs are spliced in verbatim, each with its leading space.
+export function buildUnsubscribeSection(tpl, sectionAttrs = '', textAttrs = '') {
+  if (!tpl.unsubscribeHtml) return '';
+  return `    <mj-section padding="16px 24px 4px 24px"${sectionAttrs}>
+      <mj-column>
+        <mj-text${textAttrs} font-size="12px" color="#6b6b6b" align="center" padding="12px 0">
+          ${tpl.unsubscribeHtml}
+        </mj-text>
+      </mj-column>
+    </mj-section>
+`;
+}
+
 // Pure. `content` is the shape readStandardContent() returns; content.cta is the
 // shape readCtaContent() returns. The standard layout (banner, body, CTA, footer).
 export function buildStandardMjml(tpl, content) {
@@ -108,14 +125,7 @@ ${richTextToMjText(content.bodyAboveHtml, tpl)}
 ${ctaBlock}${richTextToMjText(content.bodyBelowHtml, tpl)}
       </mj-column>
     </mj-section>
-    <mj-section padding="16px 24px 4px 24px" background-color="#f1f1f1">
-      <mj-column>
-        <mj-text font-size="12px" color="#6b6b6b" align="center" padding="12px 0">
-          ${tpl.unsubscribeHtml}
-        </mj-text>
-      </mj-column>
-    </mj-section>
-    <mj-section padding="0 24px 24px 24px" background-color="#f1f1f1">
+${buildUnsubscribeSection(tpl, ' background-color="#f1f1f1"', '')}    <mj-section padding="${tpl.unsubscribeHtml ? '0' : '28px'} 24px 24px 24px" background-color="#f1f1f1">
       <mj-column>
         <mj-text font-size="11px" color="#6b6b6b" align="center" line-height="1.6">
           ${tpl.disclosureHtml}

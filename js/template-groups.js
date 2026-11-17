@@ -1,11 +1,18 @@
 // Pure tenant / type grouping for the brand templates. The templates map and the
 // tenants table are passed in as arguments, so this module imports nothing and can be
-// loaded by node tests. The Tenant and Template pickers in js/editor.js are its only
-// production caller.
+// loaded by node tests. Its production callers are the Tenant and Template pickers in
+// js/editor.js and templateFormLayout() there (isTransactionalTemplate).
 
 export const TEMPLATE_TYPES = ['Promotional', 'Turn Down', 'Referral', 'Newsletter', 'Transactional'];
 export const TEMPLATE_LANGS = ['ENG', 'ESP'];
 export const TENANT_STORAGE_KEY = 'emailBuilder.lastTenant';
+
+// A Transactional entry is case mail to a signed client: no Gmail Promo annotation,
+// no unsubscribe link and no advertising copy. templateFormLayout() hides the Gmail
+// Promo segment for it, which also keeps buildPromoJsonLd() from emitting JSON-LD.
+export function isTransactionalTemplate(tpl) {
+  return !!tpl && tpl.type === 'Transactional';
+}
 
 function hasOwn(obj, key) {
   return obj != null && typeof key === 'string' && Object.hasOwn(obj, key);

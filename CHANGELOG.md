@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-11-17 — Added: Transactional templates for every tenant
+
+### Added
+- Twelve Transactional entries, each a copy of the tenant's newest promotional template in that language: `postmanLawTransactional`, `nationalDisabilityCenterTransactional`, `wettermarkKeithTransactional`, `nationalJusticeCenterTransactional`, `parrishDevaughnTransactional` / `…Es`, `kechesTransactional` (from `kechesLead`) / `kechesTransactionalEs` (from `kechesLeadEsV2`), `lernerRoweTransactional` (from `lernerRoweV2`) / `lernerRoweTransactionalEs` (from `lernerRoweEs`), and `sweeneyMerriganTransactional` / `…Es`. None has an unsubscribe link, advertising copy, firm blurb, tagline, proof line, award badges or results link. The legal block says the recipient hired the firm and asks them to contact the firm to stop the messages. The letterhead entries' header label reads "Questions about your case?" / "¿Preguntas sobre su caso?".
+- `isTransactionalTemplate()` (`js/template-groups.js`) and `buildUnsubscribeSection()` (`js/compile.js`).
+- `scripts/golden/transactional.test.mjs`: the no-unsubscribe / no-advertising contract for every Transactional entry.
+
+### Changed
+- `templateFormLayout()` hides the Gmail Promo segment for every Transactional entry, and `buildPromoJsonLd()` returns '' while that segment is hidden. Before this change, a promo toggle left on (it is global) added a PromotionCard JSON-LD block to `sweetJamesTransactional` / `…Es` output.
+- The standard and `'letterhead'` layouts leave out the unsubscribe row when an entry has no `unsubscribeHtml`, and the disclosure section then takes 28px top padding. Output for entries that have one is byte-identical.
+- `kellerPostman` (KP - ENG - Transactional) no longer has the unsubscribe link or the "award-winning … maximum recovery" blurb, the `* * *` rule or the website line.
+- Golden snapshots: captured the 24 new cases. `kellerPostman` and the `sweetJamesTransactional*--full` cases changed as described above, and every `--default/form.html` changed only through the picker's template list.
+
 ## 2026-11-13 — Changed: Sweet James and Sweeney Merrigan signatures
 
 ### Changed

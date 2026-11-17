@@ -2,7 +2,7 @@ import { state, hooks } from '../state.js';
 import { getOwnerEditor, clearCopyErrorTimer, templateSelect, els, PassthroughLink, richToolbar, allowedFormats, bodyAboveQuill, bodyBelowQuill, microcopyToolbar, microcopyFormats, ctaMicrocopyQuill, linkModal, linkDestination, linkTypeButtons, getLinkType, updateLinkFields, openLinkModal, closeLinkModal, createRichEditor, turndownScopeQuill, readCtaContent, buildMjml, readReferralContent, readLetterheadContent, readTurndownContent, applyTurndownVariantDefaults, readNewsletterContent, TEMPLATE_ERROR_SOURCES, applyDarkMode, loadTestData, parseTestData, render, testDataToggle, darkClientControl, darkNote, syncDarkNote, onDarkModeToggle, templateFormLayout, seedLetterheadDefaults, seedTurndownDefaults, nlEditors, renderNewsletterBlockForms, removeNewsletterBlock, duplicateNewsletterBlock, applyNewsletterDraft, onCtaToggle, ctaToggle, promoToggle, recipientToggle, clearPromoFields, clearAllInvalid, copyErrorEl, runCopyAction, validatePartnerCopy, runPartnerCopyAction, linkReportModal, linkReportCopy, openLinkReport, renderTestDataRows, autoSizeTestData, refreshTestDataFields, getTestDataFieldPaths, setTestDataView, addTestDataField, tenantPicker, templatePicker, getSelectedTenant, setSelectedTenant, selectTenant, pickTemplate, syncPickersFromTemplate, restoreStoredTenant, setPartnerMode } from '../editor.js';
 import mjml2html from 'https://esm.sh/mjml-browser@4.15.3';
 import { DEFAULT_UNSUBSCRIBE, turndownConfig, templates, tenants } from '../templates.js';
-import { listTenants, tenantTemplateGroups, resolveStoredTenant, TENANT_STORAGE_KEY } from '../template-groups.js';
+import { listTenants, tenantTemplateGroups, resolveStoredTenant, TENANT_STORAGE_KEY, isTransactionalTemplate } from '../template-groups.js';
 import { DEFAULT_FONT, buildMicrocopyBlock, ctaButtonPadding, buildCtaBlock, REFERRAL_SANS, isPlaceholderAsset, referralPlaceholder, serializePromoCard, humanizePromoError } from '../compile.js';
 import { LINK_SCHEME_ALLOWLIST, wireSegControl, escapeHtml, buildLinkHref, hasRichHtml, richTextToMjText, plainTextLength, humanizeTemplateError, readStoredValue, createModuleToggle, validatePromoFields } from '../helpers.js';
 import { isLetterheadLayout, isLetterheadSMLayout, buildLetterheadMjml, buildLetterheadSMMjml, buildLetterheadBadgeRow } from '../layouts/letterhead.js';
@@ -2951,7 +2951,7 @@ export function renderTestHarness() {
   harnessSection(body, 'Turn-down form — templateFormLayout, scope editor and seeding');
   renderPredicateFixtures(body, [
     {
-      label: 'templateFormLayout: turn-down form hides CTA/Headline/Callout/Steps/Newsletter/Promo, shows Body segments, Sign-off and scope with opening/closing tags; every other template has scopeSegHidden true and promoSegHidden false',
+      label: 'templateFormLayout: turn-down form hides CTA/Headline/Callout/Steps/Newsletter/Promo, shows Body segments, Sign-off and scope with opening/closing tags; every other template has scopeSegHidden true, and promoSegHidden true only for Transactional entries',
       check() {
         const l = templateFormLayout(templates.lernerRoweTurnDown, false, false);
         const want = { ctaSegHidden: true, calloutSegHidden: true, stepsSegHidden: true, headlineSegHidden: true, signoffSegHidden: false,
@@ -2961,18 +2961,19 @@ export function renderTestHarness() {
         if (!Object.keys(want).every(k => l[k] === want[k])) return false;
         return Object.keys(templates).filter(k => !isTurndownLayout(templates[k])).every(k => {
           const o = templateFormLayout(templates[k], false, false);
-          return o.scopeSegHidden === true && o.promoSegHidden === false;
+          return o.scopeSegHidden === true && o.promoSegHidden === isTransactionalTemplate(templates[k]);
         });
       },
-      description: 'Pins the turn-down branch and proves no other template gains the scope segment or loses the Promo segment.',
+      description: 'Pins the turn-down branch and proves no other template gains the scope segment, and only Transactional entries lose the Promo segment.',
     },
     {
-      label: 'DOM: #scopeSeg holds a compact .rich-editor-wrap containing turndownScopeQuill.root, hidden unless a turn-down template is selected; Promo segment hidden for turn-down only',
+      label: 'DOM: #scopeSeg holds a compact .rich-editor-wrap containing turndownScopeQuill.root, hidden unless a turn-down template is selected; Promo segment hidden for turn-down and Transactional only',
       check() {
         const seg = document.getElementById('scopeSeg');
         const wrap = seg && seg.querySelector('.rich-editor-wrap.compact');
-        const td = isTurndownLayout(templates[els.template.value]);
-        return !!wrap && wrap.contains(turndownScopeQuill.root) && seg.hidden === !td && els.promoSeg.hidden === td;
+        const tpl = templates[els.template.value];
+        const td = isTurndownLayout(tpl);
+        return !!wrap && wrap.contains(turndownScopeQuill.root) && seg.hidden === !td && els.promoSeg.hidden === (td || isTransactionalTemplate(tpl));
       },
       description: 'Read-only DOM row; the selected template is never changed here.',
     },
@@ -4831,7 +4832,7 @@ export function renderTestHarness() {
         selectTenant('WK');
         const t1 = tenantPicker.trigger.textContent;
         const ok1 = els.template.value === 'wettermarkKeith' && savedTenantKey() === 'WK'
-          && t1.includes('Wettermark Keith') && t1.includes('4 templates');
+          && t1.includes('Wettermark Keith') && t1.includes('5 templates');
         selectTenant('LR');
         return ok1 && tenantPicker.trigger.textContent.includes('Spanish line (520) 357-9776');
       }),

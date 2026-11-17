@@ -1,4 +1,4 @@
-import { DEFAULT_FONT, buildMjmlHeadPreamble, buildCtaBlock, isPlaceholderAsset, referralPlaceholder, referralImage } from '../compile.js';
+import { DEFAULT_FONT, buildMjmlHeadPreamble, buildCtaBlock, buildUnsubscribeSection, isPlaceholderAsset, referralPlaceholder, referralImage } from '../compile.js';
 import { escapeHtml, phoneDigits, richTextToMjText } from '../helpers.js';
 
 // --- Letterhead layout (templates with layout: 'letterhead') ---
@@ -163,14 +163,7 @@ ${buildLetterheadSignature(tpl, content.signoff, c.ink)}
         </mj-column>
       </mj-section>
     </mj-wrapper>
-    <mj-section padding="16px 24px 4px 24px">
-      <mj-column>
-        <mj-text font-family="${DEFAULT_FONT}" font-size="12px" color="#6b6b6b" align="center" padding="12px 0">
-          ${tpl.unsubscribeHtml}
-        </mj-text>
-      </mj-column>
-    </mj-section>
-    <mj-section padding="0 24px 24px 24px">
+${buildUnsubscribeSection(tpl, '', ` font-family="${DEFAULT_FONT}"`)}    <mj-section padding="${tpl.unsubscribeHtml ? '0' : '28px'} 24px 24px 24px">
       <mj-column>
         <mj-text font-family="${DEFAULT_FONT}" font-size="11px" color="#6b6b6b" align="center" line-height="1.6">
           ${tpl.disclosureHtml}
