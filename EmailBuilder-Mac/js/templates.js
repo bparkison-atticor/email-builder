@@ -1133,9 +1133,12 @@ export const templates = {
       contactLabel: "Call Now",
       phone: "(617) 391-9001",
       signoff: "Sincerely,",
-      signature: "The Sweeney Merrigan Team",
+      // Fixed config, not a form field. Same block on all four Sweeney Merrigan entries
+      // (Spanish title on the ESP Turn Down only; the ESP Promotional keeps firm branding English).
+      signature: "Marvin",
       // Lines under the signature; phone numbers auto-link. No logo here by design.
       signatureLines: [
+        "Client Care Manager",
         "Sweeney Merrigan Personal Injury Lawyers",
         "(617) 391-9001"
       ],
@@ -1195,8 +1198,9 @@ export const templates = {
       contactLabel: "Llame ahora",
       phone: "(617) 391-9001",
       signoff: "Sincerely,",
-      signature: "The Sweeney Merrigan Team",
+      signature: "Marvin",
       signatureLines: [
+        "Client Care Manager",
         "Sweeney Merrigan Personal Injury Lawyers",
         "(617) 391-9001"
       ],
@@ -1255,8 +1259,9 @@ export const templates = {
       contactLabel: "Call Now",
       phone: "(617) 391-9001",
       signoff: "Take care,",
-      signature: "The Sweeney Merrigan Team",
+      signature: "Marvin",
       signatureLines: [
+        "Client Care Manager",
         "Sweeney Merrigan Personal Injury Lawyers",
         "(617) 391-9001"
       ]
@@ -1296,8 +1301,9 @@ export const templates = {
       contactLabel: "Llame ahora",
       phone: "(617) 391-9001",   // main line; SM has no Spanish line (README "Spanish phone lines")
       signoff: "Atentamente,",
-      signature: "El equipo de Sweeney Merrigan",
+      signature: "Marvin",
       signatureLines: [
+        "Gerente de Atención al Cliente",
         "Sweeney Merrigan Personal Injury Lawyers",
         "(617) 391-9001"
       ]
@@ -1330,9 +1336,8 @@ export const templates = {
       contactLabel: "Get Help Now. Open 24/7",
       phone: "(800) 900-0000",
       signoff: "Sincerely,",
-      // "Justin" is an interim sender name until the firm confirms one; the signature is
-      // fixed config, not a form field. Same block on all four Sweet James entries.
-      signature: "Justin",
+      // The signature is fixed config, not a form field. Same block on all four Sweet James entries.
+      signature: "Marvin",
       signatureLines: [
         "Client Care Manager",
         "Sweet James Accident Attorneys",
@@ -1376,7 +1381,7 @@ export const templates = {
       contactLabel: "Obtenga ayuda ahora. Abierto las 24 horas",
       phone: "(800) 900-0000",
       signoff: "Atentamente,",
-      signature: "Justin",
+      signature: "Marvin",
       signatureLines: [
         "Gerente de Atención al Cliente",
         "Sweet James Accident Attorneys",
@@ -1422,7 +1427,7 @@ export const templates = {
       contactLabel: "Questions about your case?",
       phone: "(800) 900-0000",
       signoff: "Sincerely,",
-      signature: "Justin",
+      signature: "Marvin",
       signatureLines: [
         "Client Care Manager",
         "Sweet James Accident Attorneys",
@@ -1461,7 +1466,7 @@ export const templates = {
       contactLabel: "¿Preguntas sobre su caso?",
       phone: "(800) 900-0000",
       signoff: "Atentamente,",
-      signature: "Justin",
+      signature: "Marvin",
       signatureLines: [
         "Gerente de Atención al Cliente",
         "Sweet James Accident Attorneys",

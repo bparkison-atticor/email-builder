@@ -2297,11 +2297,11 @@ export function renderTestHarness() {
       description: 'The letterhead keeps the standard CTA module between the two body fields, through the shared buildCtaBlock.',
     },
     {
-      label: 'Sign-off: Sincerely, / The Sweeney Merrigan Team / Sweeney Merrigan Personal Injury Lawyers / auto-linked phone — the header logo is the only <img> above the footer rule; the footer adds exactly the three badges',
+      label: 'Sign-off: Sincerely, / Marvin / Client Care Manager / Sweeney Merrigan Personal Injury Lawyers / auto-linked phone — the header logo is the only <img> above the footer rule; the footer adds exactly the three badges',
       check() {
         const m = lhMjml();
         const sig = m.slice(m.indexOf('Sincerely,'));
-        return m.includes('Sincerely,') && sig.includes('The Sweeney Merrigan Team') && sig.includes('Sweeney Merrigan Personal Injury Lawyers')
+        return m.includes('Sincerely,') && sig.includes('>Marvin</mj-text>') && sig.includes('Client Care Manager') && sig.includes('Sweeney Merrigan Personal Injury Lawyers')
           && (sig.match(lhPhoneLink) || []).length === 1 && (m.match(/<img /g) || []).length === 4
           && (m.slice(0, m.indexOf('border-color="#E6E2DC"')).match(/<img /g) || []).length === 1
           && m.indexOf('<img ') < m.indexOf('Sincerely,');
@@ -2314,9 +2314,9 @@ export function renderTestHarness() {
         const custom = lhMjml(lhTpl, { ...lhContent, signoff: 'Warm <regards>,' });
         const none = lhMjml(lhTpl, { ...lhContent, signoff: '' });
         return custom.includes('Warm &lt;regards&gt;,') && !custom.includes('Sincerely,')
-          && custom.indexOf('Warm &lt;regards&gt;,') < custom.indexOf('The Sweeney Merrigan Team')
+          && custom.indexOf('Warm &lt;regards&gt;,') < custom.indexOf('>Marvin</mj-text>')
           && custom.includes('padding="0 0 4px 0" font-size="20px"')
-          && !none.includes('Sincerely,') && none.includes('The Sweeney Merrigan Team')
+          && !none.includes('Sincerely,') && none.includes('>Marvin</mj-text>')
           && none.includes('padding="8px 0 4px 0" font-size="20px"')
           && compileLh(lhTpl, { ...lhContent, signoff: '' }).errors.length === 0;
       },
@@ -2618,7 +2618,7 @@ export function renderTestHarness() {
           && m.includes('line-height="1.3" color="#333132">El equipo de Keches Law</mj-text>')
           && m.includes('font-size="15px" line-height="1.5" color="#333132">Más de $3 mil millones')
           && !m.includes('color="#333132">Headline') && !m.includes('color="#333132">(508)')
-          && !('text' in lhTpl.letterhead.colors) && sm.includes('<mj-text font-size="17px" line-height="1.55" color="#1A1818" />') && sm.includes('line-height="1.3" color="#1A1818">The Sweeney Merrigan Team</mj-text>')
+          && !('text' in lhTpl.letterhead.colors) && sm.includes('<mj-text font-size="17px" line-height="1.55" color="#1A1818" />') && sm.includes('line-height="1.3" color="#1A1818">Marvin</mj-text>')
           && m.includes('<mj-body background-color="#EDF1F5">')
           && m.includes('border-top="5px solid #245280" border-bottom="5px solid #245280"')
           && m.includes('border-width="2px" border-color="#245280"') && m.includes('border-width="1px" border-color="#3279BB"')
@@ -2692,12 +2692,12 @@ export function renderTestHarness() {
       description: 'Translated slots come from the firm\'s Spanish (MX) template doc. The proof line is escaped by the builder, so its accents are literal UTF-8; legalHtml keeps entities.',
     },
     {
-      label: 'SM ESP keeps the branding and builder-field defaults English: "Sincerely," sign-off seed, The Sweeney Merrigan Team / Sweeney Merrigan Personal Injury Lawyers signature block; legal block has no {{CaseType.FriendlyName}}',
+      label: 'SM ESP keeps the branding and builder-field defaults English: "Sincerely," sign-off seed, Marvin / Client Care Manager / Sweeney Merrigan Personal Injury Lawyers signature block; legal block has no {{CaseType.FriendlyName}}',
       check() {
         const m = smEsMjml();
         const sig = m.slice(m.indexOf('Sincerely,'));
         return smEs.letterhead.signoff === 'Sincerely,'
-          && sig.includes('>The Sweeney Merrigan Team</mj-text>') && sig.includes('Sweeney Merrigan Personal Injury Lawyers')
+          && sig.includes('>Marvin</mj-text>') && sig.includes('Client Care Manager') && sig.includes('Sweeney Merrigan Personal Injury Lawyers')
           && !smEs.letterhead.footer.legalHtml.includes('{{CaseType') && !m.includes('{{CaseType');
       },
       description: 'The sign-off is a builder field (seeded from letterhead.signoff) and the signature is firm branding, so neither is translated. The case-type value renders in English, so the Spanish disclosure leaves it out.',
