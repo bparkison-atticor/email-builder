@@ -19,6 +19,7 @@ kellerPostmanLead KP ENG Promotional
 kpSweetJamesReferral KP ENG Referral
 kellerPostmanTurnDown KP ENG Turn Down
 wettermarkKeith WK ENG Promotional
+wettermarkKeithV2 WK ENG Promotional
 wettermarkKeithTransactional WK ENG Transactional
 wettermarkKeithTurnDown WK ENG Turn Down
 wettermarkKeithTurnDownEs WK ESP Turn Down
@@ -70,8 +71,8 @@ test('constants', () => {
 
 test('metadata: valid and matches the mapping table', () => {
   assert.deepEqual(validateTemplateMeta(templates, tenants), []);
-  assert.equal(MAP.length, 48);
-  assert.equal(Object.keys(templates).length, 48);
+  assert.equal(MAP.length, 49);
+  assert.equal(Object.keys(templates).length, 49);
   for (const m of MAP) {
     const t = templates[m.key];
     assert.equal(t.tenant, m.tenant, m.key);
@@ -109,7 +110,7 @@ test('coverage and counts', () => {
   assert.equal(list.length, 10);
   assert.deepEqual(list.map((t) => t.name), [...list.map((t) => t.name)].sort((a, b) => a.localeCompare(b)));
   assert.equal(list.reduce((n, t) => n + t.count, 0), Object.keys(templates).length);
-  assert.equal(list.find((t) => t.id === 'WK').count, 5);
+  assert.equal(list.find((t) => t.id === 'WK').count, 6);
   assert.equal(list.find((t) => t.id === 'ND').count, 4);
   const keys = allGroups().flatMap((g) => g.rows.map((r) => r.key));
   assert.equal(new Set(keys).size, keys.length);
@@ -126,6 +127,8 @@ test('ordering', () => {
     ['Promotional', 'Turn Down', 'Referral', 'Transactional']);
   assert.deepEqual(rowKeys(tenantTemplateGroups(templates, tenants, 'LR'), 'Promotional'),
     ['lernerRowe', 'lernerRoweV2', 'lernerRoweEs']);
+  assert.deepEqual(rowKeys(tenantTemplateGroups(templates, tenants, 'WK'), 'Promotional'),
+    ['wettermarkKeith', 'wettermarkKeithV2']);
   assert.deepEqual(rowKeys(tenantTemplateGroups(templates, tenants, 'KLG'), 'Promotional'),
     ['kechesLead', 'kechesLeadEs', 'kechesLeadEsV2']);
 });

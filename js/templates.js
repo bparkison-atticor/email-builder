@@ -476,6 +476,62 @@ export const templates = {
       <p style="margin:0;">100 Grandview Pl, Suite 530, Birmingham AL 35243</p>
     `
   },
+  wettermarkKeithV2: {
+    name: "Wettermark Keith (WK) - ENG - Promotional v2",
+    tenant: "WK", lang: "ENG", type: "Promotional",
+    layout: 'letterheadSM',
+    // Same letterheadSM format as sweetJames: the header row on a black headerBand (for the
+    // reversed, white-lettering logo), one 4px gold bar, no badge row, proof line and results
+    // link from wkfirm.com/results (confirm the legal block with legal). The CTA takes the
+    // logo gold with black text, as sweetJames takes its brand yellow.
+    ctaBackgroundColor: "#DDC35E",
+    ctaTextColor: "#040707",
+    ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
+    ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
+    // No unsubscribeHtml / disclosureHtml (letterheadSM contract: legal copy lives in footer.legalHtml).
+    letterhead: {
+      // wettermarkKeithTurnDown's palette: lettering black, logo-rule gold, canvas the gold at
+      // ~10% over white. Ink is already near-black, so no colors.text.
+      colors: { ink: "#040707", accent: "#DDC35E", muted: "#6b6b6b", canvas: "#F8F5EA" },
+      headerBand: { background: "#040707", labelColor: "#FFFFFF", phoneColor: "#DDC35E" },
+      // The reversed WK logo (white lettering on transparent, 1200x290), rendered at 220x53
+      // (its own aspect ratio) so Outlook desktop doesn't stretch it.
+      logoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/d98f6c72-27ed-45e1-afbe-226039d98e92/1200x290.png",
+      logoAlt: "Wettermark Keith Personal Injury Lawyers",
+      logoWidth: 220,
+      logoHeight: 53,
+      logoPlaceholder: "WK logo",
+      logoHref: "https://wkfirm.com",
+      contactLabel: "Call Now",
+      phone: "(833) 588-9009",   // the number on wkfirm.com
+      signoff: "Sincerely,",
+      // Fixed config, not a form field (same shape as sweetJames' Marvin block).
+      signature: "Steven",
+      signatureLines: [
+        "Client Care Manager",
+        "Wettermark Keith Personal Injury Lawyers",
+        "(833) 588-9009"
+      ],
+      footer: {
+        ruleColor: "#E6DFC8",
+        badges: [],
+        // wkfirm.com/results: "recovered over $1.5 billion in verdicts and settlements"; the
+        // $34.5M Ward v. CSX verdict is "the largest recorded verdict ever obtained on behalf
+        // of an injured Railroad worker".
+        proofLine: "Over $1.5 billion recovered in verdicts and settlements, including a $34.5 million verdict for an injured railroad worker.",
+        linkLabel: "See case results",
+        linkUrl: "https://wkfirm.com/results/",
+        // Trusted config HTML. Line 2 is the results page's disclaimer plus the Alabama Rule
+        // 7.2(e) statement (confirm with legal). The unsubscribe link is last and uses colors.ink.
+        legalHtml: `
+          <p style="margin:0 0 6px 0;">You have received this email because you contacted Wettermark Keith to represent you in a potential {{Case.CaseType}} claim. If you no longer wish to receive these messages, please contact us immediately.</p>
+          <p style="margin:0 0 6px 0;">Attorney Advertising. No representation is made that the quality of the legal services to be performed is greater than the quality of legal services performed by other lawyers. Past results do not guarantee future outcomes.</p>
+          <p style="margin:0 0 6px 0;">This message was sent to: {{Client.Email}}<br>This message was sent by: Wettermark Keith, 100 Grandview Pl, Suite 530, Birmingham, AL 35243</p>
+          <p style="margin:0;"><a href="{{{unsubscribe}}}" style="color:#040707;text-decoration:underline;">Unsubscribe</a></p>
+        `
+      }
+    }
+  },
   wettermarkKeithTransactional: {
     name: "Wettermark Keith (WK) - ENG - Transactional",
     tenant: "WK", lang: "ENG", type: "Transactional",
@@ -1066,21 +1122,15 @@ export const templates = {
   lernerRoweV2: {
     name: "Lerner & Rowe (LR) - ENG - Promotional v2",
     tenant: "LR", lang: "ENG", type: "Promotional",
-    layout: 'letterhead',
-    // Letterhead-format clone (same letterhead format as sweeneyMerrigan, with the canvas footer) with Lerner
-    // & Rowe's assets. The CTA keeps the brand's yellow button, black text.
+    layout: 'letterheadSM',
+    // Same letterheadSM format as sweeneyMerrigan / sweetJames (in-card footer with badge
+    // row, proof line and results link) with Lerner & Rowe's assets. The CTA keeps the
+    // brand's yellow button, black text.
     ctaBackgroundColor: "#FFF200",
     ctaTextColor: "#000000",
     ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
     ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
-    unsubscribeHtml: DEFAULT_UNSUBSCRIBE,
-    // Same disclosure as the standard lernerRowe entry.
-    disclosureHtml: `
-      <p style="margin:0 0 10px 0;">You have received this email because you contacted Lerner and Rowe to represent you in a potential {{CaseType.FriendlyName}} claim. If you no longer wish to receive these messages, please contact us immediately.</p>
-      <p style="margin:0 0 4px 0;">This message was sent to: {{Client.Email}}</p>
-      <p style="margin:0 0 4px 0;">This message was sent by: Lerner and Rowe</p>
-      <p style="margin:0;">11811 N. Tatum Blvd., Suite 1030, Phoenix, AZ 85028</p>
-    `,
+    // No unsubscribeHtml / disclosureHtml (letterheadSM contract: legal copy lives in footer.legalHtml).
     letterhead: {
       colors: {
         ink: "#000000",     // logo black — card top border, 2px rule, headline, body, phone
@@ -1104,26 +1154,46 @@ export const templates = {
       signatureLines: [
         "Lerner and Rowe Injury Attorneys",
         "844-977-1900"
-      ]
+      ],
+      // In-card footer (buildLetterheadSMFooter). Fixed brand copy: no form fields.
+      footer: {
+        ruleColor: "#E6E2DC",   // same 1px rule as sweeneyMerrigan (same #F4F2EE canvas)
+        recognizedLabel: "Recognized by",
+        // SendGrid CDN copies of the lernerandrowe.com award files (that site sits behind
+        // Cloudflare bot protection, so no hotlinking). Wide badge 30px tall, the shield and
+        // seal 36px tall (Keches' square-badge rule), each at its file's own aspect ratio
+        // (600x206, 300x351, 1000x732) so Outlook desktop doesn't render them at natural size.
+        badges: [
+          { url: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/4291773b-ef41-44e7-877e-658808e1c6ad/600x206.png", alt: "Best Lawyers 2027", width: 87, height: 30 },
+          { url: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/1f0f829e-7bc4-4934-a8b7-9075e50ac8d8/300x351.png", alt: "Best Law Firms 2027", width: 31, height: 36 },
+          { url: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/c604ca24-bacb-4b3d-a561-e2cd5a3820b6/1000x732.png", alt: "American Academy of Attorneys 1 Billion Dollar Club", width: 49, height: 36 }
+        ],
+        // Claims from lernerandrowe.com (homepage), keeping its "(multi-state recoveries)" qualifier.
+        proofLine: "Billions of dollars recovered for more than 150,000 clients (multi-state recoveries).",
+        linkLabel: "See case results",
+        linkUrl: "https://lernerandrowe.com/billion-dollar-results/",
+        // Trusted config HTML. The results sentence is the site's own wording from the
+        // case-results page. The unsubscribe link is last and uses colors.ink.
+        legalHtml: `
+          <p style="margin:0 0 6px 0;">You have received this email because you contacted Lerner and Rowe to represent you in a potential {{CaseType.FriendlyName}} claim. If you no longer wish to receive these messages, please contact us immediately.</p>
+          <p style="margin:0 0 6px 0;">Results may reflect work performed by Lerner and Rowe Injury Attorneys, or other associated firms.</p>
+          <p style="margin:0 0 6px 0;">This message was sent to: {{Client.Email}}<br>This message was sent by: Lerner and Rowe, 11811 N. Tatum Blvd., Suite 1030, Phoenix, AZ 85028</p>
+          <p style="margin:0;"><a href="{{{unsubscribe}}}" style="color:#000000;text-decoration:underline;">Unsubscribe</a></p>
+        `
+      }
     }
   },
   lernerRoweTransactional: {
     name: "Lerner & Rowe (LR) - ENG - Transactional",
     tenant: "LR", lang: "ENG", type: "Transactional",
-    layout: 'letterhead',
-    // Transactional clone of lernerRoweV2 (same letterhead, palette, logo and signature).
-    // No unsubscribeHtml, so buildLetterheadMjml skips the canvas unsubscribe row; the
-    // header label is neutral instead of "Call Now".
+    layout: 'letterheadSM',
+    // Transactional clone of lernerRoweV2 (same letterheadSM format, palette, logo, phone and
+    // signature). No promotional content: no award badges, proof line or results link, no
+    // unsubscribe link, and the header label is neutral instead of "Call Now".
     ctaBackgroundColor: "#FFF200",
     ctaTextColor: "#000000",
     ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
     ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
-    disclosureHtml: `
-      <p style="margin:0 0 10px 0;">You have received this email because you hired Lerner and Rowe to represent you in a {{CaseType.FriendlyName}} claim. If you no longer wish to receive these messages, please contact us immediately.</p>
-      <p style="margin:0 0 4px 0;">This message was sent to: {{Client.Email}}</p>
-      <p style="margin:0 0 4px 0;">This message was sent by: Lerner and Rowe</p>
-      <p style="margin:0;">11811 N. Tatum Blvd., Suite 1030, Phoenix, AZ 85028</p>
-    `,
     letterhead: {
       colors: { ink: "#000000", accent: "#FFF200", muted: "#6b6b6b", canvas: "#F4F2EE" },
       logoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/699e1bba-1db6-4852-9378-b6664f350b89/536x193.png",
@@ -1139,7 +1209,15 @@ export const templates = {
       signatureLines: [
         "Lerner and Rowe Injury Attorneys",
         "844-977-1900"
-      ]
+      ],
+      footer: {
+        ruleColor: "#E6E2DC",
+        badges: [],
+        legalHtml: `
+          <p style="margin:0 0 6px 0;">You have received this email because you hired Lerner and Rowe to represent you in a {{CaseType.FriendlyName}} claim. If you no longer wish to receive these messages, please contact us immediately.</p>
+          <p style="margin:0;">This message was sent to: {{Client.Email}}<br>This message was sent by: Lerner and Rowe, 11811 N. Tatum Blvd., Suite 1030, Phoenix, AZ 85028</p>
+        `
+      }
     }
   },
   lernerRoweTransactionalEs: {

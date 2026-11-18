@@ -65,5 +65,5 @@ test('buildUnsubscribeSection keeps the promotional row byte-identical', () => {
     </mj-section>
 `;
   assert.equal(buildUnsubscribeSection(templates.postmanLaw, ' background-color="#f1f1f1"', ''), expected);
-  assert.ok(buildUnsubscribeSection(templates.lernerRoweV2, '', ' font-family="X"').includes('<mj-text font-family="X" font-size="12px"'));
+  assert.ok(buildUnsubscribeSection(templates.lernerRowe, '',' font-family="X"').includes('<mj-text font-family="X" font-size="12px"'));
 });

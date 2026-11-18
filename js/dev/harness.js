@@ -2388,27 +2388,27 @@ export function renderTestHarness() {
       description: 'Fixed brand copy from letterhead.footer. The proof line inherits the serif from mj-all; the link is sans, ink, with a thin red underline.',
     },
     {
-      label: 'Config: sweeneyMerrigan is layout letterheadSM with no unsubscribeHtml / disclosureHtml; its legal copy, proof line and link live in letterhead.footer; lernerRoweV2 stays layout letterhead with its own footer fields',
+      label: 'Config: sweeneyMerrigan is layout letterheadSM with no unsubscribeHtml / disclosureHtml; its legal copy, proof line and link live in letterhead.footer; a bare layout letterhead object is a letterhead but not letterheadSM',
       check() {
         const foot = lhTpl.letterhead.footer;
+        const legacy = { layout: 'letterhead' };
         return lhTpl.layout === 'letterheadSM' && !('unsubscribeHtml' in lhTpl) && !('disclosureHtml' in lhTpl)
           && ['ruleColor', 'proofLine', 'linkLabel', 'linkUrl', 'legalHtml'].every(k => !!foot && typeof foot[k] === 'string' && foot[k].length > 0)
-          && templates.lernerRoweV2.layout === 'letterhead' && isLetterheadLayout(templates.lernerRoweV2) && !isLetterheadSMLayout(templates.lernerRoweV2)
-          && typeof templates.lernerRoweV2.unsubscribeHtml === 'string' && !('footer' in templates.lernerRoweV2.letterhead);
+          && isLetterheadLayout(legacy) && !isLetterheadSMLayout(legacy);
       },
-      description: 'The legal copy moved out of unsubscribeHtml / disclosureHtml into the footer config; Lerner & Rowe v2 keeps the canvas footer fields.',
+      description: 'The legal copy moved out of unsubscribeHtml / disclosureHtml into the footer config. No templates entry uses layout letterhead any more; buildLetterheadMjml stays for that layout value.',
     },
     {
-      label: 'buildMjml() sends sweeneyMerrigan (letterheadSM) to buildLetterheadSMMjml and lernerRoweV2 (letterhead) to buildLetterheadMjml',
+      label: 'buildMjml() sends sweeneyMerrigan and lernerRoweTransactional (both letterheadSM) to buildLetterheadSMMjml',
       check() {
         const before = els.template.value;
         try {
           els.template.value = 'sweeneyMerrigan';
           const sm = buildMjml();
-          els.template.value = 'lernerRoweV2';
+          els.template.value = 'lernerRoweTransactional';
           const lr = buildMjml();
           return sm.includes('border-bottom="5px solid #1A1818"') && sm.includes('See case results')
-            && !lr.includes('border-bottom=') && lr.includes('11811 N. Tatum Blvd.');
+            && lr.includes('border-bottom="5px solid #000000"') && lr.includes('11811 N. Tatum Blvd.');
         } finally {
           els.template.value = before;
         }
@@ -2519,22 +2519,23 @@ export function renderTestHarness() {
     },
   ]);
 
-  // --- Section 20c: Lerner & Rowe (LR) v2 — second letterhead entry ---
-  harnessSection(body, 'Letterhead template — Lerner & Rowe (LR) v2');
+  // --- Section 20c: Lerner & Rowe (LR) v2 — letterheadSM with the in-card footer ---
+  harnessSection(body, 'Letterhead template — Lerner & Rowe (LR) v2 (letterheadSM)');
   const lrV2 = templates.lernerRoweV2;
-  const lrV2Mjml = () => buildLetterheadMjml(lrV2, lhContent);
+  const lrV2Mjml = () => buildLetterheadSMMjml(lrV2, lhContent);
   const lrPhoneLink = /<a [^>]*href="tel:8449771900"[^>]*>844-977-1900<\/a>/g;
   renderPredicateFixtures(body, [
     {
-      label: 'lernerRoweV2 is in the template picker as Lerner & Rowe (LR) - ENG - Promotional v2, layout letterhead',
+      label: 'lernerRoweV2 is in the template picker as Lerner & Rowe (LR) - ENG - Promotional v2, layout letterheadSM with no unsubscribeHtml / disclosureHtml',
       check() {
-        return isLetterheadLayout(lrV2)
+        return isLetterheadLayout(lrV2) && isLetterheadSMLayout(lrV2)
+          && !('unsubscribeHtml' in lrV2) && !('disclosureHtml' in lrV2)
           && [...templateSelect.options].some(o => o.value === 'lernerRoweV2' && o.textContent === 'Lerner & Rowe (LR) - ENG - Promotional v2');
       },
-      description: 'The picker is built from the templates map, so the entry must exist with exactly this display name and the letterhead layout flag.',
+      description: 'The picker is built from the templates map, so the entry must exist with exactly this display name and the letterheadSM layout flag; its legal copy lives in letterhead.footer like sweeneyMerrigan.',
     },
     {
-      label: 'LR v2 compiles with zero MJML warnings; header has the LR logo (200x72, linked to lernerandrowe.com), "Call Now" and a tel: link to 844-977-1900; sign-off repeats the number; the logo is the only <img>',
+      label: 'LR v2 compiles with zero MJML errors; header has the LR logo (200x72, linked to lernerandrowe.com), "Call Now" and a tel: link to 844-977-1900; sign-off repeats the number; the logo is the only <img> above the footer rule and the email has exactly four',
       check() {
         const m = lrV2Mjml();
         const header = m.slice(0, m.indexOf('<mj-divider'));
@@ -2542,32 +2543,71 @@ export function renderTestHarness() {
         return mjml2html(m, { validationLevel: 'soft' }).errors.length === 0
           && header.includes('699e1bba-1db6-4852-9378-b6664f350b89/536x193.png') && header.includes('width="200" height="72"')
           && header.includes('href="https://lernerandrowe.com"') && header.includes('>Call Now</div>')
-          && (header.match(lrPhoneLink) || []).length === 1 && (sig.match(lrPhoneLink) || []).length === 1
+          && (header.match(lrPhoneLink) || []).length === 1 && (header.match(/<img /g) || []).length === 1
+          && (sig.match(lrPhoneLink) || []).length === 1
           && sig.includes('The Lerner and Rowe Team') && sig.includes('Lerner and Rowe Injury Attorneys')
-          && (m.match(/<img /g) || []).length === 1;
+          && (m.match(/<img /g) || []).length === 4;
       },
-      description: 'Same letterhead format as Sweeney Merrigan with the Lerner and Rowe logo file the standard LR banner already uses.',
+      description: 'Same letterhead format as Sweeney Merrigan with the Lerner and Rowe logo file the standard LR banner already uses. Four images: the header logo and the three footer badges.',
     },
     {
-      label: 'LR v2 palette: ink #000000 and accent #FFF200 from the logo; CTA keeps the yellow fill with black text',
+      label: 'LR v2 palette: ink #000000 on the 5px top and bottom bars and 2px rule, accent #FFF200 on the 1px rule and footer dash, footer rule #E6E2DC; CTA keeps the yellow fill with black text',
       check() {
         const m = lrV2Mjml();
         const c = lrV2.letterhead.colors;
-        return c.ink === '#000000' && c.accent === '#FFF200'
-          && m.includes('border-top="5px solid #000000"') && m.includes('border-width="1px" border-color="#FFF200"')
+        return c.ink === '#000000' && c.accent === '#FFF200' && lrV2.letterhead.footer.ruleColor === '#E6E2DC'
+          && m.includes('border-top="5px solid #000000" border-bottom="5px solid #000000"')
+          && m.includes('border-width="2px" border-color="#000000"') && m.includes('border-width="1px" border-color="#FFF200"')
+          && m.includes('border-width="1px" border-color="#E6E2DC"')
+          && m.includes('width="28px" align="left" border-width="2px" border-color="#FFF200"')
           && m.includes('background-color="#FFF200" color="#000000"');
       },
       description: 'Black wordmark, yellow mark. The button matches the standard LR entry (ctaBackgroundColor #FFF200, ctaTextColor #000000).',
     },
     {
-      label: 'LR v2 footer is byte-identical to the standard lernerRowe disclosure (Phoenix address, {{CaseType.FriendlyName}}); nothing from the Sweeney Merrigan entry leaks in',
+      label: 'LR v2 footer: "Recognized by" + Best Lawyers 2027 87x30, Best Law Firms 2027 31x36 and 1 Billion Dollar Club 49x36 from the SendGrid CDN; the multi-state proof line (no years-of-experience claim); "See case results" to /billion-dollar-results/; Phoenix legal block with {{CaseType.FriendlyName}}, the associated-firms results disclaimer and an ink {{{unsubscribe}}} link last; nothing from the Sweeney Merrigan entry leaks in',
       check() {
         const m = lrV2Mjml();
-        return lrV2.disclosureHtml === templates.lernerRowe.disclosureHtml && lrV2.unsubscribeHtml === templates.lernerRowe.unsubscribeHtml
-          && m.includes('11811 N. Tatum Blvd., Suite 1030, Phoenix, AZ 85028') && m.includes('{{CaseType.FriendlyName}}') && m.includes('{{{unsubscribe}}}')
-          && !m.includes('Sweeney') && !m.includes('(617) 391-9001') && !m.includes('Boston');
+        const f = lrV2.letterhead.footer;
+        const cdn = 'https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/';
+        const badge = (file, alt, w, h) => m.includes(`<img src="${cdn}${file}" alt="${alt}" width="${w}" height="${h}" style="display:block;width:${w}px;height:${h}px;border:0;`);
+        const rule = m.indexOf('<mj-divider padding="32px 0 20px 0" border-width="1px" border-color="#E6E2DC" />');
+        const proof = m.indexOf('>Billions of dollars recovered for more than 150,000 clients (multi-state recoveries).</mj-text>');
+        const link = m.indexOf('<a href="https://lernerandrowe.com/billion-dollar-results/" target="_blank" rel="noopener noreferrer" style="color:#000000;text-decoration:none;border-bottom:1px solid #FFF200;padding-bottom:1px;">See case results</a>');
+        const legal = m.indexOf('you contacted Lerner and Rowe to represent you in a potential {{CaseType.FriendlyName}} claim');
+        const disclaimer = m.indexOf('Results may reflect work performed by Lerner and Rowe Injury Attorneys, or other associated firms.');
+        const unsub = m.indexOf('<a href="{{{unsubscribe}}}" style="color:#000000;text-decoration:underline;">Unsubscribe</a>');
+        return f.badges.length === 3
+          && m.includes('>Recognized by</td>')
+          && badge('4291773b-ef41-44e7-877e-658808e1c6ad/600x206.png', 'Best Lawyers 2027', 87, 30)
+          && badge('1f0f829e-7bc4-4934-a8b7-9075e50ac8d8/300x351.png', 'Best Law Firms 2027', 31, 36)
+          && badge('c604ca24-bacb-4b3d-a561-e2cd5a3820b6/1000x732.png', 'American Academy of Attorneys 1 Billion Dollar Club', 49, 36)
+          && rule > 0 && proof > rule && link > proof && legal > link && disclaimer > legal && unsub > disclaimer
+          && m.includes('This message was sent to: {{Client.Email}}<br>This message was sent by: Lerner and Rowe, 11811 N. Tatum Blvd., Suite 1030, Phoenix, AZ 85028')
+          && m.indexOf('{{{unsubscribe}}}') === m.lastIndexOf('{{{unsubscribe}}}')
+          && !m.includes('lernerandrowe.com/wp-content')
+          && !m.includes('Sweeney') && !m.includes('(617) 391-9001') && !m.includes('Boston') && !m.includes('sweeneymerrigan.com');
       },
-      description: 'A clone must carry its own brand everywhere: footer, sign-off, header phone.',
+      description: 'A clone must carry its own brand everywhere: badges, proof line, results link and legal block. The badges are SendGrid CDN copies (lernerandrowe.com sits behind Cloudflare bot protection, so its files are not hotlinked).',
+    },
+    {
+      label: 'LR Transactional is letterheadSM with the LR v2 header and signature, "Questions about your case?" label, no badges / proof line / results link / unsubscribe, and the hired-stage Phoenix legal block inside the card',
+      check() {
+        const tx = templates.lernerRoweTransactional;
+        const m = buildLetterheadSMMjml(tx, lhContent);
+        const l = tx.letterhead, v = lrV2.letterhead;
+        return isLetterheadSMLayout(tx) && !('unsubscribeHtml' in tx) && !('disclosureHtml' in tx)
+          && ['logoUrl', 'logoWidth', 'logoHeight', 'phone', 'signature'].every(k => l[k] === v[k])
+          && JSON.stringify(l.signatureLines) === JSON.stringify(v.signatureLines) && JSON.stringify(l.colors) === JSON.stringify(v.colors)
+          && mjml2html(m, { validationLevel: 'soft' }).errors.length === 0
+          && m.includes('>Questions about your case?</div>') && !m.includes('Call Now')
+          && m.includes('border-top="5px solid #000000" border-bottom="5px solid #000000"')
+          && m.includes('you hired Lerner and Rowe to represent you in a {{CaseType.FriendlyName}} claim')
+          && m.includes('This message was sent to: {{Client.Email}}<br>This message was sent by: Lerner and Rowe, 11811 N. Tatum Blvd., Suite 1030, Phoenix, AZ 85028')
+          && !m.includes('{{{unsubscribe}}}') && !m.includes('Recognized by') && !m.includes('See case results') && !m.includes('Billions')
+          && (m.match(/<img /g) || []).length === 1;
+      },
+      description: 'Same format as the promo v2 without the promotional pieces, like sweeneyMerriganTransactional. The logo is the only image.',
     },
   ]);
 
@@ -2749,6 +2789,41 @@ export function renderTestHarness() {
     },
   ]);
 
+  // --- Section 20c2d: Wettermark Keith (WK) v2 — sweetJames' letterheadSM + headerBand format ---
+  harnessSection(body, 'Letterhead template — Wettermark Keith (WK) ENG v2 (letterheadSM, headerBand)');
+  const wkV2 = templates.wettermarkKeithV2;
+  const wkV2Mjml = () => buildLetterheadSMMjml(wkV2, lhContent);
+  renderPredicateFixtures(body, [
+    {
+      label: 'wettermarkKeithV2 is in the template picker as Wettermark Keith (WK) - ENG - Promotional v2, layout letterheadSM with no unsubscribeHtml / disclosureHtml, phone (833) 588-9009, an empty badges list and the gold CTA',
+      check() {
+        return isLetterheadSMLayout(wkV2) && !('unsubscribeHtml' in wkV2) && !('disclosureHtml' in wkV2)
+          && wkV2.letterhead.phone === '(833) 588-9009' && Array.isArray(wkV2.letterhead.footer.badges) && wkV2.letterhead.footer.badges.length === 0
+          && wkV2.ctaBackgroundColor === '#DDC35E' && wkV2.ctaTextColor === '#040707'
+          && [...templateSelect.options].some(o => o.value === 'wettermarkKeithV2' && o.textContent === 'Wettermark Keith (WK) - ENG - Promotional v2');
+      },
+      description: 'Same contract as sweetJames: legal copy lives in footer.legalHtml, no award badges.',
+    },
+    {
+      label: 'WK v2 compiles with zero MJML errors; black #040707 header band, white label, gold #DDC35E phone, one 4px gold divider, results link to wkfirm.com/results/, {{Case.CaseType}} disclosure, black Unsubscribe link last',
+      check() {
+        const m = wkV2Mjml();
+        const header = m.slice(m.indexOf('<mj-body'), m.indexOf('<mj-divider'));
+        const legal = m.slice(m.indexOf('{{Case.CaseType}}'));
+        return mjml2html(m, { validationLevel: 'soft' }).errors.length === 0
+          && header.includes('background-color="#040707"') && header.includes('color:#FFFFFF;margin:0 0 4px 0;')
+          && header.includes('font-weight:700;line-height:1.3;color:#DDC35E;')
+          && m.includes('<mj-divider padding="0" border-width="4px" border-color="#DDC35E" />')
+          && !m.includes('border-width="2px" border-color="#040707"') && !m.includes('class="lh-recog-label"')
+          && m.includes('href="https://wkfirm.com/results/"')
+          && legal.indexOf('Attorney Advertising') > 0 && legal.indexOf('Attorney Advertising') < legal.indexOf('{{{unsubscribe}}}')
+          && m.includes('style="color:#040707;text-decoration:underline;">Unsubscribe</a>')
+          && !m.includes('Sweet James') && !m.includes('Marvin');
+      },
+      description: 'Sweet James layout with WK assets; a FAIL on the leak check means SJ copy came along in the clone.',
+    },
+  ]);
+
   // --- Section 20c3: Turn-down layout (IDEA-014) — buildTurndownMjml ---
   harnessSection(body, 'Turn-down layout — buildTurndownMjml (Lerner & Rowe)');
   const tdTpl = templates.lernerRoweTurnDown;
@@ -2851,13 +2926,13 @@ export function renderTestHarness() {
       description: 'Turn-down mail has no call to action; the panel rule and scope paragraph go together.',
     },
     {
-      label: 'turn-down chrome + footer match LR v2: 5px ink top border, 2px ink then 1px accent rule, identical disclosure, no {{{unsubscribe}}}, sign-off Take care, / The Lerner and Rowe Team / Lerner and Rowe Injury Attorneys, logo the only <img>',
+      label: 'turn-down chrome + footer match LR v2: 5px ink top border, 2px ink then 1px accent rule, the standard lernerRowe disclosure, no {{{unsubscribe}}}, sign-off Take care, / The Lerner and Rowe Team / Lerner and Rowe Injury Attorneys, logo the only <img>',
       check() {
         const m = tdMjmlA();
         const two = m.indexOf('border-width="2px" border-color="#000000"'), one = m.indexOf('border-width="1px" border-color="#FFF200"');
         const sig = m.slice(m.indexOf('Take care,'));
         return m.includes('border-top="5px solid #000000"') && two > -1 && one > two
-          && tdTpl.disclosureHtml === templates.lernerRoweV2.disclosureHtml && !('unsubscribeHtml' in tdTpl)
+          && tdTpl.disclosureHtml === templates.lernerRowe.disclosureHtml && !('unsubscribeHtml' in tdTpl)
           && tdCount(m, '{{{unsubscribe}}}') === 0
           && m.includes('Take care,') && sig.indexOf('The Lerner and Rowe Team') > -1
           && sig.indexOf('The Lerner and Rowe Team') < sig.indexOf('Lerner and Rowe Injury Attorneys')
@@ -2931,9 +3006,10 @@ export function renderTestHarness() {
       description: 'No change event fires, so nothing re-renders; the live selection is restored.',
     },
     {
-      label: 'turn-down L&R v2 MJML carries no turn-down hooks and exactly one 480px block',
+      label: 'turn-down: buildLetterheadMjml output (LR v2 assets on layout letterhead with the canvas footer) carries no turn-down hooks and exactly one 480px block',
       check() {
-        const m = buildLetterheadMjml(templates.lernerRoweV2, lhContent);
+        const legacy = { ...templates.lernerRoweV2, layout: 'letterhead', unsubscribeHtml: templates.lernerRowe.unsubscribeHtml, disclosureHtml: templates.lernerRowe.disclosureHtml };
+        const m = buildLetterheadMjml(legacy, lhContent);
         return !m.includes('lh-panel') && !m.includes('lh-lbl') && (m.match(/max-width:480px/g) || []).length === 1;
       },
       description: 'The turn-down builder shares the letterhead chrome helpers but adds its panel hooks and media rules only to its own document; buildLetterheadMjml stays free of them.',
@@ -4832,7 +4908,7 @@ export function renderTestHarness() {
         selectTenant('WK');
         const t1 = tenantPicker.trigger.textContent;
         const ok1 = els.template.value === 'wettermarkKeith' && savedTenantKey() === 'WK'
-          && t1.includes('Wettermark Keith') && t1.includes('5 templates');
+          && t1.includes('Wettermark Keith') && t1.includes('6 templates');
         selectTenant('LR');
         return ok1 && tenantPicker.trigger.textContent.includes('Spanish line (520) 357-9776');
       }),

@@ -1,5 +1,24 @@
 # Changelog
 
+## 2026-11-18 — Added: Wettermark Keith Promotional v2
+
+### Added
+- `wettermarkKeithV2` ("Wettermark Keith (WK) - ENG - Promotional v2") in the Sweet James format: `layout: 'letterheadSM'` with a black `#040707` `headerBand` (white "Call Now", gold `#DDC35E` phone), one 4px gold bar, Georgia body copy, a gold CTA with black text, and a "Sincerely," sign-off over the fixed "Steven / Client Care Manager / Wettermark Keith Personal Injury Lawyers / (833) 588-9009" signature block. The in-card footer has no badge row; it carries the proof line "Over $1.5 billion recovered in verdicts and settlements, including a $34.5 million verdict for an injured railroad worker." and a "See case results" link (both from wkfirm.com/results/), the lead-stage `{{Case.CaseType}}` disclosure, an Attorney Advertising / Alabama Rule 7.2(e) / past-results line (confirm with legal), the Birmingham address and a black Unsubscribe link. The `wettermarkKeith` banner entry is unchanged.
+- The header logo is the reversed (white-lettering) WK logo on the SendGrid CDN (`d98f6c72…/1200x290.png`), rendered at 220×53.
+- Tests: `template-groups.test.mjs` counts 49 templates and 6 for WK and checks the WK Promotional order; the harness tenant-switch row expects "6 templates" and a new Section 20c2d checks the WK v2 config, band, divider, footer and that no Sweet James copy leaked in. Golden snapshots captured for the two new cases; every `--default/form.html` changed only through the picker's template list.
+
+## 2026-11-17 — Changed: Lerner & Rowe Promotional v2 and Transactional footers
+
+### Changed
+- `lernerRoweV2` ("Lerner & Rowe (LR) - ENG - Promotional v2") moves from `layout: 'letterhead'` to `layout: 'letterheadSM'`, so it gets the same in-card footer as Sweeney Merrigan and Sweet James. Its `unsubscribeHtml` / `disclosureHtml` keys are replaced by `letterhead.footer`:
+  - a "Recognized by" row with Best Lawyers 2027 (87x30), Best Law Firms 2027 (31x36) and the American Academy of Attorneys 1 Billion Dollar Club seal (49x36), served from the SendGrid CDN (lernerandrowe.com sits behind Cloudflare bot protection, so its files are not hotlinked);
+  - the proof line "Billions of dollars recovered for more than 150,000 clients (multi-state recoveries)." (from the firm's homepage) and a "See case results" link to lernerandrowe.com/billion-dollar-results/;
+  - the legal block: the same lead-stage disclosure and Phoenix address, the results page's "Results may reflect work performed by Lerner and Rowe Injury Attorneys, or other associated firms." line, and a black Unsubscribe link inside the card.
+- `lernerRoweTransactional` ("Lerner & Rowe (LR) - ENG - Transactional") moves to `layout: 'letterheadSM'` too, with no promotional pieces (empty badge list, no proof line, results link or Unsubscribe link), like `sweeneyMerriganTransactional`. Its hired-stage disclosure and Phoenix address move into `letterhead.footer.legalHtml`.
+- Both cards now close with a 5px black bottom border, and nothing renders on the canvas below them. Header, body, CTA and signature are unchanged.
+- No templates entry uses `layout: 'letterhead'` any more; `buildLetterheadMjml` and the layout value stay in place.
+- Harness: the LR v2 section checks the letterheadSM footer (badges, proof line, results link, legal order, no Sweeney Merrigan leak) and gains an LR Transactional row (shared header and signature, no promotional pieces, no unsubscribe). The config and `buildMjml()` routing rows no longer use an LR entry as the `'letterhead'` example, the `buildLetterheadMjml` turn-down-hooks row builds an inline layout-letterhead fixture from the LR v2 assets, and the turn-down disclosure parity row compares against `lernerRowe`. `transactional.test.mjs` takes its unsubscribe sample from `lernerRowe`. Golden snapshots for `lernerRoweV2` (default, full) and `lernerRoweTransactional` were recaptured.
+
 ## 2026-11-17 — Added: Transactional templates for every tenant
 
 ### Added
