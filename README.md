@@ -28,8 +28,8 @@ The server binds to `127.0.0.1` (localhost only) so nothing on your Wi-Fi can re
 3. Paste body copy above CTA — rich text editor supports **bold**, *italics*, bullet/numbered lists, and hyperlinks
 4. Referral templates: switch the Callout and Steps toggles on or off. Letterhead templates (Sweeney Merrigan ENG and ESP, Lerner & Rowe v2, Keches ESP v2): type the optional **Headline** under the letterhead and edit the **Sign-off** line (filled in with the template's default, e.g. "Sincerely,", when you pick the template; clear it to drop the line)
 5. Enter CTA button text — the dashed CTA preview chip below mirrors the brand's button color in real time
-6. Pick CTA type — `Phone` (becomes `tel:` link) or `URL variable` (wrapped as `{{variable}}` Handlebars tag)
-7. Enter destination (phone number in any format, or variable name without braces)
+6. Pick CTA type — `Phone` (becomes `tel:` link) or `URL variable` (a link target: a full `https://…` address, or a variable that becomes a Handlebars tag)
+7. Enter destination: a phone number in any format, or for `URL variable` a full `https://…` address, a bare variable name (`eligibilityLink`), `{{name}}` or `{{{name}}}` (kept as typed). Bare web addresses such as `www.example.com` are refused, and `https://` is never added for you
 8. Optional: add CTA microcopy — a short supporting sentence rendered as small, muted text directly under the button
 9. Optional: body copy below CTA (also rich text)
 10. Optional: fill in the **Test data** fields to substitute `{{tokens}}` in the live preview (does not affect copied HTML)
@@ -165,7 +165,7 @@ The switch and the selected client **reset on reload**, unlike the Test data tog
 
 ### Validation and invalid-field highlighting
 
-**Copy HTML** runs a quick validation pass before copying. If body copy, CTA text, or (for `Phone` CTAs) a valid phone number is missing, the offending fields get a red outline, the button shakes, and a short error message appears next to it. Editing any flagged field clears its red outline immediately. For SendGrid templates it also refuses to copy while the template has a `{{…}}` syntax error (see Template syntax errors), whether or not Test data is on.
+**Copy HTML** runs a quick validation pass before copying. If body copy, CTA text, or (for `Phone` CTAs) a valid phone number is missing, the offending fields get a red outline, the button shakes, and a short error message appears next to it. A `URL variable` CTA must have a destination (empty shows "Add CTA link") and it must be a full `https://…` address or a variable name; otherwise Copy is blocked with a message saying so. The link dialog's URL / variable field refuses the same values inline and stays open. Editing any flagged field clears its red outline immediately. For SendGrid templates it also refuses to copy while the template has a `{{…}}` syntax error (see Template syntax errors), whether or not Test data is on.
 
 ### Raw HTML modal
 
@@ -284,7 +284,7 @@ The other six turn-down entries use the same layout, panel and wording (from `tu
 - Compiled HTML is fully inlined (MJML handles this)
 - Mobile-responsive via MJML defaults
 - Font stack: `Arial, Helvetica, sans-serif` (email-safe)
-- User-entered URL variables wrap as `{{variable}}` (Handlebars double-braces)
+- A bare variable name entered as a URL variable wraps as `{{variable}}` (Handlebars double-braces); `{{name}}` and `{{{name}}}` are kept as typed, and `https://…`, `mailto:`, `tel:` and `sms:` pass through unchanged
 - Unsubscribe link uses `{{{unsubscribe}}}` (Handlebars triple-braces — matches SendGrid's own default template for Marketing Campaigns, prevents HTML-escaping of the URL)
 - Moosend templates keep `*|ARCHIVE|*` (View in browser) and `*|UNSUB|*` (Unsubscribe) raw in the copied HTML; they carry no `{{…}}` tokens
 - `tel:` CTA buttons render with `target="_self"` (iOS Mail silently fails the dial intent on `_blank`); URL CTAs use `_blank`

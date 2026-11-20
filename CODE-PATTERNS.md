@@ -126,6 +126,13 @@ to a canonical example — read those for the actual implementation.
 - **Use it for:** any MJML compiler text shown to the marketer: soft-mode `result.errors[].message` (`humanizeMjmlError(message)`) and an exception thrown by `mjml2html` (`humanizeMjmlError(message, { fatal: true })`). `render()` and `mjmlWarningLine()` in `js/editor.js` are the callers; the raw text goes to `console.warn`.
 - **Gotcha:** every rule is anchored to the start of the message, because tag and attribute names are copied into it. The real shapes are plural-aware ("Attributes foo, bar are illegal"), so hand-written fixtures miss them: add cases to `scripts/golden/inputs/mjml-errors.json` by capturing them from mjml-browser (the Node route is in its `captured` note), and the harness section "MJML messages" re-checks them live.
 
+### `normalizeLinkTarget`
+
+- **Location:** `js/helpers.js` — grep `function normalizeLinkTarget`.
+- **Use it for:** any typed link destination (link dialog, URL-variable CTA). Returns `{ ok: true, href, kind: 'web'|'scheme'|'variable', name? }` or `{ ok: false, reason, message }`; `message` is marketer-ready. `buildLinkHref('url', v)` wraps it and returns `null` on refusal, so callers must handle `null`.
+- **Rule:** `https?://` and `mailto:` / `tel:` / `sms:` pass; `{{p}}` / `{{{p}}}` keep their braces; a bare valid path becomes `{{p}}`; empty, `www.`, `/`, `:`, other invalid characters and other brace shapes are refused.
+- **Gotcha:** the web-suffix list (`LINK_WEB_SUFFIXES`) is lowercase and case-sensitive, so `Client.Com` passes; `example.co` passes as a path; `ftp://x.com` reports `web-address` because the suffix check runs before the path check (same message). Per the matching-predicate convention, changes here are checked by the differential test in `scripts/golden/link-href.test.mjs`.
+
 ### `createModuleToggle`
 
 - **Location:** `js/helpers.js` — `createModuleToggle()` (grep `function createModuleToggle`).
