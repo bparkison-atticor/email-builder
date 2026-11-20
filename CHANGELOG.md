@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-20 — Added: settings shell
+
+### Added
+- New `Settings` link in a minimal footer (`#appFooter`) at the bottom of the form panel. It opens a settings drawer (`#settingsModal`) driven by a section registry in the new no-imports module `js/settings-panel.js` (`createSectionRegistry`, `createSettingsPanel`). Sections are registered from `js/editor.js`; none is registered yet, so the drawer shows "No settings yet." The close button, a backdrop click and Escape close it (Escape is handled after the three modals and before the dev harness) and focus returns to the Settings link. A section that throws shows a plain-English line instead of breaking the drawer. Nothing is stored in `localStorage`.
+- Golden: every `--default` `form.html` snapshot was recaptured for the added footer lines only; `form-values.json` is unchanged.
+- Tests: `scripts/golden/settings-panel.test.mjs`; four harness rows in "Settings shell (IDEA-020)".
+
 ## 2026-11-20 — Added: URL variable library data layer
 
 ### Added
