@@ -3482,6 +3482,20 @@ export function renderTestHarness() {
       description: 'A bare web address is refused inline: modal stays open, field marked invalid, hint shows the normalizer message, editor unchanged.',
     },
     {
+      label: 'Link dialog refuses {{www.example.com}} and keeps the modal open',
+      check: () => withLinkDialogFixture('url', () => {
+        const before = bodyAboveQuill.root.innerHTML;
+        linkDestination.value = '{{www.example.com}}';
+        applyLink();
+        return linkModal.classList.contains('visible')
+          && linkDestination.classList.contains('invalid')
+          && linkDestinationHint.classList.contains('error')
+          && linkDestinationHint.textContent === normalizeLinkTarget('{{www.example.com}}').message
+          && bodyAboveQuill.root.innerHTML === before;
+      }),
+      description: 'A braced web address is refused inline too: modal stays open, field invalid, normalizer message shown, editor unchanged.',
+    },
+    {
       label: 'Link dialog restores the normal hint on typing',
       check: () => withLinkDialogFixture('url', () => {
         linkDestination.value = 'www.example.com';
