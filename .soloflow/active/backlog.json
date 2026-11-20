@@ -1,33 +1,6 @@
 {
   "version": 2,
   "tasks": {
-    "TASK-076": {
-      "status": "ready",
-      "depends_on": [],
-      "idea": "SPRINT-010-proposal"
-    },
-    "TASK-077": {
-      "status": "ready",
-      "depends_on": [
-        "TASK-076"
-      ],
-      "idea": "SPRINT-010-proposal"
-    },
-    "TASK-078": {
-      "status": "ready",
-      "depends_on": [],
-      "idea": "SPRINT-011-019-proposal"
-    },
-    "TASK-079": {
-      "status": "ready",
-      "depends_on": [],
-      "idea": "SPRINT-011-019-proposal"
-    },
-    "TASK-080": {
-      "status": "ready",
-      "depends_on": [],
-      "idea": "SPRINT-011-019-proposal"
-    },
     "TASK-081": {
       "status": "ready",
       "depends_on": [],
@@ -74,6 +47,56 @@
         "TASK-095"
       ],
       "idea": "IDEA-018"
+    },
+    "TASK-077": {
+      "status": "ready",
+      "depends_on": [
+        "TASK-102"
+      ],
+      "idea": "SPRINT-010-proposal"
+    },
+    "TASK-097": {
+      "status": "ready",
+      "depends_on": [
+        "TASK-096"
+      ],
+      "idea": "IDEA-020"
+    },
+    "TASK-098": {
+      "status": "ready",
+      "depends_on": [
+        "TASK-097"
+      ],
+      "idea": "IDEA-020"
+    },
+    "TASK-099": {
+      "status": "ready",
+      "depends_on": [
+        "TASK-097",
+        "TASK-098"
+      ],
+      "idea": "IDEA-020"
+    },
+    "TASK-100": {
+      "status": "ready",
+      "depends_on": [
+        "TASK-096",
+        "TASK-099"
+      ],
+      "idea": "IDEA-020"
+    },
+    "TASK-101": {
+      "status": "ready",
+      "depends_on": [
+        "TASK-096",
+        "TASK-100"
+      ],
+      "idea": "IDEA-020"
+    },
+    "TASK-102": {
+      "status": "ready",
+      "depends_on": [],
+      "idea": "SPRINT-022 close (TASK-076 follow-up)"
     }
   }
 }

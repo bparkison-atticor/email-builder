@@ -1,5 +1,90 @@
 # Changelog
 
+## 2026-11-18 — Added: Wettermark Keith Promotional v2
+
+### Added
+- `wettermarkKeithV2` ("Wettermark Keith (WK) - ENG - Promotional v2") in the Sweet James format: `layout: 'letterheadSM'` with a black `#040707` `headerBand` (white "Call Now", gold `#DDC35E` phone), one 4px gold bar, Georgia body copy, a gold CTA with black text, and a "Sincerely," sign-off over the fixed "Steven / Client Care Manager / Wettermark Keith Personal Injury Lawyers / (833) 588-9009" signature block. The in-card footer has no badge row; it carries the proof line "Over $1.5 billion recovered in verdicts and settlements, including a $34.5 million verdict for an injured railroad worker." and a "See case results" link (both from wkfirm.com/results/), the lead-stage `{{Case.CaseType}}` disclosure, an Attorney Advertising / Alabama Rule 7.2(e) / past-results line (confirm with legal), the Birmingham address and a black Unsubscribe link. The `wettermarkKeith` banner entry is unchanged.
+- The header logo is the reversed (white-lettering) WK logo on the SendGrid CDN (`d98f6c72…/1200x290.png`), rendered at 220×53.
+- Tests: `template-groups.test.mjs` counts 49 templates and 6 for WK and checks the WK Promotional order; the harness tenant-switch row expects "6 templates" and a new Section 20c2d checks the WK v2 config, band, divider, footer and that no Sweet James copy leaked in. Golden snapshots captured for the two new cases; every `--default/form.html` changed only through the picker's template list.
+
+## 2026-11-17 — Changed: Lerner & Rowe Promotional v2 and Transactional footers
+
+### Changed
+- `lernerRoweV2` ("Lerner & Rowe (LR) - ENG - Promotional v2") moves from `layout: 'letterhead'` to `layout: 'letterheadSM'`, so it gets the same in-card footer as Sweeney Merrigan and Sweet James. Its `unsubscribeHtml` / `disclosureHtml` keys are replaced by `letterhead.footer`:
+  - a "Recognized by" row with Best Lawyers 2027 (87x30), Best Law Firms 2027 (31x36) and the American Academy of Attorneys 1 Billion Dollar Club seal (49x36), served from the SendGrid CDN (lernerandrowe.com sits behind Cloudflare bot protection, so its files are not hotlinked);
+  - the proof line "Billions of dollars recovered for more than 150,000 clients (multi-state recoveries)." (from the firm's homepage) and a "See case results" link to lernerandrowe.com/billion-dollar-results/;
+  - the legal block: the same lead-stage disclosure and Phoenix address, the results page's "Results may reflect work performed by Lerner and Rowe Injury Attorneys, or other associated firms." line, and a black Unsubscribe link inside the card.
+- `lernerRoweTransactional` ("Lerner & Rowe (LR) - ENG - Transactional") moves to `layout: 'letterheadSM'` too, with no promotional pieces (empty badge list, no proof line, results link or Unsubscribe link), like `sweeneyMerriganTransactional`. Its hired-stage disclosure and Phoenix address move into `letterhead.footer.legalHtml`.
+- Both cards now close with a 5px black bottom border, and nothing renders on the canvas below them. Header, body, CTA and signature are unchanged.
+- No templates entry uses `layout: 'letterhead'` any more; `buildLetterheadMjml` and the layout value stay in place.
+- Harness: the LR v2 section checks the letterheadSM footer (badges, proof line, results link, legal order, no Sweeney Merrigan leak) and gains an LR Transactional row (shared header and signature, no promotional pieces, no unsubscribe). The config and `buildMjml()` routing rows no longer use an LR entry as the `'letterhead'` example, the `buildLetterheadMjml` turn-down-hooks row builds an inline layout-letterhead fixture from the LR v2 assets, and the turn-down disclosure parity row compares against `lernerRowe`. `transactional.test.mjs` takes its unsubscribe sample from `lernerRowe`. Golden snapshots for `lernerRoweV2` (default, full) and `lernerRoweTransactional` were recaptured.
+
+## 2026-11-17 — Added: Transactional templates for every tenant
+
+### Added
+- Twelve Transactional entries, each a copy of the tenant's newest promotional template in that language: `postmanLawTransactional`, `nationalDisabilityCenterTransactional`, `wettermarkKeithTransactional`, `nationalJusticeCenterTransactional`, `parrishDevaughnTransactional` / `…Es`, `kechesTransactional` (from `kechesLead`) / `kechesTransactionalEs` (from `kechesLeadEsV2`), `lernerRoweTransactional` (from `lernerRoweV2`) / `lernerRoweTransactionalEs` (from `lernerRoweEs`), and `sweeneyMerriganTransactional` / `…Es`. None has an unsubscribe link, advertising copy, firm blurb, tagline, proof line, award badges or results link. The legal block says the recipient hired the firm and asks them to contact the firm to stop the messages. The letterhead entries' header label reads "Questions about your case?" / "¿Preguntas sobre su caso?".
+- `isTransactionalTemplate()` (`js/template-groups.js`) and `buildUnsubscribeSection()` (`js/compile.js`).
+- `scripts/golden/transactional.test.mjs`: the no-unsubscribe / no-advertising contract for every Transactional entry.
+
+### Changed
+- `templateFormLayout()` hides the Gmail Promo segment for every Transactional entry, and `buildPromoJsonLd()` returns '' while that segment is hidden. Before this change, a promo toggle left on (it is global) added a PromotionCard JSON-LD block to `sweetJamesTransactional` / `…Es` output.
+- The standard and `'letterhead'` layouts leave out the unsubscribe row when an entry has no `unsubscribeHtml`, and the disclosure section then takes 28px top padding. Output for entries that have one is byte-identical.
+- `kellerPostman` (KP - ENG - Transactional) no longer has the unsubscribe link or the "award-winning … maximum recovery" blurb, the `* * *` rule or the website line.
+- Golden snapshots: captured the 24 new cases. `kellerPostman` and the `sweetJamesTransactional*--full` cases changed as described above, and every `--default/form.html` changed only through the picker's template list.
+
+## 2026-11-13 — Changed: Sweet James and Sweeney Merrigan signatures
+
+### Changed
+- All four Sweet James entries now sign as "Marvin" in place of the interim "Justin"; the title, firm name and phone lines are unchanged.
+- All four Sweeney Merrigan entries (`sweeneyMerrigan`, `sweeneyMerriganEs`, `sweeneyMerriganTurnDown`, `sweeneyMerriganTurnDownEs`) now sign as "Marvin" over a "Client Care Manager" title line (in place of "The Sweeney Merrigan Team" / "El equipo de Sweeney Merrigan"). The ESP Turn Down uses "Gerente de Atención al Cliente"; the ESP Promotional keeps the English title, matching its English firm-branding block. Sign-off defaults are unchanged.
+
+## 2026-11-11 — Changed: Sweet James logo
+
+### Changed
+- All four Sweet James entries (`sweetJames`, `sweetJamesEs`, `sweetJamesTransactional`, `sweetJamesTransactionalEs`) now use the higher-resolution white logo (`eec3e1a5-…/1200x370.png`) in place of the 238×74 file (`ee4d7253-…`). Same aspect ratio, so the render size stays 200×62. Golden snapshots for the twelve SJ cases were recaptured; only the logo URL changed.
+- All four Sweet James entries now sign as "Justin" (interim name) in place of the "[Name]" / "[Nombre]" placeholder; the title, firm name and phone lines are unchanged.
+
+## 2026-11-11 — Tooling: safer golden capture and clearer harness results
+
+### Changed
+- TASK-080: `golden.mjs capture`/`check` stage every case in a temp folder and replace `scripts/golden/snapshots/` only after all batches succeed; a failed run leaves the snapshots untouched and prints the restore hint if the tree is dirty.
+- `--root` / `--edge` without a value exit 2 with a `Missing value` message instead of a stack trace.
+- The harness CLI prints `harnessPreloaded` and exits 1 when it is `true`; the Section 16 crawl now follows `rel="modulepreload"` links, and comments are stripped per file.
+- Runner FAIL/SKIPPED labels no longer carry the badge text.
+- A crawl failure names its URL and settles immediately; an out-of-folder specifier fails the crawl.
+- By-design skips render a SKIPPED badge (neutral style) instead of a red FAIL.
+- A failed lazy import of the harness shows a plain-English FAIL row instead of an empty panel.
+- Edge's PID tree is swept after close only off Windows.
+- Probes: staged capture left snapshots untouched (exit 2, `partner--sj-fixture`); modulepreload, missing-css, skips-only and missing-harness copies behaved as specified. Golden check clean; harness total unchanged (636, fail 0, skip 0).
+
+## 2026-11-11 — Changed: newsletter form keyboard access, focus and draft messages
+
+### Changed
+- TASK-079: Load draft is now a real button (`#nlDraftLoad`) that Tab reaches and that opens the hidden file picker, instead of a label.
+- After Remove, focus moves to the Remove button now at that position (the previous card at the end, or the Add section picker when empty); after Duplicate, to the copy's first field.
+- Changing a block select no longer rebuilds the cards: every field is mounted and a select change only shows or hides that card's dependent fields, so Quill editors keep their undo history.
+- Draft load errors name the field by its display label (no camelCase keys or "undefined") and end with an action; a non-object block entry is reported as a damaged section.
+- Harness: three new rows and the humanize row extended (total 636). The golden `form.html` snapshots were recaptured for the Load draft markup only.
+
+## 2026-11-11 — Fixed: partner header anchor and disclaimer carry
+
+### Fixed
+- TASK-078: the partner header anchor ignored comments, so a `<center>` inside an Outlook conditional comment (for example a VML button) could receive the Keller Postman header with no error (FIND-SPRINT-014-25). The header and the footer splice now read their anchors from one comment-aware helper, `pnFindLayoutAnchors`; a file whose only `<center>` is inside a comment is refused with `header-anchor-missing` and left unchanged.
+- `SWEET_JAMES_PARTNER.disclaimerMatcher` now tolerates `&nbsp;`, `&#160;`, `&#xa0;`, `<br>` and runs of whitespace between "attorney" and "advertising", so a short heading can no longer hide a disclaimer written that way (FIND-SPRINT-014-11a). Differential over the fixture and every existing harness string: unchanged; only the new `&nbsp;`, `&#160;`, `&#xA0;`, `<br>`, `<br/>`, `<br />`, newline and double-space probes changed.
+- FIND-SPRINT-014-10 (carrying an inline disclaimer `span` without the rest of its footer cell) was dropped before merge: the rule cut `<td><strong>Attorney Advertising.</strong> Prior results do not guarantee a similar outcome.</td>` down to the `<strong>` lead-in with no error. The disclaimer is still carried with its whole enclosing `p`/`div`/`td`, and a harness row now checks that a styled lead-in carries the full sentence.
+- A footer removal that would cut an Outlook comment now reports `footer-unsafe` instead of `footer-missing` (FIND-SPRINT-014-14).
+- `buildPartnerNewsletter` fills any missing `parts` key from the memoized header or footer, so footer-only parts get the real header (FIND-SPRINT-014-26).
+- Harness: seven new rows (three in the KP header section, four in the cleanup and footer section, one of them the styled lead-in check above) and a widened `humanizePartnerError` coverage row. The Sweet James fixture output is unchanged (verified old against new on the same pipeline in Node; the Edge-based golden check was not run in this session).
+
+## 2026-11-11 — Fixed: link sanitizer checks the text around Handlebars tokens
+
+### Fixed
+- TASK-076: `sanitizeLinkUrl` (`js/helpers.js`) returned any value starting with `{{` unchanged, so `{{x}}javascript:alert(1)` skipped the scheme allowlist (FIND-SPRINT-010-12). `java{{!}}script:alert(1)` also passed before this change, because the scheme match stopped at the brace.
+- Handlebars tokens, comments and raw-block delimiters are now stripped from the probe before the scheme is resolved (one alternation regex, `HANDLEBARS_TOKEN_RE`, applied in a single left-to-right pass before whitespace is removed; alternatives are raw-block delimiter, long comment, short comment, triple-stash, double-stash, and the leftmost match wins). Double- and triple-stash bodies treat quoted strings (`'...'`, `"..."`) and `[...]` segments as units, and each is matched atomically (lookahead capture plus backreference), so unterminated input with backslash runs cannot cause catastrophic backtracking; a `}}` inside one does not end the token (`{{log '}}'}}`, `{{[}}]}}`); `{{~{x}~}}` is matched as a triple-stash. Raw-block content, long comments containing `}}`, and short comments containing braces (`{{! } }}`, `{{!{}}`) are handled. All whitespace is stripped from the probe, including Unicode spaces and U+FEFF that a `~` strips (`\s` plus U+0000-U+0020). Fail-closed rule: if any `{` or `}` is still present after the strip, the value could not be parsed the way Handlebars will parse it, so it returns `#` (`{{x` and `{{x}}}` now return `#`; Handlebars rejects both with a parse error anyway).
+- Result change: a value whose scheme, once tokens are removed, is not on the allowlist now returns `#` (`{{x}}javascript:…`, `{{x}}data:…`, `java{{!}}script:…`, `{{!-- }} --}}javascript:…`, `{{{{raw}}}}javascript:…{{{{/raw}}}}`, `{{#if a}}javascript:x{{/if}}`, `{{log '}}'}}javascript:…`, `{{[}}]}}javascript:…`, and a comment opener inside a string or segment of a real token such as `{{log '{{!' }}javascript:…`, which sequential passes had let through). A value with a stray brace and no scheme (`{x}`, `a}b`) also returns `#` now.
+- Unchanged: values made only of tokens (`{{url}}`, `{{{unsubscribe}}}`, `{{a}}/{{b}}`), allowlisted schemes around tokens, `#` anchors, scheme-less values, and every href shape the app builds. `PassthroughLink.sanitize` and `nlHref` delegate and pick up the fix with no edits.
+- Tests: six new `LINK_SANITIZE_FIXTURES` rows in the Ctrl+Shift+T harness (four deny, two allow), so the expected harness total is the previous total + 6, and two new `node:test` cases in `scripts/golden/helpers.test.mjs` (the brace-body and unparseable-token deny cases live there only). The Edge golden check and harness are pending a local run; in the meantime, of the 147 distinct href strings in the repo's snapshots, templates and fixtures, the 131 real hrefs sanitize identically under the old and new code; the other 16 are `${...}` template-literal source fragments in `js/` (not values the sanitizer ever receives), which return `#` only because they contain braces.
+
 ## 2026-11-10 — Added: Sweet James transactional templates (ENG + ESP)
 
 ### Added

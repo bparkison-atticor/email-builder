@@ -1,15 +1,15 @@
 import { state, hooks } from '../state.js';
-import { getOwnerEditor, clearCopyErrorTimer, templateSelect, els, PassthroughLink, richToolbar, allowedFormats, bodyAboveQuill, bodyBelowQuill, microcopyToolbar, microcopyFormats, ctaMicrocopyQuill, linkModal, linkDestination, linkTypeButtons, getLinkType, updateLinkFields, openLinkModal, closeLinkModal, createRichEditor, turndownScopeQuill, readCtaContent, buildMjml, readReferralContent, readLetterheadContent, readTurndownContent, applyTurndownVariantDefaults, readNewsletterContent, TEMPLATE_ERROR_SOURCES, applyDarkMode, loadTestData, parseTestData, render, testDataToggle, darkClientControl, darkNote, syncDarkNote, onDarkModeToggle, templateFormLayout, seedLetterheadDefaults, seedTurndownDefaults, nlEditors, renderNewsletterBlockForms, applyNewsletterDraft, onCtaToggle, ctaToggle, promoToggle, recipientToggle, clearPromoFields, clearAllInvalid, copyErrorEl, runCopyAction, validatePartnerCopy, runPartnerCopyAction, linkReportModal, linkReportCopy, openLinkReport, renderTestDataRows, autoSizeTestData, refreshTestDataFields, getTestDataFieldPaths, setTestDataView, addTestDataField, tenantPicker, templatePicker, getSelectedTenant, setSelectedTenant, selectTenant, pickTemplate, syncPickersFromTemplate, restoreStoredTenant, setPartnerMode } from '../editor.js';
+import { getOwnerEditor, clearCopyErrorTimer, templateSelect, els, PassthroughLink, richToolbar, allowedFormats, bodyAboveQuill, bodyBelowQuill, microcopyToolbar, microcopyFormats, ctaMicrocopyQuill, linkModal, linkDestination, linkTypeButtons, getLinkType, updateLinkFields, openLinkModal, closeLinkModal, createRichEditor, turndownScopeQuill, readCtaContent, buildMjml, readReferralContent, readLetterheadContent, readTurndownContent, applyTurndownVariantDefaults, readNewsletterContent, TEMPLATE_ERROR_SOURCES, applyDarkMode, loadTestData, parseTestData, render, testDataToggle, darkClientControl, darkNote, syncDarkNote, onDarkModeToggle, templateFormLayout, seedLetterheadDefaults, seedTurndownDefaults, nlEditors, renderNewsletterBlockForms, removeNewsletterBlock, duplicateNewsletterBlock, applyNewsletterDraft, onCtaToggle, ctaToggle, promoToggle, recipientToggle, clearPromoFields, clearAllInvalid, copyErrorEl, runCopyAction, validatePartnerCopy, runPartnerCopyAction, linkReportModal, linkReportCopy, openLinkReport, renderTestDataRows, autoSizeTestData, refreshTestDataFields, getTestDataFieldPaths, setTestDataView, addTestDataField, tenantPicker, templatePicker, getSelectedTenant, setSelectedTenant, selectTenant, pickTemplate, syncPickersFromTemplate, restoreStoredTenant, setPartnerMode } from '../editor.js';
 import mjml2html from 'https://esm.sh/mjml-browser@4.15.3';
 import { DEFAULT_UNSUBSCRIBE, turndownConfig, templates, tenants } from '../templates.js';
-import { listTenants, tenantTemplateGroups, resolveStoredTenant, TENANT_STORAGE_KEY } from '../template-groups.js';
+import { listTenants, tenantTemplateGroups, resolveStoredTenant, TENANT_STORAGE_KEY, isTransactionalTemplate } from '../template-groups.js';
 import { DEFAULT_FONT, buildMicrocopyBlock, ctaButtonPadding, buildCtaBlock, REFERRAL_SANS, isPlaceholderAsset, referralPlaceholder, serializePromoCard, humanizePromoError } from '../compile.js';
 import { LINK_SCHEME_ALLOWLIST, wireSegControl, escapeHtml, buildLinkHref, hasRichHtml, richTextToMjText, plainTextLength, humanizeTemplateError, readStoredValue, createModuleToggle, validatePromoFields } from '../helpers.js';
 import { isLetterheadLayout, isLetterheadSMLayout, buildLetterheadMjml, buildLetterheadSMMjml, buildLetterheadBadgeRow } from '../layouts/letterhead.js';
 import { isNewsletterLayout, templateDestination, DESTINATION_UI, moosendPreviewLinks, nlHref, NEWSLETTER_BLOCK_TYPES, buildNewsletterBlock, buildNewsletterMjml, newsletterWarnings, nlCreateBlock, nlMoveBlock, nlRemoveBlock, nlDuplicateBlock, NEWSLETTER_DRAFT_VERSION, serializeNewsletterDraft, parseNewsletterDraft, humanizeDraftError } from '../layouts/newsletter.js';
 import { isReferralLayout, referralAssetUrls, buildReferralHeaderTable, buildReferralMjml } from '../layouts/referral.js';
 import { isTurndownLayout, buildTurndownPanel, turndownVariantDefaults, buildTurndownMjml } from '../layouts/turndown.js';
-import { SWEET_JAMES_PARTNER, humanizePartnerError, unwrapPartnerHtml, partnerSentenceHtml, buildPartnerHeaderMjml, getPartnerHeaderHtml, injectPartnerHeader, findHtmlCommentRanges, findElementRange, findEnclosingElement, findPartnerHrefs, removeMailchimpArtifacts, PARTNER_DISCLAIMER_SLOT, buildPartnerFooterMjml, getPartnerFooterHtml, pnFindDisclaimer, classifyPartnerHref, rewritePartnerUtm, slugifyPartnerLabel, rewritePartnerLinks, buildLinkReportHtml, partnerIssueDate, lintPartnerSource, buildPartnerNewsletter } from '../partner.js';
+import { SWEET_JAMES_PARTNER, humanizePartnerError, unwrapPartnerHtml, partnerSentenceHtml, buildPartnerHeaderMjml, getPartnerHeaderHtml, injectPartnerHeader, findHtmlCommentRanges, findElementRange, findEnclosingElement, findPartnerHrefs, removeMailchimpArtifacts, PARTNER_DISCLAIMER_SLOT, buildPartnerFooterMjml, getPartnerFooterHtml, pnFindDisclaimer, classifyPartnerHref, rewritePartnerUtm, slugifyPartnerLabel, rewritePartnerLinks, buildLinkReportHtml, partnerIssueDate, lintPartnerSource, buildPartnerNewsletter, pnFindLayoutAnchors } from '../partner.js';
 import { TEST_DATA_STORAGE_KEY, SAMPLE_TEST_DATA, buildTestDataContext, safeAttrHtml, injectPreviewStyle, gmailDarkTransform, parseCssColor, relLuminance, contrastRatio, rgbToHsl, remapLightness, liftForContrast, OUTLOOK_DARK_SURFACE, remapInlineColors, outlookDarkTransform, detectAuthorDarkScheme, appleMailDarkTransform, DARK_MODE_TRANSFORMS, DARK_MODE_CLIENT_NOTES } from '../preview.js';
 import { TEST_DATA_HELPER_NAMES, TEST_DATA_SEEDED_KEYS, scanTemplateDataPaths, setTestDataPath } from '../testdata.js';
 
@@ -170,7 +170,9 @@ const SAFE_ATTR_FIXTURES = [
 // a null input pinning the `String(url ?? '')` coercion at the top of
 // sanitize() — the one line no string-input fixture above exercises, and
 // the guard that keeps a nullish value (e.g. a Quill format-clear op) from
-// reaching `.replace()` unstringified.
+// reaching `.replace()` unstringified. The token rows pin the Handlebars
+// token strip, including the two shapes a naive `{{…}}`/`{{{…}}}` strip
+// misses (raw blocks, long comments containing `}}`).
 const LINK_SANITIZE_FIXTURES = [
   {
     label: 'deny: javascript: scheme',
@@ -218,6 +220,30 @@ const LINK_SANITIZE_FIXTURES = [
     description: 'vbscript: is not on LINK_SCHEME_ALLOWLIST and must be rejected',
   },
   {
+    label: 'deny: {{x}}javascript: — token prefix does not exempt the rest',
+    input: '{{x}}javascript:alert(1)',
+    expected: '#',
+    description: 'A leading Handlebars token must be stripped from the probe, so the javascript: scheme after it is still rejected',
+  },
+  {
+    label: 'deny: java{{!}}script: — comment token inside the scheme',
+    input: 'java{{!}}script:alert(1)',
+    expected: '#',
+    description: 'A comment token inside the scheme renders to nothing, so this is a live javascript: URL and must be rejected',
+  },
+  {
+    label: 'deny: {{!-- }} --}}javascript: — long comment containing }}',
+    input: '{{!-- }} --}}javascript:alert(1)',
+    expected: '#',
+    description: 'A long comment may contain }}; stripping it as a short token would leave the payload hidden behind --}}',
+  },
+  {
+    label: 'deny: {{{{raw}}}}javascript: raw-block content is checked',
+    input: '{{{{raw}}}}javascript:alert(1){{{{/raw}}}}',
+    expected: '#',
+    description: 'Raw-block delimiters are stripped but their content is emitted verbatim, so it stays in the probe and is rejected',
+  },
+  {
     label: 'allow: https:// URL',
     input: 'https://example.com/x',
     expected: 'https://example.com/x',
@@ -252,6 +278,18 @@ const LINK_SANITIZE_FIXTURES = [
     input: '{{{unsubscribe}}}',
     expected: '{{{unsubscribe}}}',
     description: 'Triple-brace Handlebars token — matches DEFAULT_UNSUBSCRIBE\'s unsubscribe href',
+  },
+  {
+    label: 'allow: {{a}}/{{b}} — only tokens and a path',
+    input: '{{a}}/{{b}}',
+    expected: '{{a}}/{{b}}',
+    description: 'Tokens around a scheme-less path leave no scheme, so the value passes through unchanged',
+  },
+  {
+    label: 'allow: https://example.com/{{slug}} — token after an allowlisted scheme',
+    input: 'https://example.com/{{slug}}',
+    expected: 'https://example.com/{{slug}}',
+    description: 'An allowlisted scheme followed by a token passes through verbatim',
   },
   {
     label: 'allow: #unsubscribe-preview in-page anchor',
@@ -372,16 +410,19 @@ export function renderTestHarness() {
   // actual-shaped fixtures). check() is called inside a try/catch so a
   // throwing predicate renders as FAIL rather than aborting the whole
   // harness. New predicate sections should call this; new input/expected/
-  // actual sections should call renderHarnessRows.
+  // actual sections should call renderHarnessRows. A failText starting with
+  // SKIPPED marks a by-design skip: the row keeps the .fail class but renders
+  // a SKIPPED badge and a neutral .skip style instead of a red FAIL.
   function renderPredicateFixtures(body, fixtures, failText = 'FAIL') {
     for (const fixture of fixtures) {
       const pass = (() => { try { return fixture.check(); } catch { return false; } })();
+      const skip = !pass && /^SKIPPED/.test(failText);
       const row = document.createElement('div');
-      row.className = 'harness-row ' + (pass ? 'pass' : 'fail');
+      row.className = 'harness-row ' + (pass ? 'pass' : 'fail') + (skip ? ' skip' : '');
       row.innerHTML =
         '<div class="harness-row-label">' +
           '<span>' + escapeHtml(fixture.label) + '</span>' +
-          '<span class="harness-badge">' + (pass ? 'PASS' : 'FAIL') + '</span>' +
+          '<span class="harness-badge">' + (pass ? 'PASS' : skip ? 'SKIPPED' : 'FAIL') + '</span>' +
         '</div>' +
         '<div class="harness-field"><strong>Check:</strong> <code>' + escapeHtml(fixture.description) + '</code></div>' +
         '<div class="harness-field"><strong>Result:</strong> <code>' + (pass ? 'PASS' : escapeHtml(failText)) + '</code></div>';
@@ -1629,7 +1670,7 @@ export function renderTestHarness() {
     const countIn = (hay, ndl) => hay.split(ndl).length - 1;
 
     // Production source = index.html plus every file
-    // statically reachable from it: <link rel="stylesheet" href>, <script
+    // statically reachable from it: <link rel="stylesheet" href> and <link rel="modulepreload" href>, <script
     // type="module" src>, and relative `import ... from` / `import '...'` /
     // `export ... from` specifiers, followed recursively (breadth-first, capped
     // at 100 files). Absolute (http/https/protocol-relative) specifiers are CDN
@@ -1649,7 +1690,7 @@ export function renderTestHarness() {
         if (/^(?:https?:|\/\/)/i.test(spec)) return;
         const u = new URL(spec, fromUrl);
         u.hash = ''; u.search = '';
-        if (!u.href.startsWith(pageDir)) return;
+        if (!u.href.startsWith(pageDir)) throw new Error(spec + ' -> resolves outside the app folder');
         const rel = u.href.slice(pageDir.length);
         if (queued.has(rel)) return;
         queued.add(rel);
@@ -1658,7 +1699,7 @@ export function renderTestHarness() {
       const scan = (text, fromUrl, isHtml) => {
         if (isHtml) {
           for (const m of text.matchAll(/<link\b[^>]*>/gi)) {
-            if (!/\brel\s*=\s*["']?stylesheet/i.test(m[0])) continue;
+            if (!/\brel\s*=\s*["']?(?:stylesheet|modulepreload)/i.test(m[0])) continue;
             const h = m[0].match(/\bhref\s*=\s*["']([^"']+)["']/i);
             if (h) enqueue(h[1], fromUrl);
           }
@@ -1691,15 +1732,16 @@ export function renderTestHarness() {
       productionFiles = await discoverProductionSources(src);
     } catch (err) {
       renderPredicateFixtures(anchorSection, [{
-        label: 'Discover production sources by static-import crawl',
+        label: 'Discover production sources by static-import crawl -> ' + String((err && err.message) || err),
         check() { return false; },
         description: 'The static-import crawl failed (' + String((err && err.message) || err) + '). Every file index.html imports or links must be fetchable over http:// from the page\'s own folder.',
       }], 'FAIL — fix the missing or unreadable production file');
       return;
     }
-    // Every discovered file is concatenated whole, in discovery order.
+    // Every discovered file is concatenated in discovery order; comments are stripped per file, so an
+    // unpaired opener in one module cannot swallow the next. outsideAll stays unstripped for the comment-count hint.
     const outsideAll = [...productionFiles.values()].join('\n');
-    const prodSrc = stripHtmlComments(outsideAll);
+    const prodSrc = [...productionFiles.values()].map(stripHtmlComments).join('\n');
 
     // The fetch stage above has its own catch; this one covers row-building.
     // Without it, a throw here dies as an unhandled rejection and the section
@@ -2255,11 +2297,11 @@ export function renderTestHarness() {
       description: 'The letterhead keeps the standard CTA module between the two body fields, through the shared buildCtaBlock.',
     },
     {
-      label: 'Sign-off: Sincerely, / The Sweeney Merrigan Team / Sweeney Merrigan Personal Injury Lawyers / auto-linked phone — the header logo is the only <img> above the footer rule; the footer adds exactly the three badges',
+      label: 'Sign-off: Sincerely, / Marvin / Client Care Manager / Sweeney Merrigan Personal Injury Lawyers / auto-linked phone — the header logo is the only <img> above the footer rule; the footer adds exactly the three badges',
       check() {
         const m = lhMjml();
         const sig = m.slice(m.indexOf('Sincerely,'));
-        return m.includes('Sincerely,') && sig.includes('The Sweeney Merrigan Team') && sig.includes('Sweeney Merrigan Personal Injury Lawyers')
+        return m.includes('Sincerely,') && sig.includes('>Marvin</mj-text>') && sig.includes('Client Care Manager') && sig.includes('Sweeney Merrigan Personal Injury Lawyers')
           && (sig.match(lhPhoneLink) || []).length === 1 && (m.match(/<img /g) || []).length === 4
           && (m.slice(0, m.indexOf('border-color="#E6E2DC"')).match(/<img /g) || []).length === 1
           && m.indexOf('<img ') < m.indexOf('Sincerely,');
@@ -2272,9 +2314,9 @@ export function renderTestHarness() {
         const custom = lhMjml(lhTpl, { ...lhContent, signoff: 'Warm <regards>,' });
         const none = lhMjml(lhTpl, { ...lhContent, signoff: '' });
         return custom.includes('Warm &lt;regards&gt;,') && !custom.includes('Sincerely,')
-          && custom.indexOf('Warm &lt;regards&gt;,') < custom.indexOf('The Sweeney Merrigan Team')
+          && custom.indexOf('Warm &lt;regards&gt;,') < custom.indexOf('>Marvin</mj-text>')
           && custom.includes('padding="0 0 4px 0" font-size="20px"')
-          && !none.includes('Sincerely,') && none.includes('The Sweeney Merrigan Team')
+          && !none.includes('Sincerely,') && none.includes('>Marvin</mj-text>')
           && none.includes('padding="8px 0 4px 0" font-size="20px"')
           && compileLh(lhTpl, { ...lhContent, signoff: '' }).errors.length === 0;
       },
@@ -2346,27 +2388,27 @@ export function renderTestHarness() {
       description: 'Fixed brand copy from letterhead.footer. The proof line inherits the serif from mj-all; the link is sans, ink, with a thin red underline.',
     },
     {
-      label: 'Config: sweeneyMerrigan is layout letterheadSM with no unsubscribeHtml / disclosureHtml; its legal copy, proof line and link live in letterhead.footer; lernerRoweV2 stays layout letterhead with its own footer fields',
+      label: 'Config: sweeneyMerrigan is layout letterheadSM with no unsubscribeHtml / disclosureHtml; its legal copy, proof line and link live in letterhead.footer; a bare layout letterhead object is a letterhead but not letterheadSM',
       check() {
         const foot = lhTpl.letterhead.footer;
+        const legacy = { layout: 'letterhead' };
         return lhTpl.layout === 'letterheadSM' && !('unsubscribeHtml' in lhTpl) && !('disclosureHtml' in lhTpl)
           && ['ruleColor', 'proofLine', 'linkLabel', 'linkUrl', 'legalHtml'].every(k => !!foot && typeof foot[k] === 'string' && foot[k].length > 0)
-          && templates.lernerRoweV2.layout === 'letterhead' && isLetterheadLayout(templates.lernerRoweV2) && !isLetterheadSMLayout(templates.lernerRoweV2)
-          && typeof templates.lernerRoweV2.unsubscribeHtml === 'string' && !('footer' in templates.lernerRoweV2.letterhead);
+          && isLetterheadLayout(legacy) && !isLetterheadSMLayout(legacy);
       },
-      description: 'The legal copy moved out of unsubscribeHtml / disclosureHtml into the footer config; Lerner & Rowe v2 keeps the canvas footer fields.',
+      description: 'The legal copy moved out of unsubscribeHtml / disclosureHtml into the footer config. No templates entry uses layout letterhead any more; buildLetterheadMjml stays for that layout value.',
     },
     {
-      label: 'buildMjml() sends sweeneyMerrigan (letterheadSM) to buildLetterheadSMMjml and lernerRoweV2 (letterhead) to buildLetterheadMjml',
+      label: 'buildMjml() sends sweeneyMerrigan and lernerRoweTransactional (both letterheadSM) to buildLetterheadSMMjml',
       check() {
         const before = els.template.value;
         try {
           els.template.value = 'sweeneyMerrigan';
           const sm = buildMjml();
-          els.template.value = 'lernerRoweV2';
+          els.template.value = 'lernerRoweTransactional';
           const lr = buildMjml();
           return sm.includes('border-bottom="5px solid #1A1818"') && sm.includes('See case results')
-            && !lr.includes('border-bottom=') && lr.includes('11811 N. Tatum Blvd.');
+            && lr.includes('border-bottom="5px solid #000000"') && lr.includes('11811 N. Tatum Blvd.');
         } finally {
           els.template.value = before;
         }
@@ -2477,22 +2519,23 @@ export function renderTestHarness() {
     },
   ]);
 
-  // --- Section 20c: Lerner & Rowe (LR) v2 — second letterhead entry ---
-  harnessSection(body, 'Letterhead template — Lerner & Rowe (LR) v2');
+  // --- Section 20c: Lerner & Rowe (LR) v2 — letterheadSM with the in-card footer ---
+  harnessSection(body, 'Letterhead template — Lerner & Rowe (LR) v2 (letterheadSM)');
   const lrV2 = templates.lernerRoweV2;
-  const lrV2Mjml = () => buildLetterheadMjml(lrV2, lhContent);
+  const lrV2Mjml = () => buildLetterheadSMMjml(lrV2, lhContent);
   const lrPhoneLink = /<a [^>]*href="tel:8449771900"[^>]*>844-977-1900<\/a>/g;
   renderPredicateFixtures(body, [
     {
-      label: 'lernerRoweV2 is in the template picker as Lerner & Rowe (LR) - ENG - Promotional v2, layout letterhead',
+      label: 'lernerRoweV2 is in the template picker as Lerner & Rowe (LR) - ENG - Promotional v2, layout letterheadSM with no unsubscribeHtml / disclosureHtml',
       check() {
-        return isLetterheadLayout(lrV2)
+        return isLetterheadLayout(lrV2) && isLetterheadSMLayout(lrV2)
+          && !('unsubscribeHtml' in lrV2) && !('disclosureHtml' in lrV2)
           && [...templateSelect.options].some(o => o.value === 'lernerRoweV2' && o.textContent === 'Lerner & Rowe (LR) - ENG - Promotional v2');
       },
-      description: 'The picker is built from the templates map, so the entry must exist with exactly this display name and the letterhead layout flag.',
+      description: 'The picker is built from the templates map, so the entry must exist with exactly this display name and the letterheadSM layout flag; its legal copy lives in letterhead.footer like sweeneyMerrigan.',
     },
     {
-      label: 'LR v2 compiles with zero MJML warnings; header has the LR logo (200x72, linked to lernerandrowe.com), "Call Now" and a tel: link to 844-977-1900; sign-off repeats the number; the logo is the only <img>',
+      label: 'LR v2 compiles with zero MJML errors; header has the LR logo (200x72, linked to lernerandrowe.com), "Call Now" and a tel: link to 844-977-1900; sign-off repeats the number; the logo is the only <img> above the footer rule and the email has exactly four',
       check() {
         const m = lrV2Mjml();
         const header = m.slice(0, m.indexOf('<mj-divider'));
@@ -2500,32 +2543,71 @@ export function renderTestHarness() {
         return mjml2html(m, { validationLevel: 'soft' }).errors.length === 0
           && header.includes('699e1bba-1db6-4852-9378-b6664f350b89/536x193.png') && header.includes('width="200" height="72"')
           && header.includes('href="https://lernerandrowe.com"') && header.includes('>Call Now</div>')
-          && (header.match(lrPhoneLink) || []).length === 1 && (sig.match(lrPhoneLink) || []).length === 1
+          && (header.match(lrPhoneLink) || []).length === 1 && (header.match(/<img /g) || []).length === 1
+          && (sig.match(lrPhoneLink) || []).length === 1
           && sig.includes('The Lerner and Rowe Team') && sig.includes('Lerner and Rowe Injury Attorneys')
-          && (m.match(/<img /g) || []).length === 1;
+          && (m.match(/<img /g) || []).length === 4;
       },
-      description: 'Same letterhead format as Sweeney Merrigan with the Lerner and Rowe logo file the standard LR banner already uses.',
+      description: 'Same letterhead format as Sweeney Merrigan with the Lerner and Rowe logo file the standard LR banner already uses. Four images: the header logo and the three footer badges.',
     },
     {
-      label: 'LR v2 palette: ink #000000 and accent #FFF200 from the logo; CTA keeps the yellow fill with black text',
+      label: 'LR v2 palette: ink #000000 on the 5px top and bottom bars and 2px rule, accent #FFF200 on the 1px rule and footer dash, footer rule #E6E2DC; CTA keeps the yellow fill with black text',
       check() {
         const m = lrV2Mjml();
         const c = lrV2.letterhead.colors;
-        return c.ink === '#000000' && c.accent === '#FFF200'
-          && m.includes('border-top="5px solid #000000"') && m.includes('border-width="1px" border-color="#FFF200"')
+        return c.ink === '#000000' && c.accent === '#FFF200' && lrV2.letterhead.footer.ruleColor === '#E6E2DC'
+          && m.includes('border-top="5px solid #000000" border-bottom="5px solid #000000"')
+          && m.includes('border-width="2px" border-color="#000000"') && m.includes('border-width="1px" border-color="#FFF200"')
+          && m.includes('border-width="1px" border-color="#E6E2DC"')
+          && m.includes('width="28px" align="left" border-width="2px" border-color="#FFF200"')
           && m.includes('background-color="#FFF200" color="#000000"');
       },
       description: 'Black wordmark, yellow mark. The button matches the standard LR entry (ctaBackgroundColor #FFF200, ctaTextColor #000000).',
     },
     {
-      label: 'LR v2 footer is byte-identical to the standard lernerRowe disclosure (Phoenix address, {{CaseType.FriendlyName}}); nothing from the Sweeney Merrigan entry leaks in',
+      label: 'LR v2 footer: "Recognized by" + Best Lawyers 2027 87x30, Best Law Firms 2027 31x36 and 1 Billion Dollar Club 49x36 from the SendGrid CDN; the multi-state proof line (no years-of-experience claim); "See case results" to /billion-dollar-results/; Phoenix legal block with {{CaseType.FriendlyName}}, the associated-firms results disclaimer and an ink {{{unsubscribe}}} link last; nothing from the Sweeney Merrigan entry leaks in',
       check() {
         const m = lrV2Mjml();
-        return lrV2.disclosureHtml === templates.lernerRowe.disclosureHtml && lrV2.unsubscribeHtml === templates.lernerRowe.unsubscribeHtml
-          && m.includes('11811 N. Tatum Blvd., Suite 1030, Phoenix, AZ 85028') && m.includes('{{CaseType.FriendlyName}}') && m.includes('{{{unsubscribe}}}')
-          && !m.includes('Sweeney') && !m.includes('(617) 391-9001') && !m.includes('Boston');
+        const f = lrV2.letterhead.footer;
+        const cdn = 'https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/';
+        const badge = (file, alt, w, h) => m.includes(`<img src="${cdn}${file}" alt="${alt}" width="${w}" height="${h}" style="display:block;width:${w}px;height:${h}px;border:0;`);
+        const rule = m.indexOf('<mj-divider padding="32px 0 20px 0" border-width="1px" border-color="#E6E2DC" />');
+        const proof = m.indexOf('>Billions of dollars recovered for more than 150,000 clients (multi-state recoveries).</mj-text>');
+        const link = m.indexOf('<a href="https://lernerandrowe.com/billion-dollar-results/" target="_blank" rel="noopener noreferrer" style="color:#000000;text-decoration:none;border-bottom:1px solid #FFF200;padding-bottom:1px;">See case results</a>');
+        const legal = m.indexOf('you contacted Lerner and Rowe to represent you in a potential {{CaseType.FriendlyName}} claim');
+        const disclaimer = m.indexOf('Results may reflect work performed by Lerner and Rowe Injury Attorneys, or other associated firms.');
+        const unsub = m.indexOf('<a href="{{{unsubscribe}}}" style="color:#000000;text-decoration:underline;">Unsubscribe</a>');
+        return f.badges.length === 3
+          && m.includes('>Recognized by</td>')
+          && badge('4291773b-ef41-44e7-877e-658808e1c6ad/600x206.png', 'Best Lawyers 2027', 87, 30)
+          && badge('1f0f829e-7bc4-4934-a8b7-9075e50ac8d8/300x351.png', 'Best Law Firms 2027', 31, 36)
+          && badge('c604ca24-bacb-4b3d-a561-e2cd5a3820b6/1000x732.png', 'American Academy of Attorneys 1 Billion Dollar Club', 49, 36)
+          && rule > 0 && proof > rule && link > proof && legal > link && disclaimer > legal && unsub > disclaimer
+          && m.includes('This message was sent to: {{Client.Email}}<br>This message was sent by: Lerner and Rowe, 11811 N. Tatum Blvd., Suite 1030, Phoenix, AZ 85028')
+          && m.indexOf('{{{unsubscribe}}}') === m.lastIndexOf('{{{unsubscribe}}}')
+          && !m.includes('lernerandrowe.com/wp-content')
+          && !m.includes('Sweeney') && !m.includes('(617) 391-9001') && !m.includes('Boston') && !m.includes('sweeneymerrigan.com');
       },
-      description: 'A clone must carry its own brand everywhere: footer, sign-off, header phone.',
+      description: 'A clone must carry its own brand everywhere: badges, proof line, results link and legal block. The badges are SendGrid CDN copies (lernerandrowe.com sits behind Cloudflare bot protection, so its files are not hotlinked).',
+    },
+    {
+      label: 'LR Transactional is letterheadSM with the LR v2 header and signature, "Questions about your case?" label, no badges / proof line / results link / unsubscribe, and the hired-stage Phoenix legal block inside the card',
+      check() {
+        const tx = templates.lernerRoweTransactional;
+        const m = buildLetterheadSMMjml(tx, lhContent);
+        const l = tx.letterhead, v = lrV2.letterhead;
+        return isLetterheadSMLayout(tx) && !('unsubscribeHtml' in tx) && !('disclosureHtml' in tx)
+          && ['logoUrl', 'logoWidth', 'logoHeight', 'phone', 'signature'].every(k => l[k] === v[k])
+          && JSON.stringify(l.signatureLines) === JSON.stringify(v.signatureLines) && JSON.stringify(l.colors) === JSON.stringify(v.colors)
+          && mjml2html(m, { validationLevel: 'soft' }).errors.length === 0
+          && m.includes('>Questions about your case?</div>') && !m.includes('Call Now')
+          && m.includes('border-top="5px solid #000000" border-bottom="5px solid #000000"')
+          && m.includes('you hired Lerner and Rowe to represent you in a {{CaseType.FriendlyName}} claim')
+          && m.includes('This message was sent to: {{Client.Email}}<br>This message was sent by: Lerner and Rowe, 11811 N. Tatum Blvd., Suite 1030, Phoenix, AZ 85028')
+          && !m.includes('{{{unsubscribe}}}') && !m.includes('Recognized by') && !m.includes('See case results') && !m.includes('Billions')
+          && (m.match(/<img /g) || []).length === 1;
+      },
+      description: 'Same format as the promo v2 without the promotional pieces, like sweeneyMerriganTransactional. The logo is the only image.',
     },
   ]);
 
@@ -2576,7 +2658,7 @@ export function renderTestHarness() {
           && m.includes('line-height="1.3" color="#333132">El equipo de Keches Law</mj-text>')
           && m.includes('font-size="15px" line-height="1.5" color="#333132">Más de $3 mil millones')
           && !m.includes('color="#333132">Headline') && !m.includes('color="#333132">(508)')
-          && !('text' in lhTpl.letterhead.colors) && sm.includes('<mj-text font-size="17px" line-height="1.55" color="#1A1818" />') && sm.includes('line-height="1.3" color="#1A1818">The Sweeney Merrigan Team</mj-text>')
+          && !('text' in lhTpl.letterhead.colors) && sm.includes('<mj-text font-size="17px" line-height="1.55" color="#1A1818" />') && sm.includes('line-height="1.3" color="#1A1818">Marvin</mj-text>')
           && m.includes('<mj-body background-color="#EDF1F5">')
           && m.includes('border-top="5px solid #245280" border-bottom="5px solid #245280"')
           && m.includes('border-width="2px" border-color="#245280"') && m.includes('border-width="1px" border-color="#3279BB"')
@@ -2650,12 +2732,12 @@ export function renderTestHarness() {
       description: 'Translated slots come from the firm\'s Spanish (MX) template doc. The proof line is escaped by the builder, so its accents are literal UTF-8; legalHtml keeps entities.',
     },
     {
-      label: 'SM ESP keeps the branding and builder-field defaults English: "Sincerely," sign-off seed, The Sweeney Merrigan Team / Sweeney Merrigan Personal Injury Lawyers signature block; legal block has no {{CaseType.FriendlyName}}',
+      label: 'SM ESP keeps the branding and builder-field defaults English: "Sincerely," sign-off seed, Marvin / Client Care Manager / Sweeney Merrigan Personal Injury Lawyers signature block; legal block has no {{CaseType.FriendlyName}}',
       check() {
         const m = smEsMjml();
         const sig = m.slice(m.indexOf('Sincerely,'));
         return smEs.letterhead.signoff === 'Sincerely,'
-          && sig.includes('>The Sweeney Merrigan Team</mj-text>') && sig.includes('Sweeney Merrigan Personal Injury Lawyers')
+          && sig.includes('>Marvin</mj-text>') && sig.includes('Client Care Manager') && sig.includes('Sweeney Merrigan Personal Injury Lawyers')
           && !smEs.letterhead.footer.legalHtml.includes('{{CaseType') && !m.includes('{{CaseType');
       },
       description: 'The sign-off is a builder field (seeded from letterhead.signoff) and the signature is firm branding, so neither is translated. The case-type value renders in English, so the Spanish disclosure leaves it out.',
@@ -2704,6 +2786,41 @@ export function renderTestHarness() {
           && !header.includes('background-color="#1A1818"') && !m.includes('border-width="4px"');
       },
       description: 'The optional token must not change any existing entry; the golden snapshots guard the full output.',
+    },
+  ]);
+
+  // --- Section 20c2d: Wettermark Keith (WK) v2 — sweetJames' letterheadSM + headerBand format ---
+  harnessSection(body, 'Letterhead template — Wettermark Keith (WK) ENG v2 (letterheadSM, headerBand)');
+  const wkV2 = templates.wettermarkKeithV2;
+  const wkV2Mjml = () => buildLetterheadSMMjml(wkV2, lhContent);
+  renderPredicateFixtures(body, [
+    {
+      label: 'wettermarkKeithV2 is in the template picker as Wettermark Keith (WK) - ENG - Promotional v2, layout letterheadSM with no unsubscribeHtml / disclosureHtml, phone (833) 588-9009, an empty badges list and the gold CTA',
+      check() {
+        return isLetterheadSMLayout(wkV2) && !('unsubscribeHtml' in wkV2) && !('disclosureHtml' in wkV2)
+          && wkV2.letterhead.phone === '(833) 588-9009' && Array.isArray(wkV2.letterhead.footer.badges) && wkV2.letterhead.footer.badges.length === 0
+          && wkV2.ctaBackgroundColor === '#DDC35E' && wkV2.ctaTextColor === '#040707'
+          && [...templateSelect.options].some(o => o.value === 'wettermarkKeithV2' && o.textContent === 'Wettermark Keith (WK) - ENG - Promotional v2');
+      },
+      description: 'Same contract as sweetJames: legal copy lives in footer.legalHtml, no award badges.',
+    },
+    {
+      label: 'WK v2 compiles with zero MJML errors; black #040707 header band, white label, gold #DDC35E phone, one 4px gold divider, results link to wkfirm.com/results/, {{Case.CaseType}} disclosure, black Unsubscribe link last',
+      check() {
+        const m = wkV2Mjml();
+        const header = m.slice(m.indexOf('<mj-body'), m.indexOf('<mj-divider'));
+        const legal = m.slice(m.indexOf('{{Case.CaseType}}'));
+        return mjml2html(m, { validationLevel: 'soft' }).errors.length === 0
+          && header.includes('background-color="#040707"') && header.includes('color:#FFFFFF;margin:0 0 4px 0;')
+          && header.includes('font-weight:700;line-height:1.3;color:#DDC35E;')
+          && m.includes('<mj-divider padding="0" border-width="4px" border-color="#DDC35E" />')
+          && !m.includes('border-width="2px" border-color="#040707"') && !m.includes('class="lh-recog-label"')
+          && m.includes('href="https://wkfirm.com/results/"')
+          && legal.indexOf('Attorney Advertising') > 0 && legal.indexOf('Attorney Advertising') < legal.indexOf('{{{unsubscribe}}}')
+          && m.includes('style="color:#040707;text-decoration:underline;">Unsubscribe</a>')
+          && !m.includes('Sweet James') && !m.includes('Marvin');
+      },
+      description: 'Sweet James layout with WK assets; a FAIL on the leak check means SJ copy came along in the clone.',
     },
   ]);
 
@@ -2809,13 +2926,13 @@ export function renderTestHarness() {
       description: 'Turn-down mail has no call to action; the panel rule and scope paragraph go together.',
     },
     {
-      label: 'turn-down chrome + footer match LR v2: 5px ink top border, 2px ink then 1px accent rule, identical disclosure, no {{{unsubscribe}}}, sign-off Take care, / The Lerner and Rowe Team / Lerner and Rowe Injury Attorneys, logo the only <img>',
+      label: 'turn-down chrome + footer match LR v2: 5px ink top border, 2px ink then 1px accent rule, the standard lernerRowe disclosure, no {{{unsubscribe}}}, sign-off Take care, / The Lerner and Rowe Team / Lerner and Rowe Injury Attorneys, logo the only <img>',
       check() {
         const m = tdMjmlA();
         const two = m.indexOf('border-width="2px" border-color="#000000"'), one = m.indexOf('border-width="1px" border-color="#FFF200"');
         const sig = m.slice(m.indexOf('Take care,'));
         return m.includes('border-top="5px solid #000000"') && two > -1 && one > two
-          && tdTpl.disclosureHtml === templates.lernerRoweV2.disclosureHtml && !('unsubscribeHtml' in tdTpl)
+          && tdTpl.disclosureHtml === templates.lernerRowe.disclosureHtml && !('unsubscribeHtml' in tdTpl)
           && tdCount(m, '{{{unsubscribe}}}') === 0
           && m.includes('Take care,') && sig.indexOf('The Lerner and Rowe Team') > -1
           && sig.indexOf('The Lerner and Rowe Team') < sig.indexOf('Lerner and Rowe Injury Attorneys')
@@ -2889,9 +3006,10 @@ export function renderTestHarness() {
       description: 'No change event fires, so nothing re-renders; the live selection is restored.',
     },
     {
-      label: 'turn-down L&R v2 MJML carries no turn-down hooks and exactly one 480px block',
+      label: 'turn-down: buildLetterheadMjml output (LR v2 assets on layout letterhead with the canvas footer) carries no turn-down hooks and exactly one 480px block',
       check() {
-        const m = buildLetterheadMjml(templates.lernerRoweV2, lhContent);
+        const legacy = { ...templates.lernerRoweV2, layout: 'letterhead', unsubscribeHtml: templates.lernerRowe.unsubscribeHtml, disclosureHtml: templates.lernerRowe.disclosureHtml };
+        const m = buildLetterheadMjml(legacy, lhContent);
         return !m.includes('lh-panel') && !m.includes('lh-lbl') && (m.match(/max-width:480px/g) || []).length === 1;
       },
       description: 'The turn-down builder shares the letterhead chrome helpers but adds its panel hooks and media rules only to its own document; buildLetterheadMjml stays free of them.',
@@ -2909,7 +3027,7 @@ export function renderTestHarness() {
   harnessSection(body, 'Turn-down form — templateFormLayout, scope editor and seeding');
   renderPredicateFixtures(body, [
     {
-      label: 'templateFormLayout: turn-down form hides CTA/Headline/Callout/Steps/Newsletter/Promo, shows Body segments, Sign-off and scope with opening/closing tags; every other template has scopeSegHidden true and promoSegHidden false',
+      label: 'templateFormLayout: turn-down form hides CTA/Headline/Callout/Steps/Newsletter/Promo, shows Body segments, Sign-off and scope with opening/closing tags; every other template has scopeSegHidden true, and promoSegHidden true only for Transactional entries',
       check() {
         const l = templateFormLayout(templates.lernerRoweTurnDown, false, false);
         const want = { ctaSegHidden: true, calloutSegHidden: true, stepsSegHidden: true, headlineSegHidden: true, signoffSegHidden: false,
@@ -2919,18 +3037,19 @@ export function renderTestHarness() {
         if (!Object.keys(want).every(k => l[k] === want[k])) return false;
         return Object.keys(templates).filter(k => !isTurndownLayout(templates[k])).every(k => {
           const o = templateFormLayout(templates[k], false, false);
-          return o.scopeSegHidden === true && o.promoSegHidden === false;
+          return o.scopeSegHidden === true && o.promoSegHidden === isTransactionalTemplate(templates[k]);
         });
       },
-      description: 'Pins the turn-down branch and proves no other template gains the scope segment or loses the Promo segment.',
+      description: 'Pins the turn-down branch and proves no other template gains the scope segment, and only Transactional entries lose the Promo segment.',
     },
     {
-      label: 'DOM: #scopeSeg holds a compact .rich-editor-wrap containing turndownScopeQuill.root, hidden unless a turn-down template is selected; Promo segment hidden for turn-down only',
+      label: 'DOM: #scopeSeg holds a compact .rich-editor-wrap containing turndownScopeQuill.root, hidden unless a turn-down template is selected; Promo segment hidden for turn-down and Transactional only',
       check() {
         const seg = document.getElementById('scopeSeg');
         const wrap = seg && seg.querySelector('.rich-editor-wrap.compact');
-        const td = isTurndownLayout(templates[els.template.value]);
-        return !!wrap && wrap.contains(turndownScopeQuill.root) && seg.hidden === !td && els.promoSeg.hidden === td;
+        const tpl = templates[els.template.value];
+        const td = isTurndownLayout(tpl);
+        return !!wrap && wrap.contains(turndownScopeQuill.root) && seg.hidden === !td && els.promoSeg.hidden === (td || isTransactionalTemplate(tpl));
       },
       description: 'Read-only DOM row; the selected template is never changed here.',
     },
@@ -4073,9 +4192,9 @@ export function renderTestHarness() {
         const odd = nldFail(nldBase({ blocks: [{ type: 'toString', props: {} }] }));
         const none = nldFail(nldBase({ blocks: ['x'] }));
         return !r.ok && r.code === 'block-type-unknown' && r.detail.index === 1 && msg.includes('section 2') && msg.includes('"carousel"')
-          && odd.code === 'block-type-unknown' && none.code === 'block-type-unknown';
+          && odd.code === 'block-type-unknown' && none.code === 'block-props-invalid' && none.detail.index === 0;
       },
-      description: 'An unknown type (also a prototype key or a non-object entry) never reaches buildNewsletterBlockCard.',
+      description: 'An unknown type (also a prototype key) never reaches buildNewsletterBlockCard; a non-object entry is a damaged section.',
     },
     {
       label: 'Newsletter drafts: malformed props are rejected (non-object, non-string value, select value outside its options)',
@@ -4115,7 +4234,25 @@ export function renderTestHarness() {
         const real = parseNewsletterDraft('{oops');
         const msgs = codes.map(c => humanizeDraftError(c, { index: 0, type: 'x', key: 'k', field: 'f' })).concat([humanizeDraftError(real.code, real.detail), humanizeDraftError(undefined)]);
         return raw.length > 0 && msgs.every(m => m.startsWith('Newsletter draft: ') && !m.includes('JSON.parse') && !m.includes('Unexpected token') && !m.includes(raw))
-          && new Set(msgs.slice(0, 12)).size === 12;
+          && new Set(msgs.slice(0, 12)).size === 12
+          && (() => {
+            const hm = (o) => { const r = nldFail(o); return humanizeDraftError(r.code, r.detail); };
+            const art = (props) => nldBase({ blocks: [{ type: 'article', props }] });
+            const cases = [
+              [nldBase({ preheader: 3 }), 'Preheader'],
+              [nldBase({ wrapper: { issueLabel: 3 } }), 'Issue label'],
+              [nldBase({ blocks: ['x'] }), 'section 1'],
+              [nldBase({ blocks: [{ props: {} }] }), 'has no section type'],
+              [art({ headline: 5 }), 'Headline'],
+              [art({ layout: 'diagonal' }), 'Layout'],
+            ];
+            const out = cases.map(([o, want]) => ({ m: hm(o), want }));
+            const action = 'Re-save the draft or pick a different file.';
+            const blocksInvalid = hm(nldBase({ blocks: {} }));
+            return out.every(x => x.m.includes(x.want) && !/[a-z][A-Z]/.test(x.m) && !x.m.includes('undefined'))
+              && !/[a-z][A-Z]/.test(blocksInvalid) && blocksInvalid.endsWith(action)
+              && out.every(x => x.m.endsWith(action));
+          })();
       },
       description: 'Every code, including an unknown one, maps to a fixed sentence; a real JSON.parse failure is never leaked.',
     },
@@ -4158,6 +4295,92 @@ export function renderTestHarness() {
         }
       },
       description: 'Live: loading replaces every field and the block list, ids are regenerated, and the editor mount strips the javascript: link and the onerror image; state is restored afterwards.',
+    },
+    {
+      label: 'Newsletter drafts: Load draft is a focusable button that opens the file picker',
+      check() {
+        const b = els.nlDraftLoad;
+        if (!(b && b.tagName === 'BUTTON' && b.type === 'button' && b.tabIndex >= 0 && !b.hidden)) return false;
+        let called = false;
+        els.nlDraftFile.click = () => { called = true; };
+        try {
+          b.click();
+          return called;
+        } finally {
+          delete els.nlDraftFile.click;
+        }
+      },
+      description: 'Load draft is a real type=button button (Tab reaches it) whose click forwards to the hidden file input.',
+    },
+    {
+      label: 'Newsletter blocks: Remove and Duplicate keep keyboard focus in the section list',
+      check() {
+        const savedBlocks = state.newsletterBlocks;
+        const savedSeq = state.nlIdSeq;
+        const savedHidden = els.newsletterSeg.hidden;
+        const savedActive = document.activeElement;
+        const removeBtn = (id) => els.nlBlocks.querySelector(`[data-block-id="${id}"] [data-nl-action="remove"]`);
+        try {
+          els.newsletterSeg.hidden = false;
+          state.newsletterBlocks = [nlHdr('f1', 'A'), nlHdr('f2', 'B'), nlHdr('f3', 'C')];
+          renderNewsletterBlockForms();
+          removeNewsletterBlock('f2');
+          const a = document.activeElement === removeBtn('f3');
+          removeNewsletterBlock('f3');
+          const b = document.activeElement === removeBtn('f1');
+          duplicateNewsletterBlock('f1');
+          const cards = els.nlBlocks.querySelectorAll('.nl-block-card');
+          const ae = document.activeElement;
+          const c = cards.length === 2 && cards[1].contains(ae) && ae.tagName === 'INPUT' && !ae.closest('[hidden]');
+          const ids = state.newsletterBlocks.map(x => x.id);
+          ids.forEach(id => removeNewsletterBlock(id));
+          const d = document.activeElement === els.nlAddType;
+          return a && b && c && d;
+        } finally {
+          state.newsletterBlocks = savedBlocks;
+          state.nlIdSeq = savedSeq;
+          els.newsletterSeg.hidden = savedHidden;
+          renderNewsletterBlockForms();
+          render();
+          if (savedActive && savedActive.focus) savedActive.focus();
+        }
+      },
+      description: 'After Remove focus lands on the Remove button now at that index (previous card at the end, the Add section picker when empty); after Duplicate on the copy\'s first visible field.',
+    },
+    {
+      label: 'Newsletter blocks: a select change keeps the card and its editors and toggles showWhen fields in place',
+      check() {
+        const savedBlocks = state.newsletterBlocks;
+        const savedSeq = state.nlIdSeq;
+        const savedHidden = els.newsletterSeg.hidden;
+        try {
+          els.newsletterSeg.hidden = false;
+          const block = nlCreateBlock('article', 'g1');
+          block.props.layout = 'imageTop';
+          state.newsletterBlocks = [block];
+          renderNewsletterBlockForms();
+          const card = els.nlBlocks.querySelector('[data-block-id="g1"]');
+          const ed = nlEditors.get('g1')[0];
+          const url = card.querySelector('[data-nl-field="imageUrl"]');
+          const alt = card.querySelector('[data-nl-field="imageAlt"]');
+          const sel = card.querySelector('[data-nl-field="layout"] select');
+          if (!card || !ed || !url || !alt || !sel) return false;
+          sel.value = 'compact';
+          sel.dispatchEvent(new Event('change'));
+          const hid = card.isConnected && nlEditors.get('g1')[0] === ed && url.hidden && alt.hidden && block.props.layout === 'compact';
+          sel.value = 'imageTop';
+          sel.dispatchEvent(new Event('change'));
+          return hid && !url.hidden && !alt.hidden && block.props.layout === 'imageTop' && nlEditors.get('g1')[0] === ed
+            && els.nlBlocks.querySelector('[data-block-id="g1"]') === card;
+        } finally {
+          state.newsletterBlocks = savedBlocks;
+          state.nlIdSeq = savedSeq;
+          els.newsletterSeg.hidden = savedHidden;
+          renderNewsletterBlockForms();
+          render();
+        }
+      },
+      description: 'Changing the article layout select toggles imageUrl/imageAlt in place; the card node and its Quill editor survive, so undo history is kept.',
     },
   ]);
 
@@ -4685,7 +4908,7 @@ export function renderTestHarness() {
         selectTenant('WK');
         const t1 = tenantPicker.trigger.textContent;
         const ok1 = els.template.value === 'wettermarkKeith' && savedTenantKey() === 'WK'
-          && t1.includes('Wettermark Keith') && t1.includes('4 templates');
+          && t1.includes('Wettermark Keith') && t1.includes('6 templates');
         selectTenant('LR');
         return ok1 && tenantPicker.trigger.textContent.includes('Spanish line (520) 357-9776');
       }),
@@ -4857,7 +5080,7 @@ export function renderTestHarness() {
     {
       label: 'Partner: humanizePartnerError covers every code and falls back for unknown codes',
       check() {
-        return ['not-a-document', 'file-read-failed', 'file-not-html', 'header-anchor-missing', 'already-processed', 'header-compile-failed', 'internal', 'no-such-code']
+        return ['not-a-document', 'file-read-failed', 'file-not-html', 'header-anchor-missing', 'already-processed', 'header-compile-failed', 'footer-missing', 'footer-unsafe', 'disclaimer-missing', 'internal', 'no-such-code']
           .every(c => { const m = humanizePartnerError(c); return m.startsWith('Partner newsletter: ') && !/[<>]/.test(m); });
       },
       description: 'Every message is prefixed, plain English and free of angle brackets.',
@@ -4999,6 +5222,41 @@ export function renderTestHarness() {
         return out.error.startsWith('Partner newsletter:') && !/[<>]/.test(out.error);
       },
       description: 'No anchor means no guess: the error is humanized and Copy stays blocked.',
+    },
+    {
+      label: 'Partner header: a <center> inside an Outlook comment is not an anchor (header-anchor-missing)',
+      check() {
+        const input = '<!DOCTYPE html><html><head><title>T</title></head><body><div style="display:none">Pre</div><div>' + PN_C + '[if mso]><v:roundrect><center>Btn</center></v:roundrect><![endif]' + PN_E + '<p>Body</p></div></body></html>';
+        const out = injectPartnerHeader(input, PH_STUB);
+        return out.error === humanizePartnerError('header-anchor-missing') && out.html === input;
+      },
+      description: 'A center that exists only in an Outlook conditional comment is not the layout wrapper; the file is refused unchanged.',
+    },
+    {
+      label: 'Partner header: a commented-out <center> before the layout is skipped',
+      check() {
+        const cm = PN_C + ' <center>old</center> ' + PN_E;
+        const input = '<!DOCTYPE html><html><head></head><body><div style="display:none">Pre</div>' + cm + '<center><p>real</p></center></body></html>';
+        const out = injectPartnerHeader(input, PH_STUB);
+        return out.error === '' && out.html.includes(PH_STUB + '<center><p>real') && out.html.includes(cm);
+      },
+      description: 'The header goes before the first real center and the comment is left byte-identical.',
+    },
+    {
+      label: 'Partner scan: pnFindLayoutAnchors ignores <body>, <center> and </center> inside comments',
+      check() {
+        const s = PN_C + ' <body> ' + PN_E + '<html><body class="b">' + PN_C + ' <center>x</center> ' + PN_E + '<center>real</center>' + PN_C + ' </center> ' + PN_E + '<p>t</p></body></html>';
+        const a = pnFindLayoutAnchors(s, findHtmlCommentRanges(s));
+        const bo = '<body class="b">';
+        const okFull = a.bodyOpenEnd === s.indexOf(bo) + bo.length
+          && a.firstCenter === s.indexOf('<center>real')
+          && a.lastCenterCloseEnd === s.indexOf('real</center>') + 'real</center>'.length
+          && a.bodyClose === s.indexOf('</body>');
+        const n = '<html><body><p>x</p></body></html>';
+        const b = pnFindLayoutAnchors(n, findHtmlCommentRanges(n));
+        return okFull && b.firstCenter === -1 && b.lastCenterCloseEnd === -1;
+      },
+      description: 'The shared anchor helper applies one comment rule to the body and center tags, and reports -1 when a tag is absent.',
     },
     {
       label: 'Partner header: already-processed input is refused',
@@ -5204,6 +5462,44 @@ export function renderTestHarness() {
         return r.error === '' && r.html.split(p).length - 1 === 1 && tail.includes(p);
       },
       description: 'A hit nested inside another hit element is not duplicated in the KP footer.',
+    },
+    {
+      label: 'Partner footer: an &nbsp; disclaimer is carried alongside a short heading',
+      check() {
+        const h = '<p>ATTORNEY ADVERTISING</p>';
+        const p = '<p>Attorney&nbsp;Advertising. Prior results do not guarantee a similar outcome.</p>';
+        const r = buildPartnerNewsletter(PC_DOC('<p>Body</p>' + PC_FOOT('<p>Address</p>' + h + p)), PC_PARTS);
+        const tail = r.html.slice(r.html.lastIndexOf('</center>'));
+        return r.error === '' && tail.includes(h + p) && !r.html.includes('Address');
+      },
+      description: 'A disclaimer joined by a non-breaking space is matched, so a short heading cannot hide it.',
+    },
+    {
+      label: 'Partner footer: a disclaimer split by <br> is found',
+      check() {
+        const p = '<p>Attorney<br>advertising. Prior results do not guarantee a similar outcome.</p>';
+        const r = buildPartnerNewsletter(PC_DOC('<p>Body</p>' + PC_FOOT('<p>Address</p>' + p)), PC_PARTS);
+        return r.error === '' && r.html.split(p).length - 1 === 1;
+      },
+      description: 'A line break between the two words no longer makes the disclaimer invisible to the matcher.',
+    },
+    {
+      label: 'Partner footer: a disclaimer with a styled lead-in carries its whole sentence',
+      check() {
+        const cell = '<strong>Attorney Advertising.</strong> Prior results do not guarantee a similar outcome. SweetJames.com';
+        const r = buildPartnerNewsletter(PC_DOC(PC_FOOT(cell)), PC_PARTS);
+        const tail = r.html.slice(r.html.lastIndexOf('</center>'));
+        return r.error === '' && tail.split(cell).length - 1 === 1;
+      },
+      description: 'A <strong> lead-in inside the cell must not cut the rest of the legally required sentence.',
+    },
+    {
+      label: 'Partner: parts with only footer keys still get the real KP header',
+      check() {
+        const r = buildPartnerNewsletter(PC_DOC('<p>Body</p>' + PC_FOOT('<p>' + PC_DISC + '</p>')), { footerHtml: PC_FOOTER_STUB, footerError: '' });
+        return r.error === '' && r.html.includes('class="kp-partner-header"') && !r.html.includes('undefined');
+      },
+      description: 'Missing header keys fall back to the memoized header instead of undefined.',
     },
     {
       label: "Partner footer: a '$&' inside the disclaimer survives the slot replacement",

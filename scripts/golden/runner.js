@@ -154,8 +154,8 @@ async function runHarness() {
   const harnessPreloaded = win.performance.getEntriesByType('resource').some(e => /\/js\/dev\/harness\.js(?:[?#]|$)/.test(e.name));
   doc.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'T', ctrlKey: true, shiftKey: true, bubbles: true }));
   const rows = () => Array.from(doc.querySelectorAll('#testHarnessBody .harness-row'));
-  // A skipped row is a FAIL row whose badge OR Result cell (the <code> in the '.harness-field' whose <strong> is
-  // 'Result:') starts with SKIPPED. The harness renders its by-design skips with a FAIL badge + SKIPPED failText.
+  // A skipped row is a FAIL-class row whose badge (current harness) or Result cell (the <code> in the '.harness-field'
+  // whose <strong> is 'Result:'; older harness copies) starts with SKIPPED.
   const resultText = r => {
     for (const f of r.querySelectorAll('.harness-field')) {
       const st = f.querySelector('strong');
@@ -163,21 +163,23 @@ async function runHarness() {
     }
     return '';
   };
-  const skipped = r => r.classList.contains('fail') &&
-    (/^\s*SKIPPED/.test((r.querySelector('.harness-badge') || {}).textContent || '') || /^\s*SKIPPED/.test(resultText(r)));
+  const badgeText = r => (r.querySelector('.harness-badge') || {}).textContent || '';
+  // The Result-cell test stays only as a fallback so older harness copies (a bundle not yet refreshed) still settle.
+  const skipped = r => r.classList.contains('fail') && (/^\s*SKIPPED/.test(badgeText(r)) || /^\s*SKIPPED/.test(resultText(r)));
+  const rowLabel = r => ((r.querySelector('.harness-row-label > span:first-child') || r.querySelector('.harness-row-label') || r).textContent || '');
   let last = -1, stable = 0, settled = false;
   for (let t = 0; t < 120; t++) {
     await sleep(500);
     const rs = rows();
     stable = rs.length === last ? stable + 1 : 0;
     last = rs.length;
-    const labels = rs.map(r => (r.querySelector('.harness-row-label') || r).textContent);
+    const labels = rs.map(rowLabel);
     if (stable >= 6 && (labels.some(l => l.includes(' -> ')) || rs.some(skipped))) { settled = true; break; }
   }
   const rs = rows();
   const res = { harnessPreloaded, settled, total: rs.length, pass: 0, fail: 0, skip: 0, failing: [], skipped: [] };
   for (const r of rs) {
-    const label = ((r.querySelector('.harness-row-label') || r).textContent || '').trim().slice(0, 200);
+    const label = rowLabel(r).trim().slice(0, 200);
     if (skipped(r)) { res.skip++; res.skipped.push(label); }
     else if (r.classList.contains('fail')) { res.fail++; res.failing.push(label); }
     else res.pass++;

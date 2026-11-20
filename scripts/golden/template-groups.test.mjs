@@ -8,7 +8,9 @@ import {
 } from '../../js/template-groups.js';
 
 const MAP = `postmanLaw PL ENG Promotional
+postmanLawTransactional PL ENG Transactional
 nationalDisabilityCenter ND ENG Promotional
+nationalDisabilityCenterTransactional ND ENG Transactional
 ndcWkReferral WK ENG Referral
 nationalDisabilityCenterTurnDown ND ENG Turn Down
 nationalDisabilityCenterTurnDownEs ND ESP Turn Down
@@ -17,26 +19,37 @@ kellerPostmanLead KP ENG Promotional
 kpSweetJamesReferral KP ENG Referral
 kellerPostmanTurnDown KP ENG Turn Down
 wettermarkKeith WK ENG Promotional
+wettermarkKeithV2 WK ENG Promotional
+wettermarkKeithTransactional WK ENG Transactional
 wettermarkKeithTurnDown WK ENG Turn Down
 wettermarkKeithTurnDownEs WK ESP Turn Down
 nationalJusticeCenter NJC ENG Promotional
+nationalJusticeCenterTransactional NJC ENG Transactional
 parrishDevaughn PDV ENG Promotional
 parrishDevaughnEs PDV ESP Promotional
+parrishDevaughnTransactional PDV ENG Transactional
+parrishDevaughnTransactionalEs PDV ESP Transactional
 parrishDevaughnTurnDown PDV ENG Turn Down
 parrishDevaughnTurnDownEs PDV ESP Turn Down
 kechesLead KLG ENG Promotional
 kechesLeadEs KLG ESP Promotional
 kechesLeadEsV2 KLG ESP Promotional
+kechesTransactional KLG ENG Transactional
+kechesTransactionalEs KLG ESP Transactional
 kechesTurnDown KLG ENG Turn Down
 kechesTurnDownEs KLG ESP Turn Down
 lernerRowe LR ENG Promotional
 lernerRoweEs LR ESP Promotional
 lernerRoweV2 LR ENG Promotional
+lernerRoweTransactional LR ENG Transactional
+lernerRoweTransactionalEs LR ESP Transactional
 lernerRoweTurnDown LR ENG Turn Down
 lernerRoweTurnDownEs LR ESP Turn Down
 lernerRoweNewsletter LR ENG Newsletter
 sweeneyMerrigan SM ENG Promotional
 sweeneyMerriganEs SM ESP Promotional
+sweeneyMerriganTransactional SM ENG Transactional
+sweeneyMerriganTransactionalEs SM ESP Transactional
 sweeneyMerriganTurnDown SM ENG Turn Down
 sweeneyMerriganTurnDownEs SM ESP Turn Down
 sweetJames SJ ENG Promotional
@@ -58,8 +71,8 @@ test('constants', () => {
 
 test('metadata: valid and matches the mapping table', () => {
   assert.deepEqual(validateTemplateMeta(templates, tenants), []);
-  assert.equal(MAP.length, 36);
-  assert.equal(Object.keys(templates).length, 36);
+  assert.equal(MAP.length, 49);
+  assert.equal(Object.keys(templates).length, 49);
   for (const m of MAP) {
     const t = templates[m.key];
     assert.equal(t.tenant, m.tenant, m.key);
@@ -97,8 +110,8 @@ test('coverage and counts', () => {
   assert.equal(list.length, 10);
   assert.deepEqual(list.map((t) => t.name), [...list.map((t) => t.name)].sort((a, b) => a.localeCompare(b)));
   assert.equal(list.reduce((n, t) => n + t.count, 0), Object.keys(templates).length);
-  assert.equal(list.find((t) => t.id === 'WK').count, 4);
-  assert.equal(list.find((t) => t.id === 'ND').count, 3);
+  assert.equal(list.find((t) => t.id === 'WK').count, 6);
+  assert.equal(list.find((t) => t.id === 'ND').count, 4);
   const keys = allGroups().flatMap((g) => g.rows.map((r) => r.key));
   assert.equal(new Set(keys).size, keys.length);
   assert.deepEqual(new Set(keys), new Set(Object.keys(templates)));
@@ -114,6 +127,8 @@ test('ordering', () => {
     ['Promotional', 'Turn Down', 'Referral', 'Transactional']);
   assert.deepEqual(rowKeys(tenantTemplateGroups(templates, tenants, 'LR'), 'Promotional'),
     ['lernerRowe', 'lernerRoweV2', 'lernerRoweEs']);
+  assert.deepEqual(rowKeys(tenantTemplateGroups(templates, tenants, 'WK'), 'Promotional'),
+    ['wettermarkKeith', 'wettermarkKeithV2']);
   assert.deepEqual(rowKeys(tenantTemplateGroups(templates, tenants, 'KLG'), 'Promotional'),
     ['kechesLead', 'kechesLeadEs', 'kechesLeadEsV2']);
 });
@@ -134,7 +149,7 @@ test('filters', () => {
   assert.deepEqual(esp[0].rows.map((r) => r.key), ['nationalDisabilityCenterTurnDownEs']);
   assert.deepEqual(filterTemplateGroups(nd, 'zzz', 'all'), []);
   assert.deepEqual(filterTemplateGroups(nd, 'TURN', 'all').map((g) => g.type), ['Turn Down']);
-  assert.equal(nd.flatMap((g) => g.rows).length, 3);
+  assert.equal(nd.flatMap((g) => g.rows).length, 4);
   const list = listTenants(templates, tenants);
   assert.deepEqual(filterTenants(list, 'lerner').map((t) => t.id), ['LR']);
   assert.deepEqual(filterTenants(list, 'klg').map((t) => t.id), ['KLG']);

@@ -1,15 +1,17 @@
 import { state, hooks } from '../state.js';
-import { getOwnerEditor, clearCopyErrorTimer, templateSelect, els, PassthroughLink, richToolbar, allowedFormats, bodyAboveQuill, bodyBelowQuill, microcopyToolbar, microcopyFormats, ctaMicrocopyQuill, linkModal, linkDestination, linkTypeButtons, getLinkType, updateLinkFields, openLinkModal, closeLinkModal, createRichEditor, turndownScopeQuill, readCtaContent, buildMjml, readReferralContent, readLetterheadContent, readTurndownContent, applyTurndownVariantDefaults, readNewsletterContent, TEMPLATE_ERROR_SOURCES, applyDarkMode, loadTestData, parseTestData, render, testDataToggle, darkClientControl, darkNote, syncDarkNote, onDarkModeToggle, templateFormLayout, seedLetterheadDefaults, seedTurndownDefaults, nlEditors, renderNewsletterBlockForms, applyNewsletterDraft, onCtaToggle, ctaToggle, promoToggle, recipientToggle, clearPromoFields, clearAllInvalid, copyErrorEl, runCopyAction, validatePartnerCopy, runPartnerCopyAction, linkReportModal, linkReportCopy, openLinkReport } from '../editor.js';
+import { getOwnerEditor, clearCopyErrorTimer, templateSelect, els, PassthroughLink, richToolbar, allowedFormats, bodyAboveQuill, bodyBelowQuill, microcopyToolbar, microcopyFormats, ctaMicrocopyQuill, linkModal, linkDestination, linkTypeButtons, getLinkType, updateLinkFields, openLinkModal, closeLinkModal, createRichEditor, turndownScopeQuill, readCtaContent, buildMjml, readReferralContent, readLetterheadContent, readTurndownContent, applyTurndownVariantDefaults, readNewsletterContent, TEMPLATE_ERROR_SOURCES, applyDarkMode, loadTestData, parseTestData, render, testDataToggle, darkClientControl, darkNote, syncDarkNote, onDarkModeToggle, templateFormLayout, seedLetterheadDefaults, seedTurndownDefaults, nlEditors, renderNewsletterBlockForms, removeNewsletterBlock, duplicateNewsletterBlock, applyNewsletterDraft, onCtaToggle, ctaToggle, promoToggle, recipientToggle, clearPromoFields, clearAllInvalid, copyErrorEl, runCopyAction, validatePartnerCopy, runPartnerCopyAction, linkReportModal, linkReportCopy, openLinkReport, renderTestDataRows, autoSizeTestData, refreshTestDataFields, getTestDataFieldPaths, setTestDataView, addTestDataField, tenantPicker, templatePicker, getSelectedTenant, setSelectedTenant, selectTenant, pickTemplate, syncPickersFromTemplate, restoreStoredTenant, setPartnerMode } from '../editor.js';
 import mjml2html from 'https://esm.sh/mjml-browser@4.15.3';
-import { DEFAULT_UNSUBSCRIBE, turndownConfig, templates } from '../templates.js';
+import { DEFAULT_UNSUBSCRIBE, turndownConfig, templates, tenants } from '../templates.js';
+import { listTenants, tenantTemplateGroups, resolveStoredTenant, TENANT_STORAGE_KEY } from '../template-groups.js';
 import { DEFAULT_FONT, buildMicrocopyBlock, ctaButtonPadding, buildCtaBlock, REFERRAL_SANS, isPlaceholderAsset, referralPlaceholder, serializePromoCard, humanizePromoError } from '../compile.js';
 import { LINK_SCHEME_ALLOWLIST, wireSegControl, escapeHtml, buildLinkHref, hasRichHtml, richTextToMjText, plainTextLength, humanizeTemplateError, readStoredValue, createModuleToggle, validatePromoFields } from '../helpers.js';
 import { isLetterheadLayout, isLetterheadSMLayout, buildLetterheadMjml, buildLetterheadSMMjml, buildLetterheadBadgeRow } from '../layouts/letterhead.js';
 import { isNewsletterLayout, templateDestination, DESTINATION_UI, moosendPreviewLinks, nlHref, NEWSLETTER_BLOCK_TYPES, buildNewsletterBlock, buildNewsletterMjml, newsletterWarnings, nlCreateBlock, nlMoveBlock, nlRemoveBlock, nlDuplicateBlock, NEWSLETTER_DRAFT_VERSION, serializeNewsletterDraft, parseNewsletterDraft, humanizeDraftError } from '../layouts/newsletter.js';
 import { isReferralLayout, referralAssetUrls, buildReferralHeaderTable, buildReferralMjml } from '../layouts/referral.js';
 import { isTurndownLayout, buildTurndownPanel, turndownVariantDefaults, buildTurndownMjml } from '../layouts/turndown.js';
-import { SWEET_JAMES_PARTNER, humanizePartnerError, unwrapPartnerHtml, partnerSentenceHtml, buildPartnerHeaderMjml, getPartnerHeaderHtml, injectPartnerHeader, findHtmlCommentRanges, findElementRange, findEnclosingElement, findPartnerHrefs, removeMailchimpArtifacts, PARTNER_DISCLAIMER_SLOT, buildPartnerFooterMjml, getPartnerFooterHtml, pnFindDisclaimer, classifyPartnerHref, rewritePartnerUtm, slugifyPartnerLabel, rewritePartnerLinks, buildLinkReportHtml, partnerIssueDate, lintPartnerSource, buildPartnerNewsletter } from '../partner.js';
-import { SAMPLE_TEST_DATA, safeAttrHtml, injectPreviewStyle, gmailDarkTransform, parseCssColor, relLuminance, contrastRatio, rgbToHsl, remapLightness, liftForContrast, OUTLOOK_DARK_SURFACE, remapInlineColors, outlookDarkTransform, detectAuthorDarkScheme, appleMailDarkTransform, DARK_MODE_TRANSFORMS, DARK_MODE_CLIENT_NOTES } from '../preview.js';
+import { SWEET_JAMES_PARTNER, humanizePartnerError, unwrapPartnerHtml, partnerSentenceHtml, buildPartnerHeaderMjml, getPartnerHeaderHtml, injectPartnerHeader, findHtmlCommentRanges, findElementRange, findEnclosingElement, findPartnerHrefs, removeMailchimpArtifacts, PARTNER_DISCLAIMER_SLOT, buildPartnerFooterMjml, getPartnerFooterHtml, pnFindDisclaimer, classifyPartnerHref, rewritePartnerUtm, slugifyPartnerLabel, rewritePartnerLinks, buildLinkReportHtml, partnerIssueDate, lintPartnerSource, buildPartnerNewsletter, pnFindLayoutAnchors } from '../partner.js';
+import { TEST_DATA_STORAGE_KEY, SAMPLE_TEST_DATA, buildTestDataContext, safeAttrHtml, injectPreviewStyle, gmailDarkTransform, parseCssColor, relLuminance, contrastRatio, rgbToHsl, remapLightness, liftForContrast, OUTLOOK_DARK_SURFACE, remapInlineColors, outlookDarkTransform, detectAuthorDarkScheme, appleMailDarkTransform, DARK_MODE_TRANSFORMS, DARK_MODE_CLIENT_NOTES } from '../preview.js';
+import { TEST_DATA_HELPER_NAMES, TEST_DATA_SEEDED_KEYS, scanTemplateDataPaths, setTestDataPath } from '../testdata.js';
 
 // ============================================================================
 // ===== DEV TEST HARNESS (Ctrl+Shift+T) =====
@@ -168,7 +170,9 @@ const SAFE_ATTR_FIXTURES = [
 // a null input pinning the `String(url ?? '')` coercion at the top of
 // sanitize() — the one line no string-input fixture above exercises, and
 // the guard that keeps a nullish value (e.g. a Quill format-clear op) from
-// reaching `.replace()` unstringified.
+// reaching `.replace()` unstringified. The token rows pin the Handlebars
+// token strip, including the two shapes a naive `{{…}}`/`{{{…}}}` strip
+// misses (raw blocks, long comments containing `}}`).
 const LINK_SANITIZE_FIXTURES = [
   {
     label: 'deny: javascript: scheme',
@@ -216,6 +220,30 @@ const LINK_SANITIZE_FIXTURES = [
     description: 'vbscript: is not on LINK_SCHEME_ALLOWLIST and must be rejected',
   },
   {
+    label: 'deny: {{x}}javascript: — token prefix does not exempt the rest',
+    input: '{{x}}javascript:alert(1)',
+    expected: '#',
+    description: 'A leading Handlebars token must be stripped from the probe, so the javascript: scheme after it is still rejected',
+  },
+  {
+    label: 'deny: java{{!}}script: — comment token inside the scheme',
+    input: 'java{{!}}script:alert(1)',
+    expected: '#',
+    description: 'A comment token inside the scheme renders to nothing, so this is a live javascript: URL and must be rejected',
+  },
+  {
+    label: 'deny: {{!-- }} --}}javascript: — long comment containing }}',
+    input: '{{!-- }} --}}javascript:alert(1)',
+    expected: '#',
+    description: 'A long comment may contain }}; stripping it as a short token would leave the payload hidden behind --}}',
+  },
+  {
+    label: 'deny: {{{{raw}}}}javascript: raw-block content is checked',
+    input: '{{{{raw}}}}javascript:alert(1){{{{/raw}}}}',
+    expected: '#',
+    description: 'Raw-block delimiters are stripped but their content is emitted verbatim, so it stays in the probe and is rejected',
+  },
+  {
     label: 'allow: https:// URL',
     input: 'https://example.com/x',
     expected: 'https://example.com/x',
@@ -250,6 +278,18 @@ const LINK_SANITIZE_FIXTURES = [
     input: '{{{unsubscribe}}}',
     expected: '{{{unsubscribe}}}',
     description: 'Triple-brace Handlebars token — matches DEFAULT_UNSUBSCRIBE\'s unsubscribe href',
+  },
+  {
+    label: 'allow: {{a}}/{{b}} — only tokens and a path',
+    input: '{{a}}/{{b}}',
+    expected: '{{a}}/{{b}}',
+    description: 'Tokens around a scheme-less path leave no scheme, so the value passes through unchanged',
+  },
+  {
+    label: 'allow: https://example.com/{{slug}} — token after an allowlisted scheme',
+    input: 'https://example.com/{{slug}}',
+    expected: 'https://example.com/{{slug}}',
+    description: 'An allowlisted scheme followed by a token passes through verbatim',
   },
   {
     label: 'allow: #unsubscribe-preview in-page anchor',
@@ -370,16 +410,19 @@ export function renderTestHarness() {
   // actual-shaped fixtures). check() is called inside a try/catch so a
   // throwing predicate renders as FAIL rather than aborting the whole
   // harness. New predicate sections should call this; new input/expected/
-  // actual sections should call renderHarnessRows.
+  // actual sections should call renderHarnessRows. A failText starting with
+  // SKIPPED marks a by-design skip: the row keeps the .fail class but renders
+  // a SKIPPED badge and a neutral .skip style instead of a red FAIL.
   function renderPredicateFixtures(body, fixtures, failText = 'FAIL') {
     for (const fixture of fixtures) {
       const pass = (() => { try { return fixture.check(); } catch { return false; } })();
+      const skip = !pass && /^SKIPPED/.test(failText);
       const row = document.createElement('div');
-      row.className = 'harness-row ' + (pass ? 'pass' : 'fail');
+      row.className = 'harness-row ' + (pass ? 'pass' : 'fail') + (skip ? ' skip' : '');
       row.innerHTML =
         '<div class="harness-row-label">' +
           '<span>' + escapeHtml(fixture.label) + '</span>' +
-          '<span class="harness-badge">' + (pass ? 'PASS' : 'FAIL') + '</span>' +
+          '<span class="harness-badge">' + (pass ? 'PASS' : skip ? 'SKIPPED' : 'FAIL') + '</span>' +
         '</div>' +
         '<div class="harness-field"><strong>Check:</strong> <code>' + escapeHtml(fixture.description) + '</code></div>' +
         '<div class="harness-field"><strong>Result:</strong> <code>' + (pass ? 'PASS' : escapeHtml(failText)) + '</code></div>';
@@ -1627,7 +1670,7 @@ export function renderTestHarness() {
     const countIn = (hay, ndl) => hay.split(ndl).length - 1;
 
     // Production source = index.html plus every file
-    // statically reachable from it: <link rel="stylesheet" href>, <script
+    // statically reachable from it: <link rel="stylesheet" href> and <link rel="modulepreload" href>, <script
     // type="module" src>, and relative `import ... from` / `import '...'` /
     // `export ... from` specifiers, followed recursively (breadth-first, capped
     // at 100 files). Absolute (http/https/protocol-relative) specifiers are CDN
@@ -1647,7 +1690,7 @@ export function renderTestHarness() {
         if (/^(?:https?:|\/\/)/i.test(spec)) return;
         const u = new URL(spec, fromUrl);
         u.hash = ''; u.search = '';
-        if (!u.href.startsWith(pageDir)) return;
+        if (!u.href.startsWith(pageDir)) throw new Error(spec + ' -> resolves outside the app folder');
         const rel = u.href.slice(pageDir.length);
         if (queued.has(rel)) return;
         queued.add(rel);
@@ -1656,7 +1699,7 @@ export function renderTestHarness() {
       const scan = (text, fromUrl, isHtml) => {
         if (isHtml) {
           for (const m of text.matchAll(/<link\b[^>]*>/gi)) {
-            if (!/\brel\s*=\s*["']?stylesheet/i.test(m[0])) continue;
+            if (!/\brel\s*=\s*["']?(?:stylesheet|modulepreload)/i.test(m[0])) continue;
             const h = m[0].match(/\bhref\s*=\s*["']([^"']+)["']/i);
             if (h) enqueue(h[1], fromUrl);
           }
@@ -1689,15 +1732,16 @@ export function renderTestHarness() {
       productionFiles = await discoverProductionSources(src);
     } catch (err) {
       renderPredicateFixtures(anchorSection, [{
-        label: 'Discover production sources by static-import crawl',
+        label: 'Discover production sources by static-import crawl -> ' + String((err && err.message) || err),
         check() { return false; },
         description: 'The static-import crawl failed (' + String((err && err.message) || err) + '). Every file index.html imports or links must be fetchable over http:// from the page\'s own folder.',
       }], 'FAIL — fix the missing or unreadable production file');
       return;
     }
-    // Every discovered file is concatenated whole, in discovery order.
+    // Every discovered file is concatenated in discovery order; comments are stripped per file, so an
+    // unpaired opener in one module cannot swallow the next. outsideAll stays unstripped for the comment-count hint.
     const outsideAll = [...productionFiles.values()].join('\n');
-    const prodSrc = stripHtmlComments(outsideAll);
+    const prodSrc = [...productionFiles.values()].map(stripHtmlComments).join('\n');
 
     // The fetch stage above has its own catch; this one covers row-building.
     // Without it, a throw here dies as an unhandled rejection and the section
@@ -1706,7 +1750,7 @@ export function renderTestHarness() {
       const fixtures = [];
       const seen = new Map(); // needle -> [docs that carry it]
 
-      const PRODUCTION_SOURCE_FLOOR = 13;
+      const PRODUCTION_SOURCE_FLOOR = 16;
       const productionPaths = [...productionFiles.keys()];
       fixtures.push({
         label: 'Production sources discovered by static-import crawl (' + productionPaths.length + '): ' + productionPaths.join(', '),
@@ -2253,11 +2297,11 @@ export function renderTestHarness() {
       description: 'The letterhead keeps the standard CTA module between the two body fields, through the shared buildCtaBlock.',
     },
     {
-      label: 'Sign-off: Sincerely, / The Sweeney Merrigan Team / Sweeney Merrigan Personal Injury Lawyers / auto-linked phone — the header logo is the only <img> above the footer rule; the footer adds exactly the three badges',
+      label: 'Sign-off: Sincerely, / Marvin / Client Care Manager / Sweeney Merrigan Personal Injury Lawyers / auto-linked phone — the header logo is the only <img> above the footer rule; the footer adds exactly the three badges',
       check() {
         const m = lhMjml();
         const sig = m.slice(m.indexOf('Sincerely,'));
-        return m.includes('Sincerely,') && sig.includes('The Sweeney Merrigan Team') && sig.includes('Sweeney Merrigan Personal Injury Lawyers')
+        return m.includes('Sincerely,') && sig.includes('>Marvin</mj-text>') && sig.includes('Client Care Manager') && sig.includes('Sweeney Merrigan Personal Injury Lawyers')
           && (sig.match(lhPhoneLink) || []).length === 1 && (m.match(/<img /g) || []).length === 4
           && (m.slice(0, m.indexOf('border-color="#E6E2DC"')).match(/<img /g) || []).length === 1
           && m.indexOf('<img ') < m.indexOf('Sincerely,');
@@ -2270,9 +2314,9 @@ export function renderTestHarness() {
         const custom = lhMjml(lhTpl, { ...lhContent, signoff: 'Warm <regards>,' });
         const none = lhMjml(lhTpl, { ...lhContent, signoff: '' });
         return custom.includes('Warm &lt;regards&gt;,') && !custom.includes('Sincerely,')
-          && custom.indexOf('Warm &lt;regards&gt;,') < custom.indexOf('The Sweeney Merrigan Team')
+          && custom.indexOf('Warm &lt;regards&gt;,') < custom.indexOf('>Marvin</mj-text>')
           && custom.includes('padding="0 0 4px 0" font-size="20px"')
-          && !none.includes('Sincerely,') && none.includes('The Sweeney Merrigan Team')
+          && !none.includes('Sincerely,') && none.includes('>Marvin</mj-text>')
           && none.includes('padding="8px 0 4px 0" font-size="20px"')
           && compileLh(lhTpl, { ...lhContent, signoff: '' }).errors.length === 0;
       },
@@ -2574,7 +2618,7 @@ export function renderTestHarness() {
           && m.includes('line-height="1.3" color="#333132">El equipo de Keches Law</mj-text>')
           && m.includes('font-size="15px" line-height="1.5" color="#333132">Más de $3 mil millones')
           && !m.includes('color="#333132">Headline') && !m.includes('color="#333132">(508)')
-          && !('text' in lhTpl.letterhead.colors) && sm.includes('<mj-text font-size="17px" line-height="1.55" color="#1A1818" />') && sm.includes('line-height="1.3" color="#1A1818">The Sweeney Merrigan Team</mj-text>')
+          && !('text' in lhTpl.letterhead.colors) && sm.includes('<mj-text font-size="17px" line-height="1.55" color="#1A1818" />') && sm.includes('line-height="1.3" color="#1A1818">Marvin</mj-text>')
           && m.includes('<mj-body background-color="#EDF1F5">')
           && m.includes('border-top="5px solid #245280" border-bottom="5px solid #245280"')
           && m.includes('border-width="2px" border-color="#245280"') && m.includes('border-width="1px" border-color="#3279BB"')
@@ -2648,15 +2692,60 @@ export function renderTestHarness() {
       description: 'Translated slots come from the firm\'s Spanish (MX) template doc. The proof line is escaped by the builder, so its accents are literal UTF-8; legalHtml keeps entities.',
     },
     {
-      label: 'SM ESP keeps the branding and builder-field defaults English: "Sincerely," sign-off seed, The Sweeney Merrigan Team / Sweeney Merrigan Personal Injury Lawyers signature block; legal block has no {{CaseType.FriendlyName}}',
+      label: 'SM ESP keeps the branding and builder-field defaults English: "Sincerely," sign-off seed, Marvin / Client Care Manager / Sweeney Merrigan Personal Injury Lawyers signature block; legal block has no {{CaseType.FriendlyName}}',
       check() {
         const m = smEsMjml();
         const sig = m.slice(m.indexOf('Sincerely,'));
         return smEs.letterhead.signoff === 'Sincerely,'
-          && sig.includes('>The Sweeney Merrigan Team</mj-text>') && sig.includes('Sweeney Merrigan Personal Injury Lawyers')
+          && sig.includes('>Marvin</mj-text>') && sig.includes('Client Care Manager') && sig.includes('Sweeney Merrigan Personal Injury Lawyers')
           && !smEs.letterhead.footer.legalHtml.includes('{{CaseType') && !m.includes('{{CaseType');
       },
       description: 'The sign-off is a builder field (seeded from letterhead.signoff) and the signature is firm branding, so neither is translated. The case-type value renders in English, so the Spanish disclosure leaves it out.',
+    },
+  ]);
+
+  // --- Section 20c2c: Sweet James (SJ) ENG + ESP — letterheadSM with the optional headerBand ---
+  harnessSection(body, 'Letterhead template — Sweet James (SJ) ENG + ESP (letterheadSM, headerBand)');
+  const sjEn = templates.sweetJames;
+  const sjEs = templates.sweetJamesEs;
+  const sjEnMjml = () => buildLetterheadSMMjml(sjEn, lhContent);
+  const sjEsMjml = () => buildLetterheadSMMjml(sjEs, lhContent);
+  renderPredicateFixtures(body, [
+    {
+      label: 'sweetJames and sweetJamesEs are in the template picker as Sweet James (SJ) - ENG / ESP - Promotional, layout letterheadSM with no unsubscribeHtml / disclosureHtml, phone (800) 900-0000 and an empty badges list',
+      check() {
+        const named = (key, name) => [...templateSelect.options].some(o => o.value === key && o.textContent === name);
+        return [sjEn, sjEs].every(t => isLetterheadSMLayout(t) && !('unsubscribeHtml' in t) && !('disclosureHtml' in t)
+            && t.letterhead.phone === '(800) 900-0000' && Array.isArray(t.letterhead.footer.badges) && t.letterhead.footer.badges.length === 0)
+          && named('sweetJames', 'Sweet James (SJ) - ENG - Promotional') && named('sweetJamesEs', 'Sweet James (SJ) - ESP - Promotional');
+      },
+      description: 'The picker is built from the templates map; the SJ phone is the same in both languages and there are no awards to show as badges.',
+    },
+    {
+      label: 'SJ ENG and ESP compile with zero MJML errors; the header section has the navy #0A1254 background, white #FFFFFF label and yellow #F9E800 phone, a single 4px #F9E800 divider replaces the 2px ink rule, and there is no recognized-by cell',
+      check() {
+        return [sjEnMjml(), sjEsMjml()].every(m => {
+          const header = m.slice(m.indexOf('<mj-body'), m.indexOf('<mj-divider'));
+          return mjml2html(m, { validationLevel: 'soft' }).errors.length === 0
+            && header.includes('background-color="#0A1254"') && header.includes('color:#FFFFFF;margin:0 0 4px 0;')
+            && header.includes('font-weight:700;line-height:1.3;color:#F9E800;')
+            && m.includes('<mj-divider padding="0" border-width="4px" border-color="#F9E800" />')
+            && !m.includes('border-width="2px" border-color="#0A1254"') && !m.includes('class="lh-recog-label"');
+        });
+      },
+      description: 'The logo is white artwork, so the header row sits on a navy band; the double rule becomes one accent bar.',
+    },
+    {
+      label: 'headerBand-absent path unchanged: sweeneyMerrigan still renders the 2px ink + 1px accent double rule, no header section background and no 4px divider',
+      check() {
+        const m = lhMjml();
+        const header = m.slice(m.indexOf('<mj-body'), m.indexOf('<mj-divider'));
+        return !lhTpl.letterhead.headerBand
+          && m.includes('<mj-divider padding="0" border-width="2px" border-color="#1A1818" />')
+          && m.includes('<mj-divider padding="2px 0 0 0" border-width="1px" border-color="#EB150D" />')
+          && !header.includes('background-color="#1A1818"') && !m.includes('border-width="4px"');
+      },
+      description: 'The optional token must not change any existing entry; the golden snapshots guard the full output.',
     },
   ]);
 
@@ -4026,9 +4115,9 @@ export function renderTestHarness() {
         const odd = nldFail(nldBase({ blocks: [{ type: 'toString', props: {} }] }));
         const none = nldFail(nldBase({ blocks: ['x'] }));
         return !r.ok && r.code === 'block-type-unknown' && r.detail.index === 1 && msg.includes('section 2') && msg.includes('"carousel"')
-          && odd.code === 'block-type-unknown' && none.code === 'block-type-unknown';
+          && odd.code === 'block-type-unknown' && none.code === 'block-props-invalid' && none.detail.index === 0;
       },
-      description: 'An unknown type (also a prototype key or a non-object entry) never reaches buildNewsletterBlockCard.',
+      description: 'An unknown type (also a prototype key) never reaches buildNewsletterBlockCard; a non-object entry is a damaged section.',
     },
     {
       label: 'Newsletter drafts: malformed props are rejected (non-object, non-string value, select value outside its options)',
@@ -4068,7 +4157,25 @@ export function renderTestHarness() {
         const real = parseNewsletterDraft('{oops');
         const msgs = codes.map(c => humanizeDraftError(c, { index: 0, type: 'x', key: 'k', field: 'f' })).concat([humanizeDraftError(real.code, real.detail), humanizeDraftError(undefined)]);
         return raw.length > 0 && msgs.every(m => m.startsWith('Newsletter draft: ') && !m.includes('JSON.parse') && !m.includes('Unexpected token') && !m.includes(raw))
-          && new Set(msgs.slice(0, 12)).size === 12;
+          && new Set(msgs.slice(0, 12)).size === 12
+          && (() => {
+            const hm = (o) => { const r = nldFail(o); return humanizeDraftError(r.code, r.detail); };
+            const art = (props) => nldBase({ blocks: [{ type: 'article', props }] });
+            const cases = [
+              [nldBase({ preheader: 3 }), 'Preheader'],
+              [nldBase({ wrapper: { issueLabel: 3 } }), 'Issue label'],
+              [nldBase({ blocks: ['x'] }), 'section 1'],
+              [nldBase({ blocks: [{ props: {} }] }), 'has no section type'],
+              [art({ headline: 5 }), 'Headline'],
+              [art({ layout: 'diagonal' }), 'Layout'],
+            ];
+            const out = cases.map(([o, want]) => ({ m: hm(o), want }));
+            const action = 'Re-save the draft or pick a different file.';
+            const blocksInvalid = hm(nldBase({ blocks: {} }));
+            return out.every(x => x.m.includes(x.want) && !/[a-z][A-Z]/.test(x.m) && !x.m.includes('undefined'))
+              && !/[a-z][A-Z]/.test(blocksInvalid) && blocksInvalid.endsWith(action)
+              && out.every(x => x.m.endsWith(action));
+          })();
       },
       description: 'Every code, including an unknown one, maps to a fixed sentence; a real JSON.parse failure is never leaked.',
     },
@@ -4111,6 +4218,738 @@ export function renderTestHarness() {
         }
       },
       description: 'Live: loading replaces every field and the block list, ids are regenerated, and the editor mount strips the javascript: link and the onerror image; state is restored afterwards.',
+    },
+    {
+      label: 'Newsletter drafts: Load draft is a focusable button that opens the file picker',
+      check() {
+        const b = els.nlDraftLoad;
+        if (!(b && b.tagName === 'BUTTON' && b.type === 'button' && b.tabIndex >= 0 && !b.hidden)) return false;
+        let called = false;
+        els.nlDraftFile.click = () => { called = true; };
+        try {
+          b.click();
+          return called;
+        } finally {
+          delete els.nlDraftFile.click;
+        }
+      },
+      description: 'Load draft is a real type=button button (Tab reaches it) whose click forwards to the hidden file input.',
+    },
+    {
+      label: 'Newsletter blocks: Remove and Duplicate keep keyboard focus in the section list',
+      check() {
+        const savedBlocks = state.newsletterBlocks;
+        const savedSeq = state.nlIdSeq;
+        const savedHidden = els.newsletterSeg.hidden;
+        const savedActive = document.activeElement;
+        const removeBtn = (id) => els.nlBlocks.querySelector(`[data-block-id="${id}"] [data-nl-action="remove"]`);
+        try {
+          els.newsletterSeg.hidden = false;
+          state.newsletterBlocks = [nlHdr('f1', 'A'), nlHdr('f2', 'B'), nlHdr('f3', 'C')];
+          renderNewsletterBlockForms();
+          removeNewsletterBlock('f2');
+          const a = document.activeElement === removeBtn('f3');
+          removeNewsletterBlock('f3');
+          const b = document.activeElement === removeBtn('f1');
+          duplicateNewsletterBlock('f1');
+          const cards = els.nlBlocks.querySelectorAll('.nl-block-card');
+          const ae = document.activeElement;
+          const c = cards.length === 2 && cards[1].contains(ae) && ae.tagName === 'INPUT' && !ae.closest('[hidden]');
+          const ids = state.newsletterBlocks.map(x => x.id);
+          ids.forEach(id => removeNewsletterBlock(id));
+          const d = document.activeElement === els.nlAddType;
+          return a && b && c && d;
+        } finally {
+          state.newsletterBlocks = savedBlocks;
+          state.nlIdSeq = savedSeq;
+          els.newsletterSeg.hidden = savedHidden;
+          renderNewsletterBlockForms();
+          render();
+          if (savedActive && savedActive.focus) savedActive.focus();
+        }
+      },
+      description: 'After Remove focus lands on the Remove button now at that index (previous card at the end, the Add section picker when empty); after Duplicate on the copy\'s first visible field.',
+    },
+    {
+      label: 'Newsletter blocks: a select change keeps the card and its editors and toggles showWhen fields in place',
+      check() {
+        const savedBlocks = state.newsletterBlocks;
+        const savedSeq = state.nlIdSeq;
+        const savedHidden = els.newsletterSeg.hidden;
+        try {
+          els.newsletterSeg.hidden = false;
+          const block = nlCreateBlock('article', 'g1');
+          block.props.layout = 'imageTop';
+          state.newsletterBlocks = [block];
+          renderNewsletterBlockForms();
+          const card = els.nlBlocks.querySelector('[data-block-id="g1"]');
+          const ed = nlEditors.get('g1')[0];
+          const url = card.querySelector('[data-nl-field="imageUrl"]');
+          const alt = card.querySelector('[data-nl-field="imageAlt"]');
+          const sel = card.querySelector('[data-nl-field="layout"] select');
+          if (!card || !ed || !url || !alt || !sel) return false;
+          sel.value = 'compact';
+          sel.dispatchEvent(new Event('change'));
+          const hid = card.isConnected && nlEditors.get('g1')[0] === ed && url.hidden && alt.hidden && block.props.layout === 'compact';
+          sel.value = 'imageTop';
+          sel.dispatchEvent(new Event('change'));
+          return hid && !url.hidden && !alt.hidden && block.props.layout === 'imageTop' && nlEditors.get('g1')[0] === ed
+            && els.nlBlocks.querySelector('[data-block-id="g1"]') === card;
+        } finally {
+          state.newsletterBlocks = savedBlocks;
+          state.nlIdSeq = savedSeq;
+          els.newsletterSeg.hidden = savedHidden;
+          renderNewsletterBlockForms();
+          render();
+        }
+      },
+      description: 'Changing the article layout select toggles imageUrl/imageAlt in place; the card node and its Quill editor survive, so undo history is kept.',
+    },
+  ]);
+
+  // --- Test data token scanner (IDEA-016) ---
+  harnessSection(body, 'Test data token scanner (IDEA-016)');
+  const TD_SCAN_FIXTURES = [
+    { label: "plain-and-triple-dedupe", input: "<p>Hi {{Client.FirstName}}</p><a href=\"{{Request.UniqueUrl}}\">x</a>{{{Request.UniqueUrl}}} {{Client.FirstName}}", expected: ["Client.FirstName", "Request.UniqueUrl"] },
+    { label: "helper-args", input: "{{#if Client.Phone}}{{Client.Phone}}{{/if}}{{#equals Case.CaseType \"x\"}}y{{else}}z{{/equals}}{{insert Matter.Note \"default=n/a\"}}{{formatDate Request.Date \"MM/DD/YYYY\"}}", expected: ["Client.Phone", "Case.CaseType", "Matter.Note", "Request.Date"] },
+    { label: "subexpr-and-hash", input: "{{#and Client.Email (equals CaseType.FriendlyName \"x\")}}a{{/and}}{{formatDate Request.Date format=Matter.DateFormat}}", expected: ["Client.Email", "CaseType.FriendlyName", "Request.Date", "Matter.DateFormat"] },
+    { label: "each-with-scope", input: "{{#each Items}}{{name}}{{this}}{{@index}}{{../Client.LastName}}{{else}}{{Fallback.Text}}{{/each}}{{#with Client}}{{FirstName}}{{/with}}", expected: ["Items", "Client.LastName", "Fallback.Text", "Client"] },
+    { label: "else-if-chain", input: "{{#if Client.Phone}}a{{else if Client.Email}}b{{else}}c{{/if}}", expected: ["Client.Phone", "Client.Email"] },
+    { label: "this-root-data-unsub-partial-comment", input: "{{this.Client.FirstName}}{{@root.Request.UniqueUrl}}{{@first}}{{{unsubscribe}}}{{formatDate}}{{> footer}}{{!-- {{Hidden.Key}} --}}", expected: ["Client.FirstName", "Request.UniqueUrl"] },
+    { label: "paramless-block-and-inverse-section", input: "{{#Client}}{{FirstName}}{{/Client}}{{^Matter}}{{Matter.IPRelationship}}{{/Matter}}", expected: ["Client", "Matter", "Matter.IPRelationship"] },
+    { label: "above-root-and-forbidden", input: "{{../Client.FirstName}}{{constructor.name}}{{Client.__proto__}}", expected: [] },
+    { label: "block-params", input: "{{#each Items as |item|}}{{item.name}}{{/each}}", expected: ["Items"] },
+    { label: "lookup", input: "{{lookup Client \"FirstName\"}}", expected: ["Client"] },
+    { label: "index-literal-segment", input: "{{Items.[0].name}}", expected: ["Items.0.name"] },
+  ];
+  renderHarnessRows(body, TD_SCAN_FIXTURES, (fixture) => {
+    const r = scanTemplateDataPaths(fixture.input, s => Handlebars.parse(s));
+    return { actual: r.ok ? r.paths : r.message, pass: r.ok && JSON.stringify(r.paths) === JSON.stringify(fixture.expected) };
+  }, { json: true });
+  renderPredicateFixtures(body, [
+    {
+      label: 'Every Handlebars.helpers key is in TEST_DATA_HELPER_NAMES',
+      check: () => Object.keys(Handlebars.helpers).every(k => TEST_DATA_HELPER_NAMES.has(k)),
+      description: 'A helper registered by Handlebars or js/preview.js but missing from TEST_DATA_HELPER_NAMES would be reported as a data field.',
+    },
+    {
+      label: 'Every key buildTestDataContext seeds is in TEST_DATA_SEEDED_KEYS',
+      check: () => Object.keys(buildTestDataContext({})).every(k => TEST_DATA_SEEDED_KEYS.has(k)),
+      description: 'Object.keys(buildTestDataContext({})) is a subset of TEST_DATA_SEEDED_KEYS.',
+    },
+    {
+      label: 'A broken source returns ok:false without throwing',
+      check: () => scanTemplateDataPaths('<p>{{#if Client.Phone}}', s => Handlebars.parse(s)).ok === false,
+      description: "scanTemplateDataPaths('<p>{{#if Client.Phone}}', parse).ok === false.",
+    },
+  ]);
+
+  // --- Test data fields (IDEA-016) ---
+  harnessSection(body, 'Test data fields (IDEA-016)');
+  const TD_STORE_KEY = TEST_DATA_STORAGE_KEY;
+  // Snapshots textarea + storage, runs fn, then restores both and re-renders.
+  function withTestDataRestore(fn) {
+    const savedText = els.testData.value;
+    const savedStore = localStorage.getItem(TD_STORE_KEY);
+    try { return fn(); }
+    finally {
+      els.testData.value = savedText;
+      parseTestData();
+      if (savedStore === null) localStorage.removeItem(TD_STORE_KEY); else localStorage.setItem(TD_STORE_KEY, savedStore);
+      render();
+    }
+  }
+  const tdRowKeys = () => Array.from(els.testDataRows.querySelectorAll('.td-row')).map(n => n.dataset.tdKey);
+  const tdInput = key => Array.from(els.testDataRows.querySelectorAll('.td-input')).find(i => i.dataset.tdKey === key);
+  render();
+  renderPredicateFixtures(body, [
+    {
+      label: 'Fields view is the default and the Raw JSON field is hidden',
+      check: () => {
+        setTestDataView('fields');
+        const btn = document.querySelector('button[data-td-view="fields"]');
+        return getComputedStyle(els.testDataFields).display !== 'none'
+          && getComputedStyle(els.testDataRawField).display === 'none'
+          && btn.getAttribute('aria-pressed') === 'true';
+      },
+      description: "After setTestDataView('fields'): #testDataFields displayed, #testDataRawField display none, Fields button aria-pressed true.",
+    },
+    {
+      label: 'Row keys equal getTestDataFieldPaths() and a fresh scan of state.lastHtml',
+      check: () => {
+        const keys = tdRowKeys().join('|');
+        return keys === getTestDataFieldPaths().join('|')
+          && keys === scanTemplateDataPaths(state.lastHtml, s => Handlebars.parse(s)).paths.join('|')
+          && keys !== '';
+      },
+      description: 'Ordered data-td-key list equals the module path list and scanTemplateDataPaths(state.lastHtml).paths.',
+    },
+    {
+      label: 'Editing a row writes a string at the path, the textarea and storage',
+      check: () => withTestDataRestore(() => {
+        const key = 'Zz.Harness.Write';
+        els.testData.value = '{}'; parseTestData();
+        renderTestDataRows([key]);
+        const input = tdInput(key);
+        input.value = '42';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        return state.testData.Zz.Harness.Write === '42'
+          && JSON.parse(els.testData.value).Zz.Harness.Write === '42'
+          && els.testData.value === JSON.stringify(state.testData, null, 2)
+          && localStorage.getItem(TD_STORE_KEY) === els.testData.value;
+      }),
+      description: 'Typing 42 into a row stores the string "42" at the nested path in state.testData, #testData and emailBuilder.testData.',
+    },
+    {
+      label: 'Clearing a row removes the key, prunes empty parents and marks the row missing',
+      check: () => withTestDataRestore(() => {
+        const key = 'Zz.Harness.Clear';
+        els.testData.value = JSON.stringify({ Zz: { Harness: { Clear: 'x' } }, Keep: 'k' }); parseTestData();
+        renderTestDataRows([key]);
+        const input = tdInput(key);
+        input.value = '';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        return !('Zz' in state.testData) && state.testData.Keep === 'k'
+          && input.closest('.td-row').classList.contains('td-missing');
+      }),
+      description: 'Clearing the input deletes the key, prunes empty parents and adds td-missing.',
+    },
+    {
+      label: 'Valid Raw JSON edits update the row values',
+      check: () => withTestDataRestore(() => {
+        const key = getTestDataFieldPaths()[0];
+        els.testData.value = '{}'; parseTestData();
+        els.testData.value = JSON.stringify(setTestDataPath({}, key, 'hello').data);
+        els.testData.dispatchEvent(new Event('input', { bubbles: true }));
+        return tdInput(key).value === 'hello';
+      }),
+      description: 'Setting #testData and dispatching input refreshes the row value.',
+    },
+    {
+      label: 'Invalid JSON disables every row and keeps the error in #testDataHint',
+      check: () => withTestDataRestore(() => {
+        els.testData.value = '{ nope';
+        els.testData.dispatchEvent(new Event('input', { bubbles: true }));
+        const inputs = Array.from(els.testDataRows.querySelectorAll('.td-input'));
+        return inputs.length > 0 && inputs.every(i => i.disabled)
+          && els.testDataHint.classList.contains('error')
+          && els.testDataFieldsHint.textContent.includes('Fix the JSON in Raw JSON');
+      }),
+      description: 'Every .td-input disabled, #testDataHint has class error, fields hint tells the marketer to fix the JSON.',
+    },
+    {
+      label: 'Object, conflict, missing and value rows render their shapes',
+      check: () => {
+        try {
+          renderTestDataRows(['Grp', 'Case.CaseType', 'Miss.Key', 'Val'], { Grp: { a: '1' }, Case: 'x', Val: 'v' });
+          const rows = Array.from(els.testDataRows.children);
+          return rows.length === 4
+            && !rows[0].querySelector('input') && !!rows[0].querySelector('.td-raw-link')
+            && !rows[1].querySelector('input') && !!rows[1].querySelector('.td-raw-link') && rows[1].textContent.includes('Case already holds a value')
+            && rows[2].classList.contains('td-missing') && rows[2].querySelector('input').placeholder === 'not set'
+            && rows[3].querySelector('input').value === 'v' && !rows[3].classList.contains('td-missing');
+        } finally { renderTestDataRows(); }
+      },
+      description: 'Object and conflict rows have an Edit in Raw JSON button and no input; missing rows carry td-missing and placeholder "not set".',
+    },
+    {
+      label: 'Parse failure keeps the last list and shows a humanized hint',
+      check: () => {
+        try {
+          refreshTestDataFields('<p>{{Client.FirstName}}</p>');
+          refreshTestDataFields('<p>{{#if Client.Phone}}');
+          const hint = els.testDataFieldsHint.textContent;
+          return getTestDataFieldPaths().join('|') === 'Client.FirstName'
+            && hint.startsWith('Field list not updated')
+            && !/Parse error|Expecting|line \d/.test(hint);
+        } finally { render(); }
+      },
+      description: 'Paths stay [Client.FirstName]; hint starts with "Field list not updated" and has no raw parser text.',
+    },
+    {
+      label: 'setTestDataView("raw") shows the textarea and Fields restores',
+      check: () => withTestDataRestore(() => {
+        try {
+          setTestDataView('raw');
+          return getComputedStyle(els.testDataRawField).display !== 'none'
+            && getComputedStyle(els.testDataFields).display === 'none'
+            && document.querySelector('button[data-td-view="raw"]').getAttribute('aria-pressed') === 'true';
+        } finally { setTestDataView('fields'); }
+      }),
+      description: 'Raw view shows #testDataRawField and hides #testDataFields; aria-pressed follows. Wrapped in withTestDataRestore because opening Raw JSON may scaffold null fields.',
+    },
+    {
+      label: 'A path-list rebuild keeps focus and caret on the same row',
+      check: () => withTestDataRestore(() => {
+        els.testData.value = '{}'; parseTestData();
+        setTestDataView('fields');
+        refreshTestDataFields('<p>{{Zz.A}}{{Zz.B}}</p>');
+        const before = tdInput('Zz.B');
+        before.value = 'abcd';
+        before.dispatchEvent(new Event('input', { bubbles: true }));
+        before.focus();
+        before.setSelectionRange(1, 3);
+        refreshTestDataFields('<p>{{Zz.B}}{{Zz.C}}</p>');
+        const after = tdInput('Zz.B');
+        return tdRowKeys().join('|') === 'Zz.B|Zz.C'
+          && after !== before && document.activeElement === after
+          && after.selectionStart === 1 && after.selectionEnd === 3;
+      }),
+      description: 'Focusing Zz.B then refreshing to a different path list rebuilds the row; the new input is focused with the same selection.',
+    },
+    {
+      label: 'Partner mode: render() refreshes the field rows from the partner HTML',
+      check: () => {
+        const saved = { mode: state.partnerMode, lh: state.lastHtml, lpr: state.lastPartnerResult, bpn: hooks.buildPartnerNewsletter,
+          wplh: hooks.withPreviewLinkHandler, srcdoc: els.preview.srcdoc, status: els.partnerStatus.textContent };
+        try {
+          state.partnerMode = true;
+          hooks.buildPartnerNewsletter = () => ({ html: '<p>{{Zz.PartnerOnly}}</p>', notices: [], lint: [], links: [], unwrapped: false, sourceHtml: '', error: '', empty: false });
+          hooks.withPreviewLinkHandler = h => h;
+          render();
+          return tdRowKeys().join('|') === 'Zz.PartnerOnly' && getTestDataFieldPaths().join('|') === 'Zz.PartnerOnly';
+        } finally {
+          hooks.buildPartnerNewsletter = saved.bpn; hooks.withPreviewLinkHandler = saved.wplh;
+          state.partnerMode = saved.mode; state.lastHtml = saved.lh; state.lastPartnerResult = saved.lpr;
+          els.partnerStatus.textContent = saved.status;
+          render();
+          els.preview.srcdoc = saved.srcdoc;
+        }
+      },
+      description: 'With hooks.buildPartnerNewsletter stubbed to return {{Zz.PartnerOnly}}, render() in partner mode yields exactly that one row.',
+    },
+    {
+      label: 'autoSizeTestData is a no-op while the Raw JSON field is hidden',
+      check: () => {
+        const saved = els.testData.style.height;
+        try {
+          setTestDataView('fields');
+          els.testData.style.height = '123px';
+          autoSizeTestData();
+          return els.testData.style.height === '123px';
+        } finally { els.testData.style.height = saved; }
+      },
+      description: 'With the Fields view active, autoSizeTestData leaves #testData style.height untouched.',
+    },
+    {
+      label: 'Other saved values lists unused keys, is collapsed, and hides when empty',
+      check: () => withTestDataRestore(() => {
+        const other = () => Array.from(els.testDataOtherRows.querySelectorAll('.td-row')).map(n => n.dataset.tdKey);
+        els.testDataOther.open = false;
+        renderTestDataRows(['Client.FirstName'], { Client: { FirstName: 'A', Phone: '1' }, Zed: 'z' });
+        const listed = other().join('|') === 'Client.Phone|Zed'
+          && els.testDataOther.open === false
+          && getComputedStyle(els.testDataOther).display !== 'none'
+          && els.testDataOtherRows.querySelectorAll('.td-remove').length === 2;
+        renderTestDataRows(['Client.FirstName'], { Client: { FirstName: 'A' } });
+        return listed && getComputedStyle(els.testDataOther).display === 'none';
+      }),
+      description: "Fixture { Client: { FirstName, Phone }, Zed } with paths [Client.FirstName]: #testDataOtherRows keys are Client.Phone|Zed, #testDataOther.open false; with only scanned keys the group computes display none.",
+    },
+    {
+      label: 'Remove deletes the key from state, textarea and storage, pruning empty parents',
+      check: () => withTestDataRestore(() => {
+        els.testData.value = JSON.stringify({ Zz: { Only: 'x' }, Keep: 'k' }); parseTestData();
+        renderTestDataRows([]);
+        const btn = els.testDataOtherRows.querySelector('[data-td-remove="Zz.Only"]');
+        if (!btn) return false;
+        btn.click();
+        const gone = !els.testDataOtherRows.querySelector('[data-td-key="Zz.Only"]');
+        return gone && !('Zz' in state.testData) && state.testData.Keep === 'k'
+          && !('Zz' in JSON.parse(els.testData.value))
+          && !('Zz' in JSON.parse(localStorage.getItem(TD_STORE_KEY)));
+      }),
+      description: 'Clicking the Remove button for Zz.Only deletes it and the empty Zz parent from state.testData, #testData and storage and removes the row.',
+    },
+    {
+      label: 'Add field writes a new string key, clears the inputs and opens the Other group',
+      check: () => withTestDataRestore(() => {
+        try {
+          els.testData.value = '{}'; parseTestData();
+          els.testDataOther.open = false;
+          els.testDataAddKey.value = ' Zz.Add.Key ';
+          els.testDataAddValue.value = '7';
+          const r = addTestDataField(els.testDataAddKey.value, els.testDataAddValue.value);
+          return r.ok === true && state.testData.Zz.Add.Key === '7'
+            && JSON.parse(els.testData.value).Zz.Add.Key === '7'
+            && localStorage.getItem(TD_STORE_KEY) === els.testData.value
+            && els.testDataAddKey.value === '' && els.testDataAddValue.value === ''
+            && els.testDataAddHint.hidden === true
+            && els.testDataOther.open === true
+            && !!els.testDataOtherRows.querySelector('[data-td-key="Zz.Add.Key"]');
+        } finally {
+          els.testDataAddKey.value = ''; els.testDataAddValue.value = ''; els.testDataOther.open = false;
+        }
+      }),
+      description: 'addTestDataField(" Zz.Add.Key ", "7") stores the string "7", clears both inputs, hides the hint and opens #testDataOther.',
+    },
+    {
+      label: 'Add field refuses invalid key, empty value, existing value, conflict and group without changing data',
+      check: () => withTestDataRestore(() => {
+        try {
+          els.testData.value = JSON.stringify({ Have: 'v', Grp: { a: '1' } }); parseTestData();
+          const before = els.testData.value;
+          const cases = [['A. B', 'x'], ['A..B', 'x'], ['Zz.New', ''], ['Have', 'x'], ['Have.Sub', 'x'], ['Grp', 'x']];
+          return cases.every(([k, v]) => {
+            els.testDataAddHint.hidden = true;
+            const r = addTestDataField(k, v);
+            return r.ok === false && r.message && els.testDataAddHint.hidden === false
+              && els.testDataAddHint.textContent === r.message
+              && els.testData.value === before
+              && JSON.stringify(state.testData) === JSON.stringify({ Have: 'v', Grp: { a: '1' } });
+          });
+        } finally { els.testDataAddHint.hidden = true; els.testDataAddHint.textContent = ''; }
+      }),
+      description: 'Each refused case returns ok false with a message in #testDataAddHint; state.testData and #testData are unchanged.',
+    },
+    {
+      label: 'Add field refuses __proto__ and does not pollute Object.prototype',
+      check: () => withTestDataRestore(() => {
+        try {
+          els.testData.value = '{}'; parseTestData();
+          const r = addTestDataField('__proto__.x', 'y');
+          return r.ok === false && ({}).x === undefined && els.testData.value === '{}';
+        } finally { els.testDataAddHint.hidden = true; els.testDataAddHint.textContent = ''; }
+      }),
+      description: "addTestDataField('__proto__.x', 'y') returns ok false, leaves ({}).x undefined and the textarea unchanged.",
+    },
+    {
+      label: 'Enter in either add input triggers Add field',
+      check: () => withTestDataRestore(() => {
+        try {
+          els.testData.value = '{}'; parseTestData();
+          els.testDataAddKey.value = 'Zz.Enter.Key';
+          els.testDataAddValue.value = 'v';
+          const ev = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+          els.testDataAddValue.dispatchEvent(ev);
+          const first = state.testData.Zz && state.testData.Zz.Enter && state.testData.Zz.Enter.Key === 'v' && ev.defaultPrevented;
+          els.testDataAddKey.value = 'Zz.Enter.Two';
+          els.testDataAddValue.value = 'w';
+          els.testDataAddKey.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+          return !!first && state.testData.Zz.Enter.Two === 'w';
+        } finally {
+          els.testDataAddKey.value = ''; els.testDataAddValue.value = ''; els.testDataOther.open = false;
+        }
+      }),
+      description: 'A keydown Enter on #testDataAddValue and on #testDataAddKey each add the field and preventDefault.',
+    },
+    {
+      label: 'Add inputs and button are disabled while the JSON is invalid',
+      check: () => withTestDataRestore(() => {
+        els.testData.value = '{ nope';
+        els.testData.dispatchEvent(new Event('input', { bubbles: true }));
+        return els.testDataAddKey.disabled && els.testDataAddValue.disabled && els.testDataAddBtn.disabled;
+      }),
+      description: 'With invalid Raw JSON, #testDataAddKey, #testDataAddValue and #testDataAddBtn are disabled.',
+    },
+    {
+      label: 'Remove is disabled and Add refuses while the JSON is invalid, leaving the typed text intact',
+      check: () => withTestDataRestore(() => {
+        els.testData.value = '{"Zz":{"Keep":"1"}}'; parseTestData();
+        renderTestDataRows(['Client.FirstName'], { Zz: { Keep: '1' } });
+        const bad = '{ nope';
+        els.testData.value = bad;
+        els.testData.dispatchEvent(new Event('input', { bubbles: true }));
+        renderTestDataRows(['Client.FirstName'], { Zz: { Keep: '1' } });
+        const rm = els.testDataOtherRows.querySelector('[data-td-remove="Zz.Keep"]');
+        if (!rm || !rm.disabled) return false;
+        rm.disabled = false; rm.click(); rm.disabled = true;
+        try {
+          const r = addTestDataField('Zz.New', 'v');
+          return r.ok === false
+            && els.testData.value === bad
+            && localStorage.getItem(TD_STORE_KEY) === bad;
+        } finally { els.testDataAddHint.hidden = true; els.testDataAddHint.textContent = ''; }
+      }),
+      description: 'With an Other key present and invalid Raw JSON typed: the .td-remove button is disabled, a forced click and addTestDataField("Zz.New","v") change nothing, and #testData and storage still hold the typed text.',
+    },
+    {
+      label: 'A template switch moves a saved key between the Fields list and the Other group without changing the data',
+      check: () => withTestDataRestore(() => {
+        const savedTpl = els.template.value;
+        const savedOpen = els.testDataOther.open;
+        try {
+          render();
+          const key = getTestDataFieldPaths()[0];
+          if (!key) return false;
+          const parts = key.split('.');
+          const data = {};
+          parts.reduce((o, p, i) => (o[p] = i === parts.length - 1 ? 'v' : {}), data);
+          els.testData.value = JSON.stringify(data); parseTestData();
+          render();
+          const text = els.testData.value;
+          const inFields = !!tdInput(key) && !els.testDataOtherRows.querySelector('[data-td-key="' + key + '"]');
+          let other = null;
+          for (const o of templateSelect.options) {
+            els.template.value = o.value;
+            render();
+            if (!getTestDataFieldPaths().includes(key)) { other = o.value; break; }
+          }
+          if (!inFields || !other) return false;
+          const moved = !tdInput(key) && !!els.testDataOtherRows.querySelector('[data-td-key="' + key + '"]')
+            && els.testData.value === text;
+          els.template.value = savedTpl;
+          render();
+          return moved && !!tdInput(key) && !els.testDataOtherRows.querySelector('[data-td-key="' + key + '"]')
+            && els.testData.value === text;
+        } finally {
+          els.template.value = savedTpl;
+          els.testDataOther.open = savedOpen;
+        }
+      }),
+      description: 'Seeds a key from the current template, switches the select (no change event) to a template that lacks it: the key leaves the Fields rows for Other, #testData is unchanged; switching back restores it. Template, open state and render restored in finally.',
+    },
+    {
+      label: 'Switching to Raw JSON lists unset fields as null and drops stale nulls',
+      check: () => withTestDataRestore(() => {
+        try {
+          els.testData.value = JSON.stringify({ Zz: { Keep: 'k', Stale: null }, Old: null }); parseTestData();
+          refreshTestDataFields('<p>{{Zz.Keep}}{{Zz.Unset}}{{New.Field}}</p>');
+          setTestDataView('raw');
+          const want = JSON.stringify({ Zz: { Keep: 'k', Unset: null }, New: { Field: null } }, null, 2);
+          return els.testData.value === want
+            && JSON.stringify(state.testData, null, 2) === want
+            && localStorage.getItem(TD_STORE_KEY) === want
+            && state.testDataValid === true;
+        } finally { setTestDataView('fields'); }
+      }),
+      description: 'With {{Zz.Keep}}{{Zz.Unset}}{{New.Field}} scanned and { Zz: { Keep, Stale: null }, Old: null } saved, opening Raw JSON leaves { Zz: { Keep, Unset: null }, New: { Field: null } } in #testData, state.testData and storage.',
+    },
+    {
+      label: 'Other saved values skips null leaves (a null is "not set")',
+      check: () => {
+        try {
+          renderTestDataRows(['A'], { A: '1', B: null, C: { d: null }, E: 'e' });
+          return Array.from(els.testDataOtherRows.querySelectorAll('.td-row')).map(n => n.dataset.tdKey).join('|') === 'E';
+        } finally { renderTestDataRows(); }
+      },
+      description: 'With data { A, B: null, C: { d: null }, E } and paths [A], the Other group lists only E.',
+    },
+    {
+      label: 'A field row pairs its label with its input via for/id; Remove sits outside the label',
+      check: () => {
+        try {
+          renderTestDataRows(['Zz.Pair'], { Zz: { Pair: 'v' }, Other: 'o' });
+          const row = els.testDataRows.querySelector('.td-row');
+          const lbl = row.querySelector('label.td-key');
+          const inp = row.querySelector('.td-input');
+          const orow = els.testDataOtherRows.querySelector('.td-row');
+          const rm = orow && orow.querySelector('.td-remove');
+          const ids = Array.from(els.testDataFields.querySelectorAll('.td-input')).map(i => i.id);
+          return row.tagName === 'DIV' && !!lbl && !!inp.id && lbl.htmlFor === inp.id
+            && document.getElementById(inp.id) === inp
+            && !!rm && !rm.closest('label')
+            && new Set(ids).size === ids.length && ids.every(Boolean);
+        } finally { renderTestDataRows(); }
+      },
+      description: 'Rows are <div class="td-row"> with a <label class="td-key" for> naming the input id; ids are unique across both lists; the Other row’s × is not inside a label.',
+    },
+    {
+      label: 'Edit in Raw JSON switches the view and focuses the textarea',
+      check: () => withTestDataRestore(() => {
+        try {
+          renderTestDataRows(['Grp'], { Grp: { a: '1' } });
+          els.testDataRows.querySelector('.td-raw-link').click();
+          return getComputedStyle(els.testDataRawField).display !== 'none' && document.activeElement === els.testData;
+        } finally { setTestDataView('fields'); }
+      }),
+      description: 'Clicking an Edit in Raw JSON button shows #testDataRawField and moves focus to #testData.',
+    },
+  ]);
+
+  // --- Tenant and Template pickers (IDEA-017) ---
+  harnessSection(body, 'Tenant and Template pickers (IDEA-017)');
+  const savedTenantKey = () => localStorage.getItem(TENANT_STORAGE_KEY);
+  const restoreTenantKey = (v) => { if (v === null) localStorage.removeItem(TENANT_STORAGE_KEY); else localStorage.setItem(TENANT_STORAGE_KEY, v); };
+  // Snapshots template, tenant, stored key, partner mode and Quill history; closes popovers and restores all of them.
+  function withPickerRestore(fn) {
+    const savedTemplate = els.template.value;
+    const savedTenant = getSelectedTenant();
+    const savedKey = savedTenantKey();
+    const savedPartner = state.partnerMode;
+    const savedSignoff = els.signoff.value;
+    const restoreHistory = snapshotEditorHistory([bodyAboveQuill, bodyBelowQuill, turndownScopeQuill]);
+    try { return fn(); }
+    finally {
+      tenantPicker.close({ returnFocus: false });
+      templatePicker.close({ returnFocus: false });
+      if (state.partnerMode !== savedPartner) setPartnerMode(savedPartner);
+      if (els.template.value !== savedTemplate) {
+        els.template.value = savedTemplate;
+        els.template.dispatchEvent(new Event('change'));
+      }
+      els.signoff.value = savedSignoff;
+      setSelectedTenant(savedTenant);
+      restoreTenantKey(savedKey);
+      restoreHistory();
+    }
+  }
+  const pickerKey = (key, target) => target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+  const normalizeColor = (c) => { const s = document.createElement('span'); s.style.backgroundColor = c; return s.style.backgroundColor; };
+  const tenantSearch = () => document.getElementById('tenantSearch');
+  const templateSearch = () => document.getElementById('templateSearch');
+  const optionCount = (id) => document.querySelectorAll('#' + id + ' [role="option"]').length;
+  renderPredicateFixtures(body, [
+    {
+      label: 'Tenant grouping covers every live template once; 10 tenants; ndcWkReferral sits under WK',
+      check: () => {
+        const list = listTenants(templates, tenants);
+        const keys = list.flatMap(t => tenantTemplateGroups(templates, tenants, t.id).flatMap(g => g.rows.map(r => r.key)));
+        const all = Object.keys(templates);
+        return list.length === 10 && keys.length === all.length && new Set(keys).size === keys.length
+          && all.every(k => keys.includes(k)) && templates.ndcWkReferral.tenant === 'WK'
+          && tenantTemplateGroups(templates, tenants, 'WK').some(g => g.rows.some(r => r.key === 'ndcWkReferral'));
+      },
+      description: 'listTenants gives 10 tenants, the grouped keys equal Object.keys(templates) with no repeats, and ndcWkReferral is under WK. A FAIL means a template is missing tenant metadata or listed twice.',
+    },
+    {
+      label: 'Hidden #template select keeps every template as an option and is not displayed',
+      check: () => getComputedStyle(templateSelect).display === 'none'
+        && templateSelect.options.length === Object.keys(templates).length
+        && Array.from(templateSelect.options).every(o => o.textContent === templates[o.value].name)
+        && templateSelect.closest('#templateField') !== null,
+      description: 'The select has display none, one option per template with the template name as text, and sits inside #templateField. A FAIL means the select contract the rest of the app reads has drifted.',
+    },
+    {
+      label: 'Picking a template sets the hidden select value and fires change',
+      check: () => withPickerRestore(() => {
+        els.template.value = 'lernerRowe';
+        syncPickersFromTemplate();
+        document.getElementById('ctaPreviewBtn').style.backgroundColor = '';
+        pickTemplate('lernerRoweV2');
+        const trig = templatePicker.trigger.textContent;
+        return els.template.value === 'lernerRoweV2'
+          && document.getElementById('ctaPreviewBtn').style.backgroundColor === normalizeColor(templates.lernerRoweV2.ctaBackgroundColor)
+          && trig.includes('Promotional v2') && trig.includes('ENG');
+      }),
+      description: 'pickTemplate(lernerRoweV2) sets #template, the CTA preview picks up the template colour (change listeners ran) and the trigger shows the label and ENG. A FAIL means the picker no longer drives the select.',
+    },
+    {
+      label: 'Switching tenant selects its first template and remembers the tenant',
+      check: () => withPickerRestore(() => {
+        setSelectedTenant('LR');
+        selectTenant('WK');
+        const t1 = tenantPicker.trigger.textContent;
+        const ok1 = els.template.value === 'wettermarkKeith' && savedTenantKey() === 'WK'
+          && t1.includes('Wettermark Keith') && t1.includes('4 templates');
+        selectTenant('LR');
+        return ok1 && tenantPicker.trigger.textContent.includes('Spanish line (520) 357-9776');
+      }),
+      description: 'selectTenant(WK) sets wettermarkKeith, writes emailBuilder.lastTenant and shows name and count; LR shows its Spanish line. A FAIL means tenant switching or the stored key broke.',
+    },
+    {
+      label: 'External template change syncs the pickers without writing the stored tenant',
+      check: () => withPickerRestore(() => {
+        setSelectedTenant('LR');
+        const before = savedTenantKey();
+        els.template.value = 'ndcWkReferral';
+        syncPickersFromTemplate();
+        return getSelectedTenant() === 'WK' && templatePicker.trigger.textContent.includes('ND WK - Referral')
+          && savedTenantKey() === before;
+      }),
+      description: 'Setting #template to ndcWkReferral and calling syncPickersFromTemplate selects WK and relabels the trigger, leaving emailBuilder.lastTenant unchanged. A FAIL means external value changes do not reach the pickers.',
+    },
+    {
+      label: 'Stored tenant fallback: unknown id leaves no tenant selected',
+      check: () => withPickerRestore(() => {
+        const tplBefore = els.template.value;
+        setSelectedTenant(null);
+        localStorage.setItem(TENANT_STORAGE_KEY, 'XX');
+        const r = restoreStoredTenant();
+        return r === null && getSelectedTenant() === null && els.template.value === tplBefore
+          && tenantPicker.trigger.textContent.includes('Choose a tenant')
+          && templatePicker.trigger.disabled === true
+          && templatePicker.trigger.textContent.includes('Choose a tenant first')
+          && resolveStoredTenant('__proto__', listTenants(templates, tenants)) === null;
+      }),
+      description: 'From a no-tenant state, an unknown stored id yields null, leaves no tenant, a disabled template trigger with the prompt, and __proto__ never resolves. A FAIL means a bad stored value is trusted.',
+    },
+    {
+      label: 'Stored tenant fallback: blocked storage does not throw',
+      check: () => withPickerRestore(() => {
+        const orig = Storage.prototype.getItem;
+        try {
+          Storage.prototype.getItem = function () { throw new Error('blocked'); };
+          return restoreStoredTenant() === null;
+        } finally { Storage.prototype.getItem = orig; }
+      }),
+      description: 'With Storage.prototype.getItem throwing, restoreStoredTenant returns null without throwing. A FAIL means blocked storage breaks startup.',
+    },
+    {
+      label: 'Keyboard: ArrowDown moves the active option, Enter selects, Escape closes and returns focus',
+      check: () => withPickerRestore(() => {
+        setSelectedTenant('LR');
+        tenantPicker.trigger.click();
+        const s = tenantSearch();
+        const opened = document.activeElement === s && tenantPicker.trigger.getAttribute('aria-expanded') === 'true';
+        pickerKey('ArrowDown', s);
+        const act = document.getElementById(s.getAttribute('aria-activedescendant') || '');
+        const moved = !!act && act.getAttribute('role') === 'option' && act.classList.contains('is-active');
+        let guard = document.querySelectorAll('#tenantListbox [role="option"]').length;
+        while (guard-- > 0 && (document.getElementById(s.getAttribute('aria-activedescendant') || '') || { dataset: {} }).dataset.value === 'LR') pickerKey('ArrowDown', s);
+        const targetEl = document.getElementById(s.getAttribute('aria-activedescendant') || '');
+        const target = targetEl ? targetEl.dataset.value : null;
+        pickerKey('Enter', s);
+        const selected = target !== 'LR' && getSelectedTenant() === target;
+        tenantPicker.trigger.focus();
+        tenantPicker.trigger.click();
+        pickerKey('Escape', tenantSearch());
+        const popover = document.getElementById('tenantPopover');
+        return opened && moved && selected
+          && tenantPicker.trigger.getAttribute('aria-expanded') === 'false'
+          && document.activeElement === tenantPicker.trigger
+          && getComputedStyle(popover).display === 'none';
+      }),
+      description: 'Opening focuses #tenantSearch, ArrowDown sets aria-activedescendant to an is-active option, Enter selects that tenant, Escape closes with focus back on the trigger. A FAIL means keyboard or ARIA wiring broke.',
+    },
+    {
+      label: 'Reopening the template picker resets search and language filter',
+      check: () => withPickerRestore(() => {
+        setSelectedTenant('LR');
+        templatePicker.trigger.click();
+        const s = templateSearch();
+        s.value = 'turn';
+        s.dispatchEvent(new Event('input', { bubbles: true }));
+        document.querySelector('#templatePopover button[data-lb-filter="ESP"]').click();
+        templatePicker.close({ returnFocus: false });
+        templatePicker.trigger.click();
+        const all = document.querySelector('#templatePopover button[data-lb-filter="all"]');
+        const count = tenantTemplateGroups(templates, tenants, 'LR').reduce((n, g) => n + g.rows.length, 0);
+        return templateSearch().value === '' && all.getAttribute('aria-pressed') === 'true' && optionCount('templateListbox') === count;
+      }),
+      description: 'After typing a query and picking ESP, closing and reopening restores an empty search, All pressed and the tenant full template list. A FAIL means stale filter state survives reopen.',
+    },
+    {
+      label: 'No matches shows the empty row and no options',
+      check: () => withPickerRestore(() => {
+        setSelectedTenant('LR');
+        templatePicker.trigger.click();
+        const s = templateSearch();
+        s.value = 'zzzz';
+        s.dispatchEvent(new Event('input', { bubbles: true }));
+        const empty = document.querySelector('#templatePopover .lb-empty');
+        return optionCount('templateListbox') === 0 && !empty.hidden
+          && getComputedStyle(empty).display !== 'none' && empty.textContent === 'No templates match';
+      }),
+      description: 'A query matching nothing leaves zero role=option rows and shows the visible "No templates match" row. A FAIL means the empty state is missing or the list is stale.',
+    },
+    {
+      label: 'A pointerdown outside the picker closes it',
+      check: () => withPickerRestore(() => {
+        tenantPicker.trigger.click();
+        const wasOpen = tenantPicker.isOpen();
+        document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+        return wasOpen && tenantPicker.isOpen() === false;
+      }),
+      description: 'Opening the tenant picker then dispatching pointerdown on document.body closes it. A FAIL means outside clicks leave popovers open.',
+    },
+    {
+      label: 'Partner mode hides the tenant and template fields',
+      check: () => withPickerRestore(() => {
+        setPartnerMode(true);
+        return getComputedStyle(document.getElementById('tenantField').closest('.seg-meta')).display === 'none';
+      }),
+      description: 'In partner mode the .seg-meta block holding #tenantField is display none. A FAIL means the tenant picker stays visible in partner mode.',
     },
   ]);
 
@@ -4164,7 +5003,7 @@ export function renderTestHarness() {
     {
       label: 'Partner: humanizePartnerError covers every code and falls back for unknown codes',
       check() {
-        return ['not-a-document', 'file-read-failed', 'file-not-html', 'header-anchor-missing', 'already-processed', 'header-compile-failed', 'internal', 'no-such-code']
+        return ['not-a-document', 'file-read-failed', 'file-not-html', 'header-anchor-missing', 'already-processed', 'header-compile-failed', 'footer-missing', 'footer-unsafe', 'disclaimer-missing', 'internal', 'no-such-code']
           .every(c => { const m = humanizePartnerError(c); return m.startsWith('Partner newsletter: ') && !/[<>]/.test(m); });
       },
       description: 'Every message is prefixed, plain English and free of angle brackets.',
@@ -4306,6 +5145,41 @@ export function renderTestHarness() {
         return out.error.startsWith('Partner newsletter:') && !/[<>]/.test(out.error);
       },
       description: 'No anchor means no guess: the error is humanized and Copy stays blocked.',
+    },
+    {
+      label: 'Partner header: a <center> inside an Outlook comment is not an anchor (header-anchor-missing)',
+      check() {
+        const input = '<!DOCTYPE html><html><head><title>T</title></head><body><div style="display:none">Pre</div><div>' + PN_C + '[if mso]><v:roundrect><center>Btn</center></v:roundrect><![endif]' + PN_E + '<p>Body</p></div></body></html>';
+        const out = injectPartnerHeader(input, PH_STUB);
+        return out.error === humanizePartnerError('header-anchor-missing') && out.html === input;
+      },
+      description: 'A center that exists only in an Outlook conditional comment is not the layout wrapper; the file is refused unchanged.',
+    },
+    {
+      label: 'Partner header: a commented-out <center> before the layout is skipped',
+      check() {
+        const cm = PN_C + ' <center>old</center> ' + PN_E;
+        const input = '<!DOCTYPE html><html><head></head><body><div style="display:none">Pre</div>' + cm + '<center><p>real</p></center></body></html>';
+        const out = injectPartnerHeader(input, PH_STUB);
+        return out.error === '' && out.html.includes(PH_STUB + '<center><p>real') && out.html.includes(cm);
+      },
+      description: 'The header goes before the first real center and the comment is left byte-identical.',
+    },
+    {
+      label: 'Partner scan: pnFindLayoutAnchors ignores <body>, <center> and </center> inside comments',
+      check() {
+        const s = PN_C + ' <body> ' + PN_E + '<html><body class="b">' + PN_C + ' <center>x</center> ' + PN_E + '<center>real</center>' + PN_C + ' </center> ' + PN_E + '<p>t</p></body></html>';
+        const a = pnFindLayoutAnchors(s, findHtmlCommentRanges(s));
+        const bo = '<body class="b">';
+        const okFull = a.bodyOpenEnd === s.indexOf(bo) + bo.length
+          && a.firstCenter === s.indexOf('<center>real')
+          && a.lastCenterCloseEnd === s.indexOf('real</center>') + 'real</center>'.length
+          && a.bodyClose === s.indexOf('</body>');
+        const n = '<html><body><p>x</p></body></html>';
+        const b = pnFindLayoutAnchors(n, findHtmlCommentRanges(n));
+        return okFull && b.firstCenter === -1 && b.lastCenterCloseEnd === -1;
+      },
+      description: 'The shared anchor helper applies one comment rule to the body and center tags, and reports -1 when a tag is absent.',
     },
     {
       label: 'Partner header: already-processed input is refused',
@@ -4511,6 +5385,44 @@ export function renderTestHarness() {
         return r.error === '' && r.html.split(p).length - 1 === 1 && tail.includes(p);
       },
       description: 'A hit nested inside another hit element is not duplicated in the KP footer.',
+    },
+    {
+      label: 'Partner footer: an &nbsp; disclaimer is carried alongside a short heading',
+      check() {
+        const h = '<p>ATTORNEY ADVERTISING</p>';
+        const p = '<p>Attorney&nbsp;Advertising. Prior results do not guarantee a similar outcome.</p>';
+        const r = buildPartnerNewsletter(PC_DOC('<p>Body</p>' + PC_FOOT('<p>Address</p>' + h + p)), PC_PARTS);
+        const tail = r.html.slice(r.html.lastIndexOf('</center>'));
+        return r.error === '' && tail.includes(h + p) && !r.html.includes('Address');
+      },
+      description: 'A disclaimer joined by a non-breaking space is matched, so a short heading cannot hide it.',
+    },
+    {
+      label: 'Partner footer: a disclaimer split by <br> is found',
+      check() {
+        const p = '<p>Attorney<br>advertising. Prior results do not guarantee a similar outcome.</p>';
+        const r = buildPartnerNewsletter(PC_DOC('<p>Body</p>' + PC_FOOT('<p>Address</p>' + p)), PC_PARTS);
+        return r.error === '' && r.html.split(p).length - 1 === 1;
+      },
+      description: 'A line break between the two words no longer makes the disclaimer invisible to the matcher.',
+    },
+    {
+      label: 'Partner footer: an inline disclaimer in a shared td is carried without the rest of the cell',
+      check() {
+        const span = '<span style="font-size: 8px">' + PC_DISC + '</span>';
+        const r = buildPartnerNewsletter(PC_DOC(PC_FOOT(span + '<br>Copyright 2026 Sweet James. 123 Main St.')), PC_PARTS);
+        const tail = r.html.slice(r.html.lastIndexOf('</center>'));
+        return r.error === '' && tail.split(span).length - 1 === 1 && !r.html.includes('Copyright');
+      },
+      description: 'The span is carried alone, not with the other text in its cell.',
+    },
+    {
+      label: 'Partner: parts with only footer keys still get the real KP header',
+      check() {
+        const r = buildPartnerNewsletter(PC_DOC('<p>Body</p>' + PC_FOOT('<p>' + PC_DISC + '</p>')), { footerHtml: PC_FOOTER_STUB, footerError: '' });
+        return r.error === '' && r.html.includes('class="kp-partner-header"') && !r.html.includes('undefined');
+      },
+      description: 'Missing header keys fall back to the memoized header instead of undefined.',
     },
     {
       label: "Partner footer: a '$&' inside the disclaimer survives the slot replacement",

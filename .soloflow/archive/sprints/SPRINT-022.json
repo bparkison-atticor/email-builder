@@ -1,0 +1,24 @@
+{
+  "version": 2,
+  "sprint": {
+    "id": "SPRINT-022",
+    "status": "complete",
+    "started": "2026-11-11T14:32:15.187Z",
+    "execution_mode": "serial"
+  },
+  "tasks": {
+    "TASK-076": {
+      "status": "stuck",
+      "depends_on": [],
+      "idea": "SPRINT-010-proposal",
+      "started": "2026-11-11T14:32:54.783Z",
+      "verdict_at": "2026-11-11T15:09:52.439Z"
+    }
+  },
+  "run": {
+    "branch": "soloflow/run-20261111-093215-SPRINT-022",
+    "base_branch": "main",
+    "base_sha": "5df697a5c9e771e8127da2aa83be28d11a6eb11b",
+    "created_at": "2026-11-11T14:32:15.187Z"
+  }
+}

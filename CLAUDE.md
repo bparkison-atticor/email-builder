@@ -26,7 +26,6 @@ Email Builder is a browser app (`index.html` plus `css/styles.css` and native ES
 - `fixtures/` — sample partner newsletter files fetched by the Ctrl+Shift+T harness (not shipped in the Mac bundle)
 - `README.md` — user-facing workflow documentation
 - `CHANGELOG.md` — change history
-- `Claude Design Handoff - UI ENH-001/` — mid-fidelity React/JSX design references (not production code)
 
 ## Reference
 

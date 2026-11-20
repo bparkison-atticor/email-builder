@@ -10,7 +10,7 @@ import { isTurndownLayout, turndownVariantDefaults, buildTurndownMjml } from './
 import { humanizePartnerError, buildLinkReportHtml, partnerIssueDate } from './partner.js';
 import { scanTemplateDataPaths, getTestDataPath, setTestDataPath, removeTestDataPath, otherSavedKeys, isValidTestDataKey, withUnsetPaths, pruneUnsetLeaves } from './testdata.js';
 import { TEST_DATA_STORAGE_KEY, SAMPLE_TEST_DATA, buildTestDataContext, safeAttrHtml, DARK_MODE_TRANSFORMS, DARK_MODE_CLIENT_NOTES } from './preview.js';
-import { TENANT_STORAGE_KEY, listTenants, tenantTemplateGroups, firstTemplateKey, filterTemplateGroups, filterTenants, templateLabel, resolveStoredTenant } from './template-groups.js';
+import { TENANT_STORAGE_KEY, listTenants, tenantTemplateGroups, firstTemplateKey, filterTemplateGroups, filterTenants, templateLabel, resolveStoredTenant, isTransactionalTemplate } from './template-groups.js';
 import { createListboxPicker } from './listbox-picker.js';
 
 // Populate the hidden template select (driven by the Tenant / Template pickers), alphabetically by label. Sorting here rather than
@@ -79,6 +79,7 @@ export const els = {
   nlAddType: document.getElementById('nlAddType'),
   nlAddBtn: document.getElementById('nlAddBtn'),
   nlDraftSave: document.getElementById('nlDraftSave'),
+  nlDraftLoad: document.getElementById('nlDraftLoad'),
   nlDraftFile: document.getElementById('nlDraftFile'),
   nlDraftStatus: document.getElementById('nlDraftStatus'),
   headlineSeg: document.getElementById('headlineSeg'),
@@ -503,6 +504,8 @@ export const PARTNER_SANDBOX_FLAGS = 'allow-scripts allow-popups allow-popups-to
 export function buildPromoJsonLd() {
   state.promoJsonError = '';
   if (!promoToggle.isOn()) return '';
+  // The toggle state is global, so a hidden segment (Transactional entries) must not emit.
+  if (templateFormLayout(templates[els.template.value], state.calloutEnabled, state.stepsEnabled).promoSegHidden) return '';
   const headline = (els.promoHeadline.value || '').trim();
   const imageUrl = (els.promoImageUrl.value || '').trim();
   const url = (els.promoUrl.value || '').trim();
@@ -1231,8 +1234,15 @@ els.ctaText.addEventListener('input', updateCtaPreview);
 els.template.addEventListener('change', updateCtaPreview);
 
 // Pure: which form segments show and how the body editors are labelled,
-// for a template and the two referral toggle states.
+// for a template and the two referral toggle states. A Transactional entry
+// (isTransactionalTemplate) never shows the Gmail Promo segment, whatever its layout.
 export function templateFormLayout(tpl, calloutOn, stepsOn) {
+  const layout = layoutFormSegments(tpl, calloutOn, stepsOn);
+  if (isTransactionalTemplate(tpl)) layout.promoSegHidden = true;
+  return layout;
+}
+
+function layoutFormSegments(tpl, calloutOn, stepsOn) {
   // Turn-down: only opening / scope / closing / Sign-off / preheader are edited; the CTA,
   // Headline, Callout, Steps, Newsletter and Gmail Promo segments are hidden.
   if (isTurndownLayout(tpl)) {
@@ -1506,7 +1516,9 @@ export function restoreStoredTenant() {
 }
 
 // Newsletter block editor. The form is a pure function of newsletterBlocks:
-// structural changes rebuild every card; text edits write props in place.
+// structural changes (add, move, duplicate, remove, draft load) rebuild every
+// card; a select change only toggles that card's dependent (showWhen) fields;
+// text edits write props in place.
 export const nlEditors = new Map();
 export function nlNextId() { return 'b' + (++state.nlIdSeq); }
 
@@ -1559,10 +1571,11 @@ export function buildNewsletterBlockCard(block, index, total) {
 
   const editors = [];
   def.fields.forEach(f => {
-    if (f.showWhen && !f.showWhen(block.props)) return;
     const id = `nl-${block.id}-${f.key}`;
     const field = document.createElement('div');
     field.className = 'field';
+    field.hidden = !!(f.showWhen && !f.showWhen(block.props));
+    field.dataset.nlField = f.key;
     const label = document.createElement('label');
     label.id = id + '-label';
     label.textContent = f.label;
@@ -1588,10 +1601,12 @@ export function buildNewsletterBlockCard(block, index, total) {
       sel.value = block.props[f.key];
       sel.addEventListener('change', () => {
         block.props[f.key] = sel.value;
-        renderNewsletterBlockForms();
+        def.fields.forEach(g => {
+          if (!g.showWhen) return;
+          const el = card.querySelector(`[data-nl-field="${g.key}"]`);
+          if (el) el.hidden = !g.showWhen(block.props);
+        });
         scheduleRender();
-        const again = document.getElementById(id);
-        if (again) again.focus();
       });
       field.appendChild(sel);
     } else {
@@ -1635,9 +1650,12 @@ export function moveNewsletterBlock(id, delta) {
 export function duplicateNewsletterBlock(id) {
   const i = nlFindIndex(id);
   if (i < 0) return;
-  state.newsletterBlocks = nlDuplicateBlock(state.newsletterBlocks, i, nlNextId());
+  const newId = nlNextId();
+  state.newsletterBlocks = nlDuplicateBlock(state.newsletterBlocks, i, newId);
   renderNewsletterBlockForms();
   scheduleRender();
+  const copy = els.nlBlocks.querySelector(`[data-block-id="${newId}"]`);
+  if (copy) nlFocusFirstField(copy);
 }
 
 export function removeNewsletterBlock(id) {
@@ -1646,6 +1664,15 @@ export function removeNewsletterBlock(id) {
   state.newsletterBlocks = nlRemoveBlock(state.newsletterBlocks, i);
   renderNewsletterBlockForms();
   scheduleRender();
+  const cards = els.nlBlocks.querySelectorAll('.nl-block-card');
+  const card = cards[Math.min(i, cards.length - 1)];
+  const target = card ? card.querySelector('[data-nl-action="remove"]') : els.nlAddType;
+  if (target) target.focus();
+}
+
+export function nlFocusFirstField(card) {
+  const first = card.querySelector('.field:not([hidden]) > input, .field:not([hidden]) > select, .field:not([hidden]) .ql-editor');
+  if (first) first.focus();
 }
 
 export function addNewsletterBlock(type) {
@@ -1656,8 +1683,7 @@ export function addNewsletterBlock(type) {
   const card = els.nlBlocks.querySelector(`[data-block-id="${block.id}"]`);
   if (card) {
     card.scrollIntoView({ block: 'nearest' });
-    const first = card.querySelector('.field > input, .field > select, .ql-editor');
-    if (first) first.focus();
+    nlFocusFirstField(card);
   }
   scheduleRender();
 }
@@ -1708,6 +1734,7 @@ export function nlLocalDateStamp() {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
+els.nlDraftLoad.addEventListener('click', () => els.nlDraftFile.click());
 els.nlDraftSave.addEventListener('click', () => {
   const text = serializeNewsletterDraft({
     templateKey: els.template.value,
@@ -2137,6 +2164,7 @@ copyFromModal.addEventListener('click', async () => {
 // Dev harness (Ctrl+Shift+T) is loaded lazily: import() fetches js/dev/harness.js on the
 // first press so marketers never download it. Never import it statically (the Section 16
 // guard treats the static-import closure of index.html as production source).
+// If the import fails, the catch renders a plain-English FAIL row instead of an empty panel.
 let harnessLoading = false;
 document.addEventListener('keydown', (e) => {
   if (e.ctrlKey && e.shiftKey && (e.key === 'T' || e.key === 't')) {
@@ -2155,6 +2183,26 @@ document.addEventListener('keydown', (e) => {
         // wherever it was (often the hidden CTA microcopy Quill editor, via the
         // MICROCOPY_DOM_GUARDS link-handler guard) and a stray keystroke types
         // into the compiled email behind the overlay.
+        document.getElementById('testHarnessClose').focus();
+      }).catch((err) => {
+        const body = document.getElementById('testHarnessBody');
+        body.textContent = '';
+        const row = document.createElement('div');
+        row.className = 'harness-row fail';
+        const label = document.createElement('div');
+        label.className = 'harness-row-label';
+        const text = document.createElement('span');
+        text.textContent = 'Load the test harness -> js/dev/harness.js did not load';
+        const badge = document.createElement('span');
+        badge.className = 'harness-badge';
+        badge.textContent = 'FAIL';
+        label.append(text, badge);
+        const field = document.createElement('div');
+        field.className = 'harness-field';
+        field.textContent = 'The test harness could not start. Reload the page and press Ctrl+Shift+T again. If it keeps failing, the app\'s own code did not finish loading; open the browser console for details. (' + String((err && err.message) || err) + ')';
+        row.append(label, field);
+        body.appendChild(row);
+        panel.classList.add('visible');
         document.getElementById('testHarnessClose').focus();
       }).finally(() => { harnessLoading = false; });
     }

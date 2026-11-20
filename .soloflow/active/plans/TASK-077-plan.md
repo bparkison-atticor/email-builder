@@ -44,7 +44,7 @@ acceptance_criteria:
     verification: "The first '## ' heading in CHANGELOG.md is dated with the execution date and its body contains 'TASK-077' and 'humanizeTemplateError'"
   - criterion: "The capture sweep table is reported"
     verification: "The TASK-077 done report contains a table of every Step 2 input with its JSON.stringify(e.message) (or 'no error') and the humanized output before and after the change"
-depends_on: [TASK-076]
+depends_on: [TASK-102]
 estimated_complexity: medium
 epic: null
 test_strategy:
