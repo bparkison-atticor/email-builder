@@ -551,9 +551,9 @@ export function pnFindFooterRanges(s, comments) {
 }
 
 // Every disclaimerMatcher hit outside comments and tags, with the innermost
-// p/div/td around it, or the inline element directly inside a td that holds
-// other visible content: [{ index, el }] in document order. Bare text directly
-// in a td still carries the whole cell.
+// p/div/td around it: [{ index, el }] in document order. A match inside an inline
+// element (span, strong) still carries the whole enclosing p/div/td, so a
+// disclaimer whose lead-in is styled separately is never cut short.
 export function pnCollectDisclaimerHits(s, comments) {
   const base = SWEET_JAMES_PARTNER.disclaimerMatcher;
   const re = new RegExp(base.source, base.flags.includes('g') ? base.flags : base.flags + 'g');
@@ -567,17 +567,7 @@ export function pnCollectDisclaimerHits(s, comments) {
     for (let n = 0; n < 40; n++) {
       const enc = findEnclosingElement(s, r.start, r.end, comments);
       if (!enc) break;
-      if (enc.tag === 'p' || enc.tag === 'div' || enc.tag === 'td') {
-        if (enc.tag === 'td' && !(r.start === m.index && r.end === m.index + m[0].length)) {
-          const inner = pnElementInnerRange(s, enc);
-          if (!pnIsVisuallyEmpty(s.slice(inner.start, r.start) + s.slice(r.end, inner.end))) {
-            hits.push({ index: m.index, el: { start: r.start, end: r.end, tag: r.tag } });
-            break;
-          }
-        }
-        hits.push({ index: m.index, el: enc });
-        break;
-      }
+      if (enc.tag === 'p' || enc.tag === 'div' || enc.tag === 'td') { hits.push({ index: m.index, el: enc }); break; }
       r = enc;
     }
   }

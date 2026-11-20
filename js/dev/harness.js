@@ -5484,14 +5484,14 @@ export function renderTestHarness() {
       description: 'A line break between the two words no longer makes the disclaimer invisible to the matcher.',
     },
     {
-      label: 'Partner footer: an inline disclaimer in a shared td is carried without the rest of the cell',
+      label: 'Partner footer: a disclaimer with a styled lead-in carries its whole sentence',
       check() {
-        const span = '<span style="font-size: 8px">' + PC_DISC + '</span>';
-        const r = buildPartnerNewsletter(PC_DOC(PC_FOOT(span + '<br>Copyright 2026 Sweet James. 123 Main St.')), PC_PARTS);
+        const cell = '<strong>Attorney Advertising.</strong> Prior results do not guarantee a similar outcome. SweetJames.com';
+        const r = buildPartnerNewsletter(PC_DOC(PC_FOOT(cell)), PC_PARTS);
         const tail = r.html.slice(r.html.lastIndexOf('</center>'));
-        return r.error === '' && tail.split(span).length - 1 === 1 && !r.html.includes('Copyright');
+        return r.error === '' && tail.split(cell).length - 1 === 1;
       },
-      description: 'The span is carried alone, not with the other text in its cell.',
+      description: 'A <strong> lead-in inside the cell must not cut the rest of the legally required sentence.',
     },
     {
       label: 'Partner: parts with only footer keys still get the real KP header',
