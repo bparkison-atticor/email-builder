@@ -41,7 +41,7 @@ test('mismatch names the opener first and the closer second', () => {
   assert.ok(out.indexOf('{{#if}}') !== -1 && out.indexOf('{{#if}}') < out.indexOf('{{/equals}}'));
 });
 
-test('marketer prose containing "doesn't match" in a parse excerpt is not a mismatch', () => {
+test('marketer prose containing a mismatch phrase in a parse excerpt is not a mismatch', () => {
   const msg = "Parse error on line 12:
 ...zes doesn't match {{</p></td></tr></tabl
 -----------------------^
