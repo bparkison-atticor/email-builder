@@ -1,5 +1,81 @@
 # Changelog
 
+## 2026-11-20 — Added: URL variable suggestions in the link dialog
+
+### Added
+- The link dialog's URL / variable mode now suggests the active brand's saved URL variables through a native datalist (`#linkVariableOptions`) on the destination field, rebuilt each time the dialog opens and removed in Phone mode. Typing a full address still works, and a picked name applies as `{{name}}` through the existing normalizer. The hint adds "Saved variables appear as you type."
+- Harness: new "Link dialog — URL variable suggestions" section (list attribute per type, brand filter, typed and picked apply paths). No golden snapshot changes.
+
+## 2026-11-20 — Changed: CTA destination types
+
+### Changed
+- The CTA destination now has three types: **Phone**, **URL variable** and **Web address**. URL variable is a strict dropdown (`#ctaVariable`) filled from the URL variable library, limited to variables that are untagged or tagged for the template's brand; it refreshes on template change and when the library changes. A choice that is no longer in the brand's list stays selected as a flagged "not in the library for this brand" option and does not block Copy. A "Manage URL variables" link opens Settings at the URL variables section. Web address is free text (`#ctaDestination`, shared with Phone) for `https://…`, `mailto:` and `sms:` values and refuses a bare variable name with a pointer to URL variable.
+- Copy gates per type: "Add CTA variable" (URL variable, nothing chosen), "Add CTA web address" (Web address, empty) and the normalizer message for an invalid value; "Add phone number" is unchanged. The old "Add CTA link" is gone.
+- The compiled output is unchanged: a chosen variable still renders `{{name}}` and a web address is kept as typed. The golden recipe now clicks Web address with the same value; the `--default` `form.html` and `form-values.json` snapshots were recaptured (third button, select, help line, one `ctaVariable` entry), and `compiled.html`, previews and warnings did not change.
+- Harness: "Link targets" CTA rows were split by type; a new "CTA destination" section covers the types, brand filter, orphan option, gates and Manage link.
+
+### Fixed
+- `urlVariableStore` now isolates subscribers: a subscriber that throws is logged with `console.warn` and does not stop the others or escape `set()`, `reset()` or `reload()`. `set()` with a malformed argument returns `false` without writing or notifying instead of saving empty overrides.
+
+## 2026-11-20 — Added: URL variables settings section
+
+### Added
+- The Settings drawer now has one section, **URL variables** (new module `js/url-variables-section.js`, imports only `./url-variables.js`). It lists the effective library (label, `{{name}}`, brands, Shipped / Shipped, edited / Custom) and lets the marketer add (name validated in plain English, duplicates refused, brand tags from the configured tenants; none ticked means every brand), edit a label and brands (an edit back to the shipped values leaves no override), Hide a shipped variable or Remove a custom one (each behind a confirm), Reset to the shipped list (confirm; also removes custom variables), Export to `url-variables-YYYY-MM-DD.json` and Import (replaces the list after a confirm when local changes exist; invalid or oversized files get `URL variables file:` messages and change nothing). Corrupt saved data and blocked storage are explained in the section's status line.
+- `localStorage`: `emailBuilder.module.urlVariableLibrary` now has a writer. The section's actions call `urlVariableStore.set()` / `reset()`, which write it through `writeStoredValue`.
+- Tests: `scripts/golden/url-variables-section.test.mjs` (import and export seams); ten harness rows in "Settings — URL variables (IDEA-020)". No golden snapshot changes.
+
+### Fixed
+- The Settings drawer no longer closes when a text selection that started inside a drawer input is released over the backdrop; a backdrop click closes it only when the press also started on the backdrop.
+
+## 2026-11-20 — Added: settings shell
+
+### Added
+- New `Settings` link in a minimal footer (`#appFooter`) at the bottom of the form panel. It opens a settings drawer (`#settingsModal`) driven by a section registry in the new no-imports module `js/settings-panel.js` (`createSectionRegistry`, `createSettingsPanel`). Sections are registered from `js/editor.js`; none is registered yet, so the drawer shows "No settings yet." The close button, a backdrop click and Escape close it (Escape is handled after the three modals and before the dev harness) and focus returns to the Settings link. A section that throws shows a plain-English line instead of breaking the drawer. Nothing is stored in `localStorage`.
+- Golden: every `--default` `form.html` snapshot was recaptured for the added footer lines only; `form-values.json` is unchanged.
+- Tests: `scripts/golden/settings-panel.test.mjs`; four harness rows in "Settings shell (IDEA-020)".
+
+## 2026-11-20 — Added: URL variable library data layer
+
+### Added
+- New pure module `js/url-variables.js` (imports only `./helpers.js`): the shipped list (only `eligibilityLink`, untagged), local overrides (additions, edits, hidden shipped entries; reset restores hidden), brand filter, `validateVariableName`, the export/import file format with humanized `URL variables file:` errors, and `createUrlVariableStore` over injected read/write functions (in-memory fallback when a write fails). `js/editor.js` creates the one store; nothing in the UI reads it yet.
+- New `localStorage` key `emailBuilder.module.urlVariableLibrary` holding JSON overrides. Missing, corrupt, legacy `'true'` / `'false'` or newer-version values fall back to the shipped list.
+- `RESERVED_MODULE_IDS` in `js/helpers.js`: `createModuleToggle` now throws for the reserved `urlVariableLibrary` id so a toggle can never overwrite the library.
+- Tests: `scripts/golden/url-variables.test.mjs`.
+
+## 2026-11-20 — Fixed: link and CTA destinations accept braced variables and refuse bare web addresses
+
+### Fixed
+- New pure `normalizeLinkTarget(value)` (`js/helpers.js`) decides what a typed link destination means. `https://` / `http://` and `mailto:` / `tel:` / `sms:` pass unchanged; exactly `{{name}}` or `{{{name}}}` (inner spaces allowed) is kept as that same token; a bare valid variable path becomes `{{path}}`. Refused: empty, anything starting with `www.`, values ending in `.com .org .net .gov .edu .us` (lowercase, so `Client.Com` still passes; the same refusal applies inside `{{…}}` / `{{{…}}}`, so `{{www.example.com}}` no longer renders a silently empty href), any `/`, `:` or other invalid path character, and any other brace shape. `https://` is never added for the marketer.
+- `buildLinkHref(type, value)` returns `null` for a refused URL-type value (phone unchanged). Before, `{{eligibilityLink}}` in the link dialog or CTA came out as `{{{{eligibilityLink}}}}` and `www.example.com` as `{{www.example.com}}`.
+- Link dialog: a refused value is not applied; the modal stays open, `#linkDestination` gets `.invalid` and `#linkDestinationHint` shows the message (typing or switching type restores the normal hint). A cursor-only insert of a variable shows the bare name as link text, and a `{{{name}}}` link reopens with its triple braces. Field copy now reads "URL or variable name".
+- CTA `URL variable` type: an empty destination blocks Copy HTML with "Add CTA link" and a refused one blocks with the normalizer's message, both marking the field invalid; the preview href is `#` for both. `{{eligibilityLink}}` is used as the href unchanged.
+- Differential check (legacy vs new `buildLinkHref` over one 47-input corpus): 34 url-type outputs changed, all in the categories above (braced tokens, `www.`/web-suffix addresses, other schemes and paths, malformed braces, empty); the 13 https/http inputs and valid bare names are identical, and phone output is identical for all 47.
+- Tests: `scripts/golden/link-href.test.mjs` (expected table, differential run); six harness rows in "Link targets: dialog and CTA URL variable".
+## 2026-11-20 — Fixed: Copy HTML refuses a template Handlebars cannot parse
+
+### Fixed
+- **Copy HTML** (and the View HTML modal's Copy) now parses exactly the HTML it is about to copy with Handlebars, in Template mode for SendGrid-destination templates. On a syntax error it shows the humanized, attributed message (for example `Body copy (above CTA): ...`) for 8 seconds and never writes the clipboard, whether Test data is on or off. Before, with Test data off the error only appeared as a Test data card hint and the broken HTML copied fine. Moosend templates and Partner newsletter mode are unchanged; `state.templateError` handling is unchanged.
+- `showCopyError(msg, holdMs = 4000)` takes an optional hold time; the new check passes 8000.
+- Tests: four harness rows in "Copy HTML Handlebars syntax gate" (blocked with Test data off and on, valid copies, Moosend skipped).
+
+## 2026-11-20 — Fixed: MJML compiler messages are plain English
+
+### Fixed
+- Raw MJML text no longer reaches the marketer. Soft-mode warnings used to show as `MJML warning: Line 1 of . (mj-text) — Attribute foo is illegal` and a failed build printed `MJML error:` plus the library message in the preview. `render()` now shows fixed plain-English sentences from the new exported `humanizeMjmlError` (`js/helpers.js`; illegal attribute, invalid value, wrong nesting, unknown element, a generic warning line and a generic build-failure line), de-duplicated into one sentence per kind, and logs the raw text with `console.warn` only when it changes. The build-failure preview and `#warn` text now tell the marketer to undo their last change.
+- Tests: `scripts/golden/mjml-errors.test.mjs` over `scripts/golden/inputs/mjml-errors.json` (verbatim mjml-browser 4.15.3 messages, including the plural "Attributes foo, bar are illegal" shape); new harness section "MJML messages — humanizeMjmlError" with live captures and a de-duplication / console row.
+
+## 2026-11-20 — Fixed: plain-English Handlebars errors and unclosed-block attribution
+
+### Fixed
+- `humanizeTemplateError` (`js/helpers.js`) now classifies the message shapes Handlebars 4.7.8 really throws through a new exported `classifyTemplateError`: a real unclosed block (EOF, `Expecting 'OPEN_ENDBLOCK'`) gets an unclosed-block instruction instead of the generic syntax message, a `Lexical error ... Unrecognized text.` (four or more braces, unterminated `{{!--` comment) gets a stray-braces message instead of reaching the marketer raw, and unknown messages get a generic line containing none of the raw text. Resolves FIND-SPRINT-010-24 and FIND-SPRINT-010-26.
+- The mismatched-tags message named the blocks the wrong way round ("if doesn't match equals" read as `{{#equals}}` closed with `{{/if}}`); it now reads `{{#if}}` is closed with `{{/equals}}`.
+- Removed the dead `Expecting 'CLOSE_BLOCK'` branch: Handlebars 4.7.8 has no such terminal.
+- `attributeTemplateError` (`js/editor.js`) now names the field for an unclosed block or a four-brace token by scanning each field's own text with the new exported `textHasTemplateFault`, instead of relying on the truncated source excerpt. It still declines to `Template` when two fields match.
+
+### Changed
+- Resolves the TASK-040 review decision as option (b): attribution of real unclosed-block errors is delivered here, and the item is removed from the human review queue.
+- Tests: `scripts/golden/template-errors.test.mjs` over `scripts/golden/inputs/handlebars-errors.json` (verbatim 4.7.8 messages); the Ctrl+Shift+T `HUMANIZE_FIXTURES` now capture the message live from Handlebars, plus three attribution rows against the real editors.
+
 ## 2026-11-18 — Added: Wettermark Keith Promotional v2
 
 ### Added

@@ -52,7 +52,7 @@ export async function fillFull(h, opts = {}) {
         h.setInput('ctaText', PLAIN.ctaText);
         h.setInput('ctaDestination', PLAIN.ctaPhone);
       } else {
-        h.click(doc.querySelector('.seg-control button[data-cta-type="variable"]'));
+        h.click(doc.querySelector('.seg-control button[data-cta-type="web"]'));
         h.setInput('ctaText', PLAIN.ctaText);
         h.setInput('ctaDestination', PLAIN.ctaUrl);
       }

@@ -28,8 +28,8 @@ The server binds to `127.0.0.1` (localhost only) so nothing on your Wi-Fi can re
 3. Paste body copy above CTA — rich text editor supports **bold**, *italics*, bullet/numbered lists, and hyperlinks
 4. Referral templates: switch the Callout and Steps toggles on or off. Letterhead templates (Sweeney Merrigan ENG and ESP, Lerner & Rowe v2, Keches ESP v2): type the optional **Headline** under the letterhead and edit the **Sign-off** line (filled in with the template's default, e.g. "Sincerely,", when you pick the template; clear it to drop the line)
 5. Enter CTA button text — the dashed CTA preview chip below mirrors the brand's button color in real time
-6. Pick CTA type — `Phone` (becomes `tel:` link) or `URL variable` (wrapped as `{{variable}}` Handlebars tag)
-7. Enter destination (phone number in any format, or variable name without braces)
+6. Pick CTA type — **Phone** (becomes a `tel:` link), **URL variable** (pick a SendGrid variable from the list; output as `{{name}}`) or **Web address** (a full `https://…` address)
+7. Set the destination. **Phone:** a number in any format. **URL variable:** choose from the list, which shows the variables for the template's brand (see Settings below); a choice that is no longer in the list stays selected and is marked "not in the library for this brand" until you change it, and it does not block Copy. **Manage URL variables** under the list opens Settings. **Web address:** `https://…` (also `http://`, `mailto:` and `sms:`), kept as typed; bare addresses such as `www.example.com` and variable names are refused at Copy, and `https://` is never added for you
 8. Optional: add CTA microcopy — a short supporting sentence rendered as small, muted text directly under the button
 9. Optional: body copy below CTA (also rich text)
 10. Optional: fill in the **Test data** fields to substitute `{{tokens}}` in the live preview (does not affect copied HTML)
@@ -80,7 +80,7 @@ The letterhead entries also replace "Call Now" / "Llame ahora" with "Questions a
 
 - Hit Enter once for a new paragraph, twice for an empty line between paragraphs
 - Bullet/numbered list buttons work like any editor — click to toggle the list format
-- Link button produces `https://…`/`http://…` URLs as typed, `tel:` links from the Phone segment, and `{{variable}}` merge fields for anything else typed in the URL segment. Every href that reaches an editor — typed or carried in on a paste — is filtered against an explicit scheme allowlist (`http:`, `https:`, `mailto:`, `tel:`, `sms:`, plus `{{merge fields}}` and in-page `#` anchors); any other scheme (`javascript:`, `data:`, etc.) is rejected to `#`. The default Quill link sanitizer is overridden (`PassthroughLink`) to enforce it — grep `LINK_SCHEME_ALLOWLIST`
+- Link button produces `https://…`/`http://…` URLs as typed, `tel:` links from the Phone segment, and `{{variable}}` merge fields for anything else typed in the URL segment. The URL segment suggests the brand's saved URL variables as you type (from Settings → URL variables); picking one inserts `{{name}}`, and full addresses can still be typed. Every href that reaches an editor — typed or carried in on a paste — is filtered against an explicit scheme allowlist (`http:`, `https:`, `mailto:`, `tel:`, `sms:`, plus `{{merge fields}}` and in-page `#` anchors); any other scheme (`javascript:`, `data:`, etc.) is rejected to `#`. The default Quill link sanitizer is overridden (`PassthroughLink`) to enforce it — grep `LINK_SCHEME_ALLOWLIST`
 - Every link in body copy is styled standard link-blue (`#0000ee`, underlined) regardless of brand template. URL links also get `target="_blank"`; phone links (both auto-linked and manually-inserted via the Phone segment) get no `target`/`rel` at all. The grep `a[data-link-type="phone"]` pass in `richTextToMjText` strips the `target`/`rel` Quill's Link blot stamps onto manually-inserted phone links, since a `tel:` href with `target="_blank"` can open a blank tab instead of raising the dial intent in some webmail clients
 - Plaintext US phone numbers (`555-123-4567`, `(555) 123 4567`, `+1 555.123.4567`) are auto-linked as `tel:` in the rendered output. Separators between the 3-3-4 groups are required so we don't auto-link order IDs or other long digit runs
 - Merge fields in plain text (e.g. `Dear {{Client.FirstName}},`) just work — type them directly
@@ -147,7 +147,9 @@ Missing paths inside a block-helper comparand are treated as falsy and route to 
 
 #### Template syntax errors
 
-If any field with `{{tokens}}` — preheader, CTA microcopy, CTA destination, or body copy — has a syntax issue (mismatched tags, unbalanced `{{`; an unclosed `{{#…}}` block currently surfaces as the same generic message below rather than a block-specific one), the preview shows a yellow warning banner directly above the iframe with a plain-English message naming the field to fix (e.g. `CTA microcopy: template syntax error — check your {{…}} tags for typos or missing braces.` from an incomplete mustache typed into the CTA microcopy field). When the app can't confidently tell which field the error is in — including when the same token appears validly in one field and broken in another — the message falls back to a neutral `Template: …` prefix instead of guessing wrong. The preview still renders the underlying email structure so you can keep editing; the banner clears as soon as the syntax is valid again.
+If any field with `{{tokens}}` — preheader, CTA microcopy, CTA destination, or body copy — has a syntax issue (mismatched tags, unbalanced `{{`, four or more braces in a row, or an unclosed `{{#…}}` block, which gets its own message saying to add the closing tag such as `{{/if}}`), the preview shows a yellow warning banner directly above the iframe with a plain-English message naming the field to fix (e.g. `CTA microcopy: template syntax error — check your {{…}} tags for typos or missing braces.` from an incomplete mustache typed into the CTA microcopy field). When the app can't confidently tell which field the error is in — including when the same token appears validly in one field and broken in another — the message falls back to a neutral `Template: …` prefix instead of guessing wrong. The preview still renders the underlying email structure so you can keep editing; the banner clears as soon as the syntax is valid again.
+
+**Copy HTML** is refused while a syntax error exists, even with the Test data toggle off: the message appears next to the button for about eight seconds and nothing is written to the clipboard. Fix the named field and copy again. This applies to SendGrid templates in Template mode; Moosend templates and Partner newsletter mode are not checked.
 
 ### Dark mode preview
 
@@ -163,7 +165,7 @@ The switch and the selected client **reset on reload**, unlike the Test data tog
 
 ### Validation and invalid-field highlighting
 
-**Copy HTML** runs a quick validation pass before copying. If body copy, CTA text, or (for `Phone` CTAs) a valid phone number is missing, the offending fields get a red outline, the button shakes, and a short error message appears next to it. Editing any flagged field clears its red outline immediately.
+**Copy HTML** runs a quick validation pass before copying. If body copy, CTA text, or (for `Phone` CTAs) a valid phone number is missing, the offending fields get a red outline, the button shakes, and a short error message appears next to it. A `URL variable` CTA must have a variable chosen (empty shows "Add CTA variable"), and a `Web address` CTA must have an address (empty shows "Add CTA web address") that is a full `https://…` address; otherwise Copy is blocked with a message saying so, and a variable name typed into Web address is sent back to URL variable. The link dialog's URL / variable field refuses the same values inline and stays open. Editing any flagged field clears its red outline immediately. For SendGrid templates it also refuses to copy while the template has a `{{…}}` syntax error (see Template syntax errors), whether or not Test data is on.
 
 ### Raw HTML modal
 
@@ -185,6 +187,18 @@ Use **Mode > Partner newsletter** (above the Tenant and Template pickers) to pre
 - **The file is never rebuilt.** The HTML is kept as-is, never parsed and re-written, so Outlook-only code (conditional comments, VML buttons) survives.
 - **Copy and View HTML** use the partner output, and the preview runs in a sandboxed frame. A file that isn't a complete document is refused with a plain-English message and Copy is blocked.
 - The mode is not saved: reloading the page returns to Template mode. A sample file lives in `fixtures/` for the test harness.
+
+### Settings
+
+The **Settings** link at the bottom of the form opens a drawer. Today it holds one section, **URL variables**: the list of variables offered for the CTA's URL variable and in the link dialog. Each is output as `{{name}}`.
+
+- **Add:** type a variable name (letters, numbers, `_` and dots, for example `eligibilityLink` or `Client.Link`; not a web address and no braces), an optional label, and tick the brands it applies to. Leave all brands unticked to offer it for every brand. A name already in the list is refused.
+- **Edit:** change a variable's label and brands. The name cannot change; remove it and add it again instead.
+- **Hide / Remove:** shipped variables are hidden, custom ones are removed, after a confirm.
+- **Reset to shipped list:** removes your custom variables and edits and shows hidden shipped variables again, after a confirm. Export first if you want to keep your list.
+- **Export / Import:** Export saves the list as a JSON file; Import replaces the list with a file saved by Export, after a confirm when you have local changes. Use them to move your list to another browser.
+
+Settings are saved in this browser only. If the browser blocks storage, changes last until you reload and the drawer says so.
 
 ## Templates
 
@@ -282,7 +296,7 @@ The other six turn-down entries use the same layout, panel and wording (from `tu
 - Compiled HTML is fully inlined (MJML handles this)
 - Mobile-responsive via MJML defaults
 - Font stack: `Arial, Helvetica, sans-serif` (email-safe)
-- User-entered URL variables wrap as `{{variable}}` (Handlebars double-braces)
+- A URL variable CTA outputs `{{name}}` (Handlebars double-braces); a Web address CTA keeps `https://…`, `mailto:` and `sms:` as typed. The link dialog's URL / variable field still accepts `{{name}}` and `{{{name}}}` as typed
 - Unsubscribe link uses `{{{unsubscribe}}}` (Handlebars triple-braces — matches SendGrid's own default template for Marketing Campaigns, prevents HTML-escaping of the URL)
 - Moosend templates keep `*|ARCHIVE|*` (View in browser) and `*|UNSUB|*` (Unsubscribe) raw in the copied HTML; they carry no `{{…}}` tokens
 - `tel:` CTA buttons render with `target="_self"` (iOS Mail silently fails the dial intent on `_blank`); URL CTAs use `_blank`

@@ -1,7 +1,7 @@
 ---
 epic: url-variable-library
 created: 2026-11-13T00:00:00Z
-status: active
+status: complete
 originating_ideas: [IDEA-020]
 ---
 

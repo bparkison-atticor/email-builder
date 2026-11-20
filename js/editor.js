@@ -2,7 +2,7 @@ import { state, hooks } from './state.js';
 import mjml2html from 'https://esm.sh/mjml-browser@4.15.3';
 import { templates, tenants } from './templates.js';
 import { buildStandardMjml, isPlaceholderAsset, serializePromoCard, humanizePromoError } from './compile.js';
-import { sanitizeLinkUrl, wireSegControl, escapeHtml, phoneDigits, buildLinkHref, hasRichHtml, plainTextLength, humanizeTemplateError, readStoredValue, writeStoredValue, createModuleToggle, isValidPhone, isHttpsUrl, validatePromoFields } from './helpers.js';
+import { sanitizeLinkUrl, wireSegControl, escapeHtml, phoneDigits, buildLinkHref, normalizeLinkTarget, hasRichHtml, plainTextLength, humanizeTemplateError, humanizeMjmlError, classifyTemplateError, textHasTemplateFault, readStoredValue, writeStoredValue, createModuleToggle, isValidPhone, isHttpsUrl, validatePromoFields } from './helpers.js';
 import { isLetterheadLayout, isLetterheadSMLayout, buildLetterheadMjml, buildLetterheadSMMjml } from './layouts/letterhead.js';
 import { isNewsletterLayout, templateDestination, DESTINATION_UI, moosendPreviewLinks, NEWSLETTER_BLOCK_TYPES, buildNewsletterMjml, newsletterWarnings, nlCreateBlock, nlMoveBlock, nlRemoveBlock, nlDuplicateBlock, NEWSLETTER_DRAFT_MAX_BYTES, serializeNewsletterDraft, parseNewsletterDraft, humanizeDraftError } from './layouts/newsletter.js';
 import { isReferralLayout, referralModuleAvailability, referralSectionsShown, referralAssetUrls, buildReferralMjml } from './layouts/referral.js';
@@ -10,8 +10,11 @@ import { isTurndownLayout, turndownVariantDefaults, buildTurndownMjml } from './
 import { humanizePartnerError, buildLinkReportHtml, partnerIssueDate } from './partner.js';
 import { scanTemplateDataPaths, getTestDataPath, setTestDataPath, removeTestDataPath, otherSavedKeys, isValidTestDataKey, withUnsetPaths, pruneUnsetLeaves } from './testdata.js';
 import { TEST_DATA_STORAGE_KEY, SAMPLE_TEST_DATA, buildTestDataContext, safeAttrHtml, DARK_MODE_TRANSFORMS, DARK_MODE_CLIENT_NOTES } from './preview.js';
-import { TENANT_STORAGE_KEY, listTenants, tenantTemplateGroups, firstTemplateKey, filterTemplateGroups, filterTenants, templateLabel, resolveStoredTenant, isTransactionalTemplate } from './template-groups.js';
+import { TENANT_STORAGE_KEY, tenantOfTemplate, listTenants, tenantTemplateGroups, firstTemplateKey, filterTemplateGroups, filterTenants, templateLabel, resolveStoredTenant, isTransactionalTemplate } from './template-groups.js';
+import { createUrlVariableStore, filterLibraryForBrand } from './url-variables.js';
 import { createListboxPicker } from './listbox-picker.js';
+import { createSettingsPanel } from './settings-panel.js';
+import { URL_VARIABLES_SECTION_ID, renderUrlVariablesSection } from './url-variables-section.js';
 
 // Populate the hidden template select (driven by the Tenant / Template pickers), alphabetically by label. Sorting here rather than
 // reordering the `templates` literal keeps the map grouped by how it is edited
@@ -44,6 +47,9 @@ export const els = {
   promoBody: document.getElementById('promoBody'),
   ctaDestinationLabel: document.getElementById('ctaDestinationLabel'),
   ctaDestinationHint: document.getElementById('ctaDestinationHint'),
+  ctaVariable: document.getElementById('ctaVariable'),
+  ctaVariableHelp: document.getElementById('ctaVariableHelp'),
+  ctaManageVariables: document.getElementById('ctaManageVariables'),
   ctaMicrocopyCount: document.getElementById('ctaMicrocopyCount'),
   preview: document.getElementById('preview'),
   copyBtn: document.getElementById('copyBtn'),
@@ -163,6 +169,7 @@ export const linkModal = document.getElementById('linkModal');
 export const linkDestination = document.getElementById('linkDestination');
 export const linkDestinationLabel = document.getElementById('linkDestinationLabel');
 export const linkDestinationHint = document.getElementById('linkDestinationHint');
+export const linkVariableOptions = document.getElementById('linkVariableOptions');
 export const linkTypeButtons = linkModal.querySelectorAll('.seg-control button[data-link-type]');
 export const linkApply = document.getElementById('linkApply');
 
@@ -173,18 +180,37 @@ export function getLinkType() {
 
 export function updateLinkFields() {
   const type = getLinkType();
+  linkDestinationHint.classList.remove('error');
+  linkDestination.classList.remove('invalid');
   if (type === 'phone') {
     linkDestinationLabel.textContent = 'Phone number';
     linkDestination.placeholder = '555-123-4567';
     linkDestinationHint.textContent = 'Any format — non-digits stripped for tel: link.';
+    linkDestination.removeAttribute('list');
   } else {
-    linkDestinationLabel.textContent = 'URL or {{variable}}';
-    linkDestination.placeholder = 'https://example.com or {{eligibilityLink}}';
-    linkDestinationHint.textContent = 'Enter https://… or {{variable}}.';
+    linkDestination.setAttribute('list', 'linkVariableOptions');
+    linkDestinationLabel.textContent = 'URL or variable name';
+    linkDestination.placeholder = 'https://example.com or eligibilityLink';
+    linkDestinationHint.textContent = 'A full https://… address, or a variable name (eligibilityLink or {{eligibilityLink}}). Saved variables appear as you type.';
   }
 }
 
 wireSegControl(linkTypeButtons, () => updateLinkFields());
+// Typing after a refusal restores the normal hint.
+linkDestination.addEventListener('input', () => {
+  if (linkDestinationHint.classList.contains('error')) updateLinkFields();
+});
+
+// Rebuilt on every open from the brand-filtered library (no store subscription needed).
+export function renderLinkVariableOptions() {
+  linkVariableOptions.textContent = '';
+  for (const e of ctaVariableEntries()) {
+    const o = document.createElement('option');
+    o.value = e.name;
+    if (e.label !== e.name) o.label = e.label;
+    linkVariableOptions.appendChild(o);
+  }
+}
 
 export function openLinkModal(quill) {
   ownerEditor = quill;
@@ -224,8 +250,12 @@ export function openLinkModal(quill) {
       segmentType = 'phone';
       prefilledValue = phoneDigits(href.slice(4));
     } else {
-      const varMatch = href.match(/^\{\{(.+)\}\}$/);
-      if (varMatch) {
+      const tripleMatch = href.match(/^\{\{\{(.+)\}\}\}$/);
+      const varMatch = tripleMatch ? null : href.match(/^\{\{(.+)\}\}$/);
+      if (tripleMatch) {
+        segmentType = 'url';
+        prefilledValue = href;
+      } else if (varMatch) {
         segmentType = 'url';
         prefilledValue = varMatch[1];
       } else if (href) {
@@ -242,6 +272,7 @@ export function openLinkModal(quill) {
     b.setAttribute('aria-pressed', String(isActive));
   });
   linkDestination.value = prefilledValue;
+  renderLinkVariableOptions();
   updateLinkFields();
   linkModal.classList.add('visible');
   linkFocusTimer = setTimeout(() => { linkDestination.focus(); }, 50);
@@ -314,12 +345,27 @@ export function applyLink() {
   const editor = ownerEditor;
   const range = ownerRange;
   const type = getLinkType();
-  const href = buildLinkHref(type, value);
-  if (type === 'phone' && href === 'tel:') { closeLinkModal(); return; }
+  let href;
+  let linkText = value;
+  if (type === 'phone') {
+    href = buildLinkHref(type, value);
+    if (href === 'tel:') { closeLinkModal(); return; }
+  } else {
+    const r = normalizeLinkTarget(value);
+    if (!r.ok) {
+      linkDestinationHint.textContent = r.message;
+      linkDestinationHint.classList.add('error');
+      linkDestination.classList.add('invalid');
+      linkDestination.focus();
+      return;
+    }
+    href = r.href;
+    if (r.kind === 'variable') linkText = r.name;
+  }
   // If selection length is 0 (cursor only, no existing link found in step 3),
-  // insert the value itself as visible text and link it.
+  // insert the link text (the bare variable name for variables) and link it.
   if (range.length === 0) {
-    editor.insertText(range.index, value, 'link', href, 'user');
+    editor.insertText(range.index, linkText, 'link', href, 'user');
   } else {
     editor.formatText(range.index, range.length, 'link', href, 'user');
   }
@@ -339,43 +385,135 @@ export function applyLink() {
 }
 linkApply.addEventListener('click', applyLink);
 
+// --- URL variable library (IDEA-020) ---
+export const urlVariableStore = createUrlVariableStore({ read: readStoredValue, write: writeStoredValue });
+
 export const ctaTypeButtons = document.querySelectorAll('.seg-control button[data-cta-type]');
 export function getCtaType() {
   const active = document.querySelector('.seg-control button[data-cta-type].active');
   return active ? active.dataset.ctaType : 'phone';
 }
 
+export function ctaFieldCopy(type) {
+  if (type === 'variable') {
+    return { label: 'URL variable', placeholder: '', hint: 'Output as {{name}} for SendGrid. The list shows this brand\'s URL variables.' };
+  }
+  if (type === 'web') {
+    return { label: 'Web address', placeholder: 'https://example.com/page', hint: 'A full https://… address. For a SendGrid variable, choose URL variable.' };
+  }
+  return { label: 'Phone number', placeholder: '555-123-4567', hint: 'Any format — non-digits stripped for tel: link.' };
+}
+
+let ctaVariableValue = '';
+export function getCtaVariableValue() { return ctaVariableValue; }
+export function setCtaVariableValue(v) {
+  ctaVariableValue = String(v || '');
+  renderCtaVariableOptions();
+  scheduleRender();
+}
+
+export function ctaVariableEntries() {
+  return filterLibraryForBrand(urlVariableStore.entries(), tenantOfTemplate(templates, els.template.value));
+}
+
+function ctaVariableIsOrphan() {
+  return !!ctaVariableValue && !ctaVariableEntries().some(e => e.name === ctaVariableValue);
+}
+
+export function syncCtaVariableHint() {
+  if (getCtaType() !== 'variable') return;
+  if (ctaVariableIsOrphan()) {
+    els.ctaDestinationHint.textContent = `{{${ctaVariableValue}}} isn't in the URL variable library for this brand. Pick another, or add it in Settings.`;
+    els.ctaDestinationHint.classList.add('error');
+  } else {
+    els.ctaDestinationHint.textContent = ctaFieldCopy('variable').hint;
+    els.ctaDestinationHint.classList.remove('error');
+  }
+}
+
+export function renderCtaVariableOptions() {
+  const select = els.ctaVariable;
+  const entries = ctaVariableEntries();
+  select.textContent = '';
+  const add = (value, text, orphan) => {
+    const o = document.createElement('option');
+    o.value = value;
+    o.textContent = text;
+    if (orphan) o.dataset.orphan = 'true';
+    select.appendChild(o);
+  };
+  add('', 'Choose a variable…', false);
+  if (ctaVariableValue && !entries.some(e => e.name === ctaVariableValue)) {
+    add(ctaVariableValue, `{{${ctaVariableValue}}} — not in the library for this brand`, true);
+  }
+  for (const e of entries) {
+    add(e.name, e.label === e.name ? `{{${e.name}}}` : `${e.label} — {{${e.name}}}`, false);
+  }
+  select.value = ctaVariableValue;
+  syncCtaVariableHint();
+}
+
 let ctaFieldFadeTimer;
 export function updateCtaFields() {
   const type = getCtaType();
-  const nextLabel = type === 'phone' ? 'Phone number' : 'Variable name';
-  const nextPlaceholder = type === 'phone' ? '555-123-4567' : 'eligibilityLink';
-  const nextHint = type === 'phone'
-    ? 'Any format — non-digits stripped for tel: link.'
-    : 'Wrapped as {{variable}} in output (Handlebars).';
+  const copy = ctaFieldCopy(type);
+  els.ctaDestination.hidden = type === 'variable';
+  els.ctaVariable.hidden = type !== 'variable';
+  els.ctaVariableHelp.hidden = type !== 'variable';
+  els.ctaDestinationLabel.htmlFor = type === 'variable' ? 'ctaVariable' : 'ctaDestination';
   // Skip the fade when nothing changes (e.g. initial render or rapid double-
   // toggle of the active button) — fading identical content reads as a flicker.
-  if (els.ctaDestinationLabel.textContent !== nextLabel) {
+  if (els.ctaDestinationLabel.textContent !== copy.label) {
     clearTimeout(ctaFieldFadeTimer);
     els.ctaDestinationLabel.classList.add('fading');
     els.ctaDestinationHint.classList.add('fading');
     ctaFieldFadeTimer = setTimeout(() => {
-      els.ctaDestinationLabel.textContent = nextLabel;
-      els.ctaDestinationHint.textContent = nextHint;
-      els.ctaDestination.placeholder = nextPlaceholder;
+      els.ctaDestinationLabel.textContent = copy.label;
+      if (type === 'variable') {
+        syncCtaVariableHint();
+      } else {
+        els.ctaDestinationHint.textContent = copy.hint;
+        els.ctaDestinationHint.classList.remove('error');
+        els.ctaDestination.placeholder = copy.placeholder;
+      }
       els.ctaDestinationLabel.classList.remove('fading');
       els.ctaDestinationHint.classList.remove('fading');
     }, 120);
+  } else if (type === 'variable') {
+    syncCtaVariableHint();
+  } else {
+    els.ctaDestinationHint.classList.remove('error');
   }
   scheduleRender();
 }
 wireSegControl(ctaTypeButtons, () => updateCtaFields());
 
+els.ctaVariable.addEventListener('change', () => {
+  ctaVariableValue = els.ctaVariable.value;
+  renderCtaVariableOptions();
+  els.ctaVariable.classList.remove('invalid');
+  invalidEls.delete(els.ctaVariable);
+  scheduleRender();
+});
+els.template.addEventListener('change', renderCtaVariableOptions);
+urlVariableStore.subscribe(renderCtaVariableOptions);
+
 export function buildCtaHref() {
   const type = getCtaType();
-  const value = (els.ctaDestination.value || '').trim();
-  if (!value) return '#';
-  return buildLinkHref(type, value);
+  if (type === 'phone') {
+    const value = (els.ctaDestination.value || '').trim();
+    if (!value) return '#';
+    return buildLinkHref('phone', value) ?? '#';
+  }
+  if (type === 'variable') {
+    const v = ctaVariableValue.trim();
+    if (!v) return '#';
+    return buildLinkHref('variable', v) ?? '#';
+  }
+  const v = (els.ctaDestination.value || '').trim();
+  if (!v) return '#';
+  const r = normalizeLinkTarget(v);
+  return r.ok && r.kind !== 'variable' ? r.href : '#';
 }
 
 // Snapshot of the CTA module's form state — the shape buildCtaBlock renders.
@@ -542,7 +680,7 @@ export function quillSearchText(quill) { return [quill.root.innerHTML, quill.get
 export const TEMPLATE_ERROR_SOURCES = [
   { label: 'Preheader', text: () => els.preheader.value },
   { label: 'CTA microcopy', text: () => quillSearchText(ctaMicrocopyQuill) },
-  { label: 'CTA destination', text: () => els.ctaDestination.value },
+  { label: 'CTA destination', text: () => getCtaType() === 'variable' ? ctaVariableValue : els.ctaDestination.value },
   { label: 'Body copy (above CTA)', text: () => quillSearchText(bodyAboveQuill) },
   { label: 'Body copy (below CTA)', text: () => quillSearchText(bodyBelowQuill) },
 ];
@@ -550,6 +688,14 @@ export const TEMPLATE_ERROR_SOURCES = [
 // Best-effort attribution of a raw Handlebars error message to the field the
 // offending {{token}} actually lives in, so humanizeTemplateError can point
 // the marketer at the right place instead of always guessing "Body copy".
+//
+// Two paths. (1) Content scan: an EOF-shaped unclosed block or a Lexical
+// stray-brace error carries no usable field text (Handlebars cuts its source
+// excerpt to about 20 characters, which at EOF is the closing HTML of the
+// document), so each field's own text is scanned with textHasTemplateFault
+// (stack-balanced opener/closer scan, or a four-brace run) and the label is
+// returned when exactly one field holds the fault. (2) Needle match: every
+// other error is matched by the {{token}} quoted in the message excerpt.
 //
 // Design contract: this is deliberately biased toward giving up. A wrong
 // field name sends the marketer hunting in a field with no error in it,
@@ -574,6 +720,19 @@ export const TEMPLATE_ERROR_SOURCES = [
 // innerHTML+getText() concatenation.
 export function attributeTemplateError(message) {
   if (!message) return 'Template';
+  const kind = classifyTemplateError(message);
+  if (kind === 'unclosed-block' || kind === 'stray-braces') {
+    const faulty = TEMPLATE_ERROR_SOURCES.filter(source => {
+      try {
+        return textHasTemplateFault(source.text(), kind);
+      } catch {
+        return false;
+      }
+    });
+    if (faulty.length === 1) return faulty[0].label;
+    if (faulty.length > 1) return 'Template';
+    // Zero hits: fall through to the needle logic below.
+  }
   // [ \t] deliberately excludes \n: a real Handlebars message's source
   // excerpt is followed by its own line (the "-----^" caret pointer, all
   // hyphens — themselves in this class) and then the "Expecting …" line —
@@ -600,6 +759,13 @@ export function attributeTemplateError(message) {
     }
   });
   return hits.length === 1 ? hits[0].label : 'Template';
+}
+
+// Parses exactly the HTML Copy is about to write; '' when it parses, else the
+// humanized, attributed message.
+export function copySyntaxError(html) {
+  try { Handlebars.parse(String(html || '')); return ''; }
+  catch (e) { const m = (e && e.message) || ''; return humanizeTemplateError(m, attributeTemplateError(m)); }
 }
 
 export function applyTestData(html) {
@@ -955,6 +1121,10 @@ export function showWarn(msg) {
   els.warn.classList.add('visible');
 }
 
+// Last raw MJML compiler output sent to the console, so an unchanged set of
+// warnings is not logged again on every keystroke-driven render().
+let lastMjmlConsoleKey = '';
+
 export function render() {
   if (state.partnerMode) { renderPartnerNewsletter(); return; }
   const mjml = buildMjml();
@@ -1000,9 +1170,9 @@ export function render() {
     if (isNewsletterLayout(tpl)) warnings.push(...newsletterWarnings(tpl, readNewsletterContent()));
     if (result.errors && result.errors.length) {
       // MJML errors in 'soft' mode are warnings — compilation still succeeded.
-      const msgs = result.errors.slice(0, 3).map(e => e.formattedMessage || e.message);
-      const suffix = result.errors.length > 3 ? ` (+${result.errors.length - 3} more)` : '';
-      warnings.push(`MJML warning: ${msgs.join('; ')}${suffix}`);
+      warnings.push(mjmlWarningLine(result.errors));
+    } else {
+      lastMjmlConsoleKey = '';
     }
     if (state.templateError) warnings.unshift(state.templateError);
     if (state.darkModeError) warnings.push(state.darkModeError);
@@ -1016,9 +1186,22 @@ export function render() {
     showWarn(warnings.join(' · '));
   } catch (e) {
     state.lastHtml = '';
-    els.preview.srcdoc = `<pre style="color:#dc2626;padding:20px;font-family:monospace;">MJML error:\n${escapeHtml(e.message)}</pre>`;
-    showWarn('MJML compilation failed. See preview.');
+    console.warn('Email build failed:', e);
+    els.preview.srcdoc = `<pre style="color:#dc2626;padding:20px;font-family:monospace;white-space:pre-wrap;">${escapeHtml(humanizeMjmlError(e && e.message, { fatal: true }))}</pre>`;
+    showWarn('The email could not be built — see the preview for what to do.');
   }
+}
+
+// Humanized, de-duplicated line for a soft-mode MJML errors array. The raw
+// text goes to console.warn, only when the raw set changes.
+export function mjmlWarningLine(errors) {
+  const raw = errors.map(e => e.formattedMessage || e.message);
+  const key = raw.join('\n');
+  if (key !== lastMjmlConsoleKey) {
+    console.warn('MJML compiler output:', raw);
+    lastMjmlConsoleKey = key;
+  }
+  return [...new Set(errors.map(e => humanizeMjmlError(e.message)))].join(' ');
 }
 
 export function renderPartnerNewsletter() {
@@ -1899,7 +2082,7 @@ export const copyErrorEl = document.getElementById('copyError');
 let copyErrorTimer;
 // Harness cleanup hook: cancels the pending copy-error auto-hide without exporting the `let`.
 export function clearCopyErrorTimer() { clearTimeout(copyErrorTimer); }
-export function showCopyError(msg) {
+export function showCopyError(msg, holdMs = 4000) {
   clearTimeout(copyErrorTimer);
   copyErrorEl.textContent = msg;
   copyErrorEl.classList.add('visible');
@@ -1911,7 +2094,7 @@ export function showCopyError(msg) {
     copyErrorEl.classList.remove('visible');
     els.copyBtn.classList.remove('error');
     clearAllInvalid();
-  }, 4000);
+  }, holdMs);
 }
 
 els.copyBtn.addEventListener('click', async () => {
@@ -1965,6 +2148,7 @@ export async function runCopyAction() {
 
   const ctaOn = !layout.ctaSegHidden && ctaToggle.isOn();
   let phoneFormatError = false;
+  let ctaLinkFormatMessage = '';
   if (ctaOn) {
     if (!els.ctaText.value.trim()) {
       missing.push('CTA text');
@@ -1979,6 +2163,33 @@ export async function runCopyAction() {
       } else if (!isValidPhone(ctaDest)) {
         phoneFormatError = true;
         markInvalid(els.ctaDestination);
+      }
+    } else if (getCtaType() === 'variable') {
+      const v = ctaVariableValue.trim();
+      if (!v) {
+        missing.push('CTA variable');
+        markInvalid(els.ctaVariable);
+      } else {
+        const r = normalizeLinkTarget(v);
+        if (!r.ok) {
+          ctaLinkFormatMessage = r.message;
+          markInvalid(els.ctaVariable);
+        }
+      }
+    } else {
+      const v = els.ctaDestination.value.trim();
+      if (!v) {
+        missing.push('CTA web address');
+        markInvalid(els.ctaDestination);
+      } else {
+        const r = normalizeLinkTarget(v);
+        if (!r.ok) {
+          ctaLinkFormatMessage = r.message;
+          markInvalid(els.ctaDestination);
+        } else if (r.kind === 'variable') {
+          ctaLinkFormatMessage = 'That is a variable name. Choose URL variable and pick it from the list.';
+          markInvalid(els.ctaDestination);
+        }
       }
     }
   }
@@ -2020,12 +2231,23 @@ export async function runCopyAction() {
     showCopyError('Check phone number format');
     return 'validation-failed';
   }
+  if (ctaLinkFormatMessage) {
+    showCopyError(ctaLinkFormatMessage);
+    return 'validation-failed';
+  }
   if (promoFormatError) {
     showCopyError(promoFormatMessage);
     return 'validation-failed';
   }
 
   if (!state.lastHtml) { render(); if (!state.lastHtml) return 'no-html'; }
+
+  // SendGrid runs Handlebars over what we copy, so refuse HTML it cannot
+  // parse, whatever the Test data toggle says. Moosend templates skip it.
+  if (templateDestination(templates[els.template.value]) !== 'moosend') {
+    const syntaxError = copySyntaxError(state.lastHtml);
+    if (syntaxError) { showCopyError(syntaxError, 8000); return 'validation-failed'; }
+  }
 
   return hooks.copyTextToClipboard(state.lastHtml);
 }
@@ -2161,6 +2383,33 @@ copyFromModal.addEventListener('click', async () => {
   else if (result === 'validation-failed') closeHtmlModal();
 });
 
+// Settings drawer. Sections are registered with settingsPanel.registerSection({ id, title, render }).
+export const settingsPanel = createSettingsPanel({
+  overlay: document.getElementById('settingsModal'),
+  body: document.getElementById('settingsBody'),
+  closeButton: document.getElementById('settingsClose'),
+  doc: document,
+});
+settingsPanel.registerSection({
+  id: URL_VARIABLES_SECTION_ID,
+  title: 'URL variables',
+  render: (container) => renderUrlVariablesSection(container, { store: urlVariableStore, brands: listTenants(templates, tenants) }),
+});
+document.getElementById('settingsOpen').addEventListener('click', () => settingsPanel.open());
+els.ctaManageVariables.addEventListener('click', () => settingsPanel.open(URL_VARIABLES_SECTION_ID));
+document.getElementById('settingsClose').addEventListener('click', () => settingsPanel.close());
+// Close on a backdrop click only when the press also started on the backdrop, so a
+// drag-select that begins in a drawer input and ends over the backdrop keeps the drawer.
+let settingsPressOnBackdrop = false;
+document.getElementById('settingsModal').addEventListener('mousedown', (e) => {
+  settingsPressOnBackdrop = e.target === e.currentTarget;
+});
+document.getElementById('settingsModal').addEventListener('click', (e) => {
+  const startedOnBackdrop = settingsPressOnBackdrop || e.detail === 0;
+  settingsPressOnBackdrop = false;
+  if (e.target === e.currentTarget && startedOnBackdrop) settingsPanel.close();
+});
+
 // Dev harness (Ctrl+Shift+T) is loaded lazily: import() fetches js/dev/harness.js on the
 // first press so marketers never download it. Never import it statically (the Section 16
 // guard treats the static-import closure of index.html as production source).
@@ -2212,9 +2461,10 @@ document.addEventListener('keydown', (e) => {
     if (linkModal.classList.contains('visible')) { closeLinkModal(); }
     else if (linkReportModal.classList.contains('visible')) { closeLinkReport(); }
     else if (htmlModal.classList.contains('visible')) { closeHtmlModal(); }
+    else if (settingsPanel.isOpen()) { settingsPanel.close(); }
     // #testHarness is a dev-only overlay (Ctrl+Shift+T) that never stacks with
-    // linkModal, linkReportModal or htmlModal, so handling it last in this else
-    // chain is intentional.
+    // linkModal, linkReportModal, htmlModal or the settings drawer, so handling it
+    // last in this else chain is intentional.
     else {
       const harness = document.getElementById('testHarness');
       if (harness.classList.contains('visible')) { harness.classList.remove('visible'); }
@@ -2228,6 +2478,7 @@ autoSizeTestData();
 updateCtaPreview();
 populateNewsletterAddPicker();
 applyTemplateLayout();
+renderCtaVariableOptions();
 updateMicrocopyCount();
 clearPromoFields();
 render();

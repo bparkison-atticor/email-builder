@@ -112,16 +112,53 @@ export function phoneDigits(value, { keepPlus = true } = {}) {
   return String(value || '').replace(keepPlus ? /[^\d+]/g : /\D/g, '');
 }
 
+// Bare values ending in one of these look like web addresses, not variable
+// names. Lowercase and case-sensitive on purpose: `Client.Com` is a valid path.
+export const LINK_WEB_SUFFIXES = ['.com', '.org', '.net', '.gov', '.edu', '.us'];
+
+// Handlebars-style variable path: optional leading @, identifier, dotted segments.
+const LINK_PATH = /^@?[A-Za-z_$][\w$-]*(?:\.[\w$-]+)*$/;
+
+const LINK_MSG_FORMAT = 'Enter a full https://… address or a variable name such as eligibilityLink.';
+const LINK_MSG_BRACES = 'Use {{name}} or {{{name}}} with matching braces, or type just the variable name.';
+const LINK_MSG_EMPTY = 'Add a link: a full https://… address or a variable name.';
+
+const looksLikeWebAddress = (s) => /^www\./i.test(s) || LINK_WEB_SUFFIXES.some(sfx => s.endsWith(sfx));
+
+// Decides what a typed link destination means. Returns
+// { ok: true, href, kind: 'web'|'scheme'|'variable', name? } or
+// { ok: false, reason, message }. Never adds https:// automatically.
+export function normalizeLinkTarget(value) {
+  const v = String(value || '').trim();
+  if (!v) return { ok: false, reason: 'empty', message: LINK_MSG_EMPTY };
+  if (/^https?:\/\//i.test(v)) return { ok: true, href: v, kind: 'web' };
+  if (/^(mailto|tel|sms):/i.test(v)) return { ok: true, href: v, kind: 'scheme' };
+  const triple = v.match(/^\{\{\{\s*([^{}]+?)\s*\}\}\}$/);
+  const double = triple ? null : v.match(/^\{\{\s*([^{}]+?)\s*\}\}$/);
+  const braced = triple || double;
+  if (braced) {
+    const p = braced[1];
+    if (looksLikeWebAddress(p)) return { ok: false, reason: 'web-address', message: LINK_MSG_FORMAT };
+    if (!LINK_PATH.test(p)) return { ok: false, reason: 'invalid', message: LINK_MSG_FORMAT };
+    return { ok: true, href: triple ? `{{{${p}}}}` : `{{${p}}}`, kind: 'variable', name: p };
+  }
+  if (/[{}]/.test(v)) return { ok: false, reason: 'braces', message: LINK_MSG_BRACES };
+  if (looksLikeWebAddress(v)) return { ok: false, reason: 'web-address', message: LINK_MSG_FORMAT };
+  if (!LINK_PATH.test(v)) return { ok: false, reason: 'invalid', message: LINK_MSG_FORMAT };
+  return { ok: true, href: `{{${v}}}`, kind: 'variable', name: v };
+}
+
 // Canonical href builder shared by the rich-text link modal and the CTA field.
 // - phone: strip to digits (+ preserved) and prefix tel:
-// - url:   passthrough when it already looks like http(s)://, otherwise
-//          wrap as a Handlebars merge variable.
+// - url:   the normalized href from normalizeLinkTarget, or null when the
+//          value is refused (callers must handle null).
 export function buildLinkHref(type, value) {
   const v = String(value || '').trim();
   if (type === 'phone') {
     return `tel:${phoneDigits(v)}`;
   }
-  return /^https?:\/\//i.test(v) ? v : `{{${v}}}`;
+  const r = normalizeLinkTarget(v);
+  return r.ok ? r.href : null;
 }
 
 // Matches US phone numbers with separators between the 3-3-4 groups. The
@@ -428,10 +465,41 @@ export function plainTextLength(text) {
   return String(text || '').replace(/\n+$/, '').length;
 }
 
-// Translate raw Handlebars error messages (which expose tokenizer internals like
-// "Parse error on line N: Expecting 'CLOSE_BLOCK', got 'EOF'") into something a
-// marketer can act on. The line number refers to compiled HTML they never see,
-// so it's stripped; the "Expecting X" tail is mapped to a plain-English fix.
+// Classify a raw Handlebars 4.7.8 error message into a coarse kind. Pure.
+// Classification reads the WHOLE "Expecting ..." token set and the `got` token,
+// never the first listed token (the old first-token tests mis-ordered
+// CLOSE_RAW_BLOCK). Kinds: 'empty', 'unclosed-block' (EOF while a {{#block}}
+// is open), 'stray-braces' (a Lexical error: four or more braces in a row, or
+// an unterminated {{!-- comment), 'mismatch' (closer name differs from the
+// opener), 'unclosed-tag' (a mustache that is never closed with }} or }}}),
+// 'if-args' (#if / #unless given zero or several values), 'parse' (any other
+// Parse error) and 'unknown'. The shapes are pinned by the captured corpus in
+// scripts/golden/inputs/handlebars-errors.json.
+// Handlebars mismatch messages always start with the opener name; anchored so marketer prose inside a Parse-error excerpt cannot match.
+const MISMATCH_RE = /^(\S+) doesn't match (\S+)/;
+
+export function classifyTemplateError(message) {
+  if (!message) return 'empty';
+  const msg = String(message);
+  const expectMatch = msg.match(/Expecting ((?:'[A-Z_]+'(?:, )?)+), got '([A-Z_]+)'/);
+  const expected = expectMatch ? expectMatch[1].match(/'[A-Z_]+'/g).map(t => t.slice(1, -1)) : [];
+  const got = expectMatch ? expectMatch[2] : '';
+  if (got === 'EOF' && expected.includes('OPEN_ENDBLOCK')) return 'unclosed-block';
+  if (/^Lexical error/i.test(msg)) return 'stray-braces';
+  if (MISMATCH_RE.test(msg)) return 'mismatch';
+  if (expected.includes('CLOSE') || expected.includes('CLOSE_UNESCAPED')) return 'unclosed-tag';
+  if (/requires exactly one argument/.test(msg)) return 'if-args';
+  if (/^Parse error/i.test(msg)) return 'parse';
+  return 'unknown';
+}
+
+// Translate raw Handlebars error messages (compiler internals such as "Parse
+// error on line N ... Expecting 'OPEN_ENDBLOCK', got 'EOF'") into something a
+// marketer can act on. Every output is built from the classifyTemplateError
+// kind and contains no raw library text: the line number refers to compiled
+// HTML they never see, and the source excerpt Handlebars attaches is cut to
+// about 20 characters so it rarely names the block. Only the opener and closer
+// names of a mismatch are echoed back.
 //
 // The caller owns attribution: `field` names the input the marketer should
 // go fix (e.g. 'Preheader', 'CTA microcopy' — see TEMPLATE_ERROR_SOURCES and
@@ -439,32 +507,83 @@ export function plainTextLength(text) {
 // 'Template' is the deliberate neutral default for callers that haven't
 // determined, or can't determine, which field the offending token lives in.
 export function humanizeTemplateError(message, field = 'Template') {
-  if (!message) return `${field}: template syntax error.`;
+  switch (classifyTemplateError(message)) {
+    case 'empty':
+      return `${field}: template syntax error.`;
+    case 'unclosed-block':
+      return `${field}: a {{#…}} block is never closed — add its closing tag, e.g. {{/if}} for {{#if …}}.`;
+    case 'stray-braces':
+      return `${field}: a tag has too many braces — write {{name}} or {{{name}}}, never four or more braces in a row, and close any {{!-- comment with --}}.`;
+    case 'mismatch': {
+      const m = String(message).match(MISMATCH_RE);
+      return `${field}: mismatched template tags — {{#${m[1]}}} is closed with {{/${m[2]}}}.`;
+    }
+    case 'unclosed-tag':
+      return `${field}: unclosed {{ tag — check for a missing }}.`;
+    case 'if-args':
+      return `${field}: {{#if}} and {{#unless}} take exactly one value — remove the extra word inside the tag, or add the missing one.`;
+    case 'parse':
+      return `${field}: template syntax error — check your {{…}} tags for typos or missing braces.`;
+    default:
+      return `${field}: a {{…}} tag could not be processed — check its spelling and braces.`;
+  }
+}
 
-  // Try to extract the offending helper/block name from a quoted source snippet.
-  const blockMatch = message.match(/\{\{#(\w+)/);
-  const blockName = blockMatch ? blockMatch[1] : null;
+// Pure. True when `text` contains the fault that classifyTemplateError's `kind`
+// describes, so attributeTemplateError (js/editor.js) can find the field that
+// holds it without relying on Handlebars' truncated source excerpt.
+// 'unclosed-block': stack scan over {{#name / {{^name openers and {{/name
+// closers (a closer pops the nearest matching opener; a closer with no opener
+// is ignored; a bare {{^}} is the inverse keyword, not an opener); true when
+// any opener is left. 'stray-braces': four or more braces in a row, or a
+// {{!-- comment with no later --}}. Other kinds return false.
+export function textHasTemplateFault(text, kind) {
+  const s = text == null ? '' : String(text);
+  if (kind === 'unclosed-block') {
+    const stack = [];
+    const re = /\{\{([#^\/])([^\s}~]+)/g;
+    let m;
+    while ((m = re.exec(s))) {
+      if (m[1] === '/') {
+        const i = stack.lastIndexOf(m[2]);
+        if (i !== -1) stack.length = i;
+      } else {
+        stack.push(m[2]);
+      }
+    }
+    return stack.length > 0;
+  }
+  if (kind === 'stray-braces') {
+    if (/\{{4,}/.test(s)) return true;
+    const open = s.lastIndexOf('{{!--');
+    return open !== -1 && s.indexOf('--}}', open + 5) === -1;
+  }
+  return false;
+}
 
-  if (/Expecting 'CLOSE_BLOCK'/.test(message)) {
-    return blockName
-      ? `${field}: unclosed {{#${blockName}}} block — add a matching {{/${blockName}}}.`
-      : `${field}: unclosed {{#…}} block — check for a missing closing tag like {{/if}} or {{/equals}}.`;
-  }
-  const mismatch = message.match(/(\w+) doesn't match (\w+)/i);
-  if (mismatch) {
-    return `${field}: mismatched template tags — {{#${mismatch[2]}}} closed with {{/${mismatch[1]}}}.`;
-  }
-  if (/Expecting 'CLOSE_RAW_BLOCK'/.test(message)) {
-    return `${field}: unclosed raw block — check your {{{{…}}}} tags.`;
-  }
-  if (/Expecting 'CLOSE/.test(message)) {
-    return `${field}: unclosed {{ tag — check for a missing }}.`;
-  }
-  if (/^Parse error/i.test(message)) {
-    return `${field}: template syntax error — check your {{…}} tags for typos or missing braces.`;
-  }
-  // Render-time error (helper threw, etc.) — show its first line; drop stack noise.
-  return `${field}: ` + message.split('\n')[0];
+// MJML compiler messages (mjml-browser 4.15.3 soft-mode `errors[].message`, or
+// the message of an exception thrown by mjml2html) mapped to plain-English
+// sentences. Every output is fixed text: no tag, attribute or value names and
+// no line numbers, because those name template internals the marketer never
+// sees and cannot fix. Nearly every shape comes from template config, so the
+// sentences tell them to ask the template maintainer; the raw text goes to the
+// console (see render() in js/editor.js).
+// Each rule is anchored to the message start: attribute values and tag names
+// are copied into the message, so an unanchored match could be fooled by text
+// quoted inside it. Captured shapes live in scripts/golden/inputs/mjml-errors.json.
+const MJML_ILLEGAL_RE = /^Attributes? \S+(?:, \S+)* (?:is|are) illegal$/;
+const MJML_INVALID_RE = /^Attribute \S+ has invalid value:/;
+const MJML_NESTING_RE = /^\S+ cannot be used inside \S+/;
+const MJML_UNKNOWN_RE = /^Element \S+ doesn't exist or is not registered$/;
+
+export function humanizeMjmlError(message, { fatal = false } = {}) {
+  if (fatal) return 'The email could not be built from the current content. Undo your last change; if it keeps happening, reload the page and tell the template maintainer.';
+  const msg = message == null ? '' : String(message);
+  if (MJML_ILLEGAL_RE.test(msg)) return 'Layout notice: this template uses a setting the email builder ignores. The email still works; tell the template maintainer.';
+  if (MJML_INVALID_RE.test(msg)) return 'Layout notice: a size or colour in this template is in the wrong format and was ignored. Tell the template maintainer.';
+  if (MJML_NESTING_RE.test(msg)) return 'Layout notice: part of this template is placed where the email builder does not allow it. Tell the template maintainer.';
+  if (MJML_UNKNOWN_RE.test(msg)) return 'Layout notice: this template uses a building block the email builder does not know. Tell the template maintainer.';
+  return 'Layout notice: the email builder reported a problem with this template. The email still compiled; tell the template maintainer.';
 }
 
 // Storage access is best-effort. A hardened browser profile, blocked site
@@ -505,7 +624,16 @@ export function writeStoredValue(key, value) {
 // storage layer throws, the read degrades to `defaultOn` and the write is a
 // silent no-op, and the toggle remains fully functional for the session
 // (see the readStoredValue helper).
+//
+// Reserved ids (RESERVED_MODULE_IDS) are not toggles: the URL variable library
+// stores JSON under emailBuilder.module.urlVariableLibrary, so a toggle with
+// that id would read the JSON as "on" and overwrite it. createModuleToggle
+// throws on a reserved id before touching the DOM.
+export const URL_VARIABLE_LIBRARY_MODULE_ID = 'urlVariableLibrary';
+export const RESERVED_MODULE_IDS = Object.freeze([URL_VARIABLE_LIBRARY_MODULE_ID]);
+
 export function createModuleToggle(id, label, defaultOn, onChange, persist = true) {
+  if (RESERVED_MODULE_IDS.includes(id)) throw new Error('createModuleToggle: "' + id + '" is reserved; its emailBuilder.module key holds non-toggle data.');
   const key = `emailBuilder.module.${id}`;
   const stored = persist ? readStoredValue(key) : null;
   // Mirror testDataEnabled init: missing key falls back to defaultOn;

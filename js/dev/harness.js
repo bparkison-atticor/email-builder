@@ -1,10 +1,13 @@
 import { state, hooks } from '../state.js';
-import { getOwnerEditor, clearCopyErrorTimer, templateSelect, els, PassthroughLink, richToolbar, allowedFormats, bodyAboveQuill, bodyBelowQuill, microcopyToolbar, microcopyFormats, ctaMicrocopyQuill, linkModal, linkDestination, linkTypeButtons, getLinkType, updateLinkFields, openLinkModal, closeLinkModal, createRichEditor, turndownScopeQuill, readCtaContent, buildMjml, readReferralContent, readLetterheadContent, readTurndownContent, applyTurndownVariantDefaults, readNewsletterContent, TEMPLATE_ERROR_SOURCES, applyDarkMode, loadTestData, parseTestData, render, testDataToggle, darkClientControl, darkNote, syncDarkNote, onDarkModeToggle, templateFormLayout, seedLetterheadDefaults, seedTurndownDefaults, nlEditors, renderNewsletterBlockForms, removeNewsletterBlock, duplicateNewsletterBlock, applyNewsletterDraft, onCtaToggle, ctaToggle, promoToggle, recipientToggle, clearPromoFields, clearAllInvalid, copyErrorEl, runCopyAction, validatePartnerCopy, runPartnerCopyAction, linkReportModal, linkReportCopy, openLinkReport, renderTestDataRows, autoSizeTestData, refreshTestDataFields, getTestDataFieldPaths, setTestDataView, addTestDataField, tenantPicker, templatePicker, getSelectedTenant, setSelectedTenant, selectTenant, pickTemplate, syncPickersFromTemplate, restoreStoredTenant, setPartnerMode } from '../editor.js';
+import { getOwnerEditor, clearCopyErrorTimer, templateSelect, els, PassthroughLink, richToolbar, allowedFormats, bodyAboveQuill, bodyBelowQuill, microcopyToolbar, microcopyFormats, ctaMicrocopyQuill, linkModal, linkDestination, linkTypeButtons, getLinkType, updateLinkFields, openLinkModal, closeLinkModal, applyLink, linkDestinationHint, ctaTypeButtons, getCtaType, updateCtaFields, createRichEditor, turndownScopeQuill, readCtaContent, buildMjml, readReferralContent, readLetterheadContent, readTurndownContent, applyTurndownVariantDefaults, readNewsletterContent, TEMPLATE_ERROR_SOURCES, attributeTemplateError, mjmlWarningLine, setRichEditorHtml, applyDarkMode, loadTestData, parseTestData, render, testDataToggle, darkClientControl, darkNote, syncDarkNote, onDarkModeToggle, templateFormLayout, seedLetterheadDefaults, seedTurndownDefaults, nlEditors, renderNewsletterBlockForms, removeNewsletterBlock, duplicateNewsletterBlock, applyNewsletterDraft, onCtaToggle, ctaToggle, promoToggle, recipientToggle, clearPromoFields, clearAllInvalid, copyErrorEl, runCopyAction, validatePartnerCopy, runPartnerCopyAction, linkReportModal, linkReportCopy, openLinkReport, renderTestDataRows, autoSizeTestData, refreshTestDataFields, getTestDataFieldPaths, setTestDataView, addTestDataField, tenantPicker, templatePicker, getSelectedTenant, setSelectedTenant, selectTenant, pickTemplate, syncPickersFromTemplate, restoreStoredTenant, setPartnerMode, settingsPanel, urlVariableStore, linkVariableOptions, ctaFieldCopy, getCtaVariableValue, setCtaVariableValue } from '../editor.js';
 import mjml2html from 'https://esm.sh/mjml-browser@4.15.3';
+import { createSettingsPanel, SETTINGS_EMPTY_TEXT } from '../settings-panel.js';
+import { URL_VARIABLES_SECTION_ID, renderUrlVariablesSection } from '../url-variables-section.js';
+import { emptyOverrides, parseLibraryFile, createUrlVariableStore, removeEntry, upsertEntry, URL_VARIABLE_DEFAULTS } from '../url-variables.js';
 import { DEFAULT_UNSUBSCRIBE, turndownConfig, templates, tenants } from '../templates.js';
 import { listTenants, tenantTemplateGroups, resolveStoredTenant, TENANT_STORAGE_KEY, isTransactionalTemplate } from '../template-groups.js';
 import { DEFAULT_FONT, buildMicrocopyBlock, ctaButtonPadding, buildCtaBlock, REFERRAL_SANS, isPlaceholderAsset, referralPlaceholder, serializePromoCard, humanizePromoError } from '../compile.js';
-import { LINK_SCHEME_ALLOWLIST, wireSegControl, escapeHtml, buildLinkHref, hasRichHtml, richTextToMjText, plainTextLength, humanizeTemplateError, readStoredValue, createModuleToggle, validatePromoFields } from '../helpers.js';
+import { LINK_SCHEME_ALLOWLIST, wireSegControl, escapeHtml, buildLinkHref, normalizeLinkTarget, hasRichHtml, richTextToMjText, plainTextLength, humanizeTemplateError, humanizeMjmlError, readStoredValue, createModuleToggle, validatePromoFields } from '../helpers.js';
 import { isLetterheadLayout, isLetterheadSMLayout, buildLetterheadMjml, buildLetterheadSMMjml, buildLetterheadBadgeRow } from '../layouts/letterhead.js';
 import { isNewsletterLayout, templateDestination, DESTINATION_UI, moosendPreviewLinks, nlHref, NEWSLETTER_BLOCK_TYPES, buildNewsletterBlock, buildNewsletterMjml, newsletterWarnings, nlCreateBlock, nlMoveBlock, nlRemoveBlock, nlDuplicateBlock, NEWSLETTER_DRAFT_VERSION, serializeNewsletterDraft, parseNewsletterDraft, humanizeDraftError } from '../layouts/newsletter.js';
 import { isReferralLayout, referralAssetUrls, buildReferralHeaderTable, buildReferralMjml } from '../layouts/referral.js';
@@ -25,57 +28,102 @@ import { TEST_DATA_HELPER_NAMES, TEST_DATA_SEEDED_KEYS, scanTemplateDataPaths, s
 // the document URL, not this module's URL.
 // ============================================================================
 // Fixture table for the developer test harness (Ctrl+Shift+T).
-// Each entry exercises one branch of humanizeTemplateError; expected_pattern is
-// matched as a substring so minor wording tweaks don't break the assertion.
+// Each library row carries a Handlebars `source` and a `mode` ('parse' runs
+// Handlebars.parse, 'render' runs Handlebars.compile(source)({})); the message
+// is captured LIVE from the loaded library at run time, so the rows cannot drift
+// from what the library really throws (the old hand-written messages masked the
+// real shapes, FIND-SPRINT-010-24/26). The sources mirror the cases in
+// scripts/golden/inputs/handlebars-errors.json with shorter padding; the Node
+// test (scripts/golden/template-errors.test.mjs) pins the same sources against
+// output captured from Handlebars 4.7.8. The two rows with `input` and no
+// `source` are labelled contract rows: they feed humanizeTemplateError text that
+// no library run produces (the empty-message guard and the unknown-message
+// fallback). expected_pattern is matched as a substring.
+const HUMANIZE_PAD = '<table><tr><td style="border-collapse:collapse;padding:0 0 12px 0">';
 const HUMANIZE_FIXTURES = [
   {
-    label: 'unclosed block (named)',
-    input: "Parse error on line 3: ...\n{{#equals foo \"bar\"}}\n-----^\nExpecting 'CLOSE_BLOCK', got 'EOF'",
-    expected_pattern: "unclosed {{#equals}} block",
+    label: 'unclosed block (EOF, {{#if}})',
+    mode: 'parse',
+    source: HUMANIZE_PAD + '{{#if Client.FirstName}}Hi {{Client.FirstName}},</td></tr></table>',
+    expected_pattern: 'a {{#…}} block is never closed',
   },
   {
-    label: 'mismatched tags',
-    input: "equals doesn't match if",
-    expected_pattern: "mismatched template tags",
+    label: 'unclosed block (EOF, {{#equals}})',
+    mode: 'parse',
+    source: HUMANIZE_PAD + '{{#equals Case.CaseType "Auto"}}</td></tr></table>',
+    expected_pattern: 'a {{#…}} block is never closed',
   },
   {
-    label: 'unclosed raw block',
-    input: "Expecting 'CLOSE_RAW_BLOCK', got 'EOF'",
-    expected_pattern: "unclosed raw block",
+    label: 'mismatched tags (opener first, closer second)',
+    mode: 'parse',
+    source: HUMANIZE_PAD + '{{#if Client.FirstName}}x{{/equals}}</td></tr></table>',
+    expected_pattern: 'mismatched template tags — {{#if}} is closed with {{/equals}}',
   },
   {
-    label: 'unclosed mustache',
-    input: "Expecting 'CLOSE', got 'EOF'",
-    expected_pattern: "unclosed {{ tag",
+    label: 'four-brace href (Lexical error)',
+    mode: 'parse',
+    source: HUMANIZE_PAD + '<a href="{{{{eligibilityLink}}}}">x</a></td></tr></table>',
+    expected_pattern: 'too many braces',
   },
   {
-    label: 'empty message (guard)',
-    input: "",
-    expected_pattern: "template syntax error.",
+    label: 'unclosed comment (Lexical error)',
+    mode: 'parse',
+    source: HUMANIZE_PAD + '{{!-- note</td></tr></table>',
+    expected_pattern: 'too many braces',
   },
   {
-    label: 'generic parse error (no token)',
-    input: "Parse error on line 1: invalid token",
-    expected_pattern: "check your {{…}} tags",
+    label: 'unclosed triple mustache',
+    mode: 'parse',
+    source: HUMANIZE_PAD + '{{{unsubscribe}}</td></tr></table>',
+    expected_pattern: 'unclosed {{ tag',
   },
   {
-    label: 'fallback / render-time error',
-    input: "TypeError: Cannot read properties of undefined",
-    field: 'Body copy',
-    expected_pattern: "Body copy: TypeError",
+    label: 'incomplete mustache (generic parse error)',
+    mode: 'parse',
+    source: HUMANIZE_PAD + '<p>Hi {{Client.FirstName</p></td></tr></table>',
+    expected_pattern: 'check your {{…}} tags',
+  },
+  {
+    label: '#if with two arguments (render-time error)',
+    mode: 'render',
+    source: HUMANIZE_PAD + '{{#if a b}}x{{/if}}</td></tr></table>',
+    expected_pattern: 'take exactly one value',
   },
   {
     label: 'no field supplied — neutral default prefix',
-    input: "Parse error on line 1: invalid token",
-    expected_pattern: "Template: ",
+    mode: 'parse',
+    source: HUMANIZE_PAD + '<p>{{</p></td></tr></table>',
+    expected_pattern: 'Template: ',
   },
   {
     label: 'field threading — CTA microcopy attribution',
-    input: "Parse error on line 3: ...\n{{#if foo}}\n-----^\nExpecting 'CLOSE_BLOCK', got 'EOF'",
+    mode: 'parse',
+    source: HUMANIZE_PAD + '{{#if foo}}x</td></tr></table>',
     field: 'CTA microcopy',
-    expected_pattern: "CTA microcopy: unclosed {{#if}} block",
+    expected_pattern: 'CTA microcopy: a {{#…}} block is never closed',
+  },
+  {
+    label: 'contract row: empty message (guard)',
+    input: '',
+    expected_pattern: 'template syntax error.',
+  },
+  {
+    label: 'contract row: unknown message gives a generic line with no raw text',
+    input: 'TypeError: Cannot read properties of undefined',
+    field: 'Body copy',
+    expected_pattern: 'Body copy: a {{…}} tag could not be processed',
+    forbidden: 'TypeError',
   },
 ];
+
+// Captures the message Handlebars really throws for `source`, or '' when it
+// does not throw. Used by the humanize rows and the attribution rows below.
+function captureHandlebarsMessage(source, mode = 'parse') {
+  try {
+    if (mode === 'render') Handlebars.compile(source)({}); else Handlebars.parse(source);
+  } catch (e) { return String((e && e.message) || ''); }
+  return '';
+}
 
 // Fixtures for safeAttrHtml — the preview-only attribute-value pre-processor
 // that prevents missing-key chips from shattering anchor markup (TASK-015).
@@ -434,8 +482,15 @@ export function renderTestHarness() {
   harnessSection(body, 'humanizeTemplateError');
 
   renderHarnessRows(body, HUMANIZE_FIXTURES, (fixture) => {
-    const actual = humanizeTemplateError(fixture.input, fixture.field);
-    return { actual, pass: actual.includes(fixture.expected_pattern), fields: [['field', fixture.field || '(none)']] };
+    const live = 'source' in fixture;
+    const message = live ? captureHandlebarsMessage(fixture.source, fixture.mode) : fixture.input;
+    const actual = humanizeTemplateError(message, fixture.field);
+    const pass = actual.includes(fixture.expected_pattern)
+      && (!live || message !== '')
+      && (!fixture.forbidden || !actual.includes(fixture.forbidden));
+    const fields = [['field', fixture.field || '(none)']];
+    if (live) fields.unshift(['source', fixture.source], ['live message', message || '(library did not throw)']);
+    return { actual, pass, fields };
   });
 
   // Config assertion, not an input/expected/actual fixture (TASK-040) — a
@@ -450,6 +505,112 @@ export function renderTestHarness() {
         && TEMPLATE_ERROR_SOURCES.some(s => s.label === 'CTA microcopy')
         && TEMPLATE_ERROR_SOURCES.some(s => s.label === 'Preheader'),
       description: 'attributeTemplateError can only point at a field listed here. This guards against a new token-bearing input (e.g. a future field) shipping without an attribution entry.',
+    },
+  ]);
+
+  // Attribution against real fields (TASK-093): messages are captured live and the
+  // sources are the real editors. Each row blanks every attribution source first (so
+  // default-template content cannot add a second hit), then restores values and Quill
+  // history in finally.
+  function withBlankedSources(fn) {
+    const qs = [bodyAboveQuill, bodyBelowQuill, ctaMicrocopyQuill];
+    const saved = qs.map(q => q.root.innerHTML);
+    const restoreHistory = snapshotEditorHistory(qs);
+    const savedPre = els.preheader.value, savedDest = els.ctaDestination.value;
+    try {
+      qs.forEach(q => q.setContents([], 'silent'));
+      els.preheader.value = ''; els.ctaDestination.value = '';
+      return fn();
+    } finally {
+      qs.forEach((q, i) => q.setContents(q.clipboard.convert({ html: saved[i] }), 'silent'));
+      restoreHistory();
+      els.preheader.value = savedPre; els.ctaDestination.value = savedDest;
+      els.preheaderCount.textContent = els.preheader.value.length;
+    }
+  }
+  renderPredicateFixtures(body, [
+    {
+      label: 'attributeTemplateError: unclosed {{#if}} in the preheader names Preheader',
+      check: () => withBlankedSources(() => {
+        els.preheader.value = '{{#if Client.FirstName}}Hi';
+        const msg = captureHandlebarsMessage(HUMANIZE_PAD + els.preheader.value + '</td></tr></table>');
+        return /OPEN_ENDBLOCK/.test(msg) && attributeTemplateError(msg) === 'Preheader';
+      }),
+      description: 'EOF-shaped unclosed block: the message excerpt holds no field text, so attribution scans each field for an unclosed opener.',
+    },
+    {
+      label: 'attributeTemplateError: four-brace link in body above CTA names Body copy (above CTA)',
+      check: () => withBlankedSources(() => {
+        setRichEditorHtml(bodyAboveQuill, '<p><a href="{{{{eligibilityLink}}}}">x</a></p>', 'silent');
+        if (!bodyAboveQuill.root.innerHTML.includes('{{{{eligibilityLink}}}}')) return false;
+        const msg = captureHandlebarsMessage(HUMANIZE_PAD + bodyAboveQuill.root.innerHTML + '</td></tr></table>');
+        return /^Lexical error/.test(msg) && attributeTemplateError(msg) === 'Body copy (above CTA)';
+      }),
+      description: 'Lexical error: the four-brace run is found in the single field that holds it.',
+    },
+    {
+      label: 'attributeTemplateError: the same unclosed opener in two fields declines to Template',
+      check: () => withBlankedSources(() => {
+        els.preheader.value = '{{#if Client.FirstName}}Hi';
+        setRichEditorHtml(ctaMicrocopyQuill, '<p>{{#if Client.FirstName}}Hi</p>', 'silent');
+        const msg = captureHandlebarsMessage(HUMANIZE_PAD + els.preheader.value + ctaMicrocopyQuill.root.innerHTML + '</td></tr></table>');
+        return /OPEN_ENDBLOCK/.test(msg) && attributeTemplateError(msg) === 'Template';
+      }),
+      description: 'Two hits keep the exactly-one-field rule: attribution gives up rather than guess.',
+    },
+  ]);
+
+  // --- MJML messages (TASK-094): live mjml2html output through humanizeMjmlError ---
+  harnessSection(body, 'MJML messages — humanizeMjmlError');
+  const MJML_WRAP = (inner) => '<mjml><mj-body><mj-section><mj-column>' + inner + '</mj-column></mj-section></mj-body></mjml>';
+  const MJML_FIXTURES = [
+    { label: 'illegal attribute', source: MJML_WRAP('<mj-text foo="1">Hi</mj-text>'), expected_pattern: 'a setting the email builder ignores' },
+    { label: 'invalid attribute value', source: MJML_WRAP('<mj-text font-size="big">Hi</mj-text>'), expected_pattern: 'in the wrong format' },
+    { label: 'wrong nesting', source: '<mjml><mj-body><mj-text>Hi</mj-text></mj-body></mjml>', expected_pattern: 'placed where the email builder does not allow it' },
+    { label: 'unknown element', source: MJML_WRAP('<mj-foo>Hi</mj-foo>'), expected_pattern: 'a building block the email builder does not know' },
+  ];
+  renderHarnessRows(body, MJML_FIXTURES, (fixture) => {
+    const errors = mjml2html(fixture.source, { validationLevel: 'soft' }).errors;
+    const message = errors.length ? errors[0].message : '';
+    const actual = humanizeMjmlError(message);
+    const pass = message !== '' && actual.includes(fixture.expected_pattern) && !/mj-|[Ll]ine \d|illegal|invalid value|for type|not registered/.test(actual);
+    return { actual, pass, fields: [['source', fixture.source], ['live message', message || '(library reported nothing)']] };
+  });
+  renderPredicateFixtures(body, [
+    {
+      label: 'MJML warnings: humanized, de-duplicated, raw only in console',
+      check() {
+        const errsFor = (src) => mjml2html(src, { validationLevel: 'soft' }).errors;
+        const src = MJML_WRAP('<mj-text foo="1">Hi</mj-text><mj-text bar="2">Hi</mj-text>');
+        const realWarn = console.warn;
+        let calls = 0;
+        console.warn = () => { calls++; };
+        try {
+          mjmlWarningLine(errsFor(MJML_WRAP('<mj-text zed="1">Hi</mj-text>')));
+          calls = 0;
+          const first = mjmlWarningLine(errsFor(src));
+          const callsAfterFirst = calls;
+          const second = mjmlWarningLine(errsFor(src));
+          return errsFor(src).length === 2
+            && first === second
+            && first === humanizeMjmlError('Attribute foo is illegal')
+            && !/mj-|foo|bar|[Ll]ine \d|illegal/.test(first)
+            && callsAfterFirst === 1 && calls === 1;
+        } finally {
+          console.warn = realWarn;
+        }
+      },
+      description: 'Two elements with an illegal attribute give two errors but one humanized sentence; compiling the same snippet twice logs raw text to console.warn once.',
+    },
+    {
+      label: 'MJML build failure: humanizeMjmlError fatal line has no library text',
+      check: () => {
+        let msg = '';
+        try { mjml2html('<p>not mjml</p>', { validationLevel: 'soft' }); } catch (e) { msg = String(e && e.message); }
+        const out = humanizeMjmlError(msg, { fatal: true });
+        return msg !== '' && !out.includes('MJML') && !out.includes('Malformed') && /could not be built/.test(out);
+      },
+      description: 'A real mjml2html throw is humanized to the fixed fatal sentence.',
     },
   ]);
 
@@ -3153,6 +3314,241 @@ export function renderTestHarness() {
     },
   ]);
 
+  // --- Copy HTML Handlebars syntax gate (TASK-095) ---
+  // Shared fixture: runs fn() with a KP template, the given body copy, CTA off and
+  // Test data set as asked; the copy hook is stubbed and everything is restored.
+  function withCopyGateFixture({ bodyHtml, testData, template = 'kellerPostman', seedLastHtml }, fn) {
+    const savedTpl = els.template.value;
+    const savedHtml = bodyAboveQuill.root.innerHTML;
+    const restoreHistory = snapshotEditorHistory([bodyAboveQuill]);
+    const savedErr = copyErrorEl.textContent, savedVisible = copyErrorEl.classList.contains('visible');
+    const savedTestData = state.testDataEnabled, savedLastHtml = state.lastHtml;
+    const savedHook = hooks.copyTextToClipboard;
+    const ctaWasOn = ctaToggle.isOn();
+    const calls = [];
+    hooks.copyTextToClipboard = async (text) => { calls.push(text); return 'copied'; };
+    try {
+      els.template.value = template;
+      if (els.template.value !== template) return false;
+      if (ctaWasOn) ctaToggle.element.click();
+      bodyAboveQuill.setContents(bodyAboveQuill.clipboard.convert({ html: bodyHtml }), 'silent');
+      state.testDataEnabled = testData;
+      render();
+      if (seedLastHtml !== undefined) state.lastHtml = seedLastHtml;
+      // runCopyAction has no await before the gate or the clipboard hook, so the
+      // error banner and the stub call are both observable synchronously (check() is sync).
+      const p = runCopyAction();
+      p.catch(() => {});
+      const syncErr = copyErrorEl.textContent, syncVisible = copyErrorEl.classList.contains('visible');
+      return fn({ calls, syncErr, syncVisible });
+    } finally {
+      clearCopyErrorTimer();
+      clearAllInvalid();
+      hooks.copyTextToClipboard = savedHook;
+      if (ctaWasOn !== ctaToggle.isOn()) ctaToggle.element.click();
+      els.template.value = savedTpl;
+      bodyAboveQuill.setContents(bodyAboveQuill.clipboard.convert({ html: savedHtml }), 'silent');
+      restoreHistory();
+      state.testDataEnabled = savedTestData;
+      render();
+      state.lastHtml = savedLastHtml;
+      copyErrorEl.textContent = savedErr;
+      copyErrorEl.classList.toggle('visible', savedVisible);
+    }
+  }
+  const SYNTAX_BODY = '<p>Hello {{#if Client.FirstName}}there</p>';
+  // Blocked = banner shown and the clipboard stub never called (the 'validation-failed' return follows the banner synchronously).
+  const syntaxBlocked = ({ calls, syncErr, syncVisible }) =>
+    calls.length === 0 && syncVisible
+    && /^(Body copy \(above CTA\)|Template): /.test(syncErr)
+    && !/CLOSE_BLOCK|EOF|Parse error|Expecting|Handlebars/.test(syncErr);
+  harnessSection(body, 'Copy HTML Handlebars syntax gate');
+  renderPredicateFixtures(body, [
+    {
+      label: 'Copy blocked on Handlebars syntax error (Test data OFF)',
+      check: () => withCopyGateFixture({ bodyHtml: SYNTAX_BODY, testData: false }, syntaxBlocked),
+      description: 'Unclosed {{#if}} in body copy: validation-failed, clipboard stub never called, humanized attributed message in #copyError.',
+    },
+    {
+      label: 'Copy blocked on Handlebars syntax error (Test data ON)',
+      check: () => withCopyGateFixture({ bodyHtml: SYNTAX_BODY, testData: true }, syntaxBlocked),
+      description: 'Same assertions with the Test data toggle on.',
+    },
+    {
+      label: 'Copy passes with valid Handlebars',
+      check: () => withCopyGateFixture({ bodyHtml: '<p>Hello {{#if Client.FirstName}}there{{/if}}</p>', testData: false },
+        ({ calls, syncVisible }) => !syncVisible && calls.length === 1 && calls[0] === state.lastHtml && !!calls[0]),
+      description: 'A parseable template reaches the stubbed clipboard with exactly state.lastHtml.',
+    },
+    {
+      label: 'Moosend template: no Handlebars check on Copy',
+      check: () => withCopyGateFixture({ bodyHtml: '<p>Hello</p>', testData: false, template: 'lernerRoweNewsletter', seedLastHtml: '<p>{{#if x}}</p>' },
+        ({ calls, syncVisible }) => !syncVisible && calls.length === 1 && calls[0] === '<p>{{#if x}}</p>'),
+      description: 'Moosend destinations are not Handlebars-processed, so the gate is skipped even for an unclosed block.',
+    },
+  ]);
+
+  // --- Link targets: dialog and CTA URL variable (TASK-096) ---
+  // Runs fn() with the link dialog opened over an empty cursor in bodyAboveQuill;
+  // restores editor content and history, dialog state and the active link type.
+  function withLinkDialogFixture(type, fn) {
+    const savedHtml = bodyAboveQuill.root.innerHTML;
+    const restoreHistory = snapshotEditorHistory([bodyAboveQuill]);
+    const priorDestination = linkDestination.value;
+    const priorLinkType = getLinkType();
+    // openLinkModal re-derives the type from the link under the cursor (phone when none), so tests re-set it after each open.
+    const setType = (t) => {
+      linkTypeButtons.forEach(b => {
+        const isActive = b.dataset.linkType === t;
+        b.classList.toggle('active', isActive);
+        b.setAttribute('aria-pressed', String(isActive));
+      });
+      updateLinkFields();
+    };
+    try {
+      bodyAboveQuill.setContents([], 'silent');
+      bodyAboveQuill.setSelection(0, 0, 'silent');
+      openLinkModal(bodyAboveQuill);
+      setType(type);
+      return fn(setType);
+    } finally {
+      closeLinkModal();
+      linkDestination.value = priorDestination;
+      setType(priorLinkType);
+      bodyAboveQuill.setContents(bodyAboveQuill.clipboard.convert({ html: savedHtml }), 'silent');
+      restoreHistory();
+    }
+  }
+  // Runs fn(ctx) with CTA on, text 'Go', a short body and Copy stubbed. opts: type (phone|variable|web),
+  // dest (#ctaDestination), variable (library name), template. ctx.copy() renders and runs
+  // runCopyAction() (its gates and the stubbed clipboard call are synchronous) and returns what it showed.
+  // Template, CTA state, values, body, library storage and the Copy hook are restored afterwards.
+  const CTA_UV_KEY = 'emailBuilder.module.urlVariableLibrary';
+  function withCtaFixture(opts, fn) {
+    const { type = 'web', dest = '', variable = '', template = 'kellerPostman' } = opts;
+    const savedTpl = els.template.value;
+    const savedErr = copyErrorEl.textContent, savedVisible = copyErrorEl.classList.contains('visible');
+    const savedHook = hooks.copyTextToClipboard;
+    const ctaWasOn = ctaToggle.isOn();
+    const priorType = getCtaType();
+    const priorText = els.ctaText.value, priorDest = els.ctaDestination.value;
+    const priorVariable = getCtaVariableValue();
+    const savedLastHtml = state.lastHtml;
+    const savedHtml = bodyAboveQuill.root.innerHTML;
+    const savedStore = localStorage.getItem(CTA_UV_KEY);
+    const restoreHistory = snapshotEditorHistory([bodyAboveQuill]);
+    const calls = [];
+    hooks.copyTextToClipboard = async (text) => { calls.push(text); return 'copied'; };
+    const clickType = (t) => ctaTypeButtons.forEach(b => { if (b.dataset.ctaType === t) b.click(); });
+    const setTemplate = (v) => { els.template.value = v; els.template.dispatchEvent(new Event('change', { bubbles: true })); };
+    try {
+      localStorage.removeItem(CTA_UV_KEY);
+      urlVariableStore.reload();
+      setTemplate(template);
+      if (els.template.value !== template) return false;
+      bodyAboveQuill.setContents(bodyAboveQuill.clipboard.convert({ html: '<p>Hello</p>' }), 'silent');
+      if (!ctaWasOn) ctaToggle.element.click();
+      clickType(type);
+      els.ctaText.value = 'Go';
+      els.ctaDestination.value = dest;
+      setCtaVariableValue(variable);
+      const copy = () => {
+        render();
+        calls.length = 0;
+        runCopyAction().catch(() => {});
+        return {
+          calls: calls.slice(),
+          syncErr: copyErrorEl.textContent,
+          destInvalid: els.ctaDestination.classList.contains('invalid'),
+          varInvalid: els.ctaVariable.classList.contains('invalid'),
+          href: readCtaContent().href,
+        };
+      };
+      return fn({ calls, copy, clickType, setTemplate });
+    } finally {
+      clearCopyErrorTimer();
+      clearAllInvalid();
+      hooks.copyTextToClipboard = savedHook;
+      if (savedStore === null) localStorage.removeItem(CTA_UV_KEY); else localStorage.setItem(CTA_UV_KEY, savedStore);
+      urlVariableStore.reload();
+      clickType(priorType);
+      els.ctaText.value = priorText;
+      els.ctaDestination.value = priorDest;
+      if (ctaWasOn !== ctaToggle.isOn()) ctaToggle.element.click();
+      setTemplate(savedTpl);
+      setCtaVariableValue(priorVariable);
+      bodyAboveQuill.setContents(bodyAboveQuill.clipboard.convert({ html: savedHtml }), 'silent');
+      restoreHistory();
+      settingsPanel.close();
+      updateCtaFields();
+      render();
+      state.lastHtml = savedLastHtml;
+      copyErrorEl.textContent = savedErr;
+      copyErrorEl.classList.toggle('visible', savedVisible);
+    }
+  }
+  harnessSection(body, 'Link targets: dialog and CTA URL variable');
+  renderPredicateFixtures(body, [
+    {
+      label: 'Link dialog refuses www.example.com and keeps the modal open',
+      check: () => withLinkDialogFixture('url', () => {
+        const before = bodyAboveQuill.root.innerHTML;
+        linkDestination.value = 'www.example.com';
+        applyLink();
+        return linkModal.classList.contains('visible')
+          && linkDestination.classList.contains('invalid')
+          && linkDestinationHint.classList.contains('error')
+          && linkDestinationHint.textContent === normalizeLinkTarget('www.example.com').message
+          && bodyAboveQuill.root.innerHTML === before;
+      }),
+      description: 'A bare web address is refused inline: modal stays open, field marked invalid, hint shows the normalizer message, editor unchanged.',
+    },
+    {
+      label: 'Link dialog refuses {{www.example.com}} and keeps the modal open',
+      check: () => withLinkDialogFixture('url', () => {
+        const before = bodyAboveQuill.root.innerHTML;
+        linkDestination.value = '{{www.example.com}}';
+        applyLink();
+        return linkModal.classList.contains('visible')
+          && linkDestination.classList.contains('invalid')
+          && linkDestinationHint.classList.contains('error')
+          && linkDestinationHint.textContent === normalizeLinkTarget('{{www.example.com}}').message
+          && bodyAboveQuill.root.innerHTML === before;
+      }),
+      description: 'A braced web address is refused inline too: modal stays open, field invalid, normalizer message shown, editor unchanged.',
+    },
+    {
+      label: 'Link dialog restores the normal hint on typing',
+      check: () => withLinkDialogFixture('url', () => {
+        linkDestination.value = 'www.example.com';
+        applyLink();
+        if (!linkDestinationHint.classList.contains('error')) return false;
+        linkDestination.dispatchEvent(new Event('input'));
+        return !linkDestinationHint.classList.contains('error') && !linkDestination.classList.contains('invalid');
+      }),
+      description: 'The input listener clears the error state after a refusal.',
+    },
+    {
+      label: 'Link dialog keeps braced tokens',
+      check: () => withLinkDialogFixture('url', (setType) => {
+        linkDestination.value = '{{eligibilityLink}}';
+        applyLink();
+        const html = bodyAboveQuill.root.innerHTML;
+        if (!html.includes('href="{{eligibilityLink}}"') || html.includes('{{{{') || !html.includes('>eligibilityLink<')) return false;
+        bodyAboveQuill.setContents([], 'silent');
+        bodyAboveQuill.setSelection(0, 0, 'silent');
+        openLinkModal(bodyAboveQuill);
+        setType('url');
+        linkDestination.value = '{{{unsubscribe}}}';
+        applyLink();
+        bodyAboveQuill.setSelection(2, 0, 'silent');
+        openLinkModal(bodyAboveQuill);
+        return linkDestination.value === '{{{unsubscribe}}}';
+      }),
+      description: '{{eligibilityLink}} is applied as that same token with the bare name as link text, and a {{{unsubscribe}}} link re-opens with its triple braces.',
+    },
+  ]);
+
   // --- Section 20c5: Turn-down recipient toggle (TASK-064) ---
   harnessSection(body, 'Turn-down recipient toggle (A / B)');
   renderPredicateFixtures(body, [
@@ -5027,6 +5423,520 @@ export function renderTestHarness() {
         return getComputedStyle(document.getElementById('tenantField').closest('.seg-meta')).display === 'none';
       }),
       description: 'In partner mode the .seg-meta block holding #tenantField is display none. A FAIL means the tenant picker stays visible in partner mode.',
+    },
+  ]);
+
+  // --- Settings shell (IDEA-020) ---
+  harnessSection(body, 'Settings shell (IDEA-020)');
+  const stOverlay = () => document.getElementById('settingsModal');
+  const stBodyText = () => document.getElementById('settingsBody').textContent.trim();
+  renderPredicateFixtures(body, [
+    {
+      label: 'Settings: footer link opens the drawer',
+      check: () => {
+        try {
+          document.getElementById('settingsOpen').click();
+          const ov = stOverlay();
+          if (!ov.classList.contains('visible') || getComputedStyle(ov).display !== 'flex') return false;
+          if (document.activeElement !== document.getElementById('settingsClose')) return false;
+          const ids = settingsPanel.sectionIds();
+          if (ids.length === 0) return stBodyText() === SETTINGS_EMPTY_TEXT;
+          return document.querySelectorAll('#settingsBody > section').length === ids.length;
+        } finally { settingsPanel.close(); }
+      },
+      description: 'Clicking #settingsOpen shows #settingsModal (display flex), focuses #settingsClose, and shows the empty text or one section per registered section. A FAIL means the footer link, drawer markup or focus handling is broken.',
+    },
+    {
+      label: 'Settings: Escape closes and returns focus',
+      check: () => {
+        try {
+          const opener = document.getElementById('settingsOpen');
+          opener.focus();
+          opener.click();
+          document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+          return !stOverlay().classList.contains('visible') && document.activeElement === opener;
+        } finally { settingsPanel.close(); }
+      },
+      description: 'Escape on the document removes .visible from #settingsModal and returns focus to #settingsOpen. A FAIL means the Escape chain skips the settings drawer or focus is not restored.',
+    },
+    {
+      label: 'Settings: backdrop click closes',
+      check: () => {
+        try {
+          const opener = document.getElementById('settingsOpen');
+          opener.focus();
+          opener.click();
+          stOverlay().dispatchEvent(new MouseEvent('click', { bubbles: true }));
+          return !stOverlay().classList.contains('visible') && document.activeElement === opener;
+        } finally { settingsPanel.close(); }
+      },
+      description: 'A click on #settingsModal itself closes the drawer and returns focus to #settingsOpen. A FAIL means the backdrop handler is missing.',
+    },
+    {
+      label: 'Settings: scratch panel renders sections and contains a throwing render',
+      check: () => {
+        const ov = document.createElement('div');
+        ov.className = 'modal-overlay';
+        const sbody = document.createElement('div');
+        const sclose = document.createElement('button');
+        ov.append(sbody, sclose);
+        document.body.appendChild(ov);
+        const warn = console.warn;
+        console.warn = () => {};
+        try {
+          const p = createSettingsPanel({ overlay: ov, body: sbody, closeButton: sclose, doc: document });
+          p.registerSection({ id: 'a', title: 'A', render: (c) => { c.textContent = 'aa'; } });
+          p.registerSection({ id: 'boom', title: 'Boom', render: () => { throw new Error('secret internal detail'); } });
+          p.registerSection({ id: 'b', title: 'B', render: (c) => { c.textContent = 'bb'; } });
+          p.open('b');
+          const secs = sbody.querySelectorAll('section');
+          if (secs.length !== 3) return false;
+          if (Array.from(secs).map(x => x.id).join() !== 'settingsSection-a,settingsSection-boom,settingsSection-b') return false;
+          const boomText = secs[1].textContent;
+          if (!boomText.includes('could not be shown') || boomText.includes('secret internal detail')) return false;
+          return document.activeElement === sbody.querySelector('#settingsSection-b-title');
+        } finally {
+          console.warn = warn;
+          ov.remove();
+        }
+      },
+      description: 'A scratch panel with sections a, a throwing one and b renders three <section> elements in order, the throwing one shows a plain-English line without the exception text, and open("b") focuses that heading. A FAIL means registration order, error isolation or open(id) focus is broken.',
+    },
+  ]);
+
+  // --- Settings: URL variables (IDEA-020) ---
+  harnessSection(body, 'Settings — URL variables (IDEA-020)');
+  const uvKey = 'emailBuilder.module.urlVariableLibrary';
+  const uvGet = (id) => document.getElementById(id);
+  const uvNames = () => urlVariableStore.entries().map(e => e.name);
+  const uvClick = (id) => uvGet(id).click();
+  // Runs fn with the library storage, store and drawer restored afterwards; extra restores via fn's returned cleanup.
+  const withUv = (fn) => {
+    const raw = localStorage.getItem(uvKey);
+    const realConfirm = window.confirm;
+    const realCreate = URL.createObjectURL;
+    const realClick = HTMLInputElement.prototype.click;
+    try {
+      return fn();
+    } finally {
+      window.confirm = realConfirm;
+      URL.createObjectURL = realCreate;
+      HTMLInputElement.prototype.click = realClick;
+      if (raw === null) localStorage.removeItem(uvKey); else localStorage.setItem(uvKey, raw);
+      urlVariableStore.reload();
+      settingsPanel.close();
+    }
+  };
+  const uvOpenFresh = () => {
+    localStorage.removeItem(uvKey);
+    urlVariableStore.reload();
+    settingsPanel.open(URL_VARIABLES_SECTION_ID);
+  };
+  const uvAdd = (name, label, brandIds = []) => {
+    uvGet('urlVarAddName').value = name;
+    uvGet('urlVarAddLabel').value = label;
+    for (const id of brandIds) uvGet('urlVarAddBrand-' + id).checked = true;
+    uvClick('urlVarAddBtn');
+  };
+  renderPredicateFixtures(body, [
+    {
+      label: 'URL variables: section is registered and lists the shipped entry',
+      check: () => withUv(() => {
+        uvOpenFresh();
+        const row = document.querySelector('#urlVarList li[data-name="eligibilityLink"]');
+        return settingsPanel.sectionIds().filter(id => id === URL_VARIABLES_SECTION_ID).length === 1
+          && !!row && row.textContent.includes('Shipped') && row.querySelector('[data-action=remove]').textContent === 'Hide'
+          && document.querySelector('#settingsSection-urlVariables-title').textContent === 'URL variables';
+      }),
+      description: 'Opening settings renders #urlVarList with an eligibilityLink row tagged Shipped and a Hide button. A FAIL means the section is not registered or does not render the library.',
+    },
+    {
+      label: 'URL variables: add saves a custom entry with brand tags',
+      check: () => withUv(() => {
+        uvOpenFresh();
+        uvAdd('customLink', 'Custom link', ['KP']);
+        const e = urlVariableStore.entries().find(x => x.name === 'customLink');
+        const saved = JSON.parse(localStorage.getItem(uvKey));
+        return !!e && e.label === 'Custom link' && e.origin === 'custom' && e.brands.join() === 'KP'
+          && saved.entries.some(x => x.name === 'customLink')
+          && !!document.querySelector('#urlVarList li[data-name="customLink"]')
+          && document.getElementById('urlVarStatus').textContent.includes('Added')
+          && document.activeElement === uvGet('urlVarAddName');
+      }),
+      description: 'Adding customLink / Custom link with KP ticked stores origin custom with brands [KP], writes the localStorage key, redraws the list and refocuses the name input. A FAIL means Add does not save or persist.',
+    },
+    {
+      label: 'URL variables: duplicate and invalid names are refused with a hint',
+      check: () => withUv(() => {
+        uvOpenFresh();
+        const before = JSON.stringify(urlVariableStore.overrides());
+        uvAdd('eligibilityLink', '');
+        const hint = uvGet('urlVarAddHint');
+        const dupOk = hint.classList.contains('error') && hint.textContent.includes('already in the library');
+        uvAdd('www.example.com', '');
+        const badOk = hint.classList.contains('error') && hint.textContent.length > 0;
+        uvGet('urlVarAddName').dispatchEvent(new Event('input', { bubbles: true }));
+        const cleared = !hint.classList.contains('error');
+        return dupOk && badOk && cleared && JSON.stringify(urlVariableStore.overrides()) === before;
+      }),
+      description: 'Adding eligibilityLink shows "already in the library"; adding www.example.com shows an error hint; typing clears the error; the store is unchanged. A FAIL means validation is bypassed.',
+    },
+    {
+      label: 'URL variables: edit and revert',
+      check: () => withUv(() => {
+        uvOpenFresh();
+        const rowBtn = () => document.querySelector('#urlVarList li[data-name="eligibilityLink"] [data-action=edit]');
+        rowBtn().click();
+        uvGet('urlVarEditLabel').value = 'Eligibility (edited)';
+        document.querySelector('#urlVarList [data-action=save]').click();
+        const edited = urlVariableStore.entries().find(e => e.name === 'eligibilityLink');
+        const editedOk = edited.origin === 'edited' && edited.label === 'Eligibility (edited)'
+          && document.activeElement === rowBtn();
+        rowBtn().click();
+        uvGet('urlVarEditLabel').value = 'Eligibility link';
+        document.querySelector('#urlVarList [data-action=save]').click();
+        return editedOk && urlVariableStore.overrides().entries.length === 0;
+      }),
+      description: 'Editing the eligibilityLink label gives origin edited; editing it back to the shipped values with no brands leaves no override. A FAIL means edit or revert is broken.',
+    },
+    {
+      label: 'URL variables: edit Escape cancels without closing the drawer',
+      check: () => withUv(() => {
+        uvOpenFresh();
+        document.querySelector('#urlVarList li[data-name="eligibilityLink"] [data-action=edit]').click();
+        uvGet('urlVarEditLabel').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        return settingsPanel.isOpen() && !uvGet('urlVarEditLabel')
+          && !!document.querySelector('#urlVarList li[data-name="eligibilityLink"] [data-action=edit]');
+      }),
+      description: 'Escape inside the edit row cancels the edit and leaves the drawer open. A FAIL means Escape leaks to the document handler or edit mode stays.',
+    },
+    {
+      label: 'URL variables: hide, remove and reset behind confirms',
+      check: () => withUv(() => {
+        uvOpenFresh();
+        window.confirm = () => true;
+        uvAdd('customLink', 'Custom link');
+        document.querySelector('#urlVarList li[data-name="eligibilityLink"] [data-action=remove]').click();
+        const hidden = !uvNames().includes('eligibilityLink')
+          && !uvGet('urlVarHidden').hidden && uvGet('urlVarHidden').textContent.includes('1 shipped variable');
+        document.querySelector('#urlVarList li[data-name="customLink"] [data-action=remove]').click();
+        const removed = !uvNames().includes('customLink');
+        uvAdd('another', 'Another');
+        window.confirm = () => false;
+        const beforeReset = JSON.stringify(urlVariableStore.overrides());
+        uvClick('urlVarReset');
+        const cancelKept = JSON.stringify(urlVariableStore.overrides()) === beforeReset;
+        window.confirm = () => true;
+        uvClick('urlVarReset');
+        const o = urlVariableStore.overrides();
+        return hidden && removed && cancelKept && JSON.stringify(o) === JSON.stringify(emptyOverrides())
+          && uvNames().includes('eligibilityLink') && !uvNames().includes('another')
+          && uvGet('urlVarReset').disabled && uvGet('urlVarHidden').hidden;
+      }),
+      description: 'With window.confirm stubbed: Hide eligibilityLink removes it and shows the hidden line; Remove customLink removes it; Reset with false changes nothing; Reset with true restores the shipped list and disables the button. A FAIL means a destructive action skips its confirm or fails.',
+    },
+    {
+      label: 'URL variables: corrupt saved data is explained',
+      check: () => withUv(() => {
+        localStorage.setItem(uvKey, '{oops');
+        urlVariableStore.reload();
+        settingsPanel.open(URL_VARIABLES_SECTION_ID);
+        const st = uvGet('urlVarStatus');
+        return st.classList.contains('error') && st.textContent.includes('could not be read')
+          && uvNames().join() === 'eligibilityLink';
+      }),
+      description: 'Invalid JSON under the library key shows "could not be read" in #urlVarStatus and the shipped list. A FAIL means corrupt data is silently ignored.',
+    },
+    {
+      label: 'URL variables: blocked storage is explained after an add',
+      check: () => withUv(() => {
+        const scratch = createUrlVariableStore({ read: () => null, write: () => false });
+        const host = document.createElement('div');
+        document.body.appendChild(host);
+        try {
+          renderUrlVariablesSection(host, { store: scratch, brands: [] });
+          host.querySelector('#urlVarAddName').value = 'tmpVar';
+          host.querySelector('#urlVarAddBtn').click();
+          const st = host.querySelector('#urlVarStatus');
+          return st.textContent.includes('not saving settings') && st.classList.contains('error')
+            && scratch.entries().some(e => e.name === 'tmpVar');
+        } finally { host.remove(); }
+      }),
+      description: 'A scratch store whose write fails shows "not saving settings" after an add while keeping the entry in memory. A FAIL means blocked storage is hidden.',
+    },
+    {
+      label: 'URL variables: export and import buttons',
+      check: () => withUv(() => {
+        uvOpenFresh();
+        let blob = null;
+        URL.createObjectURL = (b) => { blob = b; return 'blob:harness'; };
+        const realA = HTMLAnchorElement.prototype.click;
+        HTMLAnchorElement.prototype.click = function () {};
+        let text = null;
+        try { uvClick('urlVarExport'); } finally { HTMLAnchorElement.prototype.click = realA; }
+        if (!blob) return false;
+        // Blob text is async; verify type and size here, content through the seam test.
+        text = blob;
+        let clicked = 0;
+        HTMLInputElement.prototype.click = function () { if (this.id === 'urlVarImportFile') clicked++; };
+        uvClick('urlVarImport');
+        return text.type === 'application/json' && text.size > 0 && clicked === 1
+          && uvGet('urlVarStatus').textContent.includes('Exported')
+          && parseLibraryFile(JSON.stringify({ format: 'emailBuilder.urlVariables', version: 1, entries: urlVariableStore.entries() })).ok;
+      }),
+      description: 'Clicking Export builds a JSON Blob and reports it; clicking Import opens the hidden file input. A FAIL means the buttons are not wired.',
+    },
+    {
+      label: 'Settings: a press that starts in the drawer and ends on the backdrop keeps it open',
+      check: () => withUv(() => {
+        settingsPanel.open();
+        const ov = stOverlay();
+        const input = document.querySelector('#settingsBody input, #settingsBody button');
+        input.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+        ov.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+        const stayed = settingsPanel.isOpen();
+        ov.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+        ov.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+        return stayed && !settingsPanel.isOpen();
+      }),
+      description: 'A mousedown inside the drawer followed by a click on the backdrop leaves the drawer open; a mousedown and click both on the backdrop close it. A FAIL means drag-selecting in an input can lose edits.',
+    },
+  ]);
+
+  // --- CTA destination: Phone, URL variable, Web address (IDEA-020) ---
+  harnessSection(body, 'CTA destination — Phone, URL variable, Web address (IDEA-020)');
+  const ctaVarOptions = () => Array.from(els.ctaVariable.options);
+  const WEB_VAR_MSG = 'That is a variable name. Choose URL variable and pick it from the list.';
+  renderPredicateFixtures(body, [
+    {
+      label: 'CTA types: three buttons in order',
+      check: () => JSON.stringify(Array.from(ctaTypeButtons).map(b => b.dataset.ctaType)) === JSON.stringify(['phone', 'variable', 'web'])
+        && document.querySelectorAll('#ctaDestination').length === 1 && els.ctaDestination.type === 'text',
+      description: 'The CTA seg-control lists Phone, URL variable, Web address in that order and #ctaDestination stays one text input. A FAIL means a type button is missing or reordered.',
+    },
+    {
+      label: 'CTA types: visible control per type',
+      check: () => withCtaFixture({ type: 'phone' }, ({ clickType }) => {
+        const disp = (el) => getComputedStyle(el).display;
+        const expect = {
+          phone: { dest: true, variable: false, label: 'Phone number', htmlFor: 'ctaDestination' },
+          variable: { dest: false, variable: true, label: 'URL variable', htmlFor: 'ctaVariable' },
+          web: { dest: true, variable: false, label: 'Web address', htmlFor: 'ctaDestination' },
+        };
+        return Object.keys(expect).every((t) => {
+          clickType(t);
+          const e = expect[t];
+          return (disp(els.ctaDestination) !== 'none') === e.dest
+            && (disp(els.ctaVariable) !== 'none') === e.variable
+            && (disp(els.ctaVariableHelp) !== 'none') === e.variable
+            && els.ctaDestinationLabel.htmlFor === e.htmlFor
+            && ctaFieldCopy(t).label === e.label;
+        });
+      }),
+      description: 'Each type shows its control: Phone and Web address show #ctaDestination, URL variable shows #ctaVariable and its help line, the label for= follows, and ctaFieldCopy returns the three labels. A FAIL means the visibility toggles or the copy table are wrong.',
+    },
+    {
+      label: 'CTA URL variable: options are brand-filtered with a placeholder first',
+      check: () => withCtaFixture({ type: 'variable' }, ({ setTemplate }) => {
+        const names = () => ctaVarOptions().map(o => o.value);
+        const kp = JSON.stringify(names()) === JSON.stringify(['', 'eligibilityLink'])
+          && ctaVarOptions()[1].textContent === 'Eligibility link — {{eligibilityLink}}';
+        urlVariableStore.set(upsertEntry(urlVariableStore.overrides(), URL_VARIABLE_DEFAULTS, { name: 'lrOnly', label: 'LR only', brands: ['LR'] }));
+        const hiddenOnKp = !names().includes('lrOnly');
+        setTemplate('lernerRowe');
+        const shownOnLr = names().includes('lrOnly') && names().includes('eligibilityLink');
+        return kp && hiddenOnKp && shownOnLr;
+      }),
+      description: 'On kellerPostman the select holds a blank placeholder and eligibilityLink with its label and {{name}}; an LR-tagged custom entry is absent there and present on lernerRowe. A FAIL means the brand filter or option text is wrong.',
+    },
+    {
+      label: 'CTA URL variable: orphan kept and flagged',
+      check: () => withCtaFixture({ type: 'variable', variable: 'eligibilityLink' }, ({ copy }) => {
+        urlVariableStore.set(removeEntry(urlVariableStore.overrides(), URL_VARIABLE_DEFAULTS, 'eligibilityLink'));
+        const sel = els.ctaVariable;
+        const chosen = sel.options[sel.selectedIndex];
+        const flagged = sel.value === 'eligibilityLink' && !!chosen && chosen.dataset.orphan === 'true'
+          && chosen.textContent.includes('not in the library for this brand')
+          && els.ctaDestinationHint.classList.contains('error')
+          && readCtaContent().href === '{{eligibilityLink}}';
+        const r = copy();
+        const notBlocked = r.calls.length === 1 && r.syncErr === '' && !r.varInvalid;
+        setCtaVariableValue('');
+        return flagged && notBlocked && !ctaVarOptions().some(o => o.dataset.orphan === 'true')
+          && !els.ctaDestinationHint.classList.contains('error');
+      }),
+      description: 'After the chosen variable is hidden from the library, the select keeps it as a flagged option, the hint turns to an error, the href is still {{eligibilityLink}} and Copy reaches the clipboard. Choosing another value removes the orphan. A FAIL means a stale choice is dropped, unflagged or blocks Copy.',
+    },
+    {
+      label: 'CTA URL variable keeps the {{name}} href',
+      check: () => withCtaFixture({ type: 'variable', variable: 'eligibilityLink' }, () => {
+        const c = readCtaContent();
+        return c.href === '{{eligibilityLink}}' && c.isPhone === false;
+      }),
+      description: 'Selecting eligibilityLink gives the href {{eligibilityLink}} and a non-phone CTA, the same bytes as before the dropdown. A FAIL means compiled output would change.',
+    },
+    {
+      label: 'CTA Web address: https URL passes through unchanged',
+      check: () => withCtaFixture({ type: 'web', dest: 'https://example.com/book?utm_source=golden' }, ({ copy }) => {
+        const r = copy();
+        return r.href === 'https://example.com/book?utm_source=golden' && r.syncErr === '' && r.calls.length === 1;
+      }),
+      description: 'A literal https URL is the href exactly as typed and Copy proceeds. A FAIL means the web path alters or blocks a valid URL.',
+    },
+    {
+      label: 'CTA Web address: mailto passes through unchanged',
+      check: () => withCtaFixture({ type: 'web', dest: 'mailto:a@b.com' }, ({ copy }) => {
+        const r = copy();
+        return r.href === 'mailto:a@b.com' && r.syncErr === '' && r.calls.length === 1;
+      }),
+      description: 'A mailto: address is kept as typed. A FAIL means allowed schemes are rejected in Web address.',
+    },
+    {
+      label: 'CTA Web address: www.example.com blocks Copy',
+      check: () => withCtaFixture({ type: 'web', dest: 'www.example.com' }, ({ copy }) => {
+        const r = copy();
+        return r.href === '#' && r.syncErr === normalizeLinkTarget('www.example.com').message
+          && r.destInvalid && r.calls.length === 0;
+      }),
+      description: 'A bare web address renders an inert # href and Copy is blocked with the normalizer message and the field marked invalid. A FAIL means a broken link could ship.',
+    },
+    {
+      label: 'CTA Web address: a variable name redirects to URL variable',
+      check: () => withCtaFixture({ type: 'web', dest: 'eligibilityLink' }, ({ copy }) => {
+        const r = copy();
+        return r.href === '#' && r.syncErr === WEB_VAR_MSG && r.destInvalid && r.calls.length === 0;
+      }),
+      description: 'A bare variable name in Web address gives href # and a message telling the marketer to choose URL variable. A FAIL means the strict library is bypassed.',
+    },
+    {
+      label: 'CTA Web address: {{www.example.com}} blocks Copy',
+      check: () => withCtaFixture({ type: 'web', dest: '{{www.example.com}}' }, ({ copy }) => {
+        const r = copy();
+        return r.href === '#' && r.syncErr === normalizeLinkTarget('{{www.example.com}}').message
+          && r.destInvalid && r.calls.length === 0;
+      }),
+      description: 'A braced host-like value in Web address renders # and Copy is blocked with the normalizer message. A FAIL means a braced value that is not a variable name can ship as a link.',
+    },
+    {
+      label: 'CTA Web address: braced variable redirects to URL variable',
+      check: () => ['{{eligibilityLink}}', '{{{eligibilityLink}}}'].every(dest => withCtaFixture({ type: 'web', dest }, ({ copy }) => {
+        const r = copy();
+        return r.href === '#' && r.syncErr === WEB_VAR_MSG && r.destInvalid && r.calls.length === 0;
+      })),
+      description: 'A double- or triple-braced variable typed into Web address renders # and Copy is blocked with the choose-URL-variable message. A FAIL means the strict library is bypassed through braces.',
+    },
+    {
+      label: 'CTA URL variable: choosing the placeholder via change clears the orphan',
+      check: () => withCtaFixture({ type: 'variable', variable: 'eligibilityLink' }, () => {
+        urlVariableStore.set(removeEntry(urlVariableStore.overrides(), URL_VARIABLE_DEFAULTS, 'eligibilityLink'));
+        const hadOrphan = ctaVarOptions().some(o => o.dataset.orphan === 'true');
+        els.ctaVariable.value = '';
+        els.ctaVariable.dispatchEvent(new Event('change', { bubbles: true }));
+        return hadOrphan && getCtaVariableValue() === ''
+          && !ctaVarOptions().some(o => o.dataset.orphan === 'true')
+          && !els.ctaVariable.classList.contains('invalid');
+      }),
+      description: 'Picking the blank placeholder through a real change event drops the orphaned option and leaves the select valid. A FAIL means the user-driven path keeps a stale variable.',
+    },
+    {
+      label: 'CTA Copy gate: phone empty keeps "Add phone number"',
+      check: () => withCtaFixture({ type: 'phone' }, ({ copy }) => {
+        const r = copy();
+        return r.syncErr === 'Add phone number' && r.destInvalid && r.calls.length === 0;
+      }),
+      description: 'An empty phone number still blocks Copy with the original message. A FAIL means the phone gate changed.',
+    },
+    {
+      label: 'CTA Copy gate: URL variable with no choice',
+      check: () => withCtaFixture({ type: 'variable' }, ({ copy }) => {
+        const r = copy();
+        return r.syncErr === 'Add CTA variable' && r.varInvalid && r.calls.length === 0 && r.href === '#';
+      }),
+      description: 'No variable chosen blocks Copy with "Add CTA variable", marks #ctaVariable invalid and renders #. A FAIL means an empty CTA link can ship.',
+    },
+    {
+      label: 'CTA Copy gate: Web address empty',
+      check: () => withCtaFixture({ type: 'web' }, ({ copy }) => {
+        const r = copy();
+        return r.syncErr === 'Add CTA web address' && r.destInvalid && r.calls.length === 0 && r.href === '#';
+      }),
+      description: 'An empty Web address blocks Copy with "Add CTA web address" and marks #ctaDestination invalid. A FAIL means an empty CTA link can ship.',
+    },
+    {
+      label: 'CTA Copy gate: invalid URL variable value is refused',
+      check: () => withCtaFixture({ type: 'variable' }, ({ copy }) => {
+        setCtaVariableValue('www.example.com');
+        const r = copy();
+        return r.href === '#' && r.syncErr === normalizeLinkTarget('www.example.com').message
+          && r.varInvalid && r.calls.length === 0;
+      }),
+      description: 'A crafted value that the normalizer refuses blocks Copy with its message and renders #. A FAIL means the variable path trusts any stored value.',
+    },
+    {
+      label: 'CTA: Manage URL variables opens Settings',
+      check: () => withCtaFixture({ type: 'variable' }, () => {
+        els.ctaManageVariables.click();
+        return settingsPanel.isOpen() && document.activeElement && document.activeElement.id === 'settingsSection-urlVariables-title';
+      }),
+      description: 'The link under the URL variable field opens the drawer focused on the URL variables section. A FAIL means the link is not wired or targets the wrong section.',
+    },
+    {
+      label: 'CTA fixture: web type shows #ctaDestination',
+      check: () => withCtaFixture({ type: 'web', dest: 'https://example.com' }, () => {
+        return getCtaType() === 'web' && els.ctaDestination.hidden === false && els.ctaVariable.hidden === true;
+      }),
+      description: 'The web fixture runs with the Web address control showing and the variable select hidden. A FAIL means the fixture is exercising the wrong control.',
+    },
+  ]);
+
+  // --- Link dialog: URL variable suggestions (IDEA-020) ---
+  harnessSection(body, 'Link dialog — URL variable suggestions (IDEA-020)');
+  // withCtaFixture saves/restores the template, library storage and editor; withLinkDialogFixture the dialog.
+  const linkSuggestions = () => Array.from(linkVariableOptions.options).map(o => o.value);
+  renderPredicateFixtures(body, [
+    {
+      label: 'Link dialog: suggestions only in URL / variable mode',
+      check: () => withLinkDialogFixture('url', (setType) => {
+        const url = linkDestination.getAttribute('list') === 'linkVariableOptions'
+          && linkDestinationHint.textContent.includes('Saved variables appear as you type.')
+          && linkDestinationHint.textContent.includes('or a variable name');
+        setType('phone');
+        return url && linkDestination.getAttribute('list') === null;
+      }),
+      description: 'The datalist is attached to #linkDestination in URL / variable mode and removed in Phone mode. A FAIL means phone numbers get variable suggestions or URL mode gets none.',
+    },
+    {
+      label: 'Link dialog: suggestions follow the brand filter',
+      check: () => withCtaFixture({ type: 'phone' }, ({ setTemplate }) => {
+        urlVariableStore.set(upsertEntry(urlVariableStore.overrides(), URL_VARIABLE_DEFAULTS, { name: 'lrOnlyLink', label: 'LR only link', brands: ['LR'] }));
+        const reopen = () => withLinkDialogFixture('url', () => linkSuggestions());
+        const kp = reopen();
+        setTemplate('lernerRowe');
+        const lr = reopen();
+        return kp.includes('eligibilityLink') && !kp.includes('lrOnlyLink')
+          && lr.includes('eligibilityLink') && lr.includes('lrOnlyLink')
+          && Array.from(linkVariableOptions.options).find(o => o.value === 'lrOnlyLink').label === 'LR only link';
+      }),
+      description: 'Options are the brand-filtered library rebuilt on each open: an LR-tagged entry is absent on kellerPostman and present on lernerRowe. A FAIL means suggestions ignore the brand or go stale.',
+    },
+    {
+      label: 'Link dialog: a typed address and a picked library name both apply',
+      check: () => withCtaFixture({ type: 'phone' }, () => {
+        urlVariableStore.set(upsertEntry(urlVariableStore.overrides(), URL_VARIABLE_DEFAULTS, { name: 'customLink', label: 'Custom link' }));
+        const typed = withLinkDialogFixture('url', () => {
+          linkDestination.value = 'https://example.com/x';
+          applyLink();
+          return bodyAboveQuill.root.innerHTML.includes('href="https://example.com/x"');
+        });
+        const picked = withLinkDialogFixture('url', () => {
+          const listed = linkSuggestions().includes('customLink');
+          linkDestination.value = 'customLink';
+          applyLink();
+          return listed && bodyAboveQuill.root.innerHTML.includes('href="{{customLink}}"');
+        });
+        return typed && picked;
+      }),
+      description: 'A literal https address applies unchanged and a picked library name applies as {{name}} through the normalizer. A FAIL means the datalist broke pick-or-type.',
     },
   ]);
 

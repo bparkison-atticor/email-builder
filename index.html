@@ -248,12 +248,22 @@
               </svg>
               URL variable
             </button>
+            <button type="button" data-cta-type="web" aria-pressed="false">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="10"/>
+                <path d="M2 12h20"/>
+                <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
+              </svg>
+              Web address
+            </button>
           </div>
         </div>
         <div class="field">
           <label id="ctaDestinationLabel" for="ctaDestination">Phone number</label>
           <input type="text" id="ctaDestination" placeholder="555-123-4567" />
+          <select id="ctaVariable" hidden aria-describedby="ctaDestinationHint"></select>
           <div class="hint" id="ctaDestinationHint">Any format — non-digits stripped for tel: link.</div>
+          <div class="hint" id="ctaVariableHelp" hidden>Missing a variable? <button type="button" class="link-button" id="ctaManageVariables">Manage URL variables</button></div>
         </div>
         <div class="cta-preview" aria-hidden="true">
           <span class="btn" id="ctaPreviewBtn">Click Here</span>
@@ -322,6 +332,10 @@
         <div class="hint" id="testDataHint">Substitutes <span style="font-family:ui-monospace,Consolas,monospace">{{Client.FirstName}}</span> tokens in the live preview. Copied HTML is unaffected.</div>
       </div>
     </div>
+
+    <footer class="app-footer" id="appFooter">
+      <button type="button" class="link-button" id="settingsOpen" aria-haspopup="dialog">Settings</button>
+    </footer>
   </div>
 
   <div class="panel preview-panel">
@@ -443,6 +457,7 @@
       <div class="field">
         <label id="linkDestinationLabel" for="linkDestination">Phone number</label>
         <input type="text" id="linkDestination" placeholder="555-123-4567" autocomplete="off" />
+        <datalist id="linkVariableOptions"></datalist>
         <div class="hint" id="linkDestinationHint">Any format — non-digits stripped for tel: link.</div>
       </div>
     </div>
@@ -450,6 +465,17 @@
       <button type="button" id="linkCancel">Cancel</button>
       <button type="button" class="btn-primary" id="linkApply">Apply</button>
     </div>
+  </div>
+</div>
+
+<!-- Settings drawer; sections are registered from js/editor.js -->
+<div class="modal-overlay settings-overlay" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+  <div class="modal settings-drawer">
+    <div class="modal-header">
+      <h2 id="settingsTitle">Settings</h2>
+      <button class="modal-close" id="settingsClose" aria-label="Close" title="Close (Esc)">&times;</button>
+    </div>
+    <div class="modal-body settings-body" id="settingsBody"></div>
   </div>
 </div>
 

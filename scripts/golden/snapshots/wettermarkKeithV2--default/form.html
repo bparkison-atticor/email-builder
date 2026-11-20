@@ -212,12 +212,22 @@
               </svg>
               URL variable
             </button>
+            <button type="button" data-cta-type="web" aria-pressed="false">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="10"></circle>
+                <path d="M2 12h20"></path>
+                <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
+              </svg>
+              Web address
+            </button>
           </div>
         </div>
         <div class="field">
           <label id="ctaDestinationLabel" for="ctaDestination">Phone number</label>
           <input type="text" id="ctaDestination" placeholder="555-123-4567">
+          <select id="ctaVariable" hidden="" aria-describedby="ctaDestinationHint"><option value="">Choose a variable…</option><option value="eligibilityLink">Eligibility link — {{eligibilityLink}}</option></select>
           <div class="hint" id="ctaDestinationHint">Any format — non-digits stripped for tel: link.</div>
+          <div class="hint" id="ctaVariableHelp" hidden="">Missing a variable? <button type="button" class="link-button" id="ctaManageVariables">Manage URL variables</button></div>
         </div>
         <div class="cta-preview" aria-hidden="true">
           <span class="btn" id="ctaPreviewBtn" style="background-color: rgb(221, 195, 94); color: rgb(4, 7, 7);">Click Here</span>
@@ -286,4 +296,8 @@
         <div class="hint success" id="testDataHint">JSON parsed · preview substitution active.</div>
       </div>
     </div>
+
+    <footer class="app-footer" id="appFooter">
+      <button type="button" class="link-button" id="settingsOpen" aria-haspopup="dialog">Settings</button>
+    </footer>
   </div>
