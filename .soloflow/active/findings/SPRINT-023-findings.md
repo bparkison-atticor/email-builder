@@ -1,7 +1,7 @@
 ---
 sprint: SPRINT-023
-pending_count: 11
-last_updated: "2026-11-20T16:06:50.891Z"
+pending_count: 15
+last_updated: "2026-11-20T16:30:00.000Z"
 ---
 # Findings Queue
 
@@ -146,3 +146,43 @@ SPRINT-SPRINT-023 started with missing infra: playwright; tests deferred.
 - **description:** Two gaps in the TASK-096 harness fixture. (1) The braced-token row checks only `href` and `!invalid`, so it never shows that a valid URL-variable destination gets past the new Copy gate. The fixture also runs `runCopyAction()` against a stale `state.lastHtml` without calling `render()` first, so `calls.length` depends on whatever was rendered before. `renderPredicateFixtures` is synchronous: a Promise returned from `check` is truthy and always passes. The stubbed `hooks.copyTextToClipboard` is called synchronously inside `runCopyAction()`, so `calls.length` is the right synchronous signal. (2) The fixture repeats the FIND-SPRINT-023-10 leak: `clearCopyErrorTimer()` in `finally` leaves the `error` class on `els.copyBtn` after the two blocking rows run.
 - **suggested_action:** In `withCtaVariableFixture`, save `els.copyBtn.classList.contains('error')` and restore it in `finally` (the FIND-10 fix). Call `render()` after setting the destination and before `runCopyAction()`. In the braced-token row, also assert `r.calls.length === 1`. Keep the checks synchronous.
 - **resolved_by:** 
+
+## FIND-SPRINT-023-15
+- **source:** TASK-097 (verifier)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** js/url-variables.js:46
+- **description:** `validateVariableName` maps every `!r.ok` from `normalizeLinkTarget` to code `'invalid'` (the plan prescribes this mapping, and the AC table expects `www.example.com` -> `'invalid'`). `normalizeLinkTarget` already returns a distinct `reason: 'web-address'`, though, so `www.example.com` and `example.com` get the message "Use a variable name made of letters, numbers, _ and dots...", when the user typed a web address. The message also leaves out characters that `LINK_PATH` accepts (`-`, `$`, a leading `@`). TASK-099 shows this message in `#urlVarAddHint`; no later plan branches on the code.
+- **suggested_action:** When the Add form lands (TASK-099), consider keeping code `'invalid'` but using the "not a web address" sentence when `r.reason === 'web-address'`. If that changes, update the AC table in url-variables.test.mjs.
+- **resolved_by:**
+
+## FIND-SPRINT-023-16
+- **source:** TASK-097 (verifier)
+- **type:** bug
+- **severity:** low
+- **status:** open
+- **location:** js/helpers.js:120 (LINK_PATH), reached through js/url-variables.js validateVariableName
+- **description:** `validateVariableName` accepts `else`, `this` and `@index` (measured: each returns `{ ok: true }`). They pass because `LINK_PATH` allows any identifier and an optional leading `@`. When a library entry is inserted as `{{else}}` outside a block, Handlebars reads it as the inverse token, not a variable, which is expected to be a parse error. `{{this}}` / `{{@index}}` resolve to context values, not data fields. This was not checked against Handlebars here, because the library is CDN-only and Node has no copy. The issue is pre-existing in TASK-096's predicate, but the library makes it more likely, because a name is stored once and inserted many times.
+- **suggested_action:** In the browser, check whether `Handlebars.compile('<a href="{{else}}">')` throws. If it does, refuse Handlebars keywords (`else`, `this`) and `@`-data names in `validateVariableName`, or in `LINK_PATH` if link targets should refuse them too. Run the old and new forms side by side per the CLAUDE.md predicate rule.
+- **resolved_by:**
+
+## FIND-SPRINT-023-17
+- **source:** TASK-097 (verifier)
+- **type:** cleanup
+- **severity:** low
+- **status:** open
+- **location:** js/url-variables.js:169-192 (parseLibraryFile)
+- **description:** Three leniencies in import-file parsing. (1) An entry with no `name` gives `name-invalid` with `detail.name: ''`, which humanizes to `URL variables file: "" is not a valid variable name.` and names no entry; `detail.index` exists but the message does not use it. (2) A missing `label` / `brands` is accepted (label defaults to the name, brands to `[]`). The plan lists "a non-string label, or a non-array brands" under `entry-invalid`, and `undefined` is non-string, so this is a judgment call that departs from the plan's literal text. (3) `version: 0` or a negative integer is accepted as current (only `> 1` is refused).
+- **suggested_action:** In TASK-100 (import UI), fall back to "entry {n}" wording when `detail.name` is empty. Either document the missing-label/brands default in CODE-PATTERNS "URL variable library" or make it `entry-invalid`. Consider `version < 1` -> `version-missing`.
+- **resolved_by:**
+
+## FIND-SPRINT-023-18
+- **source:** TASK-097 (code-reviewer)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** js/url-variables.js:228-242 (createUrlVariableStore: notify, set)
+- **description:** Two store-hardening gaps. They are harmless now and become reachable once TASK-099 and TASK-100 wire the store. (1) `notify` calls subscribers inline with no isolation. TASK-100 adds `urlVariableStore.subscribe(renderCtaVariableOptions)`. If that callback throws (for example, a missing `#ctaVariable` during a harness swap), the exception escapes `set()` after the write has already persisted. TASK-099's Add/Edit/Import handlers then abort partway: inputs are not cleared, the list is not re-rendered, and no status sentence is shown, even though the data was saved. Any later subscriber is also skipped. (2) `set(next)` does `sanitizeOverrides(next) || emptyOverrides()`, so a malformed argument (wrong `version`, missing `hidden` array, `null`) silently persists empty overrides. That wipes every custom entry and edit with no error. All planned callers pass `upsertEntry` / `removeEntry` / `overridesFromList` / `emptyOverrides()` output, so this is a footgun, not a live bug.
+- **suggested_action:** (1) In `notify`, wrap each `fn()` in try/catch with `console.warn('URL variable subscriber failed:', e)`, so one subscriber cannot break `set()` or the other subscribers. (2) In `set`, when `sanitizeOverrides(next)` returns null, return false without writing (or throw a developer-facing Error), and keep `reset()` as the only path to empty overrides. Add a unit test for each in url-variables.test.mjs. Fold this into TASK-099 or TASK-100, since both touch store call sites.
+- **resolved_by:**
