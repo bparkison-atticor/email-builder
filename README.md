@@ -188,6 +188,18 @@ Use **Mode > Partner newsletter** (above the Tenant and Template pickers) to pre
 - **Copy and View HTML** use the partner output, and the preview runs in a sandboxed frame. A file that isn't a complete document is refused with a plain-English message and Copy is blocked.
 - The mode is not saved: reloading the page returns to Template mode. A sample file lives in `fixtures/` for the test harness.
 
+### Settings
+
+The **Settings** link at the bottom of the form opens a drawer. Today it holds one section, **URL variables**: the list of variables offered for the CTA's URL variable and in the link dialog. Each is output as `{{name}}`.
+
+- **Add:** type a variable name (letters, numbers, `_` and dots, for example `eligibilityLink` or `Client.Link`; not a web address and no braces), an optional label, and tick the brands it applies to. Leave all brands unticked to offer it for every brand. A name already in the list is refused.
+- **Edit:** change a variable's label and brands. The name cannot change; remove it and add it again instead.
+- **Hide / Remove:** shipped variables are hidden, custom ones are removed, after a confirm.
+- **Reset to shipped list:** removes your custom variables and edits and shows hidden shipped variables again, after a confirm. Export first if you want to keep your list.
+- **Export / Import:** Export saves the list as a JSON file; Import replaces the list with a file saved by Export, after a confirm when you have local changes. Use them to move your list to another browser.
+
+Settings are saved in this browser only. If the browser blocks storage, changes last until you reload and the drawer says so.
+
 ## Templates
 
 Brands are configured in the `templates` map in `js/templates.js` — grep `const templates`. The map's keys are the authoritative brand list; each entry's `name` is the full label, kept as the option text of the hidden template select; the Template picker shows it without the tenant prefix and language, grouped by `type`. Open `js/templates.js` and find the `TEMPLATE CONFIGS` block (grep `TEMPLATE CONFIGS`) to edit them. Each brand has:

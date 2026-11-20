@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-11-20 — Added: URL variables settings section
+
+### Added
+- The Settings drawer now has one section, **URL variables** (new module `js/url-variables-section.js`, imports only `./url-variables.js`). It lists the effective library (label, `{{name}}`, brands, Shipped / Shipped, edited / Custom) and lets the marketer add (name validated in plain English, duplicates refused, brand tags from the configured tenants; none ticked means every brand), edit a label and brands (an edit back to the shipped values leaves no override), Hide a shipped variable or Remove a custom one (each behind a confirm), Reset to the shipped list (confirm; also removes custom variables), Export to `url-variables-YYYY-MM-DD.json` and Import (replaces the list after a confirm when local changes exist; invalid or oversized files get `URL variables file:` messages and change nothing). Corrupt saved data and blocked storage are explained in the section's status line.
+- `localStorage`: `emailBuilder.module.urlVariableLibrary` now has a writer. The section's actions call `urlVariableStore.set()` / `reset()`, which write it through `writeStoredValue`.
+- Tests: `scripts/golden/url-variables-section.test.mjs` (import and export seams); ten harness rows in "Settings — URL variables (IDEA-020)". No golden snapshot changes.
+
+### Fixed
+- The Settings drawer no longer closes when a text selection that started inside a drawer input is released over the backdrop; a backdrop click closes it only when the press also started on the backdrop.
+
 ## 2026-11-20 — Added: settings shell
 
 ### Added
