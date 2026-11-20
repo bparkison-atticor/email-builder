@@ -227,7 +227,11 @@ export function createUrlVariableStore({ read, write, defaults = URL_VARIABLE_DE
   let overrides;
   let status;
   const subs = new Set();
-  const notify = () => { for (const fn of [...subs]) fn(); };
+  const notify = () => {
+    for (const fn of [...subs]) {
+      try { fn(); } catch (err) { console.warn('URL variable subscriber failed:', err); }
+    }
+  };
   const load = () => {
     const p = parseOverrides(read(URL_VARIABLE_STORAGE_KEY));
     overrides = p.overrides;
@@ -239,7 +243,9 @@ export function createUrlVariableStore({ read, write, defaults = URL_VARIABLE_DE
     overrides: () => cloneOverrides(overrides),
     status: () => status,
     set(next) {
-      overrides = sanitizeOverrides(next) || emptyOverrides();
+      const clean = sanitizeOverrides(next);
+      if (!clean) return false;
+      overrides = clean;
       const ok = write(URL_VARIABLE_STORAGE_KEY, serializeOverrides(overrides)) === true;
       status = ok ? 'ok' : 'unsaved';
       notify();

@@ -214,3 +214,49 @@ test('store reads once, writes through, degrades to memory, notifies', () => {
   copy.length = 0;
   assert.ok(store.entries().length > 0);
 });
+
+test('a throwing subscriber does not stop others or escape set()', () => {
+  let stored = null;
+  const writes = [];
+  const store = createUrlVariableStore({
+    read: () => stored,
+    write: (k, v) => { writes.push(v); stored = v; return true; }
+  });
+  const warn = console.warn;
+  const warned = [];
+  console.warn = (...a) => { warned.push(a); };
+  let second = 0;
+  try {
+    store.subscribe(() => { throw new Error('boom'); });
+    store.subscribe(() => { second++; });
+    const next = upsertEntry(store.overrides(), D, { name: 'x', label: 'X', brands: [] });
+    assert.equal(store.set(next), true);
+    store.reload();
+  } finally {
+    console.warn = warn;
+  }
+  assert.equal(writes.length, 1);
+  assert.equal(second, 2);
+  assert.equal(warned.length, 2);
+  assert.ok(store.entries().some(e => e.name === 'x'));
+});
+
+test('set() with malformed input returns false and changes nothing', () => {
+  let stored = null;
+  const writes = [];
+  const store = createUrlVariableStore({
+    read: () => stored,
+    write: (k, v) => { writes.push(v); stored = v; return true; }
+  });
+  store.set(upsertEntry(store.overrides(), D, { name: 'x', label: 'X', brands: [] }));
+  const before = stored;
+  let calls = 0;
+  store.subscribe(() => { calls++; });
+  for (const bad of [null, undefined, 5, 'x', {}, { version: 2, entries: [], hidden: [] }, { version: 1 }]) {
+    assert.equal(store.set(bad), false);
+  }
+  assert.equal(writes.length, 1);
+  assert.equal(stored, before);
+  assert.equal(calls, 0);
+  assert.ok(store.entries().some(e => e.name === 'x'));
+});
