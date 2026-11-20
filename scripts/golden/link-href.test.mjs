@@ -57,7 +57,7 @@ const TABLE = [
   ['example.net', R('web-address')], ['example.gov', R('web-address')],
   ['example.edu', R('web-address')], ['example.us', R('web-address')],
   ['example.com/path', R('invalid')], ['/relative/path', R('invalid')], ['./rel', R('invalid')],
-  ['#top', R('invalid')], ['ftp://x.com', R('invalid')], ['javascript:alert(1)', R('invalid')],
+  ['#top', R('invalid')], ['ftp://x.com', R('web-address')], ['javascript:alert(1)', R('invalid')],
   ['a b', R('invalid')], ['', R('empty')],
   ['mailto:a@b.com', { ok: true, href: 'mailto:a@b.com', kind: 'scheme' }],
   ['MAILTO:a@b.com', { ok: true, href: 'MAILTO:a@b.com', kind: 'scheme' }],
