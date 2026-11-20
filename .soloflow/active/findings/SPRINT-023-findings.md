@@ -1,7 +1,7 @@
 ---
 sprint: SPRINT-023
-pending_count: 23
-last_updated: "2026-11-20T17:30:00.000Z"
+pending_count: 24
+last_updated: "2026-11-20T17:01:07.275Z"
 ---
 # Findings Queue
 
@@ -325,4 +325,14 @@ SPRINT-SPRINT-023 started with missing infra: playwright; tests deferred.
 - **location:** js/editor.js:194 (`updateLinkFields`, URL branch hint)
 - **description:** The URL / variable hint always ends with "Saved variables appear as you type.", even when the brand-filtered library is empty (every entry hidden, or none tagged for the brand and no all-brand entries). The datalist then has no options and the sentence promises suggestions that never appear.
 - **suggested_action:** Append the suffix only when `linkVariableOptions.options.length > 0` (renderLinkVariableOptions already runs before updateLinkFields in openLinkModal). Add a harness row that hides all entries and asserts the suffix is absent.
+- **resolved_by:** 
+
+## FIND-SPRINT-023-33
+- **source:** SPRINT-023 end-of-sprint verification (TASK-101 x Moosend)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** js/editor.js renderLinkVariableOptions / openLinkModal
+- **description:** The link dialog datalist suggests SendGrid library variables (shipped eligibilityLink is untagged, so it shows for all brands) in the Moosend newsletter (lernerRoweNewsletter), whose rich-text blocks share openLinkModal. Picking one inserts {{eligibilityLink}}, which sanitizeLinkUrl passes and Copy does not syntax-check for Moosend. Typing the bare name already produced the same href before the sprint, but the suggestion now steers marketers to SendGrid syntax in a template whose config forbids {{...}}.
+- **suggested_action:** In renderLinkVariableOptions (or updateLinkFields), leave the datalist empty / detach list when templateDestination(...) === "moosend"; add a harness row on lernerRoweNewsletter.
 - **resolved_by:** 
