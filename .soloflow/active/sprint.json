@@ -5,16 +5,7 @@
     "started": "2026-11-20T15:21:52.305Z",
     "execution_mode": "serial"
   },
-  "tasks": {
-    "TASK-101": {
-      "status": "pending",
-      "depends_on": [
-        "TASK-096",
-        "TASK-100"
-      ],
-      "idea": "IDEA-020"
-    }
-  },
+  "tasks": {},
   "run": {
     "branch": "soloflow/run-20261120-102152-SPRINT-023",
     "base_branch": "main",

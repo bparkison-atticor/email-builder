@@ -1,7 +1,7 @@
 ---
 sprint: SPRINT-023
-pending_count: 21
-last_updated: "2026-11-20T16:50:12.487Z"
+pending_count: 23
+last_updated: "2026-11-20T17:30:00.000Z"
 ---
 # Findings Queue
 
@@ -305,4 +305,24 @@ SPRINT-SPRINT-023 started with missing infra: playwright; tests deferred.
 - **location:** js/editor.js buildCtaHref web branch (~line 498) and runCopyAction web gate (~line 2165)
 - **description:** The Web address CTA accepts any value `normalizeLinkTarget` returns as `kind: 'scheme'`, which includes `tel:`. A `tel:5551234567` typed into Web address passes Copy and renders with `target="_blank"` (compile.js:67 keys target on `isPhone`, i.e. the Phone type), the iOS Mail failure mode README documents for tel: links. README step 7 and the CHANGELOG list only https/http/mailto/sms for Web address, so `tel:` is an undocumented accepted input. Behaviour is inherited from TASK-096's combined URL mode, not new breakage.
 - **suggested_action:** In the Web address gate, refuse `/^tel:/i` with a redirect message ("That is a phone link. Choose Phone.") mirroring the variable-name redirect, and make buildCtaHref return '#' for it; or derive isPhone from the href scheme. Add a harness row.
+- **resolved_by:** 
+
+## FIND-SPRINT-023-31
+- **source:** TASK-101 (code-reviewer)
+- **type:** cleanup
+- **severity:** low
+- **status:** open
+- **location:** js/editor.js:415 (`ctaVariableEntries`), called from js/editor.js:207 (`renderLinkVariableOptions`)
+- **description:** `ctaVariableEntries()` (brand-filtered URL variable library for the current template) is now shared by the CTA select and the link dialog datalist, but its name still says CTA. A reader of `renderLinkVariableOptions` has to open the function to see it is not CTA-specific state.
+- **suggested_action:** Rename to `brandVariableEntries()` (or `libraryEntriesForTemplate()`) and update the four call sites in js/editor.js; no doc references the old name.
+- **resolved_by:** 
+
+## FIND-SPRINT-023-32
+- **source:** TASK-101 (code-reviewer)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** js/editor.js:194 (`updateLinkFields`, URL branch hint)
+- **description:** The URL / variable hint always ends with "Saved variables appear as you type.", even when the brand-filtered library is empty (every entry hidden, or none tagged for the brand and no all-brand entries). The datalist then has no options and the sentence promises suggestions that never appear.
+- **suggested_action:** Append the suffix only when `linkVariableOptions.options.length > 0` (renderLinkVariableOptions already runs before updateLinkFields in openLinkModal). Add a harness row that hides all entries and asserts the suffix is absent.
 - **resolved_by:** 

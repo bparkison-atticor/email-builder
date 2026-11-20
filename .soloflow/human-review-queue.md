@@ -1,9 +1,9 @@
 ---
-pending_count: 14
+pending_count: 15
 buckets:
   decisions: 0
   actions: 0
-  testing: 14
+  testing: 15
   deferred_visual: 0
 items: []
 ---
@@ -176,6 +176,17 @@ _No items._
     - select.invalid styling renders like input.invalid
   level: requirements
   severity: low
+
+- task: TASK-101
+  type: action_required
+  bucket: testing
+  plan_ref: .soloflow/active/plans/url-variable-library/TASK-101-plan.md
+  action: "Serve the app (python -m http.server 8080 --bind 127.0.0.1), open it in Edge, put the cursor in Body copy, click the link toolbar button and choose URL / variable. (1) With the field empty press ArrowDown (or click the field twice): the suggestion list shows eligibilityLink with its label Eligibility link. #linkDestination carries autocomplete=\"off\"; if NO list appears, that attribute is suppressing it and the plan fallback applies (remove autocomplete in URL mode, restore it in Phone mode). (2) Type elig and pick the suggestion with Enter or a click: the field fills with eligibilityLink and the dialog stays open (Enter on the popup must not apply or close it); Apply then produces a {{eligibilityLink}} link. (3) Type https:// - free text is still accepted and Apply keeps it as typed. (4) With the popup open press Escape: note whether only the popup closes or the whole link dialog closes (the plan accepts either; a guard is optional). (5) Switch to Phone: no suggestions appear. (6) In Settings > URL variables add an entry tagged for another brand, close Settings, reopen the link dialog: it is absent; switch to that brand template and reopen: it is present. Optional: repeat (1) in Safari from the Mac bundle."
+  blocked_checks:
+    - "AC: Human check - the suggestion list appears in Edge"
+    - "Goal-backward: picking a suggestion with Enter does not trigger an early apply; Escape behaviour with the popup open"
+  level: requirements
+  severity: high
 
 ## Deferred Visual
 
