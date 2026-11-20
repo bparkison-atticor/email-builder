@@ -1,9 +1,9 @@
 ---
-pending_count: 13
+pending_count: 14
 buckets:
   decisions: 0
   actions: 0
-  testing: 13
+  testing: 14
   deferred_visual: 0
 items: []
 ---
@@ -165,6 +165,17 @@ _No items._
     - Real-mouse drag-select from drawer input to backdrop
   level: goal_backward
   severity: medium
+
+- task: TASK-100
+  type: action_required
+  bucket: testing
+  plan_ref: .soloflow/active/plans/url-variable-library/TASK-100-plan.md
+  action: "Open the app at desktop width, enable the CTA module and confirm the three CTA type buttons (Phone, URL variable, Web address) fit on one row in the 420px form column without the labels wrapping or the icons clipping; then choose URL variable and confirm the #ctaVariable select matches the text-input styling, the Manage URL variables link sits under it, and after Copy with nothing chosen the select shows the red invalid border."
+  blocked_checks:
+    - "Plan step 2: seg-control fits three buttons in the 420px column (visual check; no CSS padding change was made)"
+    - select.invalid styling renders like input.invalid
+  level: requirements
+  severity: low
 
 ## Deferred Visual
 

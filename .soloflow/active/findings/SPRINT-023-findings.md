@@ -1,7 +1,7 @@
 ---
 sprint: SPRINT-023
-pending_count: 19
-last_updated: "2026-11-20T16:37:26.739Z"
+pending_count: 21
+last_updated: "2026-11-20T16:50:12.487Z"
 ---
 # Findings Queue
 
@@ -275,4 +275,34 @@ SPRINT-SPRINT-023 started with missing infra: playwright; tests deferred.
 - **location:** js/url-variables-section.js:167-169
 - **description:** Hide on a "Shipped, edited" entry calls `removeEntry`, which drops the override and hides the name, so the marketer's label/brand edit is discarded. The confirm text ("Hide {{name}}? Reset to shipped list brings it back.") implies the entry comes back as it was; Reset (or re-adding the name) restores the shipped label and brands, not the edit.
 - **suggested_action:** When `entry.origin === 'edited'`, use a confirm such as "Hide {{name}}? Your edits to it are discarded; Reset to shipped list brings back the shipped version." (and mirror the wording in README's Hide / Remove bullet if changed).
+- **resolved_by:** 
+
+## FIND-SPRINT-023-28
+- **source:** TASK-100 (verifier)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** js/dev/harness.js (section "CTA destination — Phone, URL variable, Web address (IDEA-020)", ~line 5706)
+- **description:** Three harness coverage gaps in TASK-100's CTA rows. (1) TASK-096's review-round row "CTA URL variable: {{www.example.com}} blocks Copy" was deleted and not re-homed; no row now types `{{www.example.com}}` into Web address (or crafts it in URL variable) and asserts Copy is blocked. The plan's split list named only three TASK-096 rows, so this one fell through. (2) No row types a braced `{{eligibilityLink}}` / `{{{eligibilityLink}}}` into Web address; only the bare name is asserted to redirect. (3) No row dispatches a `change` event on `#ctaVariable`; every URL-variable row drives `setCtaVariableValue()`, so the real user path (the select's change listener that updates the value, drops the orphan option and clears `.invalid`) is uncovered, although the plan AC says "choosing another option removes the orphan option". The verifier ran all three as scratch rows against a copy of HEAD and they pass, so behaviour is correct; only the regression guard is missing. Separately, `withCtaFixture` still does not restore `els.copyBtn`'s `error` class (FIND-SPRINT-023-14 part 2 / FIND-10 leak).
+- **suggested_action:** Add three rows to the CTA destination section: Web address `{{www.example.com}}` -> href '#', copyError === normalizeLinkTarget('{{www.example.com}}').message, calls 0; Web address `{{eligibilityLink}}` and `{{{eligibilityLink}}}` -> the "That is a variable name" message; with an orphan selected, set `els.ctaVariable.value = ''` (or another name) and dispatch `change`, then assert getCtaVariableValue(), no `data-orphan` option and no `.invalid`.
+- **resolved_by:** 
+
+## FIND-SPRINT-023-29
+- **source:** TASK-100 (verifier)
+- **type:** claude-md
+- **severity:** low
+- **status:** resolved
+- **location:** ARCHITECTURE.md:64 (Data Model, `localStorage` bullet ending "and `emailBuilder.module.urlVariableLibrary`, which is not a toggle ...")
+- **description:** The second Data Model bullet still says of `emailBuilder.module.urlVariableLibrary` "no UI writes it yet", which contradicts the bullet directly above it (line 63: written by `urlVariableStore.set()` / `reset()` from the URL variables settings section). The phrase predates TASK-099 (introduced in fd55810) and was not corrected when TASK-099 wired the settings section, nor by TASK-100. The anchor-drift guard cannot catch stale prose like this.
+- **suggested_action:** Drop the duplicated urlVariableLibrary clause from line 64 (line 63 already describes the key fully), or replace "no UI writes it yet" with a pointer to the line-63 bullet.
+- **resolved_by:** TASK-100
+
+## FIND-SPRINT-023-30
+- **source:** TASK-100 (code-reviewer)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** js/editor.js buildCtaHref web branch (~line 498) and runCopyAction web gate (~line 2165)
+- **description:** The Web address CTA accepts any value `normalizeLinkTarget` returns as `kind: 'scheme'`, which includes `tel:`. A `tel:5551234567` typed into Web address passes Copy and renders with `target="_blank"` (compile.js:67 keys target on `isPhone`, i.e. the Phone type), the iOS Mail failure mode README documents for tel: links. README step 7 and the CHANGELOG list only https/http/mailto/sms for Web address, so `tel:` is an undocumented accepted input. Behaviour is inherited from TASK-096's combined URL mode, not new breakage.
+- **suggested_action:** In the Web address gate, refuse `/^tel:/i` with a redirect message ("That is a phone link. Choose Phone.") mirroring the variable-name redirect, and make buildCtaHref return '#' for it; or derive isPhone from the href scheme. Add a harness row.
 - **resolved_by:** 
