@@ -1,7 +1,7 @@
 ---
 sprint: SPRINT-023
-pending_count: 8
-last_updated: "2026-11-20T15:52:31.377Z"
+pending_count: 11
+last_updated: "2026-11-20T16:06:50.891Z"
 ---
 # Findings Queue
 
@@ -105,4 +105,44 @@ SPRINT-SPRINT-023 started with missing infra: playwright; tests deferred.
 - **location:** js/dev/harness.js:3341
 - **description:** `withCopyGateFixture` (and the earlier "runCopyAction turn-down gating" row it copies) calls `clearCopyErrorTimer()` in finally, which cancels the only code path that removes `els.copyBtn`'s `error` class set by `showCopyError`. After a harness run the main Copy HTML button keeps the `error` (shake/red) class until the next real copy error times out. Restoring `#copyError` text/visibility does not cover it. Harness-only state leak; the test assertions are unaffected.
 - **suggested_action:** In both fixtures' finally blocks, save `els.copyBtn.classList.contains('error')` up front and restore it with `classList.toggle('error', saved)`.
+- **resolved_by:** 
+
+## FIND-SPRINT-023-11
+- **source:** TASK-096 (verifier)
+- **type:** improvement
+- **severity:** medium
+- **status:** resolved
+- **location:** js/helpers.js:134
+- **description:** In `normalizeLinkTarget`, the braced branch checks the inner path only against `LINK_PATH`. The `www.` / `LINK_WEB_SUFFIXES` refusal applies only to bare values. As a result `{{www.example.com}}`, `{{ www.example.com }}`, `{{example.com}}` and `{{{example.org}}}` are accepted as variables (measured: `buildLinkHref('url','{{example.com}}') === '{{example.com}}'`). IDEA-018 names `href="{{www.example.com}}"` as the silently-empty href it set out to remove (it renders `href=""` with real data and no warning). A marketer who wraps an address in braces, which the old copy invited, still gets that result. The plan wording ("validate the inner path as below") is ambiguous, and link-href.test.mjs pins the current acceptance in its table.
+- **suggested_action:** Decide whether braced inner values should get the same web-address refusal as bare values. If so, apply the `www.` / suffix check to the braced `p` too, and move `{{www.example.com}}` into the refused rows of the TABLE (it is already in EXPECTED_CHANGED, so the differential set stays the same).
+- **resolved_by:** TASK-096
+
+## FIND-SPRINT-023-12
+- **source:** TASK-096 (verifier)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** js/helpers.js:133
+- **description:** `/^(mailto|tel|sms):/i` accepts a scheme with nothing after it. `normalizeLinkTarget('tel:')`, `('mailto:')` and `('sms:')` all return `ok: true`, so the link dialog's URL type and the URL-variable CTA accept a link with no target, and the CTA passes the Copy gate. The dialog's Phone type already refuses an empty `tel:` (applyLink closes without applying when href === 'tel:').
+- **suggested_action:** Require at least one character after the colon, e.g. `/^(mailto|tel|sms):\S/i`, and add `tel:` / `mailto:` to the link-href corpus.
+- **resolved_by:** 
+
+## FIND-SPRINT-023-13
+- **source:** TASK-096 (verifier)
+- **type:** claude-md
+- **severity:** low
+- **status:** open
+- **location:** .soloflow/active/plans/safe-template-output/TASK-096-plan.md (Implementation Step 1)
+- **description:** The plan's step-1 sweep, which is also its completion gate ("no hits may remain in js/"), includes the pattern `or {{eligibilityLink}}`. Step 4 then prescribes the new hint text `A full https://… address, or a variable name (eligibilityLink or {{eligibilityLink}}).`, which matches that pattern (js/editor.js:185 and :380). Following the plan exactly therefore fails its own gate. The AC-level grep is correct; only the step-1 sweep is self-contradictory. A planner writing copy-sweep gates should check the gate against the replacement copy the plan itself prescribes.
+- **suggested_action:** Planner guidance: when a plan prescribes both a removal sweep and replacement copy, run the sweep regex against the new strings before finalizing the plan.
+- **resolved_by:** 
+
+## FIND-SPRINT-023-14
+- **source:** TASK-096 (code-reviewer)
+- **type:** cleanup
+- **severity:** low
+- **status:** open
+- **location:** js/dev/harness.js:3421 (`withCtaVariableFixture`) and :3527 ("CTA URL variable keeps braced token")
+- **description:** Two gaps in the TASK-096 harness fixture. (1) The braced-token row checks only `href` and `!invalid`, so it never shows that a valid URL-variable destination gets past the new Copy gate. The fixture also runs `runCopyAction()` against a stale `state.lastHtml` without calling `render()` first, so `calls.length` depends on whatever was rendered before. `renderPredicateFixtures` is synchronous: a Promise returned from `check` is truthy and always passes. The stubbed `hooks.copyTextToClipboard` is called synchronously inside `runCopyAction()`, so `calls.length` is the right synchronous signal. (2) The fixture repeats the FIND-SPRINT-023-10 leak: `clearCopyErrorTimer()` in `finally` leaves the `error` class on `els.copyBtn` after the two blocking rows run.
+- **suggested_action:** In `withCtaVariableFixture`, save `els.copyBtn.classList.contains('error')` and restore it in `finally` (the FIND-10 fix). Call `render()` after setting the destination and before `runCopyAction()`. In the braced-token row, also assert `r.calls.length === 1`. Keep the checks synchronous.
 - **resolved_by:** 

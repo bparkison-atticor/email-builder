@@ -1,9 +1,9 @@
 ---
-pending_count: 10
+pending_count: 11
 buckets:
   decisions: 0
   actions: 0
-  testing: 10
+  testing: 11
   deferred_visual: 0
 items: []
 ---
@@ -132,6 +132,16 @@ _No items._
     - Copy-block message legibility at 220px and real button/modal click path (harness stubs the clipboard hook)
   level: goal_backward
   severity: low
+
+- task: TASK-096
+  type: action_required
+  bucket: testing
+  plan_ref: .soloflow/active/plans/safe-template-output/TASK-096-plan.md
+  action: "In the running app (Template mode, a SendGrid template): (1) select body text, open the link dialog, choose URL / variable, type www.example.com and click Apply: the modal must stay open, the field gets a red outline and the hint turns red with \"Enter a full https://… address or a variable name such as eligibilityLink.\" fully visible; typing clears it. (2) Apply {{eligibilityLink}} with a cursor-only selection: the inserted text reads eligibilityLink. (3) Turn the CTA on, pick URL variable, leave the destination empty and click Copy HTML: \"Add CTA link\" shows and the field is outlined; enter www.example.com and Copy: the normalizer message shows and fits next to the button."
+  blocked_checks:
+    - Visual presentation of the link-dialog refusal state and the CTA URL-variable Copy errors (class/text behaviour is harness-verified; legibility and layout of the longer messages are not)
+  level: goal_backward
+  severity: medium
 
 ## Deferred Visual
 
