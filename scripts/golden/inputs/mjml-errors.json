@@ -1,0 +1,59 @@
+{
+  "captured": "mjml-browser 4.15.3 (jsdelivr lib/index.js UMD build), loaded in Node with globalThis.window stubbed; soft-mode result.errors[0] for warn_* cases, thrown e.message for fatal_* cases. Messages are verbatim.",
+  "cases": [
+    {
+      "name": "warn_illegal",
+      "mjml": "<mjml><mj-body><mj-section><mj-column><mj-text foo=\"1\">Hi</mj-text></mj-column></mj-section></mj-body></mjml>",
+      "message": "Attribute foo is illegal",
+      "formattedMessage": "Line 1 of . (mj-text) — Attribute foo is illegal",
+      "tagName": "mj-text",
+      "kind": "illegal",
+      "expected": "Layout notice: this template uses a setting the email builder ignores. The email still works; tell the template maintainer."
+    },
+    {
+      "name": "warn_invalid",
+      "mjml": "<mjml><mj-body><mj-section><mj-column><mj-text font-size=\"big\">Hi</mj-text></mj-column></mj-section></mj-body></mjml>",
+      "message": "Attribute font-size has invalid value: big for type Unit, only accepts (px) units and 1 value(s)",
+      "formattedMessage": "Line 1 of . (mj-text) — Attribute font-size has invalid value: big for type Unit, only accepts (px) units and 1 value(s)",
+      "tagName": "mj-text",
+      "kind": "invalid-value",
+      "expected": "Layout notice: a size or colour in this template is in the wrong format and was ignored. Tell the template maintainer."
+    },
+    {
+      "name": "warn_nesting",
+      "mjml": "<mjml><mj-body><mj-text>Hi</mj-text></mj-body></mjml>",
+      "message": "mj-text cannot be used inside mj-body, only inside: mj-attributes, mj-column, mj-hero",
+      "formattedMessage": "Line 1 of . (mj-text) — mj-text cannot be used inside mj-body, only inside: mj-attributes, mj-column, mj-hero",
+      "tagName": "mj-text",
+      "kind": "nesting",
+      "expected": "Layout notice: part of this template is placed where the email builder does not allow it. Tell the template maintainer."
+    },
+    {
+      "name": "warn_unknown",
+      "mjml": "<mjml><mj-body><mj-section><mj-column><mj-foo>Hi</mj-foo></mj-column></mj-section></mj-body></mjml>",
+      "message": "Element mj-foo doesn't exist or is not registered",
+      "formattedMessage": "Line 1 of . (mj-foo) — Element mj-foo doesn't exist or is not registered",
+      "tagName": "mj-foo",
+      "kind": "unknown-element",
+      "expected": "Layout notice: this template uses a building block the email builder does not know. Tell the template maintainer."
+    },
+    {
+      "name": "fatal_not_mjml",
+      "mjml": "<p>not mjml</p>",
+      "message": "Malformed MJML. Check that your structure is correct and enclosed in <mjml> tags.",
+      "formattedMessage": "",
+      "tagName": "",
+      "kind": "fatal",
+      "expected": "The email could not be built from the current content. Undo your last change; if it keeps happening, reload the page and tell the template maintainer."
+    },
+    {
+      "name": "fatal_unclosed_root",
+      "mjml": "<mjml>",
+      "message": "Malformed MJML. Check that your structure is correct and enclosed in <mjml> tags.",
+      "formattedMessage": "",
+      "tagName": "",
+      "kind": "fatal",
+      "expected": "The email could not be built from the current content. Undo your last change; if it keeps happening, reload the page and tell the template maintainer."
+    }
+  ]
+}

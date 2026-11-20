@@ -524,6 +524,31 @@ export function textHasTemplateFault(text, kind) {
   return false;
 }
 
+// MJML compiler messages (mjml-browser 4.15.3 soft-mode `errors[].message`, or
+// the message of an exception thrown by mjml2html) mapped to plain-English
+// sentences. Every output is fixed text: no tag, attribute or value names and
+// no line numbers, because those name template internals the marketer never
+// sees and cannot fix. Nearly every shape comes from template config, so the
+// sentences tell them to ask the template maintainer; the raw text goes to the
+// console (see render() in js/editor.js).
+// Each rule is anchored to the message start: attribute values and tag names
+// are copied into the message, so an unanchored match could be fooled by text
+// quoted inside it. Captured shapes live in scripts/golden/inputs/mjml-errors.json.
+const MJML_ILLEGAL_RE = /^Attribute \S+ is illegal$/;
+const MJML_INVALID_RE = /^Attribute \S+ has invalid value:/;
+const MJML_NESTING_RE = /^\S+ cannot be used inside \S+/;
+const MJML_UNKNOWN_RE = /^Element \S+ doesn't exist or is not registered$/;
+
+export function humanizeMjmlError(message, { fatal = false } = {}) {
+  if (fatal) return 'The email could not be built from the current content. Undo your last change; if it keeps happening, reload the page and tell the template maintainer.';
+  const msg = message == null ? '' : String(message);
+  if (MJML_ILLEGAL_RE.test(msg)) return 'Layout notice: this template uses a setting the email builder ignores. The email still works; tell the template maintainer.';
+  if (MJML_INVALID_RE.test(msg)) return 'Layout notice: a size or colour in this template is in the wrong format and was ignored. Tell the template maintainer.';
+  if (MJML_NESTING_RE.test(msg)) return 'Layout notice: part of this template is placed where the email builder does not allow it. Tell the template maintainer.';
+  if (MJML_UNKNOWN_RE.test(msg)) return 'Layout notice: this template uses a building block the email builder does not know. Tell the template maintainer.';
+  return 'Layout notice: the email builder reported a problem with this template. The email still compiled; tell the template maintainer.';
+}
+
 // Storage access is best-effort. A hardened browser profile, blocked site
 // data, or an extension stub can make any localStorage call throw, and an
 // unguarded throw during module init aborts the rest of the script — no
