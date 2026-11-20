@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-20 — Added: URL variable library data layer
+
+### Added
+- New pure module `js/url-variables.js` (imports only `./helpers.js`): the shipped list (only `eligibilityLink`, untagged), local overrides (additions, edits, hidden shipped entries; reset restores hidden), brand filter, `validateVariableName`, the export/import file format with humanized `URL variables file:` errors, and `createUrlVariableStore` over injected read/write functions (in-memory fallback when a write fails). `js/editor.js` creates the one store; nothing in the UI reads it yet.
+- New `localStorage` key `emailBuilder.module.urlVariableLibrary` holding JSON overrides. Missing, corrupt, legacy `'true'` / `'false'` or newer-version values fall back to the shipped list.
+- `RESERVED_MODULE_IDS` in `js/helpers.js`: `createModuleToggle` now throws for the reserved `urlVariableLibrary` id so a toggle can never overwrite the library.
+- Tests: `scripts/golden/url-variables.test.mjs`.
+
 ## 2026-11-20 — Fixed: link and CTA destinations accept braced variables and refuse bare web addresses
 
 ### Fixed
