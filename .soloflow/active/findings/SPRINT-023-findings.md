@@ -1,7 +1,7 @@
 ---
 sprint: SPRINT-023
-pending_count: 24
-last_updated: "2026-11-20T17:01:07.275Z"
+pending_count: 30
+last_updated: "2026-11-20T17:02:08.929Z"
 ---
 # Findings Queue
 
@@ -335,4 +335,91 @@ SPRINT-SPRINT-023 started with missing infra: playwright; tests deferred.
 - **location:** js/editor.js renderLinkVariableOptions / openLinkModal
 - **description:** The link dialog datalist suggests SendGrid library variables (shipped eligibilityLink is untagged, so it shows for all brands) in the Moosend newsletter (lernerRoweNewsletter), whose rich-text blocks share openLinkModal. Picking one inserts {{eligibilityLink}}, which sanitizeLinkUrl passes and Copy does not syntax-check for Moosend. Typing the bare name already produced the same href before the sprint, but the suggestion now steers marketers to SendGrid syntax in a template whose config forbids {{...}}.
 - **suggested_action:** In renderLinkVariableOptions (or updateLinkFields), leave the datalist empty / detach list when templateDestination(...) === "moosend"; add a harness row on lernerRoweNewsletter.
+- **resolved_by:** 
+
+## FIND-SPRINT-023-34
+- **source:** SPRINT-023 (sprint-code-reviewer)
+- **type:** improvement
+- **severity:** medium
+- **status:** open
+- **location:** js/editor.js:501 (buildCtaHref) and js/editor.js:2151-2193 (runCopyAction CTA gates)
+- **description:** CTA destination resolution is implemented twice and has already drifted — TASK-096 added normalizeLinkTarget calls to both the render path and the Copy gate, and TASK-100 split both into three per-type branches again. buildCtaHref: `if (type === 'variable') { ... return buildLinkHref('variable', v) ?? '#'; } ... const r = normalizeLinkTarget(v); return r.ok && r.kind !== 'variable' ? r.href : '#';` runCopyAction: `} else if (getCtaType() === 'variable') { ... const r = normalizeLinkTarget(v); if (!r.ok) ctaLinkFormatMessage = r.message; ... } else { ... else if (r.kind === 'variable') ctaLinkFormatMessage = 'That is a variable name. ...'` The two copies must agree on which values are emitted vs blocked, and neither is reachable from Node tests because both read els/ctaVariableValue. FIND-SPRINT-023-30 (tel: accepted as Web address) is a symptom: any per-type rule has to be added in two places. js/editor.js grew by 317 lines this sprint, most of it this CTA/URL-variable consumer logic, while the epic otherwise moved logic into pure modules (url-variables.js, settings-panel.js, url-variables-section.js).
+- **suggested_action:** Add a pure `resolveCtaDestination(type, raw)` (js/helpers.js or js/compile.js) returning `{ href, missing: 'phone number'|'CTA variable'|'CTA web address'|'', message, field: 'destination'|'variable' }`, with the phone validity check, the variable/web normalizeLinkTarget calls and the web-branch variable/scheme redirects in one place. buildCtaHref returns `r.href || '#'`; runCopyAction maps `missing`/`message`/`field` onto missing.push / markInvalid. Cover every type x input row in a new scripts/golden test (reuse the link-href corpus) so the FIND-30 tel: rule and future rules land once.
+- **resolved_by:** 
+
+
+
+
+
+
+Suspected tasks: TASK-096, TASK-100
+
+## FIND-SPRINT-023-35
+- **source:** SPRINT-023 (sprint-code-reviewer)
+- **type:** improvement
+- **severity:** medium
+- **status:** open
+- **location:** js/dev/harness.js:3320 (withCopyGateFixture), :3394 (withLinkDialogFixture), :3427 (withCtaFixture), :5514 (withUv)
+- **description:** Four sprint tasks each wrote their own save/restore fixture over the same shared state, and the copies diverge. withCopyGateFixture (TASK-095) and withCtaFixture (TASK-096/100) both hand-roll the same list — template, #copyError text/visibility, hooks.copyTextToClipboard stub + calls[], ctaToggle, bodyAboveQuill + snapshotEditorHistory, state.lastHtml, clearCopyErrorTimer/clearAllInvalid — and both omit els.copyBtn's `error` class, which is why the same leak was reported three times (FIND-SPRINT-023-10, -14, -28). The library storage key is hard-coded twice as a literal: `const CTA_UV_KEY = 'emailBuilder.module.urlVariableLibrary';` (:3426, TASK-100) and `const uvKey = 'emailBuilder.module.urlVariableLibrary';` (:5509, TASK-099), although the harness already imports from ../url-variables.js and other sections import TENANT_STORAGE_KEY / TEST_DATA_STORAGE_KEY. withUv and withCtaFixture both save the key, reload the store and close the drawer. TASK-101's link-dialog rows wrap themselves in `withCtaFixture({ type: 'phone' }, ...)` only to get template + library restore. withLinkDialogFixture's setType re-implements the seg-control active/aria-pressed loop already in openLinkModal and wireSegControl. The harness grew by 974 lines this sprint.
+- **suggested_action:** In js/dev/harness.js extract (1) `withCopyHarness(fn)` that stubs the copy hook and saves/restores #copyError, els.copyBtn's error class, state.lastHtml and invalid marks (fixing FIND-10/14/28 once); (2) `withUrlLibrary(fn)` that saves/restores URL_VARIABLE_STORAGE_KEY (imported, not a literal), reloads urlVariableStore and closes settingsPanel; (3) a `withTemplate(key, fn)` restore. Rebuild withCopyGateFixture, withCtaFixture and withUv on these, and switch the TASK-101 link-dialog rows to withUrlLibrary + withTemplate instead of withCtaFixture({ type: 'phone' }). Replace withLinkDialogFixture's setType loop with a click on the matching linkTypeButtons entry.
+- **resolved_by:** 
+
+
+
+
+
+Suspected tasks: TASK-095, TASK-096, TASK-099, TASK-100, TASK-101
+
+## FIND-SPRINT-023-36
+- **source:** SPRINT-023 (sprint-code-reviewer)
+- **type:** improvement
+- **severity:** medium
+- **status:** open
+- **location:** js/url-variables-section.js:17-24, 218-250 vs js/editor.js:1914-1966 (nlLocalDateStamp, nlDraftSave / nlDraftFile handlers)
+- **description:** The URL variables Export/Import (TASK-099) clones the newsletter-draft Save/Load plumbing instead of sharing it. Date stamp: `function localDateStamp(d) { const p = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + ...` vs `export function nlLocalDateStamp() { const d = new Date(); const p = n => String(n).padStart(2, '0'); ...`. Download: both do `URL.createObjectURL(new Blob([text], { type: 'application/json' }))`, append an <a download>, click, remove, `setTimeout(() => URL.revokeObjectURL(url), 0)`. Load: both pre-check `file.size > MAX_BYTES`, clear the input, use FileReader with onerror -> 'file-read-failed' and onload -> parse -> confirm-on-replace. The error-code vocabularies also overlap (not-json, not-object, version-missing, version-newer, too-large, file-read-failed) in humanizeDraftError and humanizeLibraryFileError, and CODE-PATTERNS documents the two as separate patterns. A third versioned JSON file (e.g. test data export) would copy it again.
+- **suggested_action:** Add DOM-light helpers to js/helpers.js: `localDateStamp(d = new Date())`, `downloadTextFile(doc, name, text, type = 'application/json')` and `readTextFile(file, maxBytes, { onTooLarge, onError, onText })` (or a Promise form). Use them from both the newsletter draft handlers in js/editor.js and the URL variables section (which can still keep its Node-testable importUrlVariablesText seam). Add one CODE-PATTERNS entry, 'Versioned JSON file export/import', that both parseNewsletterDraft and the URL variable library point to, listing the shared error codes.
+- **resolved_by:** 
+
+
+
+
+Suspected tasks: TASK-099
+
+## FIND-SPRINT-023-37
+- **source:** SPRINT-023 (sprint-code-reviewer)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** CODE-PATTERNS.md:130-134 (normalizeLinkTarget), js/helpers.js:155 (buildLinkHref), js/editor.js:511
+- **description:** The link-target docs and buildLinkHref's contract fell out of date over TASK-096, TASK-097, TASK-100 and TASK-101 (TASK-100 and TASK-101 did not touch CODE-PATTERNS). The entry still says `Use it for: any typed link destination (link dialog, URL-variable CTA)` and `buildLinkHref('url', v) wraps it`. Today the URL-variable CTA is a select and types nothing; the typed consumers are the link dialog's URL mode, the Web address CTA and validateVariableName (js/url-variables.js). The only non-phone buildLinkHref call is `buildLinkHref('variable', v) ?? '#'` (editor.js:511), which passes an undocumented type value and works only because every non-'phone' type falls through. applyLink and the Copy gates call normalizeLinkTarget directly. The URL variable library entry also does not say how a UI consumer should get the brand-filtered list (ctaVariableEntries -> filterLibraryForBrand + tenantOfTemplate, shared by the CTA select and the link datalist).
+- **suggested_action:** Make buildLinkHref phone-only, or document its non-phone branch as 'any non-phone type'. Change editor.js:511 to use normalizeLinkTarget directly (or the resolver from the CTA-resolution finding). In CODE-PATTERNS, update the normalizeLinkTarget 'Use it for' list to name the link dialog URL mode, the Web address CTA and validateVariableName, and fix the buildLinkHref sentence. Add a 'Consumers' line to the URL variable library entry naming the brand-filter helper (after the FIND-SPRINT-023-31 rename) and the two refresh strategies: the CTA select subscribes to the store, the link datalist rebuilds on open.
+- **resolved_by:** 
+
+
+
+Suspected tasks: TASK-096, TASK-097, TASK-100, TASK-101
+
+## FIND-SPRINT-023-38
+- **source:** SPRINT-023 (sprint-code-reviewer)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** js/url-variables-section.js:5, 127, 152, 173, 196, 254 and js/url-variables.js:226 (createUrlVariableStore defaults)
+- **description:** The store and the section disagree about who owns the shipped list. TASK-097 made the store's defaults injectable (`createUrlVariableStore({ read, write, defaults = URL_VARIABLE_DEFAULTS })`) but exposed only `set(overrides)` for writes. So TASK-099's section computes every mutation itself against the module constant: `store.set(upsertEntry(store.overrides(), URL_VARIABLE_DEFAULTS, {...}))`, `removeEntry(..., URL_VARIABLE_DEFAULTS, ...)`, `overridesFromList(r.entries, URL_VARIABLE_DEFAULTS)`, and counts hidden/custom with `new Set(URL_VARIABLE_DEFAULTS.map(d => d.name))`. TASK-101's harness rows repeat the same `upsertEntry(urlVariableStore.overrides(), URL_VARIABLE_DEFAULTS, ...)` call. A store built with other defaults would show merged entries from one list while edits are diffed against another. No caller passes custom defaults today, so this is latent, but the store's injection point is effectively unused.
+- **suggested_action:** Add store methods that close over the store's own defaults, e.g. `upsert(entry)`, `remove(name)`, `replaceAll(list)` and `defaults()`, built on the existing pure functions. Switch url-variables-section.js and the harness rows to them so URL_VARIABLE_DEFAULTS is referenced only inside js/url-variables.js. Alternatively drop the `defaults` parameter if per-store defaults are not wanted.
+- **resolved_by:** 
+
+
+Suspected tasks: TASK-097, TASK-099, TASK-101
+
+## FIND-SPRINT-023-39
+- **source:** SPRINT-023 (sprint-code-reviewer)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** js/editor.js:683 (TEMPLATE_ERROR_SOURCES 'CTA destination')
+- **description:** Field attribution for the CTA destination stopped working after TASK-100. TASK-100 changed the entry to `{ label: 'CTA destination', text: () => getCtaType() === 'variable' ? ctaVariableValue : els.ctaDestination.value }`. For URL variable, ctaVariableValue is the bare name (`else`), but the compiled href is `{{else}}`, and attributeTemplateError's needle always begins with the two opening braces (the tokenMatch regex at js/editor.js:743), so the CTA can never be the single hit. For Phone and Web address, any braced text is turned into '#' by buildCtaHref before compile, so it never reaches Handlebars either. A library name that Handlebars rejects in an href (FIND-SPRINT-023-16: `else`, `this`, `@index` pass validateVariableName) is therefore always reported as 'Template: ...' rather than 'CTA destination: ...'. The fallback is safe, but the entry only looks like it works.
+
+Suspected tasks: TASK-093, TASK-100
+- **suggested_action:** Make the source text match what is actually compiled: for the variable type return the braced form (`'{{' + ctaVariableValue + '}}'` when set, '' otherwise), or use `buildCtaHref()` for every type. Add a harness row that seeds a name Handlebars rejects into the CTA (setCtaVariableValue) and asserts the Copy gate message starts with 'CTA destination:'.
 - **resolved_by:** 
