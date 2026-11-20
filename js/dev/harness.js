@@ -1,9 +1,9 @@
 import { state, hooks } from '../state.js';
-import { getOwnerEditor, clearCopyErrorTimer, templateSelect, els, PassthroughLink, richToolbar, allowedFormats, bodyAboveQuill, bodyBelowQuill, microcopyToolbar, microcopyFormats, ctaMicrocopyQuill, linkModal, linkDestination, linkTypeButtons, getLinkType, updateLinkFields, openLinkModal, closeLinkModal, applyLink, linkDestinationHint, ctaTypeButtons, getCtaType, updateCtaFields, createRichEditor, turndownScopeQuill, readCtaContent, buildMjml, readReferralContent, readLetterheadContent, readTurndownContent, applyTurndownVariantDefaults, readNewsletterContent, TEMPLATE_ERROR_SOURCES, attributeTemplateError, mjmlWarningLine, setRichEditorHtml, applyDarkMode, loadTestData, parseTestData, render, testDataToggle, darkClientControl, darkNote, syncDarkNote, onDarkModeToggle, templateFormLayout, seedLetterheadDefaults, seedTurndownDefaults, nlEditors, renderNewsletterBlockForms, removeNewsletterBlock, duplicateNewsletterBlock, applyNewsletterDraft, onCtaToggle, ctaToggle, promoToggle, recipientToggle, clearPromoFields, clearAllInvalid, copyErrorEl, runCopyAction, validatePartnerCopy, runPartnerCopyAction, linkReportModal, linkReportCopy, openLinkReport, renderTestDataRows, autoSizeTestData, refreshTestDataFields, getTestDataFieldPaths, setTestDataView, addTestDataField, tenantPicker, templatePicker, getSelectedTenant, setSelectedTenant, selectTenant, pickTemplate, syncPickersFromTemplate, restoreStoredTenant, setPartnerMode, settingsPanel, urlVariableStore } from '../editor.js';
+import { getOwnerEditor, clearCopyErrorTimer, templateSelect, els, PassthroughLink, richToolbar, allowedFormats, bodyAboveQuill, bodyBelowQuill, microcopyToolbar, microcopyFormats, ctaMicrocopyQuill, linkModal, linkDestination, linkTypeButtons, getLinkType, updateLinkFields, openLinkModal, closeLinkModal, applyLink, linkDestinationHint, ctaTypeButtons, getCtaType, updateCtaFields, createRichEditor, turndownScopeQuill, readCtaContent, buildMjml, readReferralContent, readLetterheadContent, readTurndownContent, applyTurndownVariantDefaults, readNewsletterContent, TEMPLATE_ERROR_SOURCES, attributeTemplateError, mjmlWarningLine, setRichEditorHtml, applyDarkMode, loadTestData, parseTestData, render, testDataToggle, darkClientControl, darkNote, syncDarkNote, onDarkModeToggle, templateFormLayout, seedLetterheadDefaults, seedTurndownDefaults, nlEditors, renderNewsletterBlockForms, removeNewsletterBlock, duplicateNewsletterBlock, applyNewsletterDraft, onCtaToggle, ctaToggle, promoToggle, recipientToggle, clearPromoFields, clearAllInvalid, copyErrorEl, runCopyAction, validatePartnerCopy, runPartnerCopyAction, linkReportModal, linkReportCopy, openLinkReport, renderTestDataRows, autoSizeTestData, refreshTestDataFields, getTestDataFieldPaths, setTestDataView, addTestDataField, tenantPicker, templatePicker, getSelectedTenant, setSelectedTenant, selectTenant, pickTemplate, syncPickersFromTemplate, restoreStoredTenant, setPartnerMode, settingsPanel, urlVariableStore, ctaFieldCopy, getCtaVariableValue, setCtaVariableValue } from '../editor.js';
 import mjml2html from 'https://esm.sh/mjml-browser@4.15.3';
 import { createSettingsPanel, SETTINGS_EMPTY_TEXT } from '../settings-panel.js';
 import { URL_VARIABLES_SECTION_ID, renderUrlVariablesSection } from '../url-variables-section.js';
-import { emptyOverrides, parseLibraryFile, createUrlVariableStore } from '../url-variables.js';
+import { emptyOverrides, parseLibraryFile, createUrlVariableStore, removeEntry, upsertEntry, URL_VARIABLE_DEFAULTS } from '../url-variables.js';
 import { DEFAULT_UNSUBSCRIBE, turndownConfig, templates, tenants } from '../templates.js';
 import { listTenants, tenantTemplateGroups, resolveStoredTenant, TENANT_STORAGE_KEY, isTransactionalTemplate } from '../template-groups.js';
 import { DEFAULT_FONT, buildMicrocopyBlock, ctaButtonPadding, buildCtaBlock, REFERRAL_SANS, isPlaceholderAsset, referralPlaceholder, serializePromoCard, humanizePromoError } from '../compile.js';
@@ -3419,48 +3419,67 @@ export function renderTestHarness() {
       restoreHistory();
     }
   }
-  // Runs fn() with a KP template, CTA on, URL-variable type, text 'Go' and the given
-  // destination; Copy is stubbed. fn gets the synchronous runCopyAction() outcome.
-  function withCtaVariableFixture(dest, fn) {
+  // Runs fn(ctx) with CTA on, text 'Go', a short body and Copy stubbed. opts: type (phone|variable|web),
+  // dest (#ctaDestination), variable (library name), template. ctx.copy() renders and runs
+  // runCopyAction() (its gates and the stubbed clipboard call are synchronous) and returns what it showed.
+  // Template, CTA state, values, body, library storage and the Copy hook are restored afterwards.
+  const CTA_UV_KEY = 'emailBuilder.module.urlVariableLibrary';
+  function withCtaFixture(opts, fn) {
+    const { type = 'web', dest = '', variable = '', template = 'kellerPostman' } = opts;
     const savedTpl = els.template.value;
     const savedErr = copyErrorEl.textContent, savedVisible = copyErrorEl.classList.contains('visible');
     const savedHook = hooks.copyTextToClipboard;
     const ctaWasOn = ctaToggle.isOn();
     const priorType = getCtaType();
     const priorText = els.ctaText.value, priorDest = els.ctaDestination.value;
+    const priorVariable = getCtaVariableValue();
     const savedLastHtml = state.lastHtml;
     const savedHtml = bodyAboveQuill.root.innerHTML;
+    const savedStore = localStorage.getItem(CTA_UV_KEY);
     const restoreHistory = snapshotEditorHistory([bodyAboveQuill]);
     const calls = [];
     hooks.copyTextToClipboard = async (text) => { calls.push(text); return 'copied'; };
     const clickType = (t) => ctaTypeButtons.forEach(b => { if (b.dataset.ctaType === t) b.click(); });
+    const setTemplate = (v) => { els.template.value = v; els.template.dispatchEvent(new Event('change', { bubbles: true })); };
     try {
-      els.template.value = 'kellerPostman';
-      if (els.template.value !== 'kellerPostman') return false;
+      localStorage.removeItem(CTA_UV_KEY);
+      urlVariableStore.reload();
+      setTemplate(template);
+      if (els.template.value !== template) return false;
       bodyAboveQuill.setContents(bodyAboveQuill.clipboard.convert({ html: '<p>Hello</p>' }), 'silent');
       if (!ctaWasOn) ctaToggle.element.click();
-      clickType('variable');
+      clickType(type);
       els.ctaText.value = 'Go';
       els.ctaDestination.value = dest;
-      const p = runCopyAction();
-      p.catch(() => {});
-      return fn({
-        calls,
-        syncErr: copyErrorEl.textContent,
-        invalid: els.ctaDestination.classList.contains('invalid'),
-        href: readCtaContent().href,
-      });
+      setCtaVariableValue(variable);
+      const copy = () => {
+        render();
+        calls.length = 0;
+        runCopyAction().catch(() => {});
+        return {
+          calls: calls.slice(),
+          syncErr: copyErrorEl.textContent,
+          destInvalid: els.ctaDestination.classList.contains('invalid'),
+          varInvalid: els.ctaVariable.classList.contains('invalid'),
+          href: readCtaContent().href,
+        };
+      };
+      return fn({ calls, copy, clickType, setTemplate });
     } finally {
       clearCopyErrorTimer();
       clearAllInvalid();
       hooks.copyTextToClipboard = savedHook;
+      if (savedStore === null) localStorage.removeItem(CTA_UV_KEY); else localStorage.setItem(CTA_UV_KEY, savedStore);
+      urlVariableStore.reload();
       clickType(priorType);
       els.ctaText.value = priorText;
       els.ctaDestination.value = priorDest;
       if (ctaWasOn !== ctaToggle.isOn()) ctaToggle.element.click();
-      els.template.value = savedTpl;
+      setTemplate(savedTpl);
+      setCtaVariableValue(priorVariable);
       bodyAboveQuill.setContents(bodyAboveQuill.clipboard.convert({ html: savedHtml }), 'silent');
       restoreHistory();
+      settingsPanel.close();
       updateCtaFields();
       render();
       state.lastHtml = savedLastHtml;
@@ -3527,29 +3546,6 @@ export function renderTestHarness() {
         return linkDestination.value === '{{{unsubscribe}}}';
       }),
       description: '{{eligibilityLink}} is applied as that same token with the bare name as link text, and a {{{unsubscribe}}} link re-opens with its triple braces.',
-    },
-    {
-      label: 'CTA URL variable: empty blocks Copy',
-      check: () => withCtaVariableFixture('', (r) =>
-        r.syncErr === 'Add CTA link' && r.invalid && r.calls.length === 0 && r.href === '#'),
-      description: 'Empty variable destination fails validation with "Add CTA link", marks the field invalid and never reaches the clipboard.',
-    },
-    {
-      label: 'CTA URL variable: www.example.com blocks Copy',
-      check: () => withCtaVariableFixture('www.example.com', (r) =>
-        r.syncErr === normalizeLinkTarget('www.example.com').message && r.invalid && r.calls.length === 0 && r.href === '#'),
-      description: 'A refused destination blocks Copy with the normalizer message and renders an inert # href.',
-    },
-    {
-      label: 'CTA URL variable: {{www.example.com}} blocks Copy',
-      check: () => withCtaVariableFixture('{{www.example.com}}', (r) =>
-        r.syncErr === normalizeLinkTarget('{{www.example.com}}').message && r.invalid && r.calls.length === 0 && r.href === '#'),
-      description: 'A braced web address is refused too, instead of rendering a silently empty href.',
-    },
-    {
-      label: 'CTA URL variable keeps braced token',
-      check: () => withCtaVariableFixture('{{eligibilityLink}}', (r) => r.href === '{{eligibilityLink}}' && !r.invalid),
-      description: 'A braced token is used as the CTA href unchanged.',
     },
   ]);
 
@@ -5704,6 +5700,162 @@ export function renderTestHarness() {
         return stayed && !settingsPanel.isOpen();
       }),
       description: 'A mousedown inside the drawer followed by a click on the backdrop leaves the drawer open; a mousedown and click both on the backdrop close it. A FAIL means drag-selecting in an input can lose edits.',
+    },
+  ]);
+
+  // --- CTA destination: Phone, URL variable, Web address (IDEA-020) ---
+  harnessSection(body, 'CTA destination — Phone, URL variable, Web address (IDEA-020)');
+  const ctaVarOptions = () => Array.from(els.ctaVariable.options);
+  const WEB_VAR_MSG = 'That is a variable name. Choose URL variable and pick it from the list.';
+  renderPredicateFixtures(body, [
+    {
+      label: 'CTA types: three buttons in order',
+      check: () => JSON.stringify(Array.from(ctaTypeButtons).map(b => b.dataset.ctaType)) === JSON.stringify(['phone', 'variable', 'web'])
+        && document.querySelectorAll('#ctaDestination').length === 1 && els.ctaDestination.type === 'text',
+      description: 'The CTA seg-control lists Phone, URL variable, Web address in that order and #ctaDestination stays one text input. A FAIL means a type button is missing or reordered.',
+    },
+    {
+      label: 'CTA types: visible control per type',
+      check: () => withCtaFixture({ type: 'phone' }, ({ clickType }) => {
+        const disp = (el) => getComputedStyle(el).display;
+        const expect = {
+          phone: { dest: true, variable: false, label: 'Phone number', htmlFor: 'ctaDestination' },
+          variable: { dest: false, variable: true, label: 'URL variable', htmlFor: 'ctaVariable' },
+          web: { dest: true, variable: false, label: 'Web address', htmlFor: 'ctaDestination' },
+        };
+        return Object.keys(expect).every((t) => {
+          clickType(t);
+          const e = expect[t];
+          return (disp(els.ctaDestination) !== 'none') === e.dest
+            && (disp(els.ctaVariable) !== 'none') === e.variable
+            && (disp(els.ctaVariableHelp) !== 'none') === e.variable
+            && els.ctaDestinationLabel.htmlFor === e.htmlFor
+            && ctaFieldCopy(t).label === e.label;
+        });
+      }),
+      description: 'Each type shows its control: Phone and Web address show #ctaDestination, URL variable shows #ctaVariable and its help line, the label for= follows, and ctaFieldCopy returns the three labels. A FAIL means the visibility toggles or the copy table are wrong.',
+    },
+    {
+      label: 'CTA URL variable: options are brand-filtered with a placeholder first',
+      check: () => withCtaFixture({ type: 'variable' }, ({ setTemplate }) => {
+        const names = () => ctaVarOptions().map(o => o.value);
+        const kp = JSON.stringify(names()) === JSON.stringify(['', 'eligibilityLink'])
+          && ctaVarOptions()[1].textContent === 'Eligibility link — {{eligibilityLink}}';
+        urlVariableStore.set(upsertEntry(urlVariableStore.overrides(), URL_VARIABLE_DEFAULTS, { name: 'lrOnly', label: 'LR only', brands: ['LR'] }));
+        const hiddenOnKp = !names().includes('lrOnly');
+        setTemplate('lernerRowe');
+        const shownOnLr = names().includes('lrOnly') && names().includes('eligibilityLink');
+        return kp && hiddenOnKp && shownOnLr;
+      }),
+      description: 'On kellerPostman the select holds a blank placeholder and eligibilityLink with its label and {{name}}; an LR-tagged custom entry is absent there and present on lernerRowe. A FAIL means the brand filter or option text is wrong.',
+    },
+    {
+      label: 'CTA URL variable: orphan kept and flagged',
+      check: () => withCtaFixture({ type: 'variable', variable: 'eligibilityLink' }, ({ copy }) => {
+        urlVariableStore.set(removeEntry(urlVariableStore.overrides(), URL_VARIABLE_DEFAULTS, 'eligibilityLink'));
+        const sel = els.ctaVariable;
+        const chosen = sel.options[sel.selectedIndex];
+        const flagged = sel.value === 'eligibilityLink' && !!chosen && chosen.dataset.orphan === 'true'
+          && chosen.textContent.includes('not in the library for this brand')
+          && els.ctaDestinationHint.classList.contains('error')
+          && readCtaContent().href === '{{eligibilityLink}}';
+        const r = copy();
+        const notBlocked = r.calls.length === 1 && r.syncErr === '' && !r.varInvalid;
+        setCtaVariableValue('');
+        return flagged && notBlocked && !ctaVarOptions().some(o => o.dataset.orphan === 'true')
+          && !els.ctaDestinationHint.classList.contains('error');
+      }),
+      description: 'After the chosen variable is hidden from the library, the select keeps it as a flagged option, the hint turns to an error, the href is still {{eligibilityLink}} and Copy reaches the clipboard. Choosing another value removes the orphan. A FAIL means a stale choice is dropped, unflagged or blocks Copy.',
+    },
+    {
+      label: 'CTA URL variable keeps the {{name}} href',
+      check: () => withCtaFixture({ type: 'variable', variable: 'eligibilityLink' }, () => {
+        const c = readCtaContent();
+        return c.href === '{{eligibilityLink}}' && c.isPhone === false;
+      }),
+      description: 'Selecting eligibilityLink gives the href {{eligibilityLink}} and a non-phone CTA, the same bytes as before the dropdown. A FAIL means compiled output would change.',
+    },
+    {
+      label: 'CTA Web address: https URL passes through unchanged',
+      check: () => withCtaFixture({ type: 'web', dest: 'https://example.com/book?utm_source=golden' }, ({ copy }) => {
+        const r = copy();
+        return r.href === 'https://example.com/book?utm_source=golden' && r.syncErr === '' && r.calls.length === 1;
+      }),
+      description: 'A literal https URL is the href exactly as typed and Copy proceeds. A FAIL means the web path alters or blocks a valid URL.',
+    },
+    {
+      label: 'CTA Web address: mailto passes through unchanged',
+      check: () => withCtaFixture({ type: 'web', dest: 'mailto:a@b.com' }, ({ copy }) => {
+        const r = copy();
+        return r.href === 'mailto:a@b.com' && r.syncErr === '' && r.calls.length === 1;
+      }),
+      description: 'A mailto: address is kept as typed. A FAIL means allowed schemes are rejected in Web address.',
+    },
+    {
+      label: 'CTA Web address: www.example.com blocks Copy',
+      check: () => withCtaFixture({ type: 'web', dest: 'www.example.com' }, ({ copy }) => {
+        const r = copy();
+        return r.href === '#' && r.syncErr === normalizeLinkTarget('www.example.com').message
+          && r.destInvalid && r.calls.length === 0;
+      }),
+      description: 'A bare web address renders an inert # href and Copy is blocked with the normalizer message and the field marked invalid. A FAIL means a broken link could ship.',
+    },
+    {
+      label: 'CTA Web address: a variable name redirects to URL variable',
+      check: () => withCtaFixture({ type: 'web', dest: 'eligibilityLink' }, ({ copy }) => {
+        const r = copy();
+        return r.href === '#' && r.syncErr === WEB_VAR_MSG && r.destInvalid && r.calls.length === 0;
+      }),
+      description: 'A bare variable name in Web address gives href # and a message telling the marketer to choose URL variable. A FAIL means the strict library is bypassed.',
+    },
+    {
+      label: 'CTA Copy gate: phone empty keeps "Add phone number"',
+      check: () => withCtaFixture({ type: 'phone' }, ({ copy }) => {
+        const r = copy();
+        return r.syncErr === 'Add phone number' && r.destInvalid && r.calls.length === 0;
+      }),
+      description: 'An empty phone number still blocks Copy with the original message. A FAIL means the phone gate changed.',
+    },
+    {
+      label: 'CTA Copy gate: URL variable with no choice',
+      check: () => withCtaFixture({ type: 'variable' }, ({ copy }) => {
+        const r = copy();
+        return r.syncErr === 'Add CTA variable' && r.varInvalid && r.calls.length === 0 && r.href === '#';
+      }),
+      description: 'No variable chosen blocks Copy with "Add CTA variable", marks #ctaVariable invalid and renders #. A FAIL means an empty CTA link can ship.',
+    },
+    {
+      label: 'CTA Copy gate: Web address empty',
+      check: () => withCtaFixture({ type: 'web' }, ({ copy }) => {
+        const r = copy();
+        return r.syncErr === 'Add CTA web address' && r.destInvalid && r.calls.length === 0 && r.href === '#';
+      }),
+      description: 'An empty Web address blocks Copy with "Add CTA web address" and marks #ctaDestination invalid. A FAIL means an empty CTA link can ship.',
+    },
+    {
+      label: 'CTA Copy gate: invalid URL variable value is refused',
+      check: () => withCtaFixture({ type: 'variable' }, ({ copy }) => {
+        setCtaVariableValue('www.example.com');
+        const r = copy();
+        return r.href === '#' && r.syncErr === normalizeLinkTarget('www.example.com').message
+          && r.varInvalid && r.calls.length === 0;
+      }),
+      description: 'A crafted value that the normalizer refuses blocks Copy with its message and renders #. A FAIL means the variable path trusts any stored value.',
+    },
+    {
+      label: 'CTA: Manage URL variables opens Settings',
+      check: () => withCtaFixture({ type: 'variable' }, () => {
+        els.ctaManageVariables.click();
+        return settingsPanel.isOpen() && document.activeElement && document.activeElement.id === 'settingsSection-urlVariables-title';
+      }),
+      description: 'The link under the URL variable field opens the drawer focused on the URL variables section. A FAIL means the link is not wired or targets the wrong section.',
+    },
+    {
+      label: 'CTA URL variable: Web address rows target the right type',
+      check: () => withCtaFixture({ type: 'web', dest: 'https://example.com' }, () => {
+        return getCtaType() === 'web' && els.ctaDestination.hidden === false && els.ctaVariable.hidden === true;
+      }),
+      description: 'The web fixture runs with the Web address control showing and the variable select hidden. A FAIL means the fixture is exercising the wrong control.',
     },
   ]);
 
