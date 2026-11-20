@@ -130,7 +130,7 @@ to a canonical example — read those for the actual implementation.
 
 - **Location:** `js/helpers.js` — grep `function normalizeLinkTarget`.
 - **Use it for:** any typed link destination (link dialog, URL-variable CTA). Returns `{ ok: true, href, kind: 'web'|'scheme'|'variable', name? }` or `{ ok: false, reason, message }`; `message` is marketer-ready. `buildLinkHref('url', v)` wraps it and returns `null` on refusal, so callers must handle `null`.
-- **Rule:** `https?://` and `mailto:` / `tel:` / `sms:` pass; `{{p}}` / `{{{p}}}` keep their braces; a bare valid path becomes `{{p}}`; empty, `www.`, `/`, `:`, other invalid characters and other brace shapes are refused.
+- **Rule:** `https?://` and `mailto:` / `tel:` / `sms:` pass; `{{p}}` / `{{{p}}}` keep their braces only when p is a valid path that does not look like a web address; a bare valid path becomes `{{p}}`; empty, `www.`, `/`, `:`, other invalid characters and other brace shapes are refused.
 - **Gotcha:** the web-suffix list (`LINK_WEB_SUFFIXES`) is lowercase and case-sensitive, so `Client.Com` passes; `example.co` passes as a path; `ftp://x.com` reports `web-address` because the suffix check runs before the path check (same message). Per the matching-predicate convention, changes here are checked by the differential test in `scripts/golden/link-href.test.mjs`.
 
 ### `createModuleToggle`

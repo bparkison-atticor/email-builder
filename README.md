@@ -29,7 +29,7 @@ The server binds to `127.0.0.1` (localhost only) so nothing on your Wi-Fi can re
 4. Referral templates: switch the Callout and Steps toggles on or off. Letterhead templates (Sweeney Merrigan ENG and ESP, Lerner & Rowe v2, Keches ESP v2): type the optional **Headline** under the letterhead and edit the **Sign-off** line (filled in with the template's default, e.g. "Sincerely,", when you pick the template; clear it to drop the line)
 5. Enter CTA button text — the dashed CTA preview chip below mirrors the brand's button color in real time
 6. Pick CTA type — `Phone` (becomes `tel:` link) or `URL variable` (a link target: a full `https://…` address, or a variable that becomes a Handlebars tag)
-7. Enter destination: a phone number in any format, or for `URL variable` a full `https://…` address, a bare variable name (`eligibilityLink`), `{{name}}` or `{{{name}}}` (kept as typed). Bare web addresses such as `www.example.com` are refused, and `https://` is never added for you
+7. Enter destination: a phone number in any format, or for `URL variable` a full `https://…` address, a bare variable name (`eligibilityLink`), `{{name}}` or `{{{name}}}` (kept as typed). Web addresses such as `www.example.com` are refused, with or without braces, and `https://` is never added for you
 8. Optional: add CTA microcopy — a short supporting sentence rendered as small, muted text directly under the button
 9. Optional: body copy below CTA (also rich text)
 10. Optional: fill in the **Test data** fields to substitute `{{tokens}}` in the live preview (does not affect copied HTML)

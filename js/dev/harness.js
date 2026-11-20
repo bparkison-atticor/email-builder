@@ -3524,6 +3524,12 @@ export function renderTestHarness() {
       description: 'A refused destination blocks Copy with the normalizer message and renders an inert # href.',
     },
     {
+      label: 'CTA URL variable: {{www.example.com}} blocks Copy',
+      check: () => withCtaVariableFixture('{{www.example.com}}', (r) =>
+        r.syncErr === normalizeLinkTarget('{{www.example.com}}').message && r.invalid && r.calls.length === 0 && r.href === '#'),
+      description: 'A braced web address is refused too, instead of rendering a silently empty href.',
+    },
+    {
       label: 'CTA URL variable keeps braced token',
       check: () => withCtaVariableFixture('{{eligibilityLink}}', (r) => r.href === '{{eligibilityLink}}' && !r.invalid),
       description: 'A braced token is used as the CTA href unchanged.',

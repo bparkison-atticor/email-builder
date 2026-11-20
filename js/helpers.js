@@ -123,6 +123,8 @@ const LINK_MSG_FORMAT = 'Enter a full https://… address or a variable name suc
 const LINK_MSG_BRACES = 'Use {{name}} or {{{name}}} with matching braces, or type just the variable name.';
 const LINK_MSG_EMPTY = 'Add a link: a full https://… address or a variable name.';
 
+const looksLikeWebAddress = (s) => /^www\./i.test(s) || LINK_WEB_SUFFIXES.some(sfx => s.endsWith(sfx));
+
 // Decides what a typed link destination means. Returns
 // { ok: true, href, kind: 'web'|'scheme'|'variable', name? } or
 // { ok: false, reason, message }. Never adds https:// automatically.
@@ -136,13 +138,12 @@ export function normalizeLinkTarget(value) {
   const braced = triple || double;
   if (braced) {
     const p = braced[1];
+    if (looksLikeWebAddress(p)) return { ok: false, reason: 'web-address', message: LINK_MSG_FORMAT };
     if (!LINK_PATH.test(p)) return { ok: false, reason: 'invalid', message: LINK_MSG_FORMAT };
     return { ok: true, href: triple ? `{{{${p}}}}` : `{{${p}}}`, kind: 'variable', name: p };
   }
   if (/[{}]/.test(v)) return { ok: false, reason: 'braces', message: LINK_MSG_BRACES };
-  if (/^www\./i.test(v) || LINK_WEB_SUFFIXES.some(sfx => v.endsWith(sfx))) {
-    return { ok: false, reason: 'web-address', message: LINK_MSG_FORMAT };
-  }
+  if (looksLikeWebAddress(v)) return { ok: false, reason: 'web-address', message: LINK_MSG_FORMAT };
   if (!LINK_PATH.test(v)) return { ok: false, reason: 'invalid', message: LINK_MSG_FORMAT };
   return { ok: true, href: `{{${v}}}`, kind: 'variable', name: v };
 }
