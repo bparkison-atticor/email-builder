@@ -120,6 +120,12 @@ to a canonical example — read those for the actual implementation.
 - **Canonical example:** called from both catch arms inside `applyTestData()` as `humanizeTemplateError(e.message, attributeTemplateError(e.message))` before assigning `state.templateError`.
 - **Gotcha:** the needle regex intentionally excludes `\n` from its whitespace class — a real Handlebars message's source excerpt is followed by its own "caret pointer" line (`-----^`, all hyphens, which the character class also matches), and an unbounded `\s` walks straight across it into a needle that never matches any field's real text. Confirmed by live reproduction in TASK-040.
 
+### `humanizeMjmlError`
+
+- **Location:** `js/helpers.js` — grep `function humanizeMjmlError`.
+- **Use it for:** any MJML compiler text shown to the marketer: soft-mode `result.errors[].message` (`humanizeMjmlError(message)`) and an exception thrown by `mjml2html` (`humanizeMjmlError(message, { fatal: true })`). `render()` and `mjmlWarningLine()` in `js/editor.js` are the callers; the raw text goes to `console.warn`.
+- **Gotcha:** every rule is anchored to the start of the message, because tag and attribute names are copied into it. The real shapes are plural-aware ("Attributes foo, bar are illegal"), so hand-written fixtures miss them: add cases to `scripts/golden/inputs/mjml-errors.json` by capturing them from mjml-browser (the Node route is in its `captured` note), and the harness section "MJML messages" re-checks them live.
+
 ### `createModuleToggle`
 
 - **Location:** `js/helpers.js` — `createModuleToggle()` (grep `function createModuleToggle`).

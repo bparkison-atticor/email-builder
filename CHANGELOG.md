@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-20 — Fixed: MJML compiler messages are plain English
+
+### Fixed
+- Raw MJML text no longer reaches the marketer. Soft-mode warnings used to show as `MJML warning: Line 1 of . (mj-text) — Attribute foo is illegal` and a failed build printed `MJML error:` plus the library message in the preview. `render()` now shows fixed plain-English sentences from the new exported `humanizeMjmlError` (`js/helpers.js`; illegal attribute, invalid value, wrong nesting, unknown element, a generic warning line and a generic build-failure line), de-duplicated into one sentence per kind, and logs the raw text with `console.warn` only when it changes. The build-failure preview and `#warn` text now tell the marketer to undo their last change.
+- Tests: `scripts/golden/mjml-errors.test.mjs` over `scripts/golden/inputs/mjml-errors.json` (verbatim mjml-browser 4.15.3 messages, including the plural "Attributes foo, bar are illegal" shape); new harness section "MJML messages — humanizeMjmlError" with live captures and a de-duplication / console row.
+
 ## 2026-11-20 — Fixed: plain-English Handlebars errors and unclosed-block attribution
 
 ### Fixed
