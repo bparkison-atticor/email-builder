@@ -1,9 +1,9 @@
 ---
-pending_count: 12
+pending_count: 13
 buckets:
   decisions: 0
   actions: 0
-  testing: 12
+  testing: 13
   deferred_visual: 0
 items: []
 ---
@@ -153,6 +153,18 @@ _No items._
     - Real keyboard focus feel on open/close (headless harness asserts document.activeElement only)
   level: goal_backward
   severity: low
+
+- task: TASK-099
+  type: action_required
+  bucket: testing
+  plan_ref: .soloflow/active/plans/url-variable-library/TASK-099-plan.md
+  action: "Open Settings > URL variables in the browser. (a) Click Import..., pick a file saved with Export: the list is replaced (confirm appears only if you have local changes). (b) Import a non-JSON or renamed .txt file: a plain-English \"URL variables file: ...\" message shows in red and the list is unchanged. (c) Check the drawer at its 520px width: rows, brand checkbox grid, add form and the Export/Import/Reset buttons are readable and nothing overflows. (d) Click into the Add name field, drag-select text and release the mouse over the dimmed backdrop: the drawer stays open; a plain click on the backdrop closes it."
+  blocked_checks:
+    - Import via real file picker + FileReader (plan Lowest Confidence Area)
+    - Visual layout at 520px
+    - Real-mouse drag-select from drawer input to backdrop
+  level: goal_backward
+  severity: medium
 
 ## Deferred Visual
 

@@ -1,7 +1,7 @@
 ---
 sprint: SPRINT-023
-pending_count: 16
-last_updated: "2026-11-20T16:26:20.934Z"
+pending_count: 21
+last_updated: "2026-11-20T18:00:00.000Z"
 ---
 # Findings Queue
 
@@ -211,8 +211,68 @@ SPRINT-SPRINT-023 started with missing infra: playwright; tests deferred.
 - **source:** TASK-098 (code-reviewer)
 - **type:** improvement
 - **severity:** low
-- **status:** open
+- **status:** resolved
 - **location:** js/editor.js:2272 (also 315, 2233, 2245)
 - **description:** Every modal closes on `click` when `e.target` is the overlay. A click whose mousedown and mouseup land on different elements is dispatched to their common ancestor, so a drag-select that starts in a text field inside the dialog and is released over the backdrop closes it. For the settings drawer the backdrop is the whole area left of a 520px right-hand panel, and TASK-099 puts name and URL text inputs in it, so a marketer selecting text in a field can lose unsaved typed input. The link modal has the same exposure today.
 - **suggested_action:** Record the `mousedown` target on each overlay and close on `click` only when both mousedown and click targets are the overlay itself (one small shared helper, e.g. `closeOnBackdrop(overlay, close)`, used by all four modals). Add a harness row that dispatches mousedown on an inner input and click on the overlay and expects the drawer to stay open.
-- **resolved_by:** 
+- **resolved_by:** TASK-099
+
+## FIND-SPRINT-023-22
+- **source:** TASK-099 (verifier)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** js/editor.js:315, 2233, 2245 (link, link report and HTML modal backdrop click handlers)
+- **description:** FIND-SPRINT-023-21 was marked resolved by TASK-099, but TASK-099 applied the mousedown-origin guard only to `#settingsModal` (js/editor.js:2278-2289). The link modal still closes when a drag-select that starts in its URL/text input is released over the backdrop, which FIND-21 named as having "the same exposure today". The suggested shared `closeOnBackdrop(overlay, close)` helper was not introduced, so the settings drawer's guard is a one-off.
+- **suggested_action:** Extract the settings guard (mousedown flag + `e.detail === 0` fallback) into a small helper and use it for the link, link report and HTML modals; add one harness row for the link modal mirroring "Settings: a press that starts in the drawer and ends on the backdrop keeps it open".
+- **resolved_by:**
+
+## FIND-SPRINT-023-23
+- **source:** TASK-099 (verifier)
+- **type:** cleanup
+- **severity:** low
+- **status:** open
+- **location:** js/dev/harness.js (row "URL variables: export and import buttons", ~line 5675)
+- **description:** The row's final clause `parseLibraryFile(JSON.stringify({ format, version: 1, entries: urlVariableStore.entries() })).ok` parses a string the row builds itself, not the exported Blob, so it is tautological. The row actually proves only that a non-empty `application/json` Blob was created; the Blob's content is covered indirectly (the handler passes `exportUrlVariablesText(store).text`, which the Node seam test round-trips). The plan AC said the click "produces text accepted by parseLibraryFile".
+- **suggested_action:** Capture the content synchronously by stubbing `window.Blob` (record `parts[0]`, restore in finally) and run `parseLibraryFile` on the captured text; drop the self-built JSON clause.
+- **resolved_by:**
+
+## FIND-SPRINT-023-24
+- **source:** TASK-099 (verifier)
+- **type:** claude-md
+- **severity:** low
+- **status:** open
+- **location:** .soloflow/active/plans/url-variable-library/TASK-099-plan.md (AC "Exactly one settings section is registered")
+- **description:** The AC verification `grep -c "registerSection(" js/editor.js` prints 1 cannot pass: TASK-098 left the comment `// Settings drawer. Sections are registered with settingsPanel.registerSection({ id, title, render }).` at js/editor.js:2264, so the grep prints 2 with exactly one real call. The harness row likewise counts only `URL_VARIABLES_SECTION_ID` occurrences in `sectionIds()`, not that the total is 1. Planners writing grep-count ACs should anchor on code (e.g. `^settingsPanel\.registerSection\(`) rather than a bare substring that comments can match.
+- **suggested_action:** Plan-authoring guidance: grep-count acceptance checks must anchor to a line start or exclude comment lines; when a criterion says "exactly one X", the runtime check should assert the total count.
+- **resolved_by:**
+
+## FIND-SPRINT-023-25
+- **source:** TASK-099 (verifier)
+- **type:** claude-md
+- **severity:** medium
+- **status:** open
+- **location:** .soloflow/active/plans/url-variable-library/TASK-100-plan.md (files_readonly: js/url-variables.js)
+- **description:** FIND-SPRINT-023-18 (store `notify` has no subscriber isolation; `set()` with malformed input persists empty overrides) suggests folding the fix into TASK-099 or TASK-100, but both plans list js/url-variables.js as files_readonly. TASK-100 step adds `urlVariableStore.subscribe(renderCtaVariableOptions)`, which is exactly the trigger for part (1): if that subscriber throws, `set()` throws after persisting and TASK-099's Add/Edit/Hide/Reset/Import handlers abort before redraw and status. Part (2) is unreachable from TASK-099 (every set() caller passes upsertEntry/removeEntry/overridesFromList output, which always has version 1 and both arrays). No task in the epic owns the file.
+- **suggested_action:** Add js/url-variables.js (and scripts/golden/url-variables.test.mjs) to TASK-100's files_owned, or schedule a small follow-up task before TASK-100 lands its subscriber.
+- **resolved_by:**
+
+## FIND-SPRINT-023-26
+- **source:** TASK-099 (code-reviewer)
+- **type:** cleanup
+- **severity:** low
+- **status:** open
+- **location:** js/url-variables-section.js:177
+- **description:** `removeRow` falls back to `doc.getElementById('urlVarAddName').focus()` instead of the section's own `nameIn` reference (declared at line 181, in closure scope). Every other handler in the section uses its local element references. With a document-level lookup, a second rendered instance (the harness "blocked storage" row already renders a scratch section into its own host) focuses the wrong input, and a section rendered into a detached container gets `null` and throws a TypeError after the store write succeeds, skipping nothing visible but surfacing a console error.
+- **suggested_action:** Replace `(target || doc.getElementById('urlVarAddName')).focus()` with `(target || nameIn).focus()`.
+- **resolved_by:**
+
+## FIND-SPRINT-023-27
+- **source:** TASK-099 (code-reviewer)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** js/url-variables-section.js:167-169
+- **description:** Hide on a "Shipped, edited" entry calls `removeEntry`, which drops the override and hides the name, so the marketer's label/brand edit is discarded. The confirm text ("Hide {{name}}? Reset to shipped list brings it back.") implies the entry comes back as it was; Reset (or re-adding the name) restores the shipped label and brands, not the edit.
+- **suggested_action:** When `entry.origin === 'edited'`, use a confirm such as "Hide {{name}}? Your edits to it are discarded; Reset to shipped list brings back the shipped version." (and mirror the wording in README's Hide / Remove bullet if changed).
+- **resolved_by:**
