@@ -1,5 +1,5 @@
 import { state, hooks } from '../state.js';
-import { getOwnerEditor, clearCopyErrorTimer, templateSelect, els, PassthroughLink, richToolbar, allowedFormats, bodyAboveQuill, bodyBelowQuill, microcopyToolbar, microcopyFormats, ctaMicrocopyQuill, linkModal, linkDestination, linkTypeButtons, getLinkType, updateLinkFields, openLinkModal, closeLinkModal, createRichEditor, turndownScopeQuill, readCtaContent, buildMjml, readReferralContent, readLetterheadContent, readTurndownContent, applyTurndownVariantDefaults, readNewsletterContent, TEMPLATE_ERROR_SOURCES, applyDarkMode, loadTestData, parseTestData, render, testDataToggle, darkClientControl, darkNote, syncDarkNote, onDarkModeToggle, templateFormLayout, seedLetterheadDefaults, seedTurndownDefaults, nlEditors, renderNewsletterBlockForms, removeNewsletterBlock, duplicateNewsletterBlock, applyNewsletterDraft, onCtaToggle, ctaToggle, promoToggle, recipientToggle, clearPromoFields, clearAllInvalid, copyErrorEl, runCopyAction, validatePartnerCopy, runPartnerCopyAction, linkReportModal, linkReportCopy, openLinkReport, renderTestDataRows, autoSizeTestData, refreshTestDataFields, getTestDataFieldPaths, setTestDataView, addTestDataField, tenantPicker, templatePicker, getSelectedTenant, setSelectedTenant, selectTenant, pickTemplate, syncPickersFromTemplate, restoreStoredTenant, setPartnerMode } from '../editor.js';
+import { getOwnerEditor, clearCopyErrorTimer, templateSelect, els, PassthroughLink, richToolbar, allowedFormats, bodyAboveQuill, bodyBelowQuill, microcopyToolbar, microcopyFormats, ctaMicrocopyQuill, linkModal, linkDestination, linkTypeButtons, getLinkType, updateLinkFields, openLinkModal, closeLinkModal, createRichEditor, turndownScopeQuill, readCtaContent, buildMjml, readReferralContent, readLetterheadContent, readTurndownContent, applyTurndownVariantDefaults, readNewsletterContent, TEMPLATE_ERROR_SOURCES, attributeTemplateError, setRichEditorHtml, applyDarkMode, loadTestData, parseTestData, render, testDataToggle, darkClientControl, darkNote, syncDarkNote, onDarkModeToggle, templateFormLayout, seedLetterheadDefaults, seedTurndownDefaults, nlEditors, renderNewsletterBlockForms, removeNewsletterBlock, duplicateNewsletterBlock, applyNewsletterDraft, onCtaToggle, ctaToggle, promoToggle, recipientToggle, clearPromoFields, clearAllInvalid, copyErrorEl, runCopyAction, validatePartnerCopy, runPartnerCopyAction, linkReportModal, linkReportCopy, openLinkReport, renderTestDataRows, autoSizeTestData, refreshTestDataFields, getTestDataFieldPaths, setTestDataView, addTestDataField, tenantPicker, templatePicker, getSelectedTenant, setSelectedTenant, selectTenant, pickTemplate, syncPickersFromTemplate, restoreStoredTenant, setPartnerMode } from '../editor.js';
 import mjml2html from 'https://esm.sh/mjml-browser@4.15.3';
 import { DEFAULT_UNSUBSCRIBE, turndownConfig, templates, tenants } from '../templates.js';
 import { listTenants, tenantTemplateGroups, resolveStoredTenant, TENANT_STORAGE_KEY, isTransactionalTemplate } from '../template-groups.js';
@@ -25,57 +25,102 @@ import { TEST_DATA_HELPER_NAMES, TEST_DATA_SEEDED_KEYS, scanTemplateDataPaths, s
 // the document URL, not this module's URL.
 // ============================================================================
 // Fixture table for the developer test harness (Ctrl+Shift+T).
-// Each entry exercises one branch of humanizeTemplateError; expected_pattern is
-// matched as a substring so minor wording tweaks don't break the assertion.
+// Each library row carries a Handlebars `source` and a `mode` ('parse' runs
+// Handlebars.parse, 'render' runs Handlebars.compile(source)({})); the message
+// is captured LIVE from the loaded library at run time, so the rows cannot drift
+// from what the library really throws (the old hand-written messages masked the
+// real shapes, FIND-SPRINT-010-24/26). The sources mirror the cases in
+// scripts/golden/inputs/handlebars-errors.json with shorter padding; the Node
+// test (scripts/golden/template-errors.test.mjs) pins the same sources against
+// output captured from Handlebars 4.7.8. The two rows with `input` and no
+// `source` are labelled contract rows: they feed humanizeTemplateError text that
+// no library run produces (the empty-message guard and the unknown-message
+// fallback). expected_pattern is matched as a substring.
+const HUMANIZE_PAD = '<table><tr><td style="border-collapse:collapse;padding:0 0 12px 0">';
 const HUMANIZE_FIXTURES = [
   {
-    label: 'unclosed block (named)',
-    input: "Parse error on line 3: ...\n{{#equals foo \"bar\"}}\n-----^\nExpecting 'CLOSE_BLOCK', got 'EOF'",
-    expected_pattern: "unclosed {{#equals}} block",
+    label: 'unclosed block (EOF, {{#if}})',
+    mode: 'parse',
+    source: HUMANIZE_PAD + '{{#if Client.FirstName}}Hi {{Client.FirstName}},</td></tr></table>',
+    expected_pattern: 'a {{#…}} block is never closed',
   },
   {
-    label: 'mismatched tags',
-    input: "equals doesn't match if",
-    expected_pattern: "mismatched template tags",
+    label: 'unclosed block (EOF, {{#equals}})',
+    mode: 'parse',
+    source: HUMANIZE_PAD + '{{#equals Case.CaseType "Auto"}}</td></tr></table>',
+    expected_pattern: 'a {{#…}} block is never closed',
   },
   {
-    label: 'unclosed raw block',
-    input: "Expecting 'CLOSE_RAW_BLOCK', got 'EOF'",
-    expected_pattern: "unclosed raw block",
+    label: 'mismatched tags (opener first, closer second)',
+    mode: 'parse',
+    source: HUMANIZE_PAD + '{{#if Client.FirstName}}x{{/equals}}</td></tr></table>',
+    expected_pattern: 'mismatched template tags — {{#if}} is closed with {{/equals}}',
   },
   {
-    label: 'unclosed mustache',
-    input: "Expecting 'CLOSE', got 'EOF'",
-    expected_pattern: "unclosed {{ tag",
+    label: 'four-brace href (Lexical error)',
+    mode: 'parse',
+    source: HUMANIZE_PAD + '<a href="{{{{eligibilityLink}}}}">x</a></td></tr></table>',
+    expected_pattern: 'too many braces',
   },
   {
-    label: 'empty message (guard)',
-    input: "",
-    expected_pattern: "template syntax error.",
+    label: 'unclosed comment (Lexical error)',
+    mode: 'parse',
+    source: HUMANIZE_PAD + '{{!-- note</td></tr></table>',
+    expected_pattern: 'too many braces',
   },
   {
-    label: 'generic parse error (no token)',
-    input: "Parse error on line 1: invalid token",
-    expected_pattern: "check your {{…}} tags",
+    label: 'unclosed triple mustache',
+    mode: 'parse',
+    source: HUMANIZE_PAD + '{{{unsubscribe}}</td></tr></table>',
+    expected_pattern: 'unclosed {{ tag',
   },
   {
-    label: 'fallback / render-time error',
-    input: "TypeError: Cannot read properties of undefined",
-    field: 'Body copy',
-    expected_pattern: "Body copy: TypeError",
+    label: 'incomplete mustache (generic parse error)',
+    mode: 'parse',
+    source: HUMANIZE_PAD + '<p>Hi {{Client.FirstName</p></td></tr></table>',
+    expected_pattern: 'check your {{…}} tags',
+  },
+  {
+    label: '#if with two arguments (render-time error)',
+    mode: 'render',
+    source: HUMANIZE_PAD + '{{#if a b}}x{{/if}}</td></tr></table>',
+    expected_pattern: 'take exactly one value',
   },
   {
     label: 'no field supplied — neutral default prefix',
-    input: "Parse error on line 1: invalid token",
-    expected_pattern: "Template: ",
+    mode: 'parse',
+    source: HUMANIZE_PAD + '<p>{{</p></td></tr></table>',
+    expected_pattern: 'Template: ',
   },
   {
     label: 'field threading — CTA microcopy attribution',
-    input: "Parse error on line 3: ...\n{{#if foo}}\n-----^\nExpecting 'CLOSE_BLOCK', got 'EOF'",
+    mode: 'parse',
+    source: HUMANIZE_PAD + '{{#if foo}}x</td></tr></table>',
     field: 'CTA microcopy',
-    expected_pattern: "CTA microcopy: unclosed {{#if}} block",
+    expected_pattern: 'CTA microcopy: a {{#…}} block is never closed',
+  },
+  {
+    label: 'contract row: empty message (guard)',
+    input: '',
+    expected_pattern: 'template syntax error.',
+  },
+  {
+    label: 'contract row: unknown message gives a generic line with no raw text',
+    input: 'TypeError: Cannot read properties of undefined',
+    field: 'Body copy',
+    expected_pattern: 'Body copy: a {{…}} tag could not be processed',
+    forbidden: 'TypeError',
   },
 ];
+
+// Captures the message Handlebars really throws for `source`, or '' when it
+// does not throw. Used by the humanize rows and the attribution rows below.
+function captureHandlebarsMessage(source, mode = 'parse') {
+  try {
+    if (mode === 'render') Handlebars.compile(source)({}); else Handlebars.parse(source);
+  } catch (e) { return String((e && e.message) || ''); }
+  return '';
+}
 
 // Fixtures for safeAttrHtml — the preview-only attribute-value pre-processor
 // that prevents missing-key chips from shattering anchor markup (TASK-015).
@@ -434,8 +479,15 @@ export function renderTestHarness() {
   harnessSection(body, 'humanizeTemplateError');
 
   renderHarnessRows(body, HUMANIZE_FIXTURES, (fixture) => {
-    const actual = humanizeTemplateError(fixture.input, fixture.field);
-    return { actual, pass: actual.includes(fixture.expected_pattern), fields: [['field', fixture.field || '(none)']] };
+    const live = 'source' in fixture;
+    const message = live ? captureHandlebarsMessage(fixture.source, fixture.mode) : fixture.input;
+    const actual = humanizeTemplateError(message, fixture.field);
+    const pass = actual.includes(fixture.expected_pattern)
+      && (!live || message !== '')
+      && (!fixture.forbidden || !actual.includes(fixture.forbidden));
+    const fields = [['field', fixture.field || '(none)']];
+    if (live) fields.unshift(['source', fixture.source], ['live message', message || '(library did not throw)']);
+    return { actual, pass, fields };
   });
 
   // Config assertion, not an input/expected/actual fixture (TASK-040) — a
@@ -450,6 +502,59 @@ export function renderTestHarness() {
         && TEMPLATE_ERROR_SOURCES.some(s => s.label === 'CTA microcopy')
         && TEMPLATE_ERROR_SOURCES.some(s => s.label === 'Preheader'),
       description: 'attributeTemplateError can only point at a field listed here. This guards against a new token-bearing input (e.g. a future field) shipping without an attribution entry.',
+    },
+  ]);
+
+  // Attribution against real fields (TASK-093): messages are captured live and the
+  // sources are the real editors. Each row blanks every attribution source first (so
+  // default-template content cannot add a second hit), then restores values and Quill
+  // history in finally.
+  const ATTR_DOC_PAD = '<table><tr><td style="border-collapse:collapse;padding:0 0 12px 0">';
+  function withBlankedSources(fn) {
+    const qs = [bodyAboveQuill, bodyBelowQuill, ctaMicrocopyQuill];
+    const saved = qs.map(q => q.root.innerHTML);
+    const restoreHistory = snapshotEditorHistory(qs);
+    const savedPre = els.preheader.value, savedDest = els.ctaDestination.value;
+    try {
+      qs.forEach(q => q.setContents([], 'silent'));
+      els.preheader.value = ''; els.ctaDestination.value = '';
+      return fn();
+    } finally {
+      qs.forEach((q, i) => q.setContents(q.clipboard.convert({ html: saved[i] }), 'silent'));
+      restoreHistory();
+      els.preheader.value = savedPre; els.ctaDestination.value = savedDest;
+      els.preheaderCount.textContent = els.preheader.value.length;
+    }
+  }
+  renderPredicateFixtures(body, [
+    {
+      label: 'attributeTemplateError: unclosed {{#if}} in the preheader names Preheader',
+      check: () => withBlankedSources(() => {
+        els.preheader.value = '{{#if Client.FirstName}}Hi';
+        const msg = captureHandlebarsMessage(ATTR_DOC_PAD + els.preheader.value + '</td></tr></table>');
+        return /OPEN_ENDBLOCK/.test(msg) && attributeTemplateError(msg) === 'Preheader';
+      }),
+      description: 'EOF-shaped unclosed block: the message excerpt holds no field text, so attribution scans each field for an unclosed opener.',
+    },
+    {
+      label: 'attributeTemplateError: four-brace link in body above CTA names Body copy (above CTA)',
+      check: () => withBlankedSources(() => {
+        setRichEditorHtml(bodyAboveQuill, '<p><a href="{{{{eligibilityLink}}}}">x</a></p>', 'silent');
+        if (!bodyAboveQuill.root.innerHTML.includes('{{{{eligibilityLink}}}}')) return false;
+        const msg = captureHandlebarsMessage(ATTR_DOC_PAD + bodyAboveQuill.root.innerHTML + '</td></tr></table>');
+        return /^Lexical error/.test(msg) && attributeTemplateError(msg) === 'Body copy (above CTA)';
+      }),
+      description: 'Lexical error: the four-brace run is found in the single field that holds it.',
+    },
+    {
+      label: 'attributeTemplateError: the same unclosed opener in two fields declines to Template',
+      check: () => withBlankedSources(() => {
+        els.preheader.value = '{{#if Client.FirstName}}Hi';
+        setRichEditorHtml(ctaMicrocopyQuill, '<p>{{#if Client.FirstName}}Hi</p>', 'silent');
+        const msg = captureHandlebarsMessage(ATTR_DOC_PAD + els.preheader.value + ctaMicrocopyQuill.root.innerHTML + '</td></tr></table>');
+        return /OPEN_ENDBLOCK/.test(msg) && attributeTemplateError(msg) === 'Template';
+      }),
+      description: 'Two hits keep the exactly-one-field rule: attribution gives up rather than guess.',
     },
   ]);
 
