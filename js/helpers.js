@@ -112,16 +112,52 @@ export function phoneDigits(value, { keepPlus = true } = {}) {
   return String(value || '').replace(keepPlus ? /[^\d+]/g : /\D/g, '');
 }
 
+// Bare values ending in one of these look like web addresses, not variable
+// names. Lowercase and case-sensitive on purpose: `Client.Com` is a valid path.
+export const LINK_WEB_SUFFIXES = ['.com', '.org', '.net', '.gov', '.edu', '.us'];
+
+// Handlebars-style variable path: optional leading @, identifier, dotted segments.
+const LINK_PATH = /^@?[A-Za-z_$][\w$-]*(?:\.[\w$-]+)*$/;
+
+const LINK_MSG_FORMAT = 'Enter a full https://… address or a variable name such as eligibilityLink.';
+const LINK_MSG_BRACES = 'Use {{name}} or {{{name}}} with matching braces, or type just the variable name.';
+const LINK_MSG_EMPTY = 'Add a link: a full https://… address or a variable name.';
+
+// Decides what a typed link destination means. Returns
+// { ok: true, href, kind: 'web'|'scheme'|'variable', name? } or
+// { ok: false, reason, message }. Never adds https:// automatically.
+export function normalizeLinkTarget(value) {
+  const v = String(value || '').trim();
+  if (!v) return { ok: false, reason: 'empty', message: LINK_MSG_EMPTY };
+  if (/^https?:\/\//i.test(v)) return { ok: true, href: v, kind: 'web' };
+  if (/^(mailto|tel|sms):/i.test(v)) return { ok: true, href: v, kind: 'scheme' };
+  const triple = v.match(/^\{\{\{\s*([^{}]+?)\s*\}\}\}$/);
+  const double = triple ? null : v.match(/^\{\{\s*([^{}]+?)\s*\}\}$/);
+  const braced = triple || double;
+  if (braced) {
+    const p = braced[1];
+    if (!LINK_PATH.test(p)) return { ok: false, reason: 'invalid', message: LINK_MSG_FORMAT };
+    return { ok: true, href: triple ? `{{{${p}}}}` : `{{${p}}}`, kind: 'variable', name: p };
+  }
+  if (/[{}]/.test(v)) return { ok: false, reason: 'braces', message: LINK_MSG_BRACES };
+  if (/^www\./i.test(v) || LINK_WEB_SUFFIXES.some(sfx => v.endsWith(sfx))) {
+    return { ok: false, reason: 'web-address', message: LINK_MSG_FORMAT };
+  }
+  if (!LINK_PATH.test(v)) return { ok: false, reason: 'invalid', message: LINK_MSG_FORMAT };
+  return { ok: true, href: `{{${v}}}`, kind: 'variable', name: v };
+}
+
 // Canonical href builder shared by the rich-text link modal and the CTA field.
 // - phone: strip to digits (+ preserved) and prefix tel:
-// - url:   passthrough when it already looks like http(s)://, otherwise
-//          wrap as a Handlebars merge variable.
+// - url:   the normalized href from normalizeLinkTarget, or null when the
+//          value is refused (callers must handle null).
 export function buildLinkHref(type, value) {
   const v = String(value || '').trim();
   if (type === 'phone') {
     return `tel:${phoneDigits(v)}`;
   }
-  return /^https?:\/\//i.test(v) ? v : `{{${v}}}`;
+  const r = normalizeLinkTarget(v);
+  return r.ok ? r.href : null;
 }
 
 // Matches US phone numbers with separators between the 3-3-4 groups. The
