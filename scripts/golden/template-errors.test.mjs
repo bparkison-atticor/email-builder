@@ -42,10 +42,7 @@ test('mismatch names the opener first and the closer second', () => {
 });
 
 test('marketer prose containing a mismatch phrase in a parse excerpt is not a mismatch', () => {
-  const msg = "Parse error on line 12:
-...zes doesn't match {{</p></td></tr></tabl
------------------------^
-Expecting 'ID', 'STRING', 'NUMBER', 'BOOLEAN', 'UNDEFINED', 'NULL', 'DATA', got 'INVALID'";
+  const msg = "Parse error on line 12:\n...zes doesn't match {{</p></td></tr></tabl\n-----------------------^\nExpecting 'ID', 'STRING', 'NUMBER', 'BOOLEAN', 'UNDEFINED', 'NULL', 'DATA', got 'INVALID'";
   assert.equal(classifyTemplateError(msg), 'parse');
   const out = humanizeTemplateError(msg, 'Body copy');
   assert.ok(!out.includes('zes') && !out.includes('</p>'), out);
