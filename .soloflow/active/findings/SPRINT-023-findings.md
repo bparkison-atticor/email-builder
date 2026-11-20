@@ -1,7 +1,7 @@
 ---
 sprint: SPRINT-023
-pending_count: 15
-last_updated: "2026-11-20T16:30:00.000Z"
+pending_count: 16
+last_updated: "2026-11-20T16:26:20.934Z"
 ---
 # Findings Queue
 
@@ -155,7 +155,7 @@ SPRINT-SPRINT-023 started with missing infra: playwright; tests deferred.
 - **location:** js/url-variables.js:46
 - **description:** `validateVariableName` maps every `!r.ok` from `normalizeLinkTarget` to code `'invalid'` (the plan prescribes this mapping, and the AC table expects `www.example.com` -> `'invalid'`). `normalizeLinkTarget` already returns a distinct `reason: 'web-address'`, though, so `www.example.com` and `example.com` get the message "Use a variable name made of letters, numbers, _ and dots...", when the user typed a web address. The message also leaves out characters that `LINK_PATH` accepts (`-`, `$`, a leading `@`). TASK-099 shows this message in `#urlVarAddHint`; no later plan branches on the code.
 - **suggested_action:** When the Add form lands (TASK-099), consider keeping code `'invalid'` but using the "not a web address" sentence when `r.reason === 'web-address'`. If that changes, update the AC table in url-variables.test.mjs.
-- **resolved_by:**
+- **resolved_by:** 
 
 ## FIND-SPRINT-023-16
 - **source:** TASK-097 (verifier)
@@ -165,7 +165,7 @@ SPRINT-SPRINT-023 started with missing infra: playwright; tests deferred.
 - **location:** js/helpers.js:120 (LINK_PATH), reached through js/url-variables.js validateVariableName
 - **description:** `validateVariableName` accepts `else`, `this` and `@index` (measured: each returns `{ ok: true }`). They pass because `LINK_PATH` allows any identifier and an optional leading `@`. When a library entry is inserted as `{{else}}` outside a block, Handlebars reads it as the inverse token, not a variable, which is expected to be a parse error. `{{this}}` / `{{@index}}` resolve to context values, not data fields. This was not checked against Handlebars here, because the library is CDN-only and Node has no copy. The issue is pre-existing in TASK-096's predicate, but the library makes it more likely, because a name is stored once and inserted many times.
 - **suggested_action:** In the browser, check whether `Handlebars.compile('<a href="{{else}}">')` throws. If it does, refuse Handlebars keywords (`else`, `this`) and `@`-data names in `validateVariableName`, or in `LINK_PATH` if link targets should refuse them too. Run the old and new forms side by side per the CLAUDE.md predicate rule.
-- **resolved_by:**
+- **resolved_by:** 
 
 ## FIND-SPRINT-023-17
 - **source:** TASK-097 (verifier)
@@ -175,7 +175,7 @@ SPRINT-SPRINT-023 started with missing infra: playwright; tests deferred.
 - **location:** js/url-variables.js:169-192 (parseLibraryFile)
 - **description:** Three leniencies in import-file parsing. (1) An entry with no `name` gives `name-invalid` with `detail.name: ''`, which humanizes to `URL variables file: "" is not a valid variable name.` and names no entry; `detail.index` exists but the message does not use it. (2) A missing `label` / `brands` is accepted (label defaults to the name, brands to `[]`). The plan lists "a non-string label, or a non-array brands" under `entry-invalid`, and `undefined` is non-string, so this is a judgment call that departs from the plan's literal text. (3) `version: 0` or a negative integer is accepted as current (only `> 1` is refused).
 - **suggested_action:** In TASK-100 (import UI), fall back to "entry {n}" wording when `detail.name` is empty. Either document the missing-label/brands default in CODE-PATTERNS "URL variable library" or make it `entry-invalid`. Consider `version < 1` -> `version-missing`.
-- **resolved_by:**
+- **resolved_by:** 
 
 ## FIND-SPRINT-023-18
 - **source:** TASK-097 (code-reviewer)
@@ -185,4 +185,34 @@ SPRINT-SPRINT-023 started with missing infra: playwright; tests deferred.
 - **location:** js/url-variables.js:228-242 (createUrlVariableStore: notify, set)
 - **description:** Two store-hardening gaps. They are harmless now and become reachable once TASK-099 and TASK-100 wire the store. (1) `notify` calls subscribers inline with no isolation. TASK-100 adds `urlVariableStore.subscribe(renderCtaVariableOptions)`. If that callback throws (for example, a missing `#ctaVariable` during a harness swap), the exception escapes `set()` after the write has already persisted. TASK-099's Add/Edit/Import handlers then abort partway: inputs are not cleared, the list is not re-rendered, and no status sentence is shown, even though the data was saved. Any later subscriber is also skipped. (2) `set(next)` does `sanitizeOverrides(next) || emptyOverrides()`, so a malformed argument (wrong `version`, missing `hidden` array, `null`) silently persists empty overrides. That wipes every custom entry and edit with no error. All planned callers pass `upsertEntry` / `removeEntry` / `overridesFromList` / `emptyOverrides()` output, so this is a footgun, not a live bug.
 - **suggested_action:** (1) In `notify`, wrap each `fn()` in try/catch with `console.warn('URL variable subscriber failed:', e)`, so one subscriber cannot break `set()` or the other subscribers. (2) In `set`, when `sanitizeOverrides(next)` returns null, return false without writing (or throw a developer-facing Error), and keep `reset()` as the only path to empty overrides. Add a unit test for each in url-variables.test.mjs. Fold this into TASK-099 or TASK-100, since both touch store call sites.
-- **resolved_by:**
+- **resolved_by:** 
+
+## FIND-SPRINT-023-19
+- **source:** TASK-098 (verifier)
+- **type:** cleanup
+- **severity:** low
+- **status:** resolved
+- **location:** css/styles.css:775-786
+- **description:** The new footer and settings-drawer rules were inserted between the existing `/* Developer test harness — overrides on the shared modal shell */` comment and the `#testHarness` rules it introduces. The harness comment now sits directly above `/* Footer + settings drawer */`, so it no longer heads its own block and reads as if it describes the settings rules.
+- **suggested_action:** Move the `/* Footer + settings drawer */` block (10 lines) above the harness comment so the harness comment is again directly followed by `#testHarness .modal-body`.
+- **resolved_by:** TASK-098
+
+## FIND-SPRINT-023-20
+- **source:** TASK-098 (verifier)
+- **type:** cleanup
+- **severity:** low
+- **status:** resolved
+- **location:** ARCHITECTURE.md:40
+- **description:** Plan step 8 asked for a new Major Components bullet "Settings drawer". The executor appended the settings-drawer prose as a run-on "Settings drawer: ..." sentence group inside the existing **UI controls** bullet, which was already the longest paragraph in the file (pickers, newsletter cards, localStorage helpers). The content is accurate (footer link, `#settingsModal`, `createSettingsPanel`, re-render on open, empty text, focus, Escape order, no localStorage), but it is hard to find, and TASK-099/TASK-100 will append the URL-variable section there too.
+- **suggested_action:** Split it out into its own `- **Settings drawer** (...)` bullet under Major Components / Layers when TASK-099 updates the docs.
+- **resolved_by:** TASK-098
+
+## FIND-SPRINT-023-21
+- **source:** TASK-098 (code-reviewer)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** js/editor.js:2272 (also 315, 2233, 2245)
+- **description:** Every modal closes on `click` when `e.target` is the overlay. A click whose mousedown and mouseup land on different elements is dispatched to their common ancestor, so a drag-select that starts in a text field inside the dialog and is released over the backdrop closes it. For the settings drawer the backdrop is the whole area left of a 520px right-hand panel, and TASK-099 puts name and URL text inputs in it, so a marketer selecting text in a field can lose unsaved typed input. The link modal has the same exposure today.
+- **suggested_action:** Record the `mousedown` target on each overlay and close on `click` only when both mousedown and click targets are the overlay itself (one small shared helper, e.g. `closeOnBackdrop(overlay, close)`, used by all four modals). Add a harness row that dispatches mousedown on an inner input and click on the overlay and expects the drawer to stay open.
+- **resolved_by:** 

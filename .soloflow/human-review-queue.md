@@ -1,9 +1,9 @@
 ---
-pending_count: 11
+pending_count: 12
 buckets:
   decisions: 0
   actions: 0
-  testing: 11
+  testing: 12
   deferred_visual: 0
 items: []
 ---
@@ -142,6 +142,17 @@ _No items._
     - Visual presentation of the link-dialog refusal state and the CTA URL-variable Copy errors (class/text behaviour is harness-verified; legibility and layout of the longer messages are not)
   level: goal_backward
   severity: medium
+
+- task: TASK-098
+  type: action_required
+  bucket: testing
+  plan_ref: .soloflow/active/plans/url-variable-library/TASK-098-plan.md
+  action: "Serve the app (Email Builder.bat or python -m http.server 8080 --bind 127.0.0.1), scroll to the bottom of the form panel and confirm the Settings footer link sits below the Test data section with a border-top and is visible in partner mode too. Click it: the drawer should slide in as a full-height 520px panel on the right showing \"No settings yet.\" Press Escape, reopen and click the dimmed backdrop, reopen and click the x: each closes it and keyboard focus (visible outline) lands back on the Settings link. Tab once after opening to confirm focus stays sensible."
+  blocked_checks:
+    - Visual layout of the footer and settings drawer
+    - Real keyboard focus feel on open/close (headless harness asserts document.activeElement only)
+  level: goal_backward
+  severity: low
 
 ## Deferred Visual
 
