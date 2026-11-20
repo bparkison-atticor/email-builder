@@ -149,6 +149,8 @@ Missing paths inside a block-helper comparand are treated as falsy and route to 
 
 If any field with `{{tokens}}` — preheader, CTA microcopy, CTA destination, or body copy — has a syntax issue (mismatched tags, unbalanced `{{`, four or more braces in a row, or an unclosed `{{#…}}` block, which gets its own message saying to add the closing tag such as `{{/if}}`), the preview shows a yellow warning banner directly above the iframe with a plain-English message naming the field to fix (e.g. `CTA microcopy: template syntax error — check your {{…}} tags for typos or missing braces.` from an incomplete mustache typed into the CTA microcopy field). When the app can't confidently tell which field the error is in — including when the same token appears validly in one field and broken in another — the message falls back to a neutral `Template: …` prefix instead of guessing wrong. The preview still renders the underlying email structure so you can keep editing; the banner clears as soon as the syntax is valid again.
 
+**Copy HTML** is refused while a syntax error exists, even with the Test data toggle off: the message appears next to the button for about eight seconds and nothing is written to the clipboard. Fix the named field and copy again. This applies to SendGrid templates in Template mode; Moosend templates and Partner newsletter mode are not checked.
+
 ### Dark mode preview
 
 The **Dark mode** switch in the preview header simulates how three email clients transform the email when the recipient's device is set to dark mode — the simulation runs entirely inside the preview iframe.
@@ -163,7 +165,7 @@ The switch and the selected client **reset on reload**, unlike the Test data tog
 
 ### Validation and invalid-field highlighting
 
-**Copy HTML** runs a quick validation pass before copying. If body copy, CTA text, or (for `Phone` CTAs) a valid phone number is missing, the offending fields get a red outline, the button shakes, and a short error message appears next to it. Editing any flagged field clears its red outline immediately.
+**Copy HTML** runs a quick validation pass before copying. If body copy, CTA text, or (for `Phone` CTAs) a valid phone number is missing, the offending fields get a red outline, the button shakes, and a short error message appears next to it. Editing any flagged field clears its red outline immediately. For SendGrid templates it also refuses to copy while the template has a `{{…}}` syntax error (see Template syntax errors), whether or not Test data is on.
 
 ### Raw HTML modal
 

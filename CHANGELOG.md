@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-20 — Fixed: Copy HTML refuses a template Handlebars cannot parse
+
+### Fixed
+- **Copy HTML** (and the View HTML modal's Copy) now parses exactly the HTML it is about to copy with Handlebars, in Template mode for SendGrid-destination templates. On a syntax error it shows the humanized, attributed message (for example `Body copy (above CTA): ...`) for 8 seconds and never writes the clipboard, whether Test data is on or off. Before, with Test data off the error only appeared as a Test data card hint and the broken HTML copied fine. Moosend templates and Partner newsletter mode are unchanged; `state.templateError` handling is unchanged.
+- `showCopyError(msg, holdMs = 4000)` takes an optional hold time; the new check passes 8000.
+- Tests: four harness rows in "Copy HTML Handlebars syntax gate" (blocked with Test data off and on, valid copies, Moosend skipped).
+
 ## 2026-11-20 — Fixed: MJML compiler messages are plain English
 
 ### Fixed
