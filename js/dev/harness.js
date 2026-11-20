@@ -1,10 +1,10 @@
 import { state, hooks } from '../state.js';
-import { getOwnerEditor, clearCopyErrorTimer, templateSelect, els, PassthroughLink, richToolbar, allowedFormats, bodyAboveQuill, bodyBelowQuill, microcopyToolbar, microcopyFormats, ctaMicrocopyQuill, linkModal, linkDestination, linkTypeButtons, getLinkType, updateLinkFields, openLinkModal, closeLinkModal, createRichEditor, turndownScopeQuill, readCtaContent, buildMjml, readReferralContent, readLetterheadContent, readTurndownContent, applyTurndownVariantDefaults, readNewsletterContent, TEMPLATE_ERROR_SOURCES, attributeTemplateError, mjmlWarningLine, setRichEditorHtml, applyDarkMode, loadTestData, parseTestData, render, testDataToggle, darkClientControl, darkNote, syncDarkNote, onDarkModeToggle, templateFormLayout, seedLetterheadDefaults, seedTurndownDefaults, nlEditors, renderNewsletterBlockForms, removeNewsletterBlock, duplicateNewsletterBlock, applyNewsletterDraft, onCtaToggle, ctaToggle, promoToggle, recipientToggle, clearPromoFields, clearAllInvalid, copyErrorEl, runCopyAction, validatePartnerCopy, runPartnerCopyAction, linkReportModal, linkReportCopy, openLinkReport, renderTestDataRows, autoSizeTestData, refreshTestDataFields, getTestDataFieldPaths, setTestDataView, addTestDataField, tenantPicker, templatePicker, getSelectedTenant, setSelectedTenant, selectTenant, pickTemplate, syncPickersFromTemplate, restoreStoredTenant, setPartnerMode } from '../editor.js';
+import { getOwnerEditor, clearCopyErrorTimer, templateSelect, els, PassthroughLink, richToolbar, allowedFormats, bodyAboveQuill, bodyBelowQuill, microcopyToolbar, microcopyFormats, ctaMicrocopyQuill, linkModal, linkDestination, linkTypeButtons, getLinkType, updateLinkFields, openLinkModal, closeLinkModal, applyLink, linkDestinationHint, ctaTypeButtons, getCtaType, updateCtaFields, createRichEditor, turndownScopeQuill, readCtaContent, buildMjml, readReferralContent, readLetterheadContent, readTurndownContent, applyTurndownVariantDefaults, readNewsletterContent, TEMPLATE_ERROR_SOURCES, attributeTemplateError, mjmlWarningLine, setRichEditorHtml, applyDarkMode, loadTestData, parseTestData, render, testDataToggle, darkClientControl, darkNote, syncDarkNote, onDarkModeToggle, templateFormLayout, seedLetterheadDefaults, seedTurndownDefaults, nlEditors, renderNewsletterBlockForms, removeNewsletterBlock, duplicateNewsletterBlock, applyNewsletterDraft, onCtaToggle, ctaToggle, promoToggle, recipientToggle, clearPromoFields, clearAllInvalid, copyErrorEl, runCopyAction, validatePartnerCopy, runPartnerCopyAction, linkReportModal, linkReportCopy, openLinkReport, renderTestDataRows, autoSizeTestData, refreshTestDataFields, getTestDataFieldPaths, setTestDataView, addTestDataField, tenantPicker, templatePicker, getSelectedTenant, setSelectedTenant, selectTenant, pickTemplate, syncPickersFromTemplate, restoreStoredTenant, setPartnerMode } from '../editor.js';
 import mjml2html from 'https://esm.sh/mjml-browser@4.15.3';
 import { DEFAULT_UNSUBSCRIBE, turndownConfig, templates, tenants } from '../templates.js';
 import { listTenants, tenantTemplateGroups, resolveStoredTenant, TENANT_STORAGE_KEY, isTransactionalTemplate } from '../template-groups.js';
 import { DEFAULT_FONT, buildMicrocopyBlock, ctaButtonPadding, buildCtaBlock, REFERRAL_SANS, isPlaceholderAsset, referralPlaceholder, serializePromoCard, humanizePromoError } from '../compile.js';
-import { LINK_SCHEME_ALLOWLIST, wireSegControl, escapeHtml, buildLinkHref, hasRichHtml, richTextToMjText, plainTextLength, humanizeTemplateError, humanizeMjmlError, readStoredValue, createModuleToggle, validatePromoFields } from '../helpers.js';
+import { LINK_SCHEME_ALLOWLIST, wireSegControl, escapeHtml, buildLinkHref, normalizeLinkTarget, hasRichHtml, richTextToMjText, plainTextLength, humanizeTemplateError, humanizeMjmlError, readStoredValue, createModuleToggle, validatePromoFields } from '../helpers.js';
 import { isLetterheadLayout, isLetterheadSMLayout, buildLetterheadMjml, buildLetterheadSMMjml, buildLetterheadBadgeRow } from '../layouts/letterhead.js';
 import { isNewsletterLayout, templateDestination, DESTINATION_UI, moosendPreviewLinks, nlHref, NEWSLETTER_BLOCK_TYPES, buildNewsletterBlock, buildNewsletterMjml, newsletterWarnings, nlCreateBlock, nlMoveBlock, nlRemoveBlock, nlDuplicateBlock, NEWSLETTER_DRAFT_VERSION, serializeNewsletterDraft, parseNewsletterDraft, humanizeDraftError } from '../layouts/newsletter.js';
 import { isReferralLayout, referralAssetUrls, buildReferralHeaderTable, buildReferralMjml } from '../layouts/referral.js';
@@ -3382,6 +3382,151 @@ export function renderTestHarness() {
       check: () => withCopyGateFixture({ bodyHtml: '<p>Hello</p>', testData: false, template: 'lernerRoweNewsletter', seedLastHtml: '<p>{{#if x}}</p>' },
         ({ calls, syncVisible }) => !syncVisible && calls.length === 1 && calls[0] === '<p>{{#if x}}</p>'),
       description: 'Moosend destinations are not Handlebars-processed, so the gate is skipped even for an unclosed block.',
+    },
+  ]);
+
+  // --- Link targets: dialog and CTA URL variable (TASK-096) ---
+  // Runs fn() with the link dialog opened over an empty cursor in bodyAboveQuill;
+  // restores editor content and history, dialog state and the active link type.
+  function withLinkDialogFixture(type, fn) {
+    const savedHtml = bodyAboveQuill.root.innerHTML;
+    const restoreHistory = snapshotEditorHistory([bodyAboveQuill]);
+    const priorDestination = linkDestination.value;
+    const priorLinkType = getLinkType();
+    // openLinkModal re-derives the type from the link under the cursor (phone when none), so tests re-set it after each open.
+    const setType = (t) => {
+      linkTypeButtons.forEach(b => {
+        const isActive = b.dataset.linkType === t;
+        b.classList.toggle('active', isActive);
+        b.setAttribute('aria-pressed', String(isActive));
+      });
+      updateLinkFields();
+    };
+    try {
+      bodyAboveQuill.setContents([], 'silent');
+      bodyAboveQuill.setSelection(0, 0, 'silent');
+      openLinkModal(bodyAboveQuill);
+      setType(type);
+      return fn(setType);
+    } finally {
+      closeLinkModal();
+      linkDestination.value = priorDestination;
+      setType(priorLinkType);
+      bodyAboveQuill.setContents(bodyAboveQuill.clipboard.convert({ html: savedHtml }), 'silent');
+      restoreHistory();
+    }
+  }
+  // Runs fn() with a KP template, CTA on, URL-variable type, text 'Go' and the given
+  // destination; Copy is stubbed. fn gets the synchronous runCopyAction() outcome.
+  function withCtaVariableFixture(dest, fn) {
+    const savedTpl = els.template.value;
+    const savedErr = copyErrorEl.textContent, savedVisible = copyErrorEl.classList.contains('visible');
+    const savedHook = hooks.copyTextToClipboard;
+    const ctaWasOn = ctaToggle.isOn();
+    const priorType = getCtaType();
+    const priorText = els.ctaText.value, priorDest = els.ctaDestination.value;
+    const savedLastHtml = state.lastHtml;
+    const savedHtml = bodyAboveQuill.root.innerHTML;
+    const restoreHistory = snapshotEditorHistory([bodyAboveQuill]);
+    const calls = [];
+    hooks.copyTextToClipboard = async (text) => { calls.push(text); return 'copied'; };
+    const clickType = (t) => ctaTypeButtons.forEach(b => { if (b.dataset.ctaType === t) b.click(); });
+    try {
+      els.template.value = 'kellerPostman';
+      if (els.template.value !== 'kellerPostman') return false;
+      bodyAboveQuill.setContents(bodyAboveQuill.clipboard.convert({ html: '<p>Hello</p>' }), 'silent');
+      if (!ctaWasOn) ctaToggle.element.click();
+      clickType('variable');
+      els.ctaText.value = 'Go';
+      els.ctaDestination.value = dest;
+      const p = runCopyAction();
+      p.catch(() => {});
+      return fn({
+        calls,
+        syncErr: copyErrorEl.textContent,
+        invalid: els.ctaDestination.classList.contains('invalid'),
+        href: readCtaContent().href,
+      });
+    } finally {
+      clearCopyErrorTimer();
+      clearAllInvalid();
+      hooks.copyTextToClipboard = savedHook;
+      clickType(priorType);
+      els.ctaText.value = priorText;
+      els.ctaDestination.value = priorDest;
+      if (ctaWasOn !== ctaToggle.isOn()) ctaToggle.element.click();
+      els.template.value = savedTpl;
+      bodyAboveQuill.setContents(bodyAboveQuill.clipboard.convert({ html: savedHtml }), 'silent');
+      restoreHistory();
+      updateCtaFields();
+      render();
+      state.lastHtml = savedLastHtml;
+      copyErrorEl.textContent = savedErr;
+      copyErrorEl.classList.toggle('visible', savedVisible);
+    }
+  }
+  harnessSection(body, 'Link targets: dialog and CTA URL variable');
+  renderPredicateFixtures(body, [
+    {
+      label: 'Link dialog refuses www.example.com and keeps the modal open',
+      check: () => withLinkDialogFixture('url', () => {
+        const before = bodyAboveQuill.root.innerHTML;
+        linkDestination.value = 'www.example.com';
+        applyLink();
+        return linkModal.classList.contains('visible')
+          && linkDestination.classList.contains('invalid')
+          && linkDestinationHint.classList.contains('error')
+          && linkDestinationHint.textContent === normalizeLinkTarget('www.example.com').message
+          && bodyAboveQuill.root.innerHTML === before;
+      }),
+      description: 'A bare web address is refused inline: modal stays open, field marked invalid, hint shows the normalizer message, editor unchanged.',
+    },
+    {
+      label: 'Link dialog restores the normal hint on typing',
+      check: () => withLinkDialogFixture('url', () => {
+        linkDestination.value = 'www.example.com';
+        applyLink();
+        if (!linkDestinationHint.classList.contains('error')) return false;
+        linkDestination.dispatchEvent(new Event('input'));
+        return !linkDestinationHint.classList.contains('error') && !linkDestination.classList.contains('invalid');
+      }),
+      description: 'The input listener clears the error state after a refusal.',
+    },
+    {
+      label: 'Link dialog keeps braced tokens',
+      check: () => withLinkDialogFixture('url', (setType) => {
+        linkDestination.value = '{{eligibilityLink}}';
+        applyLink();
+        const html = bodyAboveQuill.root.innerHTML;
+        if (!html.includes('href="{{eligibilityLink}}"') || html.includes('{{{{') || !html.includes('>eligibilityLink<')) return false;
+        bodyAboveQuill.setContents([], 'silent');
+        bodyAboveQuill.setSelection(0, 0, 'silent');
+        openLinkModal(bodyAboveQuill);
+        setType('url');
+        linkDestination.value = '{{{unsubscribe}}}';
+        applyLink();
+        bodyAboveQuill.setSelection(2, 0, 'silent');
+        openLinkModal(bodyAboveQuill);
+        return linkDestination.value === '{{{unsubscribe}}}';
+      }),
+      description: '{{eligibilityLink}} is applied as that same token with the bare name as link text, and a {{{unsubscribe}}} link re-opens with its triple braces.',
+    },
+    {
+      label: 'CTA URL variable: empty blocks Copy',
+      check: () => withCtaVariableFixture('', (r) =>
+        r.syncErr === 'Add CTA link' && r.invalid && r.calls.length === 0 && r.href === '#'),
+      description: 'Empty variable destination fails validation with "Add CTA link", marks the field invalid and never reaches the clipboard.',
+    },
+    {
+      label: 'CTA URL variable: www.example.com blocks Copy',
+      check: () => withCtaVariableFixture('www.example.com', (r) =>
+        r.syncErr === normalizeLinkTarget('www.example.com').message && r.invalid && r.calls.length === 0 && r.href === '#'),
+      description: 'A refused destination blocks Copy with the normalizer message and renders an inert # href.',
+    },
+    {
+      label: 'CTA URL variable keeps braced token',
+      check: () => withCtaVariableFixture('{{eligibilityLink}}', (r) => r.href === '{{eligibilityLink}}' && !r.invalid),
+      description: 'A braced token is used as the CTA href unchanged.',
     },
   ]);
 
