@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-11-20 — Changed: CTA destination types
+
+### Changed
+- The CTA destination now has three types: **Phone**, **URL variable** and **Web address**. URL variable is a strict dropdown (`#ctaVariable`) filled from the URL variable library, limited to variables that are untagged or tagged for the template's brand; it refreshes on template change and when the library changes. A choice that is no longer in the brand's list stays selected as a flagged "not in the library for this brand" option and does not block Copy. A "Manage URL variables" link opens Settings at the URL variables section. Web address is free text (`#ctaDestination`, shared with Phone) for `https://…`, `mailto:` and `sms:` values and refuses a bare variable name with a pointer to URL variable.
+- Copy gates per type: "Add CTA variable" (URL variable, nothing chosen), "Add CTA web address" (Web address, empty) and the normalizer message for an invalid value; "Add phone number" is unchanged. The old "Add CTA link" is gone.
+- The compiled output is unchanged: a chosen variable still renders `{{name}}` and a web address is kept as typed. The golden recipe now clicks Web address with the same value; the `--default` `form.html` and `form-values.json` snapshots were recaptured (third button, select, help line, one `ctaVariable` entry), and `compiled.html`, previews and warnings did not change.
+- Harness: "Link targets" CTA rows were split by type; a new "CTA destination" section covers the types, brand filter, orphan option, gates and Manage link.
+
+### Fixed
+- `urlVariableStore` now isolates subscribers: a subscriber that throws is logged with `console.warn` and does not stop the others or escape `set()`, `reset()` or `reload()`. `set()` with a malformed argument returns `false` without writing or notifying instead of saving empty overrides.
+
 ## 2026-11-20 — Added: URL variables settings section
 
 ### Added
