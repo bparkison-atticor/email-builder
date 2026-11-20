@@ -2,7 +2,7 @@ import { state, hooks } from './state.js';
 import mjml2html from 'https://esm.sh/mjml-browser@4.15.3';
 import { templates, tenants } from './templates.js';
 import { buildStandardMjml, isPlaceholderAsset, serializePromoCard, humanizePromoError } from './compile.js';
-import { sanitizeLinkUrl, wireSegControl, escapeHtml, phoneDigits, buildLinkHref, hasRichHtml, plainTextLength, humanizeTemplateError, classifyTemplateError, textHasTemplateFault, readStoredValue, writeStoredValue, createModuleToggle, isValidPhone, isHttpsUrl, validatePromoFields } from './helpers.js';
+import { sanitizeLinkUrl, wireSegControl, escapeHtml, phoneDigits, buildLinkHref, hasRichHtml, plainTextLength, humanizeTemplateError, humanizeMjmlError, classifyTemplateError, textHasTemplateFault, readStoredValue, writeStoredValue, createModuleToggle, isValidPhone, isHttpsUrl, validatePromoFields } from './helpers.js';
 import { isLetterheadLayout, isLetterheadSMLayout, buildLetterheadMjml, buildLetterheadSMMjml } from './layouts/letterhead.js';
 import { isNewsletterLayout, templateDestination, DESTINATION_UI, moosendPreviewLinks, NEWSLETTER_BLOCK_TYPES, buildNewsletterMjml, newsletterWarnings, nlCreateBlock, nlMoveBlock, nlRemoveBlock, nlDuplicateBlock, NEWSLETTER_DRAFT_MAX_BYTES, serializeNewsletterDraft, parseNewsletterDraft, humanizeDraftError } from './layouts/newsletter.js';
 import { isReferralLayout, referralModuleAvailability, referralSectionsShown, referralAssetUrls, buildReferralMjml } from './layouts/referral.js';
@@ -976,6 +976,10 @@ export function showWarn(msg) {
   els.warn.classList.add('visible');
 }
 
+// Last raw MJML compiler output sent to the console, so an unchanged set of
+// warnings is not logged again on every keystroke-driven render().
+let lastMjmlConsoleKey = '';
+
 export function render() {
   if (state.partnerMode) { renderPartnerNewsletter(); return; }
   const mjml = buildMjml();
@@ -1021,9 +1025,9 @@ export function render() {
     if (isNewsletterLayout(tpl)) warnings.push(...newsletterWarnings(tpl, readNewsletterContent()));
     if (result.errors && result.errors.length) {
       // MJML errors in 'soft' mode are warnings — compilation still succeeded.
-      const msgs = result.errors.slice(0, 3).map(e => e.formattedMessage || e.message);
-      const suffix = result.errors.length > 3 ? ` (+${result.errors.length - 3} more)` : '';
-      warnings.push(`MJML warning: ${msgs.join('; ')}${suffix}`);
+      warnings.push(mjmlWarningLine(result.errors));
+    } else {
+      lastMjmlConsoleKey = '';
     }
     if (state.templateError) warnings.unshift(state.templateError);
     if (state.darkModeError) warnings.push(state.darkModeError);
@@ -1037,9 +1041,22 @@ export function render() {
     showWarn(warnings.join(' · '));
   } catch (e) {
     state.lastHtml = '';
-    els.preview.srcdoc = `<pre style="color:#dc2626;padding:20px;font-family:monospace;">MJML error:\n${escapeHtml(e.message)}</pre>`;
-    showWarn('MJML compilation failed. See preview.');
+    console.warn('Email build failed:', e);
+    els.preview.srcdoc = `<pre style="color:#dc2626;padding:20px;font-family:monospace;white-space:pre-wrap;">${escapeHtml(humanizeMjmlError(e && e.message, { fatal: true }))}</pre>`;
+    showWarn('The email could not be built — see the preview for what to do.');
   }
+}
+
+// Humanized, de-duplicated line for a soft-mode MJML errors array. The raw
+// text goes to console.warn, only when the raw set changes.
+export function mjmlWarningLine(errors) {
+  const raw = errors.map(e => e.formattedMessage || e.message);
+  const key = raw.join('\n');
+  if (key !== lastMjmlConsoleKey) {
+    console.warn('MJML compiler output:', raw);
+    lastMjmlConsoleKey = key;
+  }
+  return [...new Set(errors.map(e => humanizeMjmlError(e.message)))].join(' ');
 }
 
 export function renderPartnerNewsletter() {

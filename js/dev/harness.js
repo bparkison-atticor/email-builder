@@ -1,10 +1,10 @@
 import { state, hooks } from '../state.js';
-import { getOwnerEditor, clearCopyErrorTimer, templateSelect, els, PassthroughLink, richToolbar, allowedFormats, bodyAboveQuill, bodyBelowQuill, microcopyToolbar, microcopyFormats, ctaMicrocopyQuill, linkModal, linkDestination, linkTypeButtons, getLinkType, updateLinkFields, openLinkModal, closeLinkModal, createRichEditor, turndownScopeQuill, readCtaContent, buildMjml, readReferralContent, readLetterheadContent, readTurndownContent, applyTurndownVariantDefaults, readNewsletterContent, TEMPLATE_ERROR_SOURCES, attributeTemplateError, setRichEditorHtml, applyDarkMode, loadTestData, parseTestData, render, testDataToggle, darkClientControl, darkNote, syncDarkNote, onDarkModeToggle, templateFormLayout, seedLetterheadDefaults, seedTurndownDefaults, nlEditors, renderNewsletterBlockForms, removeNewsletterBlock, duplicateNewsletterBlock, applyNewsletterDraft, onCtaToggle, ctaToggle, promoToggle, recipientToggle, clearPromoFields, clearAllInvalid, copyErrorEl, runCopyAction, validatePartnerCopy, runPartnerCopyAction, linkReportModal, linkReportCopy, openLinkReport, renderTestDataRows, autoSizeTestData, refreshTestDataFields, getTestDataFieldPaths, setTestDataView, addTestDataField, tenantPicker, templatePicker, getSelectedTenant, setSelectedTenant, selectTenant, pickTemplate, syncPickersFromTemplate, restoreStoredTenant, setPartnerMode } from '../editor.js';
+import { getOwnerEditor, clearCopyErrorTimer, templateSelect, els, PassthroughLink, richToolbar, allowedFormats, bodyAboveQuill, bodyBelowQuill, microcopyToolbar, microcopyFormats, ctaMicrocopyQuill, linkModal, linkDestination, linkTypeButtons, getLinkType, updateLinkFields, openLinkModal, closeLinkModal, createRichEditor, turndownScopeQuill, readCtaContent, buildMjml, readReferralContent, readLetterheadContent, readTurndownContent, applyTurndownVariantDefaults, readNewsletterContent, TEMPLATE_ERROR_SOURCES, attributeTemplateError, mjmlWarningLine, setRichEditorHtml, applyDarkMode, loadTestData, parseTestData, render, testDataToggle, darkClientControl, darkNote, syncDarkNote, onDarkModeToggle, templateFormLayout, seedLetterheadDefaults, seedTurndownDefaults, nlEditors, renderNewsletterBlockForms, removeNewsletterBlock, duplicateNewsletterBlock, applyNewsletterDraft, onCtaToggle, ctaToggle, promoToggle, recipientToggle, clearPromoFields, clearAllInvalid, copyErrorEl, runCopyAction, validatePartnerCopy, runPartnerCopyAction, linkReportModal, linkReportCopy, openLinkReport, renderTestDataRows, autoSizeTestData, refreshTestDataFields, getTestDataFieldPaths, setTestDataView, addTestDataField, tenantPicker, templatePicker, getSelectedTenant, setSelectedTenant, selectTenant, pickTemplate, syncPickersFromTemplate, restoreStoredTenant, setPartnerMode } from '../editor.js';
 import mjml2html from 'https://esm.sh/mjml-browser@4.15.3';
 import { DEFAULT_UNSUBSCRIBE, turndownConfig, templates, tenants } from '../templates.js';
 import { listTenants, tenantTemplateGroups, resolveStoredTenant, TENANT_STORAGE_KEY, isTransactionalTemplate } from '../template-groups.js';
 import { DEFAULT_FONT, buildMicrocopyBlock, ctaButtonPadding, buildCtaBlock, REFERRAL_SANS, isPlaceholderAsset, referralPlaceholder, serializePromoCard, humanizePromoError } from '../compile.js';
-import { LINK_SCHEME_ALLOWLIST, wireSegControl, escapeHtml, buildLinkHref, hasRichHtml, richTextToMjText, plainTextLength, humanizeTemplateError, readStoredValue, createModuleToggle, validatePromoFields } from '../helpers.js';
+import { LINK_SCHEME_ALLOWLIST, wireSegControl, escapeHtml, buildLinkHref, hasRichHtml, richTextToMjText, plainTextLength, humanizeTemplateError, humanizeMjmlError, readStoredValue, createModuleToggle, validatePromoFields } from '../helpers.js';
 import { isLetterheadLayout, isLetterheadSMLayout, buildLetterheadMjml, buildLetterheadSMMjml, buildLetterheadBadgeRow } from '../layouts/letterhead.js';
 import { isNewsletterLayout, templateDestination, DESTINATION_UI, moosendPreviewLinks, nlHref, NEWSLETTER_BLOCK_TYPES, buildNewsletterBlock, buildNewsletterMjml, newsletterWarnings, nlCreateBlock, nlMoveBlock, nlRemoveBlock, nlDuplicateBlock, NEWSLETTER_DRAFT_VERSION, serializeNewsletterDraft, parseNewsletterDraft, humanizeDraftError } from '../layouts/newsletter.js';
 import { isReferralLayout, referralAssetUrls, buildReferralHeaderTable, buildReferralMjml } from '../layouts/referral.js';
@@ -554,6 +554,60 @@ export function renderTestHarness() {
         return /OPEN_ENDBLOCK/.test(msg) && attributeTemplateError(msg) === 'Template';
       }),
       description: 'Two hits keep the exactly-one-field rule: attribution gives up rather than guess.',
+    },
+  ]);
+
+  // --- MJML messages (TASK-094): live mjml2html output through humanizeMjmlError ---
+  harnessSection(body, 'MJML messages — humanizeMjmlError');
+  const MJML_WRAP = (inner) => '<mjml><mj-body><mj-section><mj-column>' + inner + '</mj-column></mj-section></mj-body></mjml>';
+  const MJML_FIXTURES = [
+    { label: 'illegal attribute', source: MJML_WRAP('<mj-text foo="1">Hi</mj-text>'), expected_pattern: 'a setting the email builder ignores' },
+    { label: 'invalid attribute value', source: MJML_WRAP('<mj-text font-size="big">Hi</mj-text>'), expected_pattern: 'in the wrong format' },
+    { label: 'wrong nesting', source: '<mjml><mj-body><mj-text>Hi</mj-text></mj-body></mjml>', expected_pattern: 'placed where the email builder does not allow it' },
+    { label: 'unknown element', source: MJML_WRAP('<mj-foo>Hi</mj-foo>'), expected_pattern: 'a building block the email builder does not know' },
+  ];
+  renderHarnessRows(body, MJML_FIXTURES, (fixture) => {
+    const errors = mjml2html(fixture.source, { validationLevel: 'soft' }).errors;
+    const message = errors.length ? errors[0].message : '';
+    const actual = humanizeMjmlError(message);
+    const pass = message !== '' && actual.includes(fixture.expected_pattern) && !/mj-|[Ll]ine \d|illegal|invalid value|for type|not registered/.test(actual);
+    return { actual, pass, fields: [['source', fixture.source], ['live message', message || '(library reported nothing)']] };
+  });
+  renderPredicateFixtures(body, [
+    {
+      label: 'MJML warnings: humanized, de-duplicated, raw only in console',
+      check() {
+        const errsFor = (src) => mjml2html(src, { validationLevel: 'soft' }).errors;
+        const src = MJML_WRAP('<mj-text foo="1">Hi</mj-text><mj-text bar="2">Hi</mj-text>');
+        const realWarn = console.warn;
+        let calls = 0;
+        console.warn = () => { calls++; };
+        try {
+          mjmlWarningLine(errsFor(MJML_WRAP('<mj-text zed="1">Hi</mj-text>')));
+          calls = 0;
+          const first = mjmlWarningLine(errsFor(src));
+          const callsAfterFirst = calls;
+          const second = mjmlWarningLine(errsFor(src));
+          return errsFor(src).length === 2
+            && first === second
+            && first === humanizeMjmlError('Attribute foo is illegal')
+            && !/mj-|foo|bar|[Ll]ine \d|illegal/.test(first)
+            && callsAfterFirst === 1 && calls === 1;
+        } finally {
+          console.warn = realWarn;
+        }
+      },
+      description: 'Two elements with an illegal attribute give two errors but one humanized sentence; compiling the same snippet twice logs raw text to console.warn once.',
+    },
+    {
+      label: 'MJML build failure: humanizeMjmlError fatal line has no library text',
+      check: () => {
+        let msg = '';
+        try { mjml2html('<p>not mjml</p>', { validationLevel: 'soft' }); } catch (e) { msg = String(e && e.message); }
+        const out = humanizeMjmlError(msg, { fatal: true });
+        return msg !== '' && !out.includes('MJML') && !out.includes('Malformed') && /could not be built/.test(out);
+      },
+      description: 'A real mjml2html throw is humanized to the fixed fatal sentence.',
     },
   ]);
 

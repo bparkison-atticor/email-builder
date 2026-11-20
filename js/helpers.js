@@ -534,7 +534,7 @@ export function textHasTemplateFault(text, kind) {
 // Each rule is anchored to the message start: attribute values and tag names
 // are copied into the message, so an unanchored match could be fooled by text
 // quoted inside it. Captured shapes live in scripts/golden/inputs/mjml-errors.json.
-const MJML_ILLEGAL_RE = /^Attribute \S+ is illegal$/;
+const MJML_ILLEGAL_RE = /^Attributes? \S+(?:, \S+)* (?:is|are) illegal$/;
 const MJML_INVALID_RE = /^Attribute \S+ has invalid value:/;
 const MJML_NESTING_RE = /^\S+ cannot be used inside \S+/;
 const MJML_UNKNOWN_RE = /^Element \S+ doesn't exist or is not registered$/;

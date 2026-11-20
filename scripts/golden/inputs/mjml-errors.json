@@ -11,6 +11,15 @@
       "expected": "Layout notice: this template uses a setting the email builder ignores. The email still works; tell the template maintainer."
     },
     {
+      "name": "warn_illegal_plural",
+      "mjml": "<mjml><mj-body><mj-section><mj-column><mj-text foo=\"1\" bar=\"2\">Hi</mj-text></mj-column></mj-section></mj-body></mjml>",
+      "message": "Attributes foo, bar are illegal",
+      "formattedMessage": "Line 1 of . (mj-text) — Attributes foo, bar are illegal",
+      "tagName": "mj-text",
+      "kind": "illegal",
+      "expected": "Layout notice: this template uses a setting the email builder ignores. The email still works; tell the template maintainer."
+    },
+    {
       "name": "warn_invalid",
       "mjml": "<mjml><mj-body><mj-section><mj-column><mj-text font-size=\"big\">Hi</mj-text></mj-column></mj-section></mj-body></mjml>",
       "message": "Attribute font-size has invalid value: big for type Unit, only accepts (px) units and 1 value(s)",
