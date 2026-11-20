@@ -1,7 +1,7 @@
 ---
-pending_count: 12
+pending_count: 10
 buckets:
-  decisions: 3
+  decisions: 1
   actions: 0
   testing: 9
   deferred_visual: 0
@@ -24,22 +24,6 @@ items: []
   suggested_action: "Parse the truncated excerpt tail: match a partial token suffix and search the fields by suffix rather than requiring the leading '{{'. Alternatively, extract the block name from the 'Expecting' line, which names the unclosed block. Whichever is chosen, build the fixtures from messages a real Handlebars compile actually emits rather than hand-written strings."
   related_findings: "FIND-SPRINT-010-24 (real unclosed blocks are EOF-shaped; the CLOSE_BLOCK branch is dead, high), FIND-SPRINT-010-26 (synthetic fixture strings mask real message shapes). All three share the root cause and should be weighed together."
   verification_ref: .soloflow/active/sprint-verification.md
-
-- task: TASK-076
-  type: HUMAN_NEEDED
-  bucket: decisions
-  plan_ref: .soloflow/active/plans/TASK-076-plan.md
-  severity: high
-  verdict_notes: "STUCK after 3 executor retries (4 verifier rounds). Committed code on the run branch is strictly safer than base (every change raw -> '#'; 0 of 1,162 snapshot hrefs change) but two gaps remain: (1) long-comment overlap bypass {{!--}}javascript:alert(1)//--}} with a verifier-tested one-line fix; (2) block helpers hide a prefix ({{#if false}}/{{/if}}javascript:alert(1)) - pre-existing, design decision needed. Full history: .soloflow/active/stuck/TASK-076-stuck.md"
-  action: "Decide TASK-076's fate before merging the SPRINT-022 run branch: (a) keep the commits and queue a follow-up with the one-line long-comment fix plus a rule for block helpers (reject block tokens unless the stripped remainder starts with an allowlisted scheme / render-and-check / accept and document), (b) revert TASK-076's eight commits (1850816..6eea39f) before merge. TASK-077 depends on TASK-076 and stays blocked until it ships."
-
-- task: TASK-078
-  type: HUMAN_NEEDED
-  bucket: decisions
-  plan_ref: .soloflow/active/plans/TASK-078-plan.md
-  severity: high
-  verdict_notes: "All acceptance criteria met (Node stand-ins for Edge gates: fixture output identical base vs HEAD; 7 new harness rows pass, existing rows unchanged). But the plan's inline-run carry rule (js/partner.js:571-576) can silently truncate the legally required disclaimer: <td><strong>Attorney Advertising.</strong> Prior results do not guarantee a similar outcome. SweetJames.com</td> now carries only the <strong> lead-in with error ''; base carried the whole sentence. Same for <span>Attorney Advertising.</span><br><span>rest...</span>. Current Sweet James fixture unaffected (disclaimer is in <p><span>). Verifier repro: scratchpad v078/beh.mjs."
-  action: "Choose: (a) accept the inline-carry risk as-is; (b) amend the plan to narrow the rule and re-execute - carry the element alone only when cell content outside it up to the nearest <br> or cell edge is visually empty, OR only when the element's own visible text extends beyond the matched phrase plus punctuation (both keep the new harness row passing); (c) revert to whole-cell carry and drop FIND-SPRINT-014-10 from this task. After deciding (if code unchanged), run locally: node scripts/golden/golden.mjs check (expect 'Golden check clean.', partner--sj-fixture byte-identical) and node scripts/golden/golden.mjs harness (expect fail 0, skip 0, total = previous + 7). TASK-078 commits on the run branch: 7fc71cd, 9477c36, 84b5f5c, e6acf15, 0284785."
 
 ## Actions
 

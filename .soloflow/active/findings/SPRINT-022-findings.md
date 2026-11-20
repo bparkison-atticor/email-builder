@@ -1,7 +1,7 @@
 ---
 sprint: SPRINT-022
-pending_count: 15
-last_updated: "2026-11-11T16:38:56.997Z"
+pending_count: 16
+last_updated: "2026-11-20T14:57:28.561Z"
 ---
 # Findings Queue
 
@@ -148,6 +148,7 @@ SPRINT-022 started with missing infra: playwright; tests deferred.
 - **resolved_by:** 
 
 
+
     if (o.cmd !== 'harness') {
       const st = git(['status', '--porcelain', '--', 'scripts/golden/snapshots']);
       if (st.stdout && st.stdout.trim()) console.error('restore with: git checkout -- scripts/golden/snapshots && git clean -fd scripts/golden/snapshots');
@@ -163,7 +164,18 @@ Suspected tasks: TASK-080
 - **status:** open
 - **location:** js/editor.js:2178-2197 (import('./dev/harness.js') .catch row)
 - **description:** The import-failure row hand-rolls harness row markup, an undocumented exception to the row-renderer rule. CODE-PATTERNS.md (renderHarnessRows/renderPredicateFixtures bullet) says: "A new harness section must call one of these three — never hand-roll <h3> or row markup." TASK-080's catch builds `.harness-row.fail > .harness-row-label > span + .harness-badge` and `.harness-field` by hand in production code. It has to: harness.js failed to load, so its renderers cannot be imported. That row is now a third producer of the DOM contract that scripts/golden/runner.js parses, after renderHarnessRows and renderPredicateFixtures. The runner reads `.harness-row-label > span:first-child` for labels (TASK-080), `.harness-badge` and the `Result:` field for SKIPPED, and a ' -> ' label to settle. If a later change to the row shape in harness.js is not mirrored in editor.js, this row stops being counted or settled correctly, and no harness row or unit test covers its shape (it only renders when the harness itself is absent).
+- **suggested_action:** In the CODE-PATTERNS.md harness-row bullet, add one sentence naming the editor.js import-failure row as the only allowed hand-rolled row, and list the DOM contract runner.js depends on: `.harness-row.{pass|fail}`, `.harness-row-label > span:first-child` label, `.harness-badge`, and a `.harness-field` with a `Result:` strong. Put a matching comment next to renderPredicateFixtures in js/dev/harness.js, so a shape change updates all three producers together.
+- **resolved_by:** 
+
 
 Suspected tasks: TASK-080 (row), TASK-079/TASK-080 (shared harness.js row contract)
-- **suggested_action:** In the CODE-PATTERNS.md harness-row bullet, add one sentence naming the editor.js import-failure row as the only allowed hand-rolled row, and list the DOM contract runner.js depends on: `.harness-row.{pass|fail}`, `.harness-row-label > span:first-child` label, `.harness-badge`, and a `.harness-field` with a `Result:` strong. Put a matching comment next to renderPredicateFixtures in js/dev/harness.js, so a shape change updates all three producers together.
+
+## FIND-SPRINT-022-16
+- **source:** SPRINT-022 close (TASK-078 decision)
+- **type:** bug
+- **severity:** low
+- **status:** open
+- **location:** js/partner.js pnCollectDisclaimerHits
+- **description:** FIND-SPRINT-014-10 (an inline disclaimer span inside a footer td carries the whole cell, including unrelated Sweet James footer text such as copyright lines) was dropped from TASK-078 before merge. Its inline-carry rule truncated <td><strong>Attorney Advertising.</strong> Prior results...</td> to the <strong> lead-in. Whole-cell carry restored in 20d67b5; a harness row now pins the full-sentence carry.
+- **suggested_action:** If revisited, carry the inline element alone only when the rest of the cell up to the nearest <br> or the cell edge is visually empty, and keep the styled-lead-in harness row passing.
 - **resolved_by:** 

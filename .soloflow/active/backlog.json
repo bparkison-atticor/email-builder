@@ -49,9 +49,9 @@
       "idea": "IDEA-018"
     },
     "TASK-077": {
-      "status": "blocked",
+      "status": "ready",
       "depends_on": [
-        "TASK-076"
+        "TASK-102"
       ],
       "idea": "SPRINT-010-proposal"
     },
@@ -92,6 +92,11 @@
         "TASK-100"
       ],
       "idea": "IDEA-020"
+    },
+    "TASK-102": {
+      "status": "ready",
+      "depends_on": [],
+      "idea": "SPRINT-022 close (TASK-076 follow-up)"
     }
   }
 }
