@@ -1,7 +1,9 @@
 import { state, hooks } from '../state.js';
-import { getOwnerEditor, clearCopyErrorTimer, templateSelect, els, PassthroughLink, richToolbar, allowedFormats, bodyAboveQuill, bodyBelowQuill, microcopyToolbar, microcopyFormats, ctaMicrocopyQuill, linkModal, linkDestination, linkTypeButtons, getLinkType, updateLinkFields, openLinkModal, closeLinkModal, applyLink, linkDestinationHint, ctaTypeButtons, getCtaType, updateCtaFields, createRichEditor, turndownScopeQuill, readCtaContent, buildMjml, readReferralContent, readLetterheadContent, readTurndownContent, applyTurndownVariantDefaults, readNewsletterContent, TEMPLATE_ERROR_SOURCES, attributeTemplateError, mjmlWarningLine, setRichEditorHtml, applyDarkMode, loadTestData, parseTestData, render, testDataToggle, darkClientControl, darkNote, syncDarkNote, onDarkModeToggle, templateFormLayout, seedLetterheadDefaults, seedTurndownDefaults, nlEditors, renderNewsletterBlockForms, removeNewsletterBlock, duplicateNewsletterBlock, applyNewsletterDraft, onCtaToggle, ctaToggle, promoToggle, recipientToggle, clearPromoFields, clearAllInvalid, copyErrorEl, runCopyAction, validatePartnerCopy, runPartnerCopyAction, linkReportModal, linkReportCopy, openLinkReport, renderTestDataRows, autoSizeTestData, refreshTestDataFields, getTestDataFieldPaths, setTestDataView, addTestDataField, tenantPicker, templatePicker, getSelectedTenant, setSelectedTenant, selectTenant, pickTemplate, syncPickersFromTemplate, restoreStoredTenant, setPartnerMode, settingsPanel } from '../editor.js';
+import { getOwnerEditor, clearCopyErrorTimer, templateSelect, els, PassthroughLink, richToolbar, allowedFormats, bodyAboveQuill, bodyBelowQuill, microcopyToolbar, microcopyFormats, ctaMicrocopyQuill, linkModal, linkDestination, linkTypeButtons, getLinkType, updateLinkFields, openLinkModal, closeLinkModal, applyLink, linkDestinationHint, ctaTypeButtons, getCtaType, updateCtaFields, createRichEditor, turndownScopeQuill, readCtaContent, buildMjml, readReferralContent, readLetterheadContent, readTurndownContent, applyTurndownVariantDefaults, readNewsletterContent, TEMPLATE_ERROR_SOURCES, attributeTemplateError, mjmlWarningLine, setRichEditorHtml, applyDarkMode, loadTestData, parseTestData, render, testDataToggle, darkClientControl, darkNote, syncDarkNote, onDarkModeToggle, templateFormLayout, seedLetterheadDefaults, seedTurndownDefaults, nlEditors, renderNewsletterBlockForms, removeNewsletterBlock, duplicateNewsletterBlock, applyNewsletterDraft, onCtaToggle, ctaToggle, promoToggle, recipientToggle, clearPromoFields, clearAllInvalid, copyErrorEl, runCopyAction, validatePartnerCopy, runPartnerCopyAction, linkReportModal, linkReportCopy, openLinkReport, renderTestDataRows, autoSizeTestData, refreshTestDataFields, getTestDataFieldPaths, setTestDataView, addTestDataField, tenantPicker, templatePicker, getSelectedTenant, setSelectedTenant, selectTenant, pickTemplate, syncPickersFromTemplate, restoreStoredTenant, setPartnerMode, settingsPanel, urlVariableStore } from '../editor.js';
 import mjml2html from 'https://esm.sh/mjml-browser@4.15.3';
 import { createSettingsPanel, SETTINGS_EMPTY_TEXT } from '../settings-panel.js';
+import { URL_VARIABLES_SECTION_ID, renderUrlVariablesSection } from '../url-variables-section.js';
+import { emptyOverrides, parseLibraryFile, createUrlVariableStore } from '../url-variables.js';
 import { DEFAULT_UNSUBSCRIBE, turndownConfig, templates, tenants } from '../templates.js';
 import { listTenants, tenantTemplateGroups, resolveStoredTenant, TENANT_STORAGE_KEY, isTransactionalTemplate } from '../template-groups.js';
 import { DEFAULT_FONT, buildMicrocopyBlock, ctaButtonPadding, buildCtaBlock, REFERRAL_SANS, isPlaceholderAsset, referralPlaceholder, serializePromoCard, humanizePromoError } from '../compile.js';
@@ -5503,6 +5505,205 @@ export function renderTestHarness() {
         }
       },
       description: 'A scratch panel with sections a, a throwing one and b renders three <section> elements in order, the throwing one shows a plain-English line without the exception text, and open("b") focuses that heading. A FAIL means registration order, error isolation or open(id) focus is broken.',
+    },
+  ]);
+
+  // --- Settings: URL variables (IDEA-020) ---
+  harnessSection(body, 'Settings — URL variables (IDEA-020)');
+  const uvKey = 'emailBuilder.module.urlVariableLibrary';
+  const uvGet = (id) => document.getElementById(id);
+  const uvNames = () => urlVariableStore.entries().map(e => e.name);
+  const uvClick = (id) => uvGet(id).click();
+  // Runs fn with the library storage, store and drawer restored afterwards; extra restores via fn's returned cleanup.
+  const withUv = (fn) => {
+    const raw = localStorage.getItem(uvKey);
+    const realConfirm = window.confirm;
+    const realCreate = URL.createObjectURL;
+    const realClick = HTMLInputElement.prototype.click;
+    try {
+      return fn();
+    } finally {
+      window.confirm = realConfirm;
+      URL.createObjectURL = realCreate;
+      HTMLInputElement.prototype.click = realClick;
+      if (raw === null) localStorage.removeItem(uvKey); else localStorage.setItem(uvKey, raw);
+      urlVariableStore.reload();
+      settingsPanel.close();
+    }
+  };
+  const uvOpenFresh = () => {
+    localStorage.removeItem(uvKey);
+    urlVariableStore.reload();
+    settingsPanel.open(URL_VARIABLES_SECTION_ID);
+  };
+  const uvAdd = (name, label, brandIds = []) => {
+    uvGet('urlVarAddName').value = name;
+    uvGet('urlVarAddLabel').value = label;
+    for (const id of brandIds) uvGet('urlVarAddBrand-' + id).checked = true;
+    uvClick('urlVarAddBtn');
+  };
+  renderPredicateFixtures(body, [
+    {
+      label: 'URL variables: section is registered and lists the shipped entry',
+      check: () => withUv(() => {
+        uvOpenFresh();
+        const row = document.querySelector('#urlVarList li[data-name="eligibilityLink"]');
+        return settingsPanel.sectionIds().filter(id => id === URL_VARIABLES_SECTION_ID).length === 1
+          && !!row && row.textContent.includes('Shipped') && row.querySelector('[data-action=remove]').textContent === 'Hide'
+          && document.querySelector('#settingsSection-urlVariables-title').textContent === 'URL variables';
+      }),
+      description: 'Opening settings renders #urlVarList with an eligibilityLink row tagged Shipped and a Hide button. A FAIL means the section is not registered or does not render the library.',
+    },
+    {
+      label: 'URL variables: add saves a custom entry with brand tags',
+      check: () => withUv(() => {
+        uvOpenFresh();
+        uvAdd('customLink', 'Custom link', ['KP']);
+        const e = urlVariableStore.entries().find(x => x.name === 'customLink');
+        const saved = JSON.parse(localStorage.getItem(uvKey));
+        return !!e && e.label === 'Custom link' && e.origin === 'custom' && e.brands.join() === 'KP'
+          && saved.entries.some(x => x.name === 'customLink')
+          && !!document.querySelector('#urlVarList li[data-name="customLink"]')
+          && document.getElementById('urlVarStatus').textContent.includes('Added')
+          && document.activeElement === uvGet('urlVarAddName');
+      }),
+      description: 'Adding customLink / Custom link with KP ticked stores origin custom with brands [KP], writes the localStorage key, redraws the list and refocuses the name input. A FAIL means Add does not save or persist.',
+    },
+    {
+      label: 'URL variables: duplicate and invalid names are refused with a hint',
+      check: () => withUv(() => {
+        uvOpenFresh();
+        const before = JSON.stringify(urlVariableStore.overrides());
+        uvAdd('eligibilityLink', '');
+        const hint = uvGet('urlVarAddHint');
+        const dupOk = hint.classList.contains('error') && hint.textContent.includes('already in the library');
+        uvAdd('www.example.com', '');
+        const badOk = hint.classList.contains('error') && hint.textContent.length > 0;
+        uvGet('urlVarAddName').dispatchEvent(new Event('input', { bubbles: true }));
+        const cleared = !hint.classList.contains('error');
+        return dupOk && badOk && cleared && JSON.stringify(urlVariableStore.overrides()) === before;
+      }),
+      description: 'Adding eligibilityLink shows "already in the library"; adding www.example.com shows an error hint; typing clears the error; the store is unchanged. A FAIL means validation is bypassed.',
+    },
+    {
+      label: 'URL variables: edit and revert',
+      check: () => withUv(() => {
+        uvOpenFresh();
+        const rowBtn = () => document.querySelector('#urlVarList li[data-name="eligibilityLink"] [data-action=edit]');
+        rowBtn().click();
+        uvGet('urlVarEditLabel').value = 'Eligibility (edited)';
+        document.querySelector('#urlVarList [data-action=save]').click();
+        const edited = urlVariableStore.entries().find(e => e.name === 'eligibilityLink');
+        const editedOk = edited.origin === 'edited' && edited.label === 'Eligibility (edited)'
+          && document.activeElement === rowBtn();
+        rowBtn().click();
+        uvGet('urlVarEditLabel').value = 'Eligibility link';
+        document.querySelector('#urlVarList [data-action=save]').click();
+        return editedOk && urlVariableStore.overrides().entries.length === 0;
+      }),
+      description: 'Editing the eligibilityLink label gives origin edited; editing it back to the shipped values with no brands leaves no override. A FAIL means edit or revert is broken.',
+    },
+    {
+      label: 'URL variables: edit Escape cancels without closing the drawer',
+      check: () => withUv(() => {
+        uvOpenFresh();
+        document.querySelector('#urlVarList li[data-name="eligibilityLink"] [data-action=edit]').click();
+        uvGet('urlVarEditLabel').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        return settingsPanel.isOpen() && !uvGet('urlVarEditLabel')
+          && !!document.querySelector('#urlVarList li[data-name="eligibilityLink"] [data-action=edit]');
+      }),
+      description: 'Escape inside the edit row cancels the edit and leaves the drawer open. A FAIL means Escape leaks to the document handler or edit mode stays.',
+    },
+    {
+      label: 'URL variables: hide, remove and reset behind confirms',
+      check: () => withUv(() => {
+        uvOpenFresh();
+        window.confirm = () => true;
+        uvAdd('customLink', 'Custom link');
+        document.querySelector('#urlVarList li[data-name="eligibilityLink"] [data-action=remove]').click();
+        const hidden = !uvNames().includes('eligibilityLink')
+          && !uvGet('urlVarHidden').hidden && uvGet('urlVarHidden').textContent.includes('1 shipped variable');
+        document.querySelector('#urlVarList li[data-name="customLink"] [data-action=remove]').click();
+        const removed = !uvNames().includes('customLink');
+        uvAdd('another', 'Another');
+        window.confirm = () => false;
+        const beforeReset = JSON.stringify(urlVariableStore.overrides());
+        uvClick('urlVarReset');
+        const cancelKept = JSON.stringify(urlVariableStore.overrides()) === beforeReset;
+        window.confirm = () => true;
+        uvClick('urlVarReset');
+        const o = urlVariableStore.overrides();
+        return hidden && removed && cancelKept && JSON.stringify(o) === JSON.stringify(emptyOverrides())
+          && uvNames().includes('eligibilityLink') && !uvNames().includes('another')
+          && uvGet('urlVarReset').disabled && uvGet('urlVarHidden').hidden;
+      }),
+      description: 'With window.confirm stubbed: Hide eligibilityLink removes it and shows the hidden line; Remove customLink removes it; Reset with false changes nothing; Reset with true restores the shipped list and disables the button. A FAIL means a destructive action skips its confirm or fails.',
+    },
+    {
+      label: 'URL variables: corrupt saved data is explained',
+      check: () => withUv(() => {
+        localStorage.setItem(uvKey, '{oops');
+        urlVariableStore.reload();
+        settingsPanel.open(URL_VARIABLES_SECTION_ID);
+        const st = uvGet('urlVarStatus');
+        return st.classList.contains('error') && st.textContent.includes('could not be read')
+          && uvNames().join() === 'eligibilityLink';
+      }),
+      description: 'Invalid JSON under the library key shows "could not be read" in #urlVarStatus and the shipped list. A FAIL means corrupt data is silently ignored.',
+    },
+    {
+      label: 'URL variables: blocked storage is explained after an add',
+      check: () => withUv(() => {
+        const scratch = createUrlVariableStore({ read: () => null, write: () => false });
+        const host = document.createElement('div');
+        document.body.appendChild(host);
+        try {
+          renderUrlVariablesSection(host, { store: scratch, brands: [] });
+          host.querySelector('#urlVarAddName').value = 'tmpVar';
+          host.querySelector('#urlVarAddBtn').click();
+          const st = host.querySelector('#urlVarStatus');
+          return st.textContent.includes('not saving settings') && st.classList.contains('error')
+            && scratch.entries().some(e => e.name === 'tmpVar');
+        } finally { host.remove(); }
+      }),
+      description: 'A scratch store whose write fails shows "not saving settings" after an add while keeping the entry in memory. A FAIL means blocked storage is hidden.',
+    },
+    {
+      label: 'URL variables: export and import buttons',
+      check: () => withUv(() => {
+        uvOpenFresh();
+        let blob = null;
+        URL.createObjectURL = (b) => { blob = b; return 'blob:harness'; };
+        const realA = HTMLAnchorElement.prototype.click;
+        HTMLAnchorElement.prototype.click = function () {};
+        let text = null;
+        try { uvClick('urlVarExport'); } finally { HTMLAnchorElement.prototype.click = realA; }
+        if (!blob) return false;
+        // Blob text is async; verify type and size here, content through the seam test.
+        text = blob;
+        let clicked = 0;
+        HTMLInputElement.prototype.click = function () { if (this.id === 'urlVarImportFile') clicked++; };
+        uvClick('urlVarImport');
+        return text.type === 'application/json' && text.size > 0 && clicked === 1
+          && uvGet('urlVarStatus').textContent.includes('Exported')
+          && parseLibraryFile(JSON.stringify({ format: 'emailBuilder.urlVariables', version: 1, entries: urlVariableStore.entries() })).ok;
+      }),
+      description: 'Clicking Export builds a JSON Blob and reports it; clicking Import opens the hidden file input. A FAIL means the buttons are not wired.',
+    },
+    {
+      label: 'Settings: a press that starts in the drawer and ends on the backdrop keeps it open',
+      check: () => withUv(() => {
+        settingsPanel.open();
+        const ov = stOverlay();
+        const input = document.querySelector('#settingsBody input, #settingsBody button');
+        input.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+        ov.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+        const stayed = settingsPanel.isOpen();
+        ov.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+        ov.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+        return stayed && !settingsPanel.isOpen();
+      }),
+      description: 'A mousedown inside the drawer followed by a click on the backdrop leaves the drawer open; a mousedown and click both on the backdrop close it. A FAIL means drag-selecting in an input can lose edits.',
     },
   ]);
 

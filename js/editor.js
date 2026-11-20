@@ -14,6 +14,7 @@ import { TENANT_STORAGE_KEY, listTenants, tenantTemplateGroups, firstTemplateKey
 import { createUrlVariableStore } from './url-variables.js';
 import { createListboxPicker } from './listbox-picker.js';
 import { createSettingsPanel } from './settings-panel.js';
+import { URL_VARIABLES_SECTION_ID, renderUrlVariablesSection } from './url-variables-section.js';
 
 // Populate the hidden template select (driven by the Tenant / Template pickers), alphabetically by label. Sorting here rather than
 // reordering the `templates` literal keeps the map grouped by how it is edited
@@ -2267,10 +2268,23 @@ export const settingsPanel = createSettingsPanel({
   closeButton: document.getElementById('settingsClose'),
   doc: document,
 });
+settingsPanel.registerSection({
+  id: URL_VARIABLES_SECTION_ID,
+  title: 'URL variables',
+  render: (container) => renderUrlVariablesSection(container, { store: urlVariableStore, brands: listTenants(templates, tenants) }),
+});
 document.getElementById('settingsOpen').addEventListener('click', () => settingsPanel.open());
 document.getElementById('settingsClose').addEventListener('click', () => settingsPanel.close());
+// Close on a backdrop click only when the press also started on the backdrop, so a
+// drag-select that begins in a drawer input and ends over the backdrop keeps the drawer.
+let settingsPressOnBackdrop = false;
+document.getElementById('settingsModal').addEventListener('mousedown', (e) => {
+  settingsPressOnBackdrop = e.target === e.currentTarget;
+});
 document.getElementById('settingsModal').addEventListener('click', (e) => {
-  if (e.target === e.currentTarget) settingsPanel.close();
+  const startedOnBackdrop = settingsPressOnBackdrop || e.detail === 0;
+  settingsPressOnBackdrop = false;
+  if (e.target === e.currentTarget && startedOnBackdrop) settingsPanel.close();
 });
 
 // Dev harness (Ctrl+Shift+T) is loaded lazily: import() fetches js/dev/harness.js on the

@@ -782,6 +782,17 @@
   .settings-body { flex-direction: column; gap: 20px; overflow-y: auto; }
   .settings-section-title { font-size: 14px; margin: 0 0 8px; }
   .settings-empty { color: var(--muted); margin: 0; }
+  #settingsModal .btn-secondary { background: #eef0f3; color: var(--text); }
+  #settingsModal .btn-secondary:hover { background: #e2e5ea; }
+  #urlVarList { list-style: none; margin: 8px 0; padding: 0; }
+  .urlvar-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+  .urlvar-row code { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 12px; }
+  .urlvar-tag { display: inline-block; padding: 1px 8px; border-radius: 10px; background: #eef0f3; white-space: nowrap; font-size: 12px; }
+  .urlvar-brands { border: 0; padding: 0; margin: 6px 0; }
+  .urlvar-brand-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; }
+  #urlVarAdd { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
+  #urlVarActions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  #urlVarImportFile[hidden] { display: none; }
   /* Developer test harness — overrides on the shared modal shell */
   #testHarness .modal-body { flex-direction: column; gap: 12px; overflow-y: auto; }
   #testHarness .harness-row {
