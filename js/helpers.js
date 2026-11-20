@@ -624,7 +624,16 @@ export function writeStoredValue(key, value) {
 // storage layer throws, the read degrades to `defaultOn` and the write is a
 // silent no-op, and the toggle remains fully functional for the session
 // (see the readStoredValue helper).
+//
+// Reserved ids (RESERVED_MODULE_IDS) are not toggles: the URL variable library
+// stores JSON under emailBuilder.module.urlVariableLibrary, so a toggle with
+// that id would read the JSON as "on" and overwrite it. createModuleToggle
+// throws on a reserved id before touching the DOM.
+export const URL_VARIABLE_LIBRARY_MODULE_ID = 'urlVariableLibrary';
+export const RESERVED_MODULE_IDS = Object.freeze([URL_VARIABLE_LIBRARY_MODULE_ID]);
+
 export function createModuleToggle(id, label, defaultOn, onChange, persist = true) {
+  if (RESERVED_MODULE_IDS.includes(id)) throw new Error('createModuleToggle: "' + id + '" is reserved; its emailBuilder.module key holds non-toggle data.');
   const key = `emailBuilder.module.${id}`;
   const stored = persist ? readStoredValue(key) : null;
   // Mirror testDataEnabled init: missing key falls back to defaultOn;

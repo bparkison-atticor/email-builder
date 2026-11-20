@@ -11,6 +11,7 @@ import { humanizePartnerError, buildLinkReportHtml, partnerIssueDate } from './p
 import { scanTemplateDataPaths, getTestDataPath, setTestDataPath, removeTestDataPath, otherSavedKeys, isValidTestDataKey, withUnsetPaths, pruneUnsetLeaves } from './testdata.js';
 import { TEST_DATA_STORAGE_KEY, SAMPLE_TEST_DATA, buildTestDataContext, safeAttrHtml, DARK_MODE_TRANSFORMS, DARK_MODE_CLIENT_NOTES } from './preview.js';
 import { TENANT_STORAGE_KEY, listTenants, tenantTemplateGroups, firstTemplateKey, filterTemplateGroups, filterTenants, templateLabel, resolveStoredTenant, isTransactionalTemplate } from './template-groups.js';
+import { createUrlVariableStore } from './url-variables.js';
 import { createListboxPicker } from './listbox-picker.js';
 
 // Populate the hidden template select (driven by the Tenant / Template pickers), alphabetically by label. Sorting here rather than
@@ -363,6 +364,9 @@ export function applyLink() {
   scheduleRender();
 }
 linkApply.addEventListener('click', applyLink);
+
+// --- URL variable library (IDEA-020) ---
+export const urlVariableStore = createUrlVariableStore({ read: readStoredValue, write: writeStoredValue });
 
 export const ctaTypeButtons = document.querySelectorAll('.seg-control button[data-cta-type]');
 export function getCtaType() {
