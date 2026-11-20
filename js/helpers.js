@@ -438,6 +438,9 @@ export function plainTextLength(text) {
 // 'if-args' (#if / #unless given zero or several values), 'parse' (any other
 // Parse error) and 'unknown'. The shapes are pinned by the captured corpus in
 // scripts/golden/inputs/handlebars-errors.json.
+// Handlebars mismatch messages always start with the opener name; anchored so marketer prose inside a Parse-error excerpt cannot match.
+const MISMATCH_RE = /^(\S+) doesn't match (\S+)/;
+
 export function classifyTemplateError(message) {
   if (!message) return 'empty';
   const msg = String(message);
@@ -446,7 +449,7 @@ export function classifyTemplateError(message) {
   const got = expectMatch ? expectMatch[2] : '';
   if (got === 'EOF' && expected.includes('OPEN_ENDBLOCK')) return 'unclosed-block';
   if (/^Lexical error/i.test(msg)) return 'stray-braces';
-  if (/(\S+) doesn't match (\S+)/.test(msg)) return 'mismatch';
+  if (MISMATCH_RE.test(msg)) return 'mismatch';
   if (expected.includes('CLOSE') || expected.includes('CLOSE_UNESCAPED')) return 'unclosed-tag';
   if (/requires exactly one argument/.test(msg)) return 'if-args';
   if (/^Parse error/i.test(msg)) return 'parse';
@@ -475,7 +478,7 @@ export function humanizeTemplateError(message, field = 'Template') {
     case 'stray-braces':
       return `${field}: a tag has too many braces — write {{name}} or {{{name}}}, never four or more braces in a row, and close any {{!-- comment with --}}.`;
     case 'mismatch': {
-      const m = String(message).match(/(\S+) doesn't match (\S+)/);
+      const m = String(message).match(MISMATCH_RE);
       return `${field}: mismatched template tags — {{#${m[1]}}} is closed with {{/${m[2]}}}.`;
     }
     case 'unclosed-tag':

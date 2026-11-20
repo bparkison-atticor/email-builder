@@ -41,6 +41,17 @@ test('mismatch names the opener first and the closer second', () => {
   assert.ok(out.indexOf('{{#if}}') !== -1 && out.indexOf('{{#if}}') < out.indexOf('{{/equals}}'));
 });
 
+test('marketer prose containing "doesn't match" in a parse excerpt is not a mismatch', () => {
+  const msg = "Parse error on line 12:
+...zes doesn't match {{</p></td></tr></tabl
+-----------------------^
+Expecting 'ID', 'STRING', 'NUMBER', 'BOOLEAN', 'UNDEFINED', 'NULL', 'DATA', got 'INVALID'";
+  assert.equal(classifyTemplateError(msg), 'parse');
+  const out = humanizeTemplateError(msg, 'Body copy');
+  assert.ok(!out.includes('zes') && !out.includes('</p>'), out);
+  assert.ok(!JARGON.test(out), out);
+});
+
 test('no CLOSE_BLOCK branch remains (Handlebars 4.7.8 has no such terminal)', () => {
   const src = readFileSync(new URL('../../js/helpers.js', import.meta.url), 'utf8');
   assert.ok(!src.includes('CLOSE_BLOCK'));

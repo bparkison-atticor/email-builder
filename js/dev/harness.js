@@ -509,7 +509,6 @@ export function renderTestHarness() {
   // sources are the real editors. Each row blanks every attribution source first (so
   // default-template content cannot add a second hit), then restores values and Quill
   // history in finally.
-  const ATTR_DOC_PAD = '<table><tr><td style="border-collapse:collapse;padding:0 0 12px 0">';
   function withBlankedSources(fn) {
     const qs = [bodyAboveQuill, bodyBelowQuill, ctaMicrocopyQuill];
     const saved = qs.map(q => q.root.innerHTML);
@@ -531,7 +530,7 @@ export function renderTestHarness() {
       label: 'attributeTemplateError: unclosed {{#if}} in the preheader names Preheader',
       check: () => withBlankedSources(() => {
         els.preheader.value = '{{#if Client.FirstName}}Hi';
-        const msg = captureHandlebarsMessage(ATTR_DOC_PAD + els.preheader.value + '</td></tr></table>');
+        const msg = captureHandlebarsMessage(HUMANIZE_PAD + els.preheader.value + '</td></tr></table>');
         return /OPEN_ENDBLOCK/.test(msg) && attributeTemplateError(msg) === 'Preheader';
       }),
       description: 'EOF-shaped unclosed block: the message excerpt holds no field text, so attribution scans each field for an unclosed opener.',
@@ -541,7 +540,7 @@ export function renderTestHarness() {
       check: () => withBlankedSources(() => {
         setRichEditorHtml(bodyAboveQuill, '<p><a href="{{{{eligibilityLink}}}}">x</a></p>', 'silent');
         if (!bodyAboveQuill.root.innerHTML.includes('{{{{eligibilityLink}}}}')) return false;
-        const msg = captureHandlebarsMessage(ATTR_DOC_PAD + bodyAboveQuill.root.innerHTML + '</td></tr></table>');
+        const msg = captureHandlebarsMessage(HUMANIZE_PAD + bodyAboveQuill.root.innerHTML + '</td></tr></table>');
         return /^Lexical error/.test(msg) && attributeTemplateError(msg) === 'Body copy (above CTA)';
       }),
       description: 'Lexical error: the four-brace run is found in the single field that holds it.',
@@ -551,7 +550,7 @@ export function renderTestHarness() {
       check: () => withBlankedSources(() => {
         els.preheader.value = '{{#if Client.FirstName}}Hi';
         setRichEditorHtml(ctaMicrocopyQuill, '<p>{{#if Client.FirstName}}Hi</p>', 'silent');
-        const msg = captureHandlebarsMessage(ATTR_DOC_PAD + els.preheader.value + ctaMicrocopyQuill.root.innerHTML + '</td></tr></table>');
+        const msg = captureHandlebarsMessage(HUMANIZE_PAD + els.preheader.value + ctaMicrocopyQuill.root.innerHTML + '</td></tr></table>');
         return /OPEN_ENDBLOCK/.test(msg) && attributeTemplateError(msg) === 'Template';
       }),
       description: 'Two hits keep the exactly-one-field rule: attribution gives up rather than guess.',
