@@ -1,0 +1,81 @@
+{
+  "sprint": {
+    "id": "SPRINT-023",
+    "status": "active",
+    "started": "2026-11-20T15:21:52.305Z",
+    "execution_mode": "serial"
+  },
+  "tasks": {
+    "TASK-093": {
+      "status": "pending",
+      "depends_on": [],
+      "idea": "IDEA-018"
+    },
+    "TASK-094": {
+      "status": "pending",
+      "depends_on": [
+        "TASK-093"
+      ],
+      "idea": "IDEA-018"
+    },
+    "TASK-095": {
+      "status": "pending",
+      "depends_on": [
+        "TASK-093",
+        "TASK-094"
+      ],
+      "idea": "IDEA-018"
+    },
+    "TASK-096": {
+      "status": "pending",
+      "depends_on": [
+        "TASK-095"
+      ],
+      "idea": "IDEA-018"
+    },
+    "TASK-097": {
+      "status": "pending",
+      "depends_on": [
+        "TASK-096"
+      ],
+      "idea": "IDEA-020"
+    },
+    "TASK-098": {
+      "status": "pending",
+      "depends_on": [
+        "TASK-097"
+      ],
+      "idea": "IDEA-020"
+    },
+    "TASK-099": {
+      "status": "pending",
+      "depends_on": [
+        "TASK-097",
+        "TASK-098"
+      ],
+      "idea": "IDEA-020"
+    },
+    "TASK-100": {
+      "status": "pending",
+      "depends_on": [
+        "TASK-096",
+        "TASK-099"
+      ],
+      "idea": "IDEA-020"
+    },
+    "TASK-101": {
+      "status": "pending",
+      "depends_on": [
+        "TASK-096",
+        "TASK-100"
+      ],
+      "idea": "IDEA-020"
+    }
+  },
+  "run": {
+    "branch": "soloflow/run-20261120-102152-SPRINT-023",
+    "base_branch": "main",
+    "base_sha": "90cc8ef762e3e14bf68cbce17434f01e58ba4744",
+    "created_at": "2026-11-20T15:21:52.305Z"
+  }
+}
