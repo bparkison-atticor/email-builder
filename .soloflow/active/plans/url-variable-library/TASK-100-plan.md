@@ -13,8 +13,9 @@ files_owned:
   - README.md
   - ARCHITECTURE.md
   - CHANGELOG.md
+  - js/url-variables.js                 # added at SPRINT-023 orchestration: FIND-SPRINT-023-18/25 store fix only
+  - scripts/golden/url-variables.test.mjs  # added at SPRINT-023 orchestration: tests for the store fix
 files_readonly:
-  - js/url-variables.js
   - js/url-variables-section.js     # URL_VARIABLES_SECTION_ID
   - js/settings-panel.js
   - js/helpers.js                   # normalizeLinkTarget / buildLinkHref from TASK-096
@@ -220,3 +221,15 @@ That is what makes byte-identical compiled output and a minimal recapture possib
 - Fitting three seg-control buttons with icons into the 420px column. A CSS tweak may be needed, and any CSS-only change does not touch snapshots.
 - The fade timer and the immediate visibility toggles running out of step: a harness row that reads label text synchronously would see the old label. Rows assert `ctaFieldCopy()` and visibility instead.
 - TASK-096's final gate variable names (`ctaLinkFormatMessage`) may differ in the shipped code. Adapt to what landed.
+
+## Orchestrator amendment (SPRINT-023)
+
+This task adds the first store subscriber (`urlVariableStore.subscribe(renderCtaVariableOptions)`). FIND-SPRINT-023-18 and FIND-SPRINT-023-25 found that `createUrlVariableStore` in `js/url-variables.js` does not protect callers from a subscriber that throws. A throw would abort the TASK-099 section handlers after the write has saved, so no redraw and no status would appear. The same findings found that `set()` with a malformed argument silently saves empty overrides. Before wiring the subscriber:
+
+1. In `createUrlVariableStore`, wrap each subscriber call in try/catch and send the error to `console.warn`. One failing subscriber must not stop the others or escape `set()`/`reset()`/`reload()`.
+2. Make `set(next)` return `false` without writing or notifying when sanitising returns null.
+3. Add node tests in `scripts/golden/url-variables.test.mjs`:
+   - a throwing subscriber does not stop a second subscriber;
+   - `set()` still returns true and the write happened;
+   - `set(malformed)` returns false and leaves storage and overrides unchanged.
+4. Mention both fixes in this task's CHANGELOG entry. Mark FIND-SPRINT-023-18 and FIND-SPRINT-023-25 resolved with `findings.js set-status ... --resolved-by TASK-100`.
