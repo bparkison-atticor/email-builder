@@ -169,6 +169,7 @@ export const linkModal = document.getElementById('linkModal');
 export const linkDestination = document.getElementById('linkDestination');
 export const linkDestinationLabel = document.getElementById('linkDestinationLabel');
 export const linkDestinationHint = document.getElementById('linkDestinationHint');
+export const linkVariableOptions = document.getElementById('linkVariableOptions');
 export const linkTypeButtons = linkModal.querySelectorAll('.seg-control button[data-link-type]');
 export const linkApply = document.getElementById('linkApply');
 
@@ -185,10 +186,12 @@ export function updateLinkFields() {
     linkDestinationLabel.textContent = 'Phone number';
     linkDestination.placeholder = '555-123-4567';
     linkDestinationHint.textContent = 'Any format — non-digits stripped for tel: link.';
+    linkDestination.removeAttribute('list');
   } else {
+    linkDestination.setAttribute('list', 'linkVariableOptions');
     linkDestinationLabel.textContent = 'URL or variable name';
     linkDestination.placeholder = 'https://example.com or eligibilityLink';
-    linkDestinationHint.textContent = 'A full https://… address, or a variable name (eligibilityLink or {{eligibilityLink}}).';
+    linkDestinationHint.textContent = 'A full https://… address, or a variable name (eligibilityLink or {{eligibilityLink}}). Saved variables appear as you type.';
   }
 }
 
@@ -197,6 +200,17 @@ wireSegControl(linkTypeButtons, () => updateLinkFields());
 linkDestination.addEventListener('input', () => {
   if (linkDestinationHint.classList.contains('error')) updateLinkFields();
 });
+
+// Rebuilt on every open from the brand-filtered library (no store subscription needed).
+export function renderLinkVariableOptions() {
+  linkVariableOptions.textContent = '';
+  for (const e of ctaVariableEntries()) {
+    const o = document.createElement('option');
+    o.value = e.name;
+    if (e.label !== e.name) o.label = e.label;
+    linkVariableOptions.appendChild(o);
+  }
+}
 
 export function openLinkModal(quill) {
   ownerEditor = quill;
@@ -258,6 +272,7 @@ export function openLinkModal(quill) {
     b.setAttribute('aria-pressed', String(isActive));
   });
   linkDestination.value = prefilledValue;
+  renderLinkVariableOptions();
   updateLinkFields();
   linkModal.classList.add('visible');
   linkFocusTimer = setTimeout(() => { linkDestination.focus(); }, 50);

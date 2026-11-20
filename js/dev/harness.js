@@ -1,5 +1,5 @@
 import { state, hooks } from '../state.js';
-import { getOwnerEditor, clearCopyErrorTimer, templateSelect, els, PassthroughLink, richToolbar, allowedFormats, bodyAboveQuill, bodyBelowQuill, microcopyToolbar, microcopyFormats, ctaMicrocopyQuill, linkModal, linkDestination, linkTypeButtons, getLinkType, updateLinkFields, openLinkModal, closeLinkModal, applyLink, linkDestinationHint, ctaTypeButtons, getCtaType, updateCtaFields, createRichEditor, turndownScopeQuill, readCtaContent, buildMjml, readReferralContent, readLetterheadContent, readTurndownContent, applyTurndownVariantDefaults, readNewsletterContent, TEMPLATE_ERROR_SOURCES, attributeTemplateError, mjmlWarningLine, setRichEditorHtml, applyDarkMode, loadTestData, parseTestData, render, testDataToggle, darkClientControl, darkNote, syncDarkNote, onDarkModeToggle, templateFormLayout, seedLetterheadDefaults, seedTurndownDefaults, nlEditors, renderNewsletterBlockForms, removeNewsletterBlock, duplicateNewsletterBlock, applyNewsletterDraft, onCtaToggle, ctaToggle, promoToggle, recipientToggle, clearPromoFields, clearAllInvalid, copyErrorEl, runCopyAction, validatePartnerCopy, runPartnerCopyAction, linkReportModal, linkReportCopy, openLinkReport, renderTestDataRows, autoSizeTestData, refreshTestDataFields, getTestDataFieldPaths, setTestDataView, addTestDataField, tenantPicker, templatePicker, getSelectedTenant, setSelectedTenant, selectTenant, pickTemplate, syncPickersFromTemplate, restoreStoredTenant, setPartnerMode, settingsPanel, urlVariableStore, ctaFieldCopy, getCtaVariableValue, setCtaVariableValue } from '../editor.js';
+import { getOwnerEditor, clearCopyErrorTimer, templateSelect, els, PassthroughLink, richToolbar, allowedFormats, bodyAboveQuill, bodyBelowQuill, microcopyToolbar, microcopyFormats, ctaMicrocopyQuill, linkModal, linkDestination, linkTypeButtons, getLinkType, updateLinkFields, openLinkModal, closeLinkModal, applyLink, linkDestinationHint, ctaTypeButtons, getCtaType, updateCtaFields, createRichEditor, turndownScopeQuill, readCtaContent, buildMjml, readReferralContent, readLetterheadContent, readTurndownContent, applyTurndownVariantDefaults, readNewsletterContent, TEMPLATE_ERROR_SOURCES, attributeTemplateError, mjmlWarningLine, setRichEditorHtml, applyDarkMode, loadTestData, parseTestData, render, testDataToggle, darkClientControl, darkNote, syncDarkNote, onDarkModeToggle, templateFormLayout, seedLetterheadDefaults, seedTurndownDefaults, nlEditors, renderNewsletterBlockForms, removeNewsletterBlock, duplicateNewsletterBlock, applyNewsletterDraft, onCtaToggle, ctaToggle, promoToggle, recipientToggle, clearPromoFields, clearAllInvalid, copyErrorEl, runCopyAction, validatePartnerCopy, runPartnerCopyAction, linkReportModal, linkReportCopy, openLinkReport, renderTestDataRows, autoSizeTestData, refreshTestDataFields, getTestDataFieldPaths, setTestDataView, addTestDataField, tenantPicker, templatePicker, getSelectedTenant, setSelectedTenant, selectTenant, pickTemplate, syncPickersFromTemplate, restoreStoredTenant, setPartnerMode, settingsPanel, urlVariableStore, linkVariableOptions, ctaFieldCopy, getCtaVariableValue, setCtaVariableValue } from '../editor.js';
 import mjml2html from 'https://esm.sh/mjml-browser@4.15.3';
 import { createSettingsPanel, SETTINGS_EMPTY_TEXT } from '../settings-panel.js';
 import { URL_VARIABLES_SECTION_ID, renderUrlVariablesSection } from '../url-variables-section.js';
@@ -5886,6 +5886,57 @@ export function renderTestHarness() {
         return getCtaType() === 'web' && els.ctaDestination.hidden === false && els.ctaVariable.hidden === true;
       }),
       description: 'The web fixture runs with the Web address control showing and the variable select hidden. A FAIL means the fixture is exercising the wrong control.',
+    },
+  ]);
+
+  // --- Link dialog: URL variable suggestions (IDEA-020) ---
+  harnessSection(body, 'Link dialog — URL variable suggestions (IDEA-020)');
+  // withCtaFixture saves/restores the template, library storage and editor; withLinkDialogFixture the dialog.
+  const linkSuggestions = () => Array.from(linkVariableOptions.options).map(o => o.value);
+  renderPredicateFixtures(body, [
+    {
+      label: 'Link dialog: suggestions only in URL / variable mode',
+      check: () => withLinkDialogFixture('url', (setType) => {
+        const url = linkDestination.getAttribute('list') === 'linkVariableOptions'
+          && linkDestinationHint.textContent.includes('Saved variables appear as you type.')
+          && linkDestinationHint.textContent.includes('or a variable name');
+        setType('phone');
+        return url && linkDestination.getAttribute('list') === null;
+      }),
+      description: 'The datalist is attached to #linkDestination in URL / variable mode and removed in Phone mode. A FAIL means phone numbers get variable suggestions or URL mode gets none.',
+    },
+    {
+      label: 'Link dialog: suggestions follow the brand filter',
+      check: () => withCtaFixture({ type: 'phone' }, ({ setTemplate }) => {
+        urlVariableStore.set(upsertEntry(urlVariableStore.overrides(), URL_VARIABLE_DEFAULTS, { name: 'lrOnlyLink', label: 'LR only link', brands: ['LR'] }));
+        const reopen = () => withLinkDialogFixture('url', () => linkSuggestions());
+        const kp = reopen();
+        setTemplate('lernerRowe');
+        const lr = reopen();
+        return kp.includes('eligibilityLink') && !kp.includes('lrOnlyLink')
+          && lr.includes('eligibilityLink') && lr.includes('lrOnlyLink')
+          && Array.from(linkVariableOptions.options).find(o => o.value === 'lrOnlyLink').label === 'LR only link';
+      }),
+      description: 'Options are the brand-filtered library rebuilt on each open: an LR-tagged entry is absent on kellerPostman and present on lernerRowe. A FAIL means suggestions ignore the brand or go stale.',
+    },
+    {
+      label: 'Link dialog: a typed address and a picked library name both apply',
+      check: () => withCtaFixture({ type: 'phone' }, () => {
+        urlVariableStore.set(upsertEntry(urlVariableStore.overrides(), URL_VARIABLE_DEFAULTS, { name: 'customLink', label: 'Custom link' }));
+        const typed = withLinkDialogFixture('url', () => {
+          linkDestination.value = 'https://example.com/x';
+          applyLink();
+          return bodyAboveQuill.root.innerHTML.includes('href="https://example.com/x"');
+        });
+        const picked = withLinkDialogFixture('url', () => {
+          const listed = linkSuggestions().includes('customLink');
+          linkDestination.value = 'customLink';
+          applyLink();
+          return listed && bodyAboveQuill.root.innerHTML.includes('href="{{customLink}}"');
+        });
+        return typed && picked;
+      }),
+      description: 'A literal https address applies unchanged and a picked library name applies as {{name}} through the normalizer. A FAIL means the datalist broke pick-or-type.',
     },
   ]);
 

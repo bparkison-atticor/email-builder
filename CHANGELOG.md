@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-20 — Added: URL variable suggestions in the link dialog
+
+### Added
+- The link dialog's URL / variable mode now suggests the active brand's saved URL variables through a native datalist (`#linkVariableOptions`) on the destination field, rebuilt each time the dialog opens and removed in Phone mode. Typing a full address still works, and a picked name applies as `{{name}}` through the existing normalizer. The hint adds "Saved variables appear as you type."
+- Harness: new "Link dialog — URL variable suggestions" section (list attribute per type, brand filter, typed and picked apply paths). No golden snapshot changes.
+
 ## 2026-11-20 — Changed: CTA destination types
 
 ### Changed
