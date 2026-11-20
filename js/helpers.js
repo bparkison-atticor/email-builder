@@ -428,10 +428,38 @@ export function plainTextLength(text) {
   return String(text || '').replace(/\n+$/, '').length;
 }
 
-// Translate raw Handlebars error messages (which expose tokenizer internals like
-// "Parse error on line N: Expecting 'CLOSE_BLOCK', got 'EOF'") into something a
-// marketer can act on. The line number refers to compiled HTML they never see,
-// so it's stripped; the "Expecting X" tail is mapped to a plain-English fix.
+// Classify a raw Handlebars 4.7.8 error message into a coarse kind. Pure.
+// Classification reads the WHOLE "Expecting ..." token set and the `got` token,
+// never the first listed token (the old first-token tests mis-ordered
+// CLOSE_RAW_BLOCK). Kinds: 'empty', 'unclosed-block' (EOF while a {{#block}}
+// is open), 'stray-braces' (a Lexical error: four or more braces in a row, or
+// an unterminated {{!-- comment), 'mismatch' (closer name differs from the
+// opener), 'unclosed-tag' (a mustache that is never closed with }} or }}}),
+// 'if-args' (#if / #unless given zero or several values), 'parse' (any other
+// Parse error) and 'unknown'. The shapes are pinned by the captured corpus in
+// scripts/golden/inputs/handlebars-errors.json.
+export function classifyTemplateError(message) {
+  if (!message) return 'empty';
+  const msg = String(message);
+  const expectMatch = msg.match(/Expecting ((?:'[A-Z_]+'(?:, )?)+), got '([A-Z_]+)'/);
+  const expected = expectMatch ? expectMatch[1].match(/'[A-Z_]+'/g).map(t => t.slice(1, -1)) : [];
+  const got = expectMatch ? expectMatch[2] : '';
+  if (got === 'EOF' && expected.includes('OPEN_ENDBLOCK')) return 'unclosed-block';
+  if (/^Lexical error/i.test(msg)) return 'stray-braces';
+  if (/(\S+) doesn't match (\S+)/.test(msg)) return 'mismatch';
+  if (expected.includes('CLOSE') || expected.includes('CLOSE_UNESCAPED')) return 'unclosed-tag';
+  if (/requires exactly one argument/.test(msg)) return 'if-args';
+  if (/^Parse error/i.test(msg)) return 'parse';
+  return 'unknown';
+}
+
+// Translate raw Handlebars error messages (compiler internals such as "Parse
+// error on line N ... Expecting 'OPEN_ENDBLOCK', got 'EOF'") into something a
+// marketer can act on. Every output is built from the classifyTemplateError
+// kind and contains no raw library text: the line number refers to compiled
+// HTML they never see, and the source excerpt Handlebars attaches is cut to
+// about 20 characters so it rarely names the block. Only the opener and closer
+// names of a mismatch are echoed back.
 //
 // The caller owns attribution: `field` names the input the marketer should
 // go fix (e.g. 'Preheader', 'CTA microcopy' — see TEMPLATE_ERROR_SOURCES and
@@ -439,32 +467,58 @@ export function plainTextLength(text) {
 // 'Template' is the deliberate neutral default for callers that haven't
 // determined, or can't determine, which field the offending token lives in.
 export function humanizeTemplateError(message, field = 'Template') {
-  if (!message) return `${field}: template syntax error.`;
+  switch (classifyTemplateError(message)) {
+    case 'empty':
+      return `${field}: template syntax error.`;
+    case 'unclosed-block':
+      return `${field}: a {{#…}} block is never closed — add its closing tag, e.g. {{/if}} for {{#if …}}.`;
+    case 'stray-braces':
+      return `${field}: a tag has too many braces — write {{name}} or {{{name}}}, never four or more braces in a row, and close any {{!-- comment with --}}.`;
+    case 'mismatch': {
+      const m = String(message).match(/(\S+) doesn't match (\S+)/);
+      return `${field}: mismatched template tags — {{#${m[1]}}} is closed with {{/${m[2]}}}.`;
+    }
+    case 'unclosed-tag':
+      return `${field}: unclosed {{ tag — check for a missing }}.`;
+    case 'if-args':
+      return `${field}: {{#if}} and {{#unless}} take exactly one value — remove the extra word inside the tag, or add the missing one.`;
+    case 'parse':
+      return `${field}: template syntax error — check your {{…}} tags for typos or missing braces.`;
+    default:
+      return `${field}: a {{…}} tag could not be processed — check its spelling and braces.`;
+  }
+}
 
-  // Try to extract the offending helper/block name from a quoted source snippet.
-  const blockMatch = message.match(/\{\{#(\w+)/);
-  const blockName = blockMatch ? blockMatch[1] : null;
-
-  if (/Expecting 'CLOSE_BLOCK'/.test(message)) {
-    return blockName
-      ? `${field}: unclosed {{#${blockName}}} block — add a matching {{/${blockName}}}.`
-      : `${field}: unclosed {{#…}} block — check for a missing closing tag like {{/if}} or {{/equals}}.`;
+// Pure. True when `text` contains the fault that classifyTemplateError's `kind`
+// describes, so attributeTemplateError (js/editor.js) can find the field that
+// holds it without relying on Handlebars' truncated source excerpt.
+// 'unclosed-block': stack scan over {{#name / {{^name openers and {{/name
+// closers (a closer pops the nearest matching opener; a closer with no opener
+// is ignored; a bare {{^}} is the inverse keyword, not an opener); true when
+// any opener is left. 'stray-braces': four or more braces in a row, or a
+// {{!-- comment with no later --}}. Other kinds return false.
+export function textHasTemplateFault(text, kind) {
+  const s = text == null ? '' : String(text);
+  if (kind === 'unclosed-block') {
+    const stack = [];
+    const re = /\{\{([#^\/])([^\s}~]+)/g;
+    let m;
+    while ((m = re.exec(s))) {
+      if (m[1] === '/') {
+        const i = stack.lastIndexOf(m[2]);
+        if (i !== -1) stack.length = i;
+      } else {
+        stack.push(m[2]);
+      }
+    }
+    return stack.length > 0;
   }
-  const mismatch = message.match(/(\w+) doesn't match (\w+)/i);
-  if (mismatch) {
-    return `${field}: mismatched template tags — {{#${mismatch[2]}}} closed with {{/${mismatch[1]}}}.`;
+  if (kind === 'stray-braces') {
+    if (/\{{4,}/.test(s)) return true;
+    const open = s.lastIndexOf('{{!--');
+    return open !== -1 && s.indexOf('--}}', open + 5) === -1;
   }
-  if (/Expecting 'CLOSE_RAW_BLOCK'/.test(message)) {
-    return `${field}: unclosed raw block — check your {{{{…}}}} tags.`;
-  }
-  if (/Expecting 'CLOSE/.test(message)) {
-    return `${field}: unclosed {{ tag — check for a missing }}.`;
-  }
-  if (/^Parse error/i.test(message)) {
-    return `${field}: template syntax error — check your {{…}} tags for typos or missing braces.`;
-  }
-  // Render-time error (helper threw, etc.) — show its first line; drop stack noise.
-  return `${field}: ` + message.split('\n')[0];
+  return false;
 }
 
 // Storage access is best-effort. A hardened browser profile, blocked site

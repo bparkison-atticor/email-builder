@@ -1,0 +1,109 @@
+{
+ "captured": "Handlebars 4.7.8 (https://cdn.jsdelivr.net/npm/handlebars@4.7.8/dist/handlebars.js, non-minified), Handlebars.parse() for mode parse and Handlebars.compile(source)({}) for mode render, e.message stored verbatim, captured 2026-11-20 via a node script using vm.runInNewContext. CLOSE_BLOCK: 0 standalone occurrences in dist/handlebars.js (the 2 substring hits are the CLOSE_BLOCK_PARAMS terminal), so the old Expecting 'CLOSE_BLOCK' branch is dead. Sources are padded with 400 characters of compiled HTML from snapshots/kellerPostman--default/compiled.html on each side.",
+ "cases": [
+  {
+   "name": "unclosed-if",
+   "mode": "parse",
+   "source": "font-weight: inherit !important;\n        line-height: inherit !important;\n      }\n    </style>\n    <meta name=\"format-detection\" content=\"telephone=no,date=no,address=no,email=no,url=no\" />\n      <meta name=\"x-apple-disable-message-reformatting\" />\n  </head>\n  <body style=\"word-spacing:normal;background-color:#f4f4f4;\">\n    \n    \n      <div\n         style=\"background-color:#f4f4f4;\" lang=\"und\" dir{{#if Client.FirstName}}Hi {{Client.FirstName}},adding=\"0\" cellspacing=\"0\" role=\"presentation\" style=\"vertical-align:top;\" width=\"100%\"\n      >\n        <tbody>\n          \n              <tr>\n                <td\n                   align=\"center\" style=\"font-size:0px;padding:14px 0 18px 0;word-break:break-word;\"\n                >\n                  \n      <table\n         border=\"0\" cellpadding=\"0\" cellspacing=\"0\" role=\"presentation\" style=\"border-c",
+   "message": "Parse error on line 22:\n...ion\" style=\"border-c\n-----------------------^\nExpecting 'OPEN_INVERSE_CHAIN', 'INVERSE', 'OPEN_ENDBLOCK', got 'EOF'",
+   "kind": "unclosed-block",
+   "expected": "Body copy: a {{#…}} block is never closed — add its closing tag, e.g. {{/if}} for {{#if …}}."
+  },
+  {
+   "name": "unclosed-equals",
+   "mode": "parse",
+   "source": "font-weight: inherit !important;\n        line-height: inherit !important;\n      }\n    </style>\n    <meta name=\"format-detection\" content=\"telephone=no,date=no,address=no,email=no,url=no\" />\n      <meta name=\"x-apple-disable-message-reformatting\" />\n  </head>\n  <body style=\"word-spacing:normal;background-color:#f4f4f4;\">\n    \n    \n      <div\n         style=\"background-color:#f4f4f4;\" lang=\"und\" dir{{#equals Case.CaseType \"Auto\"}}adding=\"0\" cellspacing=\"0\" role=\"presentation\" style=\"vertical-align:top;\" width=\"100%\"\n      >\n        <tbody>\n          \n              <tr>\n                <td\n                   align=\"center\" style=\"font-size:0px;padding:14px 0 18px 0;word-break:break-word;\"\n                >\n                  \n      <table\n         border=\"0\" cellpadding=\"0\" cellspacing=\"0\" role=\"presentation\" style=\"border-c",
+   "message": "Parse error on line 22:\n...ion\" style=\"border-c\n-----------------------^\nExpecting 'OPEN_INVERSE_CHAIN', 'INVERSE', 'OPEN_ENDBLOCK', got 'EOF'",
+   "kind": "unclosed-block",
+   "expected": "Body copy: a {{#…}} block is never closed — add its closing tag, e.g. {{/if}} for {{#if …}}."
+  },
+  {
+   "name": "unclosed-each",
+   "mode": "parse",
+   "source": "font-weight: inherit !important;\n        line-height: inherit !important;\n      }\n    </style>\n    <meta name=\"format-detection\" content=\"telephone=no,date=no,address=no,email=no,url=no\" />\n      <meta name=\"x-apple-disable-message-reformatting\" />\n  </head>\n  <body style=\"word-spacing:normal;background-color:#f4f4f4;\">\n    \n    \n      <div\n         style=\"background-color:#f4f4f4;\" lang=\"und\" dir{{#if A}}x{{/if}}{{#each Items}}yadding=\"0\" cellspacing=\"0\" role=\"presentation\" style=\"vertical-align:top;\" width=\"100%\"\n      >\n        <tbody>\n          \n              <tr>\n                <td\n                   align=\"center\" style=\"font-size:0px;padding:14px 0 18px 0;word-break:break-word;\"\n                >\n                  \n      <table\n         border=\"0\" cellpadding=\"0\" cellspacing=\"0\" role=\"presentation\" style=\"border-c",
+   "message": "Parse error on line 22:\n...ion\" style=\"border-c\n-----------------------^\nExpecting 'OPEN_INVERSE_CHAIN', 'INVERSE', 'OPEN_ENDBLOCK', got 'EOF'",
+   "kind": "unclosed-block",
+   "expected": "Body copy: a {{#…}} block is never closed — add its closing tag, e.g. {{/if}} for {{#if …}}."
+  },
+  {
+   "name": "mismatch-nested-each",
+   "mode": "parse",
+   "source": "font-weight: inherit !important;\n        line-height: inherit !important;\n      }\n    </style>\n    <meta name=\"format-detection\" content=\"telephone=no,date=no,address=no,email=no,url=no\" />\n      <meta name=\"x-apple-disable-message-reformatting\" />\n  </head>\n  <body style=\"word-spacing:normal;background-color:#f4f4f4;\">\n    \n    \n      <div\n         style=\"background-color:#f4f4f4;\" lang=\"und\" dir{{#if A}}x{{#each Items}}y{{/if}}adding=\"0\" cellspacing=\"0\" role=\"presentation\" style=\"vertical-align:top;\" width=\"100%\"\n      >\n        <tbody>\n          \n              <tr>\n                <td\n                   align=\"center\" style=\"font-size:0px;padding:14px 0 18px 0;word-break:break-word;\"\n                >\n                  \n      <table\n         border=\"0\" cellpadding=\"0\" cellspacing=\"0\" role=\"presentation\" style=\"border-c",
+   "message": "each doesn't match if - 12:70",
+   "kind": "mismatch",
+   "expected": "Body copy: mismatched template tags — {{#each}} is closed with {{/if}}."
+  },
+  {
+   "name": "four-brace-href",
+   "mode": "parse",
+   "source": "font-weight: inherit !important;\n        line-height: inherit !important;\n      }\n    </style>\n    <meta name=\"format-detection\" content=\"telephone=no,date=no,address=no,email=no,url=no\" />\n      <meta name=\"x-apple-disable-message-reformatting\" />\n  </head>\n  <body style=\"word-spacing:normal;background-color:#f4f4f4;\">\n    \n    \n      <div\n         style=\"background-color:#f4f4f4;\" lang=\"und\" dir<a href=\"{{{{eligibilityLink}}}}\">adding=\"0\" cellspacing=\"0\" role=\"presentation\" style=\"vertical-align:top;\" width=\"100%\"\n      >\n        <tbody>\n          \n              <tr>\n                <td\n                   align=\"center\" style=\"font-size:0px;padding:14px 0 18px 0;word-break:break-word;\"\n                >\n                  \n      <table\n         border=\"0\" cellpadding=\"0\" cellspacing=\"0\" role=\"presentation\" style=\"border-c",
+   "message": "Lexical error on line 12. Unrecognized text.\n...{eligibilityLink}}}}\">adding=\"0\" cellspa\n-----------------------^",
+   "kind": "stray-braces",
+   "expected": "Body copy: a tag has too many braces — write {{name}} or {{{name}}}, never four or more braces in a row, and close any {{!-- comment with --}}."
+  },
+  {
+   "name": "five-brace-href",
+   "mode": "parse",
+   "source": "font-weight: inherit !important;\n        line-height: inherit !important;\n      }\n    </style>\n    <meta name=\"format-detection\" content=\"telephone=no,date=no,address=no,email=no,url=no\" />\n      <meta name=\"x-apple-disable-message-reformatting\" />\n  </head>\n  <body style=\"word-spacing:normal;background-color:#f4f4f4;\">\n    \n    \n      <div\n         style=\"background-color:#f4f4f4;\" lang=\"und\" dir<a href=\"{{{{{unsubscribe}}}}}\">adding=\"0\" cellspacing=\"0\" role=\"presentation\" style=\"vertical-align:top;\" width=\"100%\"\n      >\n        <tbody>\n          \n              <tr>\n                <td\n                   align=\"center\" style=\"font-size:0px;padding:14px 0 18px 0;word-break:break-word;\"\n                >\n                  \n      <table\n         border=\"0\" cellpadding=\"0\" cellspacing=\"0\" role=\"presentation\" style=\"border-c",
+   "message": "Parse error on line 12:\n...nd\" dir<a href=\"{{{{{unsubscribe}}}}}\">a\n-----------------------^\nExpecting 'ID', 'STRING', 'NUMBER', 'BOOLEAN', 'UNDEFINED', 'NULL', 'DATA', got 'INVALID'",
+   "kind": "parse",
+   "expected": "Body copy: template syntax error — check your {{…}} tags for typos or missing braces."
+  },
+  {
+   "name": "unclosed-comment",
+   "mode": "parse",
+   "source": "font-weight: inherit !important;\n        line-height: inherit !important;\n      }\n    </style>\n    <meta name=\"format-detection\" content=\"telephone=no,date=no,address=no,email=no,url=no\" />\n      <meta name=\"x-apple-disable-message-reformatting\" />\n  </head>\n  <body style=\"word-spacing:normal;background-color:#f4f4f4;\">\n    \n    \n      <div\n         style=\"background-color:#f4f4f4;\" lang=\"und\" dir{{!-- noteadding=\"0\" cellspacing=\"0\" role=\"presentation\" style=\"vertical-align:top;\" width=\"100%\"\n      >\n        <tbody>\n          \n              <tr>\n                <td\n                   align=\"center\" style=\"font-size:0px;padding:14px 0 18px 0;word-break:break-word;\"\n                >\n                  \n      <table\n         border=\"0\" cellpadding=\"0\" cellspacing=\"0\" role=\"presentation\" style=\"border-c",
+   "message": "Lexical error on line 12. Unrecognized text.\n...\" lang=\"und\" dir{{!-{{!-- noteadding=\"0\"\n-----------------------^",
+   "kind": "stray-braces",
+   "expected": "Body copy: a tag has too many braces — write {{name}} or {{{name}}}, never four or more braces in a row, and close any {{!-- comment with --}}."
+  },
+  {
+   "name": "mismatch",
+   "mode": "parse",
+   "source": "font-weight: inherit !important;\n        line-height: inherit !important;\n      }\n    </style>\n    <meta name=\"format-detection\" content=\"telephone=no,date=no,address=no,email=no,url=no\" />\n      <meta name=\"x-apple-disable-message-reformatting\" />\n  </head>\n  <body style=\"word-spacing:normal;background-color:#f4f4f4;\">\n    \n    \n      <div\n         style=\"background-color:#f4f4f4;\" lang=\"und\" dir{{#if Client.FirstName}}x{{/equals}}adding=\"0\" cellspacing=\"0\" role=\"presentation\" style=\"vertical-align:top;\" width=\"100%\"\n      >\n        <tbody>\n          \n              <tr>\n                <td\n                   align=\"center\" style=\"font-size:0px;padding:14px 0 18px 0;word-break:break-word;\"\n                >\n                  \n      <table\n         border=\"0\" cellpadding=\"0\" cellspacing=\"0\" role=\"presentation\" style=\"border-c",
+   "message": "if doesn't match equals - 12:60",
+   "kind": "mismatch",
+   "expected": "Body copy: mismatched template tags — {{#if}} is closed with {{/equals}}."
+  },
+  {
+   "name": "incomplete-mustache",
+   "mode": "parse",
+   "source": "font-weight: inherit !important;\n        line-height: inherit !important;\n      }\n    </style>\n    <meta name=\"format-detection\" content=\"telephone=no,date=no,address=no,email=no,url=no\" />\n      <meta name=\"x-apple-disable-message-reformatting\" />\n  </head>\n  <body style=\"word-spacing:normal;background-color:#f4f4f4;\">\n    \n    \n      <div\n         style=\"background-color:#f4f4f4;\" lang=\"und\" dir<p>Hi {{Client.FirstName</p>adding=\"0\" cellspacing=\"0\" role=\"presentation\" style=\"vertical-align:top;\" width=\"100%\"\n      >\n        <tbody>\n          \n              <tr>\n                <td\n                   align=\"center\" style=\"font-size:0px;padding:14px 0 18px 0;word-break:break-word;\"\n                >\n                  \n      <table\n         border=\"0\" cellpadding=\"0\" cellspacing=\"0\" role=\"presentation\" style=\"border-c",
+   "message": "Parse error on line 12:\n...\" dir<p>Hi {{Client.FirstName</p>adding=\n-----------------------^\nExpecting 'ID', got 'INVALID'",
+   "kind": "parse",
+   "expected": "Body copy: template syntax error — check your {{…}} tags for typos or missing braces."
+  },
+  {
+   "name": "incomplete-triple",
+   "mode": "parse",
+   "source": "font-weight: inherit !important;\n        line-height: inherit !important;\n      }\n    </style>\n    <meta name=\"format-detection\" content=\"telephone=no,date=no,address=no,email=no,url=no\" />\n      <meta name=\"x-apple-disable-message-reformatting\" />\n  </head>\n  <body style=\"word-spacing:normal;background-color:#f4f4f4;\">\n    \n    \n      <div\n         style=\"background-color:#f4f4f4;\" lang=\"und\" dir{{{unsubscribe}}adding=\"0\" cellspacing=\"0\" role=\"presentation\" style=\"vertical-align:top;\" width=\"100%\"\n      >\n        <tbody>\n          \n              <tr>\n                <td\n                   align=\"center\" style=\"font-size:0px;padding:14px 0 18px 0;word-break:break-word;\"\n                >\n                  \n      <table\n         border=\"0\" cellpadding=\"0\" cellspacing=\"0\" role=\"presentation\" style=\"border-c",
+   "message": "Parse error on line 12:\n...d\" dir{{{unsubscribe}}adding=\"0\" cellspa\n-----------------------^\nExpecting 'CLOSE_UNESCAPED', 'OPEN_SEXPR', 'ID', 'STRING', 'NUMBER', 'BOOLEAN', 'UNDEFINED', 'NULL', 'DATA', got 'CLOSE'",
+   "kind": "unclosed-tag",
+   "expected": "Body copy: unclosed {{ tag — check for a missing }}."
+  },
+  {
+   "name": "empty-if",
+   "mode": "render",
+   "source": "font-weight: inherit !important;\n        line-height: inherit !important;\n      }\n    </style>\n    <meta name=\"format-detection\" content=\"telephone=no,date=no,address=no,email=no,url=no\" />\n      <meta name=\"x-apple-disable-message-reformatting\" />\n  </head>\n  <body style=\"word-spacing:normal;background-color:#f4f4f4;\">\n    \n    \n      <div\n         style=\"background-color:#f4f4f4;\" lang=\"und\" dir{{#if}}x{{/if}}adding=\"0\" cellspacing=\"0\" role=\"presentation\" style=\"vertical-align:top;\" width=\"100%\"\n      >\n        <tbody>\n          \n              <tr>\n                <td\n                   align=\"center\" style=\"font-size:0px;padding:14px 0 18px 0;word-break:break-word;\"\n                >\n                  \n      <table\n         border=\"0\" cellpadding=\"0\" cellspacing=\"0\" role=\"presentation\" style=\"border-c",
+   "message": "#if requires exactly one argument",
+   "kind": "if-args",
+   "expected": "Body copy: {{#if}} and {{#unless}} take exactly one value — remove the extra word inside the tag, or add the missing one."
+  },
+  {
+   "name": "lone-open",
+   "mode": "parse",
+   "source": "font-weight: inherit !important;\n        line-height: inherit !important;\n      }\n    </style>\n    <meta name=\"format-detection\" content=\"telephone=no,date=no,address=no,email=no,url=no\" />\n      <meta name=\"x-apple-disable-message-reformatting\" />\n  </head>\n  <body style=\"word-spacing:normal;background-color:#f4f4f4;\">\n    \n    \n      <div\n         style=\"background-color:#f4f4f4;\" lang=\"und\" dir<p>{{</p>adding=\"0\" cellspacing=\"0\" role=\"presentation\" style=\"vertical-align:top;\" width=\"100%\"\n      >\n        <tbody>\n          \n              <tr>\n                <td\n                   align=\"center\" style=\"font-size:0px;padding:14px 0 18px 0;word-break:break-word;\"\n                >\n                  \n      <table\n         border=\"0\" cellpadding=\"0\" cellspacing=\"0\" role=\"presentation\" style=\"border-c",
+   "message": "Parse error on line 12:\n... lang=\"und\" dir<p>{{</p>adding=\"0\" cells\n-----------------------^\nExpecting 'ID', 'STRING', 'NUMBER', 'BOOLEAN', 'UNDEFINED', 'NULL', 'DATA', got 'INVALID'",
+   "kind": "parse",
+   "expected": "Body copy: template syntax error — check your {{…}} tags for typos or missing braces."
+  },
+  {
+   "name": "if-two-args",
+   "mode": "render",
+   "source": "font-weight: inherit !important;\n        line-height: inherit !important;\n      }\n    </style>\n    <meta name=\"format-detection\" content=\"telephone=no,date=no,address=no,email=no,url=no\" />\n      <meta name=\"x-apple-disable-message-reformatting\" />\n  </head>\n  <body style=\"word-spacing:normal;background-color:#f4f4f4;\">\n    \n    \n      <div\n         style=\"background-color:#f4f4f4;\" lang=\"und\" dir{{#if a b}}x{{/if}}adding=\"0\" cellspacing=\"0\" role=\"presentation\" style=\"vertical-align:top;\" width=\"100%\"\n      >\n        <tbody>\n          \n              <tr>\n                <td\n                   align=\"center\" style=\"font-size:0px;padding:14px 0 18px 0;word-break:break-word;\"\n                >\n                  \n      <table\n         border=\"0\" cellpadding=\"0\" cellspacing=\"0\" role=\"presentation\" style=\"border-c",
+   "message": "#if requires exactly one argument",
+   "kind": "if-args",
+   "expected": "Body copy: {{#if}} and {{#unless}} take exactly one value — remove the extra word inside the tag, or add the missing one."
+  }
+ ]
+}
