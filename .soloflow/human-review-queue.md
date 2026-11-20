@@ -1,9 +1,9 @@
 ---
-pending_count: 9
+pending_count: 10
 buckets:
   decisions: 0
   actions: 0
-  testing: 9
+  testing: 10
   deferred_visual: 0
 items: []
 ---
@@ -121,6 +121,16 @@ _No items._
   blocked_checks:
     - "AC8 visual: monogram/pill styling and selected-row tint strength in the served app"
   level: requirements
+  severity: low
+
+- task: TASK-095
+  type: action_required
+  bucket: testing
+  plan_ref: .soloflow/active/plans/safe-template-output/TASK-095-plan.md
+  action: "In the running app (SendGrid template, e.g. Keller Postman, Test data OFF), type `Hello {{#if Client.FirstName}}there` in Body copy, click Copy HTML and then the View HTML modal Copy: confirm the message next to Copy HTML reads as plain English naming Body copy, stays about 8 s, does not wrap past ~5 lines in the 220px slot, the modal closes so the message is visible, and the clipboard is unchanged. Then add {{/if}} and confirm Copy succeeds."
+  blocked_checks:
+    - Copy-block message legibility at 220px and real button/modal click path (harness stubs the clipboard hook)
+  level: goal_backward
   severity: low
 
 ## Deferred Visual

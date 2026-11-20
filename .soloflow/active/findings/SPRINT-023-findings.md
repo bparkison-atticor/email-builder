@@ -1,7 +1,7 @@
 ---
 sprint: SPRINT-023
-pending_count: 7
-last_updated: "2026-11-20T16:45:00.000Z"
+pending_count: 8
+last_updated: "2026-11-20T15:52:31.377Z"
 ---
 # Findings Queue
 
@@ -45,7 +45,7 @@ SPRINT-SPRINT-023 started with missing infra: playwright; tests deferred.
 - **location:** CODE-PATTERNS.md:119
 - **description:** The humanizeTemplateError Attribution bullet still says `TEMPLATE_ERROR_SOURCES` is "defined immediately above `humanizeTemplateError`". Since the module split, TEMPLATE_ERROR_SOURCES lives in js/editor.js (line 542) and humanizeTemplateError lives in js/helpers.js. The sentence predates TASK-093 (present at base 9ea9d6e), but TASK-093 rewrote the surrounding bullet and kept it.
 - **suggested_action:** Replace with "defined in js/editor.js immediately above attributeTemplateError".
-- **resolved_by:**
+- **resolved_by:** 
 
 ## FIND-SPRINT-023-5
 - **source:** TASK-093 (verifier)
@@ -85,4 +85,24 @@ SPRINT-SPRINT-023 started with missing infra: playwright; tests deferred.
 - **location:** js/editor.js:1059
 - **description:** `mjmlWarningLine` de-duplicates by sentence and joins the distinct sentences with a space, and every soft-mode sentence starts with "Layout notice:". When a template produces two or more kinds of warning (for example illegal attribute plus wrong nesting), #warn shows "Layout notice: ... tell the template maintainer. Layout notice: ... Tell the template maintainer." The prefix and the call to action repeat. Shipped templates compile with zero warnings, so only a broken template config shows this. Related nit in the same function's caller: the render() catch arm does not reset `lastMjmlConsoleKey`, so after a build failure an unchanged warning set that recompiles cleanly is not logged to the console again (console-only, harmless).
 - **suggested_action:** Have humanizeMjmlError return the bare sentence body (or export the prefix as a constant), and let mjmlWarningLine emit "Layout notice: " once, followed by the de-duplicated bodies and a single "Tell the template maintainer." Update the pinned `expected` strings in scripts/golden/inputs/mjml-errors.json and the harness row in the same change. Optionally set `lastMjmlConsoleKey = ''` in the catch arm.
+- **resolved_by:** 
+
+## FIND-SPRINT-023-9
+- **source:** TASK-095 (verifier)
+- **type:** improvement
+- **severity:** low
+- **status:** resolved
+- **location:** js/editor.js:629
+- **description:** `copySyntaxError` catches every exception from `Handlebars.parse`, including a `ReferenceError: Handlebars is not defined` when the Handlebars CDN script (index.html:12) fails to load while Quill/MJML load. In that case every SendGrid Copy is refused for 8 s with `Template: a {{…}} tag could not be processed — check its spelling and braces.` (verified via humanizeTemplateError('Handlebars is not defined','Template')), sending the marketer hunting for a tag problem that does not exist. Partial CDN failure is rare and the preview's test-data scan also depends on Handlebars, so impact is low.
+- **suggested_action:** In copySyntaxError, skip (return '') or return a distinct "The template checker did not load — reload the page" message when `typeof Handlebars === 'undefined'` or the caught error is not a Handlebars parse/compile error.
+- **resolved_by:** not-reproducible: js/preview.js:33 calls Handlebars.registerHelper at module load, so a missing Handlebars global prevents editor.js from running (TASK-095 review)
+
+## FIND-SPRINT-023-10
+- **source:** TASK-095 (verifier)
+- **type:** cleanup
+- **severity:** low
+- **status:** open
+- **location:** js/dev/harness.js:3341
+- **description:** `withCopyGateFixture` (and the earlier "runCopyAction turn-down gating" row it copies) calls `clearCopyErrorTimer()` in finally, which cancels the only code path that removes `els.copyBtn`'s `error` class set by `showCopyError`. After a harness run the main Copy HTML button keeps the `error` (shake/red) class until the next real copy error times out. Restoring `#copyError` text/visibility does not cover it. Harness-only state leak; the test assertions are unaffected.
+- **suggested_action:** In both fixtures' finally blocks, save `els.copyBtn.classList.contains('error')` up front and restore it with `classList.toggle('error', saved)`.
 - **resolved_by:** 
