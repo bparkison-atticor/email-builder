@@ -73,7 +73,9 @@
     box-shadow: 0 0 0 3px rgba(194, 65, 12, 0.14);
   }
   input[type="text"].invalid,
-  input[type="text"].invalid:focus {
+  input[type="text"].invalid:focus,
+  select.invalid,
+  select.invalid:focus {
     border-color: var(--danger);
     box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.12);
   }

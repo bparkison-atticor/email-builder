@@ -10,8 +10,8 @@ import { isTurndownLayout, turndownVariantDefaults, buildTurndownMjml } from './
 import { humanizePartnerError, buildLinkReportHtml, partnerIssueDate } from './partner.js';
 import { scanTemplateDataPaths, getTestDataPath, setTestDataPath, removeTestDataPath, otherSavedKeys, isValidTestDataKey, withUnsetPaths, pruneUnsetLeaves } from './testdata.js';
 import { TEST_DATA_STORAGE_KEY, SAMPLE_TEST_DATA, buildTestDataContext, safeAttrHtml, DARK_MODE_TRANSFORMS, DARK_MODE_CLIENT_NOTES } from './preview.js';
-import { TENANT_STORAGE_KEY, listTenants, tenantTemplateGroups, firstTemplateKey, filterTemplateGroups, filterTenants, templateLabel, resolveStoredTenant, isTransactionalTemplate } from './template-groups.js';
-import { createUrlVariableStore } from './url-variables.js';
+import { TENANT_STORAGE_KEY, tenantOfTemplate, listTenants, tenantTemplateGroups, firstTemplateKey, filterTemplateGroups, filterTenants, templateLabel, resolveStoredTenant, isTransactionalTemplate } from './template-groups.js';
+import { createUrlVariableStore, filterLibraryForBrand } from './url-variables.js';
 import { createListboxPicker } from './listbox-picker.js';
 import { createSettingsPanel } from './settings-panel.js';
 import { URL_VARIABLES_SECTION_ID, renderUrlVariablesSection } from './url-variables-section.js';
@@ -47,6 +47,9 @@ export const els = {
   promoBody: document.getElementById('promoBody'),
   ctaDestinationLabel: document.getElementById('ctaDestinationLabel'),
   ctaDestinationHint: document.getElementById('ctaDestinationHint'),
+  ctaVariable: document.getElementById('ctaVariable'),
+  ctaVariableHelp: document.getElementById('ctaVariableHelp'),
+  ctaManageVariables: document.getElementById('ctaManageVariables'),
   ctaMicrocopyCount: document.getElementById('ctaMicrocopyCount'),
   preview: document.getElementById('preview'),
   copyBtn: document.getElementById('copyBtn'),
@@ -376,37 +379,126 @@ export function getCtaType() {
   return active ? active.dataset.ctaType : 'phone';
 }
 
+export function ctaFieldCopy(type) {
+  if (type === 'variable') {
+    return { label: 'URL variable', placeholder: '', hint: 'Output as {{name}} for SendGrid. The list shows this brand\'s URL variables.' };
+  }
+  if (type === 'web') {
+    return { label: 'Web address', placeholder: 'https://example.com/page', hint: 'A full https://… address. For a SendGrid variable, choose URL variable.' };
+  }
+  return { label: 'Phone number', placeholder: '555-123-4567', hint: 'Any format — non-digits stripped for tel: link.' };
+}
+
+let ctaVariableValue = '';
+export function getCtaVariableValue() { return ctaVariableValue; }
+export function setCtaVariableValue(v) {
+  ctaVariableValue = String(v || '');
+  renderCtaVariableOptions();
+  scheduleRender();
+}
+
+export function ctaVariableEntries() {
+  return filterLibraryForBrand(urlVariableStore.entries(), tenantOfTemplate(templates, els.template.value));
+}
+
+function ctaVariableIsOrphan() {
+  return !!ctaVariableValue && !ctaVariableEntries().some(e => e.name === ctaVariableValue);
+}
+
+export function syncCtaVariableHint() {
+  if (getCtaType() !== 'variable') return;
+  if (ctaVariableIsOrphan()) {
+    els.ctaDestinationHint.textContent = `{{${ctaVariableValue}}} isn't in the URL variable library for this brand. Pick another, or add it in Settings.`;
+    els.ctaDestinationHint.classList.add('error');
+  } else {
+    els.ctaDestinationHint.textContent = ctaFieldCopy('variable').hint;
+    els.ctaDestinationHint.classList.remove('error');
+  }
+}
+
+export function renderCtaVariableOptions() {
+  const select = els.ctaVariable;
+  const entries = ctaVariableEntries();
+  select.textContent = '';
+  const add = (value, text, orphan) => {
+    const o = document.createElement('option');
+    o.value = value;
+    o.textContent = text;
+    if (orphan) o.dataset.orphan = 'true';
+    select.appendChild(o);
+  };
+  add('', 'Choose a variable…', false);
+  if (ctaVariableValue && !entries.some(e => e.name === ctaVariableValue)) {
+    add(ctaVariableValue, `{{${ctaVariableValue}}} — not in the library for this brand`, true);
+  }
+  for (const e of entries) {
+    add(e.name, e.label === e.name ? `{{${e.name}}}` : `${e.label} — {{${e.name}}}`, false);
+  }
+  select.value = ctaVariableValue;
+  syncCtaVariableHint();
+}
+
 let ctaFieldFadeTimer;
 export function updateCtaFields() {
   const type = getCtaType();
-  const nextLabel = type === 'phone' ? 'Phone number' : 'URL or variable name';
-  const nextPlaceholder = type === 'phone' ? '555-123-4567' : 'https://example.com or eligibilityLink';
-  const nextHint = type === 'phone'
-    ? 'Any format — non-digits stripped for tel: link.'
-    : 'A full https://… address, or a variable name (eligibilityLink or {{eligibilityLink}}).';
+  const copy = ctaFieldCopy(type);
+  els.ctaDestination.hidden = type === 'variable';
+  els.ctaVariable.hidden = type !== 'variable';
+  els.ctaVariableHelp.hidden = type !== 'variable';
+  els.ctaDestinationLabel.htmlFor = type === 'variable' ? 'ctaVariable' : 'ctaDestination';
   // Skip the fade when nothing changes (e.g. initial render or rapid double-
   // toggle of the active button) — fading identical content reads as a flicker.
-  if (els.ctaDestinationLabel.textContent !== nextLabel) {
+  if (els.ctaDestinationLabel.textContent !== copy.label) {
     clearTimeout(ctaFieldFadeTimer);
     els.ctaDestinationLabel.classList.add('fading');
     els.ctaDestinationHint.classList.add('fading');
     ctaFieldFadeTimer = setTimeout(() => {
-      els.ctaDestinationLabel.textContent = nextLabel;
-      els.ctaDestinationHint.textContent = nextHint;
-      els.ctaDestination.placeholder = nextPlaceholder;
+      els.ctaDestinationLabel.textContent = copy.label;
+      if (type === 'variable') {
+        syncCtaVariableHint();
+      } else {
+        els.ctaDestinationHint.textContent = copy.hint;
+        els.ctaDestinationHint.classList.remove('error');
+        els.ctaDestination.placeholder = copy.placeholder;
+      }
       els.ctaDestinationLabel.classList.remove('fading');
       els.ctaDestinationHint.classList.remove('fading');
     }, 120);
+  } else if (type === 'variable') {
+    syncCtaVariableHint();
+  } else {
+    els.ctaDestinationHint.classList.remove('error');
   }
   scheduleRender();
 }
 wireSegControl(ctaTypeButtons, () => updateCtaFields());
 
+els.ctaVariable.addEventListener('change', () => {
+  ctaVariableValue = els.ctaVariable.value;
+  renderCtaVariableOptions();
+  els.ctaVariable.classList.remove('invalid');
+  invalidEls.delete(els.ctaVariable);
+  scheduleRender();
+});
+els.template.addEventListener('change', renderCtaVariableOptions);
+urlVariableStore.subscribe(renderCtaVariableOptions);
+
 export function buildCtaHref() {
   const type = getCtaType();
-  const value = (els.ctaDestination.value || '').trim();
-  if (!value) return '#';
-  return buildLinkHref(type, value) ?? '#';
+  if (type === 'phone') {
+    const value = (els.ctaDestination.value || '').trim();
+    if (!value) return '#';
+    return buildLinkHref('phone', value) ?? '#';
+  }
+  if (type === 'variable') {
+    const v = ctaVariableValue.trim();
+    if (!v) return '#';
+    return buildLinkHref('variable', v) ?? '#';
+  }
+  const v = (els.ctaDestination.value || '').trim();
+  if (!v) return '#';
+  const r = normalizeLinkTarget(v);
+  return r.ok && r.kind !== 'variable' ? r.href : '#';
 }
 
 // Snapshot of the CTA module's form state — the shape buildCtaBlock renders.
@@ -573,7 +665,7 @@ export function quillSearchText(quill) { return [quill.root.innerHTML, quill.get
 export const TEMPLATE_ERROR_SOURCES = [
   { label: 'Preheader', text: () => els.preheader.value },
   { label: 'CTA microcopy', text: () => quillSearchText(ctaMicrocopyQuill) },
-  { label: 'CTA destination', text: () => els.ctaDestination.value },
+  { label: 'CTA destination', text: () => getCtaType() === 'variable' ? ctaVariableValue : els.ctaDestination.value },
   { label: 'Body copy (above CTA)', text: () => quillSearchText(bodyAboveQuill) },
   { label: 'Body copy (below CTA)', text: () => quillSearchText(bodyBelowQuill) },
 ];
@@ -2057,15 +2149,30 @@ export async function runCopyAction() {
         phoneFormatError = true;
         markInvalid(els.ctaDestination);
       }
+    } else if (getCtaType() === 'variable') {
+      const v = ctaVariableValue.trim();
+      if (!v) {
+        missing.push('CTA variable');
+        markInvalid(els.ctaVariable);
+      } else {
+        const r = normalizeLinkTarget(v);
+        if (!r.ok) {
+          ctaLinkFormatMessage = r.message;
+          markInvalid(els.ctaVariable);
+        }
+      }
     } else {
-      const ctaDest = els.ctaDestination.value.trim();
-      if (!ctaDest) {
-        missing.push('CTA link');
+      const v = els.ctaDestination.value.trim();
+      if (!v) {
+        missing.push('CTA web address');
         markInvalid(els.ctaDestination);
       } else {
-        const linkResult = normalizeLinkTarget(ctaDest);
-        if (!linkResult.ok) {
-          ctaLinkFormatMessage = linkResult.message;
+        const r = normalizeLinkTarget(v);
+        if (!r.ok) {
+          ctaLinkFormatMessage = r.message;
+          markInvalid(els.ctaDestination);
+        } else if (r.kind === 'variable') {
+          ctaLinkFormatMessage = 'That is a variable name. Choose URL variable and pick it from the list.';
           markInvalid(els.ctaDestination);
         }
       }
@@ -2274,6 +2381,7 @@ settingsPanel.registerSection({
   render: (container) => renderUrlVariablesSection(container, { store: urlVariableStore, brands: listTenants(templates, tenants) }),
 });
 document.getElementById('settingsOpen').addEventListener('click', () => settingsPanel.open());
+els.ctaManageVariables.addEventListener('click', () => settingsPanel.open(URL_VARIABLES_SECTION_ID));
 document.getElementById('settingsClose').addEventListener('click', () => settingsPanel.close());
 // Close on a backdrop click only when the press also started on the backdrop, so a
 // drag-select that begins in a drawer input and ends over the backdrop keeps the drawer.
@@ -2355,6 +2463,7 @@ autoSizeTestData();
 updateCtaPreview();
 populateNewsletterAddPicker();
 applyTemplateLayout();
+renderCtaVariableOptions();
 updateMicrocopyCount();
 clearPromoFields();
 render();
