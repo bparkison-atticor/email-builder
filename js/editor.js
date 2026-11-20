@@ -13,6 +13,7 @@ import { TEST_DATA_STORAGE_KEY, SAMPLE_TEST_DATA, buildTestDataContext, safeAttr
 import { TENANT_STORAGE_KEY, listTenants, tenantTemplateGroups, firstTemplateKey, filterTemplateGroups, filterTenants, templateLabel, resolveStoredTenant, isTransactionalTemplate } from './template-groups.js';
 import { createUrlVariableStore } from './url-variables.js';
 import { createListboxPicker } from './listbox-picker.js';
+import { createSettingsPanel } from './settings-panel.js';
 
 // Populate the hidden template select (driven by the Tenant / Template pickers), alphabetically by label. Sorting here rather than
 // reordering the `templates` literal keeps the map grouped by how it is edited
@@ -2259,6 +2260,19 @@ copyFromModal.addEventListener('click', async () => {
   else if (result === 'validation-failed') closeHtmlModal();
 });
 
+// Settings drawer. Sections are registered with settingsPanel.registerSection({ id, title, render }).
+export const settingsPanel = createSettingsPanel({
+  overlay: document.getElementById('settingsModal'),
+  body: document.getElementById('settingsBody'),
+  closeButton: document.getElementById('settingsClose'),
+  doc: document,
+});
+document.getElementById('settingsOpen').addEventListener('click', () => settingsPanel.open());
+document.getElementById('settingsClose').addEventListener('click', () => settingsPanel.close());
+document.getElementById('settingsModal').addEventListener('click', (e) => {
+  if (e.target === e.currentTarget) settingsPanel.close();
+});
+
 // Dev harness (Ctrl+Shift+T) is loaded lazily: import() fetches js/dev/harness.js on the
 // first press so marketers never download it. Never import it statically (the Section 16
 // guard treats the static-import closure of index.html as production source).
@@ -2310,9 +2324,10 @@ document.addEventListener('keydown', (e) => {
     if (linkModal.classList.contains('visible')) { closeLinkModal(); }
     else if (linkReportModal.classList.contains('visible')) { closeLinkReport(); }
     else if (htmlModal.classList.contains('visible')) { closeHtmlModal(); }
+    else if (settingsPanel.isOpen()) { settingsPanel.close(); }
     // #testHarness is a dev-only overlay (Ctrl+Shift+T) that never stacks with
-    // linkModal, linkReportModal or htmlModal, so handling it last in this else
-    // chain is intentional.
+    // linkModal, linkReportModal, htmlModal or the settings drawer, so handling it
+    // last in this else chain is intentional.
     else {
       const harness = document.getElementById('testHarness');
       if (harness.classList.contains('visible')) { harness.classList.remove('visible'); }

@@ -322,6 +322,10 @@
         <div class="hint" id="testDataHint">Substitutes <span style="font-family:ui-monospace,Consolas,monospace">{{Client.FirstName}}</span> tokens in the live preview. Copied HTML is unaffected.</div>
       </div>
     </div>
+
+    <footer class="app-footer" id="appFooter">
+      <button type="button" class="link-button" id="settingsOpen" aria-haspopup="dialog">Settings</button>
+    </footer>
   </div>
 
   <div class="panel preview-panel">
@@ -450,6 +454,17 @@
       <button type="button" id="linkCancel">Cancel</button>
       <button type="button" class="btn-primary" id="linkApply">Apply</button>
     </div>
+  </div>
+</div>
+
+<!-- Settings drawer; sections are registered from js/editor.js -->
+<div class="modal-overlay settings-overlay" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+  <div class="modal settings-drawer">
+    <div class="modal-header">
+      <h2 id="settingsTitle">Settings</h2>
+      <button class="modal-close" id="settingsClose" aria-label="Close" title="Close (Esc)">&times;</button>
+    </div>
+    <div class="modal-body settings-body" id="settingsBody"></div>
   </div>
 </div>
 

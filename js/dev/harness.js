@@ -1,6 +1,7 @@
 import { state, hooks } from '../state.js';
-import { getOwnerEditor, clearCopyErrorTimer, templateSelect, els, PassthroughLink, richToolbar, allowedFormats, bodyAboveQuill, bodyBelowQuill, microcopyToolbar, microcopyFormats, ctaMicrocopyQuill, linkModal, linkDestination, linkTypeButtons, getLinkType, updateLinkFields, openLinkModal, closeLinkModal, applyLink, linkDestinationHint, ctaTypeButtons, getCtaType, updateCtaFields, createRichEditor, turndownScopeQuill, readCtaContent, buildMjml, readReferralContent, readLetterheadContent, readTurndownContent, applyTurndownVariantDefaults, readNewsletterContent, TEMPLATE_ERROR_SOURCES, attributeTemplateError, mjmlWarningLine, setRichEditorHtml, applyDarkMode, loadTestData, parseTestData, render, testDataToggle, darkClientControl, darkNote, syncDarkNote, onDarkModeToggle, templateFormLayout, seedLetterheadDefaults, seedTurndownDefaults, nlEditors, renderNewsletterBlockForms, removeNewsletterBlock, duplicateNewsletterBlock, applyNewsletterDraft, onCtaToggle, ctaToggle, promoToggle, recipientToggle, clearPromoFields, clearAllInvalid, copyErrorEl, runCopyAction, validatePartnerCopy, runPartnerCopyAction, linkReportModal, linkReportCopy, openLinkReport, renderTestDataRows, autoSizeTestData, refreshTestDataFields, getTestDataFieldPaths, setTestDataView, addTestDataField, tenantPicker, templatePicker, getSelectedTenant, setSelectedTenant, selectTenant, pickTemplate, syncPickersFromTemplate, restoreStoredTenant, setPartnerMode } from '../editor.js';
+import { getOwnerEditor, clearCopyErrorTimer, templateSelect, els, PassthroughLink, richToolbar, allowedFormats, bodyAboveQuill, bodyBelowQuill, microcopyToolbar, microcopyFormats, ctaMicrocopyQuill, linkModal, linkDestination, linkTypeButtons, getLinkType, updateLinkFields, openLinkModal, closeLinkModal, applyLink, linkDestinationHint, ctaTypeButtons, getCtaType, updateCtaFields, createRichEditor, turndownScopeQuill, readCtaContent, buildMjml, readReferralContent, readLetterheadContent, readTurndownContent, applyTurndownVariantDefaults, readNewsletterContent, TEMPLATE_ERROR_SOURCES, attributeTemplateError, mjmlWarningLine, setRichEditorHtml, applyDarkMode, loadTestData, parseTestData, render, testDataToggle, darkClientControl, darkNote, syncDarkNote, onDarkModeToggle, templateFormLayout, seedLetterheadDefaults, seedTurndownDefaults, nlEditors, renderNewsletterBlockForms, removeNewsletterBlock, duplicateNewsletterBlock, applyNewsletterDraft, onCtaToggle, ctaToggle, promoToggle, recipientToggle, clearPromoFields, clearAllInvalid, copyErrorEl, runCopyAction, validatePartnerCopy, runPartnerCopyAction, linkReportModal, linkReportCopy, openLinkReport, renderTestDataRows, autoSizeTestData, refreshTestDataFields, getTestDataFieldPaths, setTestDataView, addTestDataField, tenantPicker, templatePicker, getSelectedTenant, setSelectedTenant, selectTenant, pickTemplate, syncPickersFromTemplate, restoreStoredTenant, setPartnerMode, settingsPanel } from '../editor.js';
 import mjml2html from 'https://esm.sh/mjml-browser@4.15.3';
+import { createSettingsPanel, SETTINGS_EMPTY_TEXT } from '../settings-panel.js';
 import { DEFAULT_UNSUBSCRIBE, turndownConfig, templates, tenants } from '../templates.js';
 import { listTenants, tenantTemplateGroups, resolveStoredTenant, TENANT_STORAGE_KEY, isTransactionalTemplate } from '../template-groups.js';
 import { DEFAULT_FONT, buildMicrocopyBlock, ctaButtonPadding, buildCtaBlock, REFERRAL_SANS, isPlaceholderAsset, referralPlaceholder, serializePromoCard, humanizePromoError } from '../compile.js';
@@ -5424,6 +5425,84 @@ export function renderTestHarness() {
         return getComputedStyle(document.getElementById('tenantField').closest('.seg-meta')).display === 'none';
       }),
       description: 'In partner mode the .seg-meta block holding #tenantField is display none. A FAIL means the tenant picker stays visible in partner mode.',
+    },
+  ]);
+
+  // --- Settings shell (IDEA-020) ---
+  harnessSection(body, 'Settings shell (IDEA-020)');
+  const stOverlay = () => document.getElementById('settingsModal');
+  const stBodyText = () => document.getElementById('settingsBody').textContent.trim();
+  renderPredicateFixtures(body, [
+    {
+      label: 'Settings: footer link opens the drawer',
+      check: () => {
+        try {
+          document.getElementById('settingsOpen').click();
+          const ov = stOverlay();
+          if (!ov.classList.contains('visible') || getComputedStyle(ov).display !== 'flex') return false;
+          if (document.activeElement !== document.getElementById('settingsClose')) return false;
+          const ids = settingsPanel.sectionIds();
+          if (ids.length === 0) return stBodyText() === SETTINGS_EMPTY_TEXT;
+          return document.querySelectorAll('#settingsBody > section').length === ids.length;
+        } finally { settingsPanel.close(); }
+      },
+      description: 'Clicking #settingsOpen shows #settingsModal (display flex), focuses #settingsClose, and shows the empty text or one section per registered section. A FAIL means the footer link, drawer markup or focus handling is broken.',
+    },
+    {
+      label: 'Settings: Escape closes and returns focus',
+      check: () => {
+        try {
+          const opener = document.getElementById('settingsOpen');
+          opener.focus();
+          opener.click();
+          document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+          return !stOverlay().classList.contains('visible') && document.activeElement === opener;
+        } finally { settingsPanel.close(); }
+      },
+      description: 'Escape on the document removes .visible from #settingsModal and returns focus to #settingsOpen. A FAIL means the Escape chain skips the settings drawer or focus is not restored.',
+    },
+    {
+      label: 'Settings: backdrop click closes',
+      check: () => {
+        try {
+          const opener = document.getElementById('settingsOpen');
+          opener.focus();
+          opener.click();
+          stOverlay().dispatchEvent(new MouseEvent('click', { bubbles: true }));
+          return !stOverlay().classList.contains('visible') && document.activeElement === opener;
+        } finally { settingsPanel.close(); }
+      },
+      description: 'A click on #settingsModal itself closes the drawer and returns focus to #settingsOpen. A FAIL means the backdrop handler is missing.',
+    },
+    {
+      label: 'Settings: scratch panel renders sections and contains a throwing render',
+      check: () => {
+        const ov = document.createElement('div');
+        ov.className = 'modal-overlay';
+        const sbody = document.createElement('div');
+        const sclose = document.createElement('button');
+        ov.append(sbody, sclose);
+        document.body.appendChild(ov);
+        const warn = console.warn;
+        console.warn = () => {};
+        try {
+          const p = createSettingsPanel({ overlay: ov, body: sbody, closeButton: sclose, doc: document });
+          p.registerSection({ id: 'a', title: 'A', render: (c) => { c.textContent = 'aa'; } });
+          p.registerSection({ id: 'boom', title: 'Boom', render: () => { throw new Error('secret internal detail'); } });
+          p.registerSection({ id: 'b', title: 'B', render: (c) => { c.textContent = 'bb'; } });
+          p.open('b');
+          const secs = sbody.querySelectorAll('section');
+          if (secs.length !== 3) return false;
+          if (Array.from(secs).map(x => x.id).join() !== 'settingsSection-a,settingsSection-boom,settingsSection-b') return false;
+          const boomText = secs[1].textContent;
+          if (!boomText.includes('could not be shown') || boomText.includes('secret internal detail')) return false;
+          return document.activeElement === sbody.querySelector('#settingsSection-b-title');
+        } finally {
+          console.warn = warn;
+          ov.remove();
+        }
+      },
+      description: 'A scratch panel with sections a, a throwing one and b renders three <section> elements in order, the throwing one shows a plain-English line without the exception text, and open("b") focuses that heading. A FAIL means registration order, error isolation or open(id) focus is broken.',
     },
   ]);
 
