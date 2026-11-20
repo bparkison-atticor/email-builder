@@ -1,7 +1,7 @@
 ---
 epic: safe-template-output
 created: 2026-11-10T12:00:00Z
-status: active
+status: complete
 originating_ideas: [IDEA-018]
 ---
 
