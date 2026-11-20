@@ -5809,6 +5809,36 @@ export function renderTestHarness() {
       description: 'A bare variable name in Web address gives href # and a message telling the marketer to choose URL variable. A FAIL means the strict library is bypassed.',
     },
     {
+      label: 'CTA Web address: {{www.example.com}} blocks Copy',
+      check: () => withCtaFixture({ type: 'web', dest: '{{www.example.com}}' }, ({ copy }) => {
+        const r = copy();
+        return r.href === '#' && r.syncErr === normalizeLinkTarget('{{www.example.com}}').message
+          && r.destInvalid && r.calls.length === 0;
+      }),
+      description: 'A braced host-like value in Web address renders # and Copy is blocked with the normalizer message. A FAIL means a braced value that is not a variable name can ship as a link.',
+    },
+    {
+      label: 'CTA Web address: braced variable redirects to URL variable',
+      check: () => ['{{eligibilityLink}}', '{{{eligibilityLink}}}'].every(dest => withCtaFixture({ type: 'web', dest }, ({ copy }) => {
+        const r = copy();
+        return r.href === '#' && r.syncErr === WEB_VAR_MSG && r.destInvalid && r.calls.length === 0;
+      })),
+      description: 'A double- or triple-braced variable typed into Web address renders # and Copy is blocked with the choose-URL-variable message. A FAIL means the strict library is bypassed through braces.',
+    },
+    {
+      label: 'CTA URL variable: choosing the placeholder via change clears the orphan',
+      check: () => withCtaFixture({ type: 'variable', variable: 'eligibilityLink' }, () => {
+        urlVariableStore.set(removeEntry(urlVariableStore.overrides(), URL_VARIABLE_DEFAULTS, 'eligibilityLink'));
+        const hadOrphan = ctaVarOptions().some(o => o.dataset.orphan === 'true');
+        els.ctaVariable.value = '';
+        els.ctaVariable.dispatchEvent(new Event('change', { bubbles: true }));
+        return hadOrphan && getCtaVariableValue() === ''
+          && !ctaVarOptions().some(o => o.dataset.orphan === 'true')
+          && !els.ctaVariable.classList.contains('invalid');
+      }),
+      description: 'Picking the blank placeholder through a real change event drops the orphaned option and leaves the select valid. A FAIL means the user-driven path keeps a stale variable.',
+    },
+    {
       label: 'CTA Copy gate: phone empty keeps "Add phone number"',
       check: () => withCtaFixture({ type: 'phone' }, ({ copy }) => {
         const r = copy();
@@ -5851,7 +5881,7 @@ export function renderTestHarness() {
       description: 'The link under the URL variable field opens the drawer focused on the URL variables section. A FAIL means the link is not wired or targets the wrong section.',
     },
     {
-      label: 'CTA URL variable: Web address rows target the right type',
+      label: 'CTA fixture: web type shows #ctaDestination',
       check: () => withCtaFixture({ type: 'web', dest: 'https://example.com' }, () => {
         return getCtaType() === 'web' && els.ctaDestination.hidden === false && els.ctaVariable.hidden === true;
       }),
