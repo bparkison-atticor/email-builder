@@ -2,7 +2,7 @@ import { state, hooks } from './state.js';
 import mjml2html from 'https://esm.sh/mjml-browser@4.15.3';
 import { templates, tenants } from './templates.js';
 import { buildStandardMjml, isPlaceholderAsset, serializePromoCard, humanizePromoError } from './compile.js';
-import { sanitizeLinkUrl, wireSegControl, escapeHtml, phoneDigits, buildLinkHref, hasRichHtml, plainTextLength, humanizeTemplateError, humanizeMjmlError, classifyTemplateError, textHasTemplateFault, readStoredValue, writeStoredValue, createModuleToggle, isValidPhone, isHttpsUrl, validatePromoFields } from './helpers.js';
+import { sanitizeLinkUrl, wireSegControl, escapeHtml, phoneDigits, buildLinkHref, normalizeLinkTarget, hasRichHtml, plainTextLength, humanizeTemplateError, humanizeMjmlError, classifyTemplateError, textHasTemplateFault, readStoredValue, writeStoredValue, createModuleToggle, isValidPhone, isHttpsUrl, validatePromoFields } from './helpers.js';
 import { isLetterheadLayout, isLetterheadSMLayout, buildLetterheadMjml, buildLetterheadSMMjml } from './layouts/letterhead.js';
 import { isNewsletterLayout, templateDestination, DESTINATION_UI, moosendPreviewLinks, NEWSLETTER_BLOCK_TYPES, buildNewsletterMjml, newsletterWarnings, nlCreateBlock, nlMoveBlock, nlRemoveBlock, nlDuplicateBlock, NEWSLETTER_DRAFT_MAX_BYTES, serializeNewsletterDraft, parseNewsletterDraft, humanizeDraftError } from './layouts/newsletter.js';
 import { isReferralLayout, referralModuleAvailability, referralSectionsShown, referralAssetUrls, buildReferralMjml } from './layouts/referral.js';
@@ -173,18 +173,24 @@ export function getLinkType() {
 
 export function updateLinkFields() {
   const type = getLinkType();
+  linkDestinationHint.classList.remove('error');
+  linkDestination.classList.remove('invalid');
   if (type === 'phone') {
     linkDestinationLabel.textContent = 'Phone number';
     linkDestination.placeholder = '555-123-4567';
     linkDestinationHint.textContent = 'Any format — non-digits stripped for tel: link.';
   } else {
-    linkDestinationLabel.textContent = 'URL or {{variable}}';
-    linkDestination.placeholder = 'https://example.com or {{eligibilityLink}}';
-    linkDestinationHint.textContent = 'Enter https://… or {{variable}}.';
+    linkDestinationLabel.textContent = 'URL or variable name';
+    linkDestination.placeholder = 'https://example.com or eligibilityLink';
+    linkDestinationHint.textContent = 'A full https://… address, or a variable name (eligibilityLink or {{eligibilityLink}}).';
   }
 }
 
 wireSegControl(linkTypeButtons, () => updateLinkFields());
+// Typing after a refusal restores the normal hint.
+linkDestination.addEventListener('input', () => {
+  if (linkDestinationHint.classList.contains('error')) updateLinkFields();
+});
 
 export function openLinkModal(quill) {
   ownerEditor = quill;
@@ -224,8 +230,12 @@ export function openLinkModal(quill) {
       segmentType = 'phone';
       prefilledValue = phoneDigits(href.slice(4));
     } else {
-      const varMatch = href.match(/^\{\{(.+)\}\}$/);
-      if (varMatch) {
+      const tripleMatch = href.match(/^\{\{\{(.+)\}\}\}$/);
+      const varMatch = tripleMatch ? null : href.match(/^\{\{(.+)\}\}$/);
+      if (tripleMatch) {
+        segmentType = 'url';
+        prefilledValue = href;
+      } else if (varMatch) {
         segmentType = 'url';
         prefilledValue = varMatch[1];
       } else if (href) {
@@ -314,12 +324,27 @@ export function applyLink() {
   const editor = ownerEditor;
   const range = ownerRange;
   const type = getLinkType();
-  const href = buildLinkHref(type, value);
-  if (type === 'phone' && href === 'tel:') { closeLinkModal(); return; }
+  let href;
+  let linkText = value;
+  if (type === 'phone') {
+    href = buildLinkHref(type, value);
+    if (href === 'tel:') { closeLinkModal(); return; }
+  } else {
+    const r = normalizeLinkTarget(value);
+    if (!r.ok) {
+      linkDestinationHint.textContent = r.message;
+      linkDestinationHint.classList.add('error');
+      linkDestination.classList.add('invalid');
+      linkDestination.focus();
+      return;
+    }
+    href = r.href;
+    if (r.kind === 'variable') linkText = r.name;
+  }
   // If selection length is 0 (cursor only, no existing link found in step 3),
-  // insert the value itself as visible text and link it.
+  // insert the link text (the bare variable name for variables) and link it.
   if (range.length === 0) {
-    editor.insertText(range.index, value, 'link', href, 'user');
+    editor.insertText(range.index, linkText, 'link', href, 'user');
   } else {
     editor.formatText(range.index, range.length, 'link', href, 'user');
   }
@@ -348,11 +373,11 @@ export function getCtaType() {
 let ctaFieldFadeTimer;
 export function updateCtaFields() {
   const type = getCtaType();
-  const nextLabel = type === 'phone' ? 'Phone number' : 'Variable name';
-  const nextPlaceholder = type === 'phone' ? '555-123-4567' : 'eligibilityLink';
+  const nextLabel = type === 'phone' ? 'Phone number' : 'URL or variable name';
+  const nextPlaceholder = type === 'phone' ? '555-123-4567' : 'https://example.com or eligibilityLink';
   const nextHint = type === 'phone'
     ? 'Any format — non-digits stripped for tel: link.'
-    : 'Wrapped as {{variable}} in output (Handlebars).';
+    : 'A full https://… address, or a variable name (eligibilityLink or {{eligibilityLink}}).';
   // Skip the fade when nothing changes (e.g. initial render or rapid double-
   // toggle of the active button) — fading identical content reads as a flicker.
   if (els.ctaDestinationLabel.textContent !== nextLabel) {
@@ -375,7 +400,7 @@ export function buildCtaHref() {
   const type = getCtaType();
   const value = (els.ctaDestination.value || '').trim();
   if (!value) return '#';
-  return buildLinkHref(type, value);
+  return buildLinkHref(type, value) ?? '#';
 }
 
 // Snapshot of the CTA module's form state — the shape buildCtaBlock renders.
@@ -2010,6 +2035,7 @@ export async function runCopyAction() {
 
   const ctaOn = !layout.ctaSegHidden && ctaToggle.isOn();
   let phoneFormatError = false;
+  let ctaLinkFormatMessage = '';
   if (ctaOn) {
     if (!els.ctaText.value.trim()) {
       missing.push('CTA text');
@@ -2024,6 +2050,18 @@ export async function runCopyAction() {
       } else if (!isValidPhone(ctaDest)) {
         phoneFormatError = true;
         markInvalid(els.ctaDestination);
+      }
+    } else {
+      const ctaDest = els.ctaDestination.value.trim();
+      if (!ctaDest) {
+        missing.push('CTA link');
+        markInvalid(els.ctaDestination);
+      } else {
+        const linkResult = normalizeLinkTarget(ctaDest);
+        if (!linkResult.ok) {
+          ctaLinkFormatMessage = linkResult.message;
+          markInvalid(els.ctaDestination);
+        }
       }
     }
   }
@@ -2063,6 +2101,10 @@ export async function runCopyAction() {
   }
   if (phoneFormatError) {
     showCopyError('Check phone number format');
+    return 'validation-failed';
+  }
+  if (ctaLinkFormatMessage) {
+    showCopyError(ctaLinkFormatMessage);
     return 'validation-failed';
   }
   if (promoFormatError) {
