@@ -623,6 +623,13 @@ export function attributeTemplateError(message) {
   return hits.length === 1 ? hits[0].label : 'Template';
 }
 
+// Parses exactly the HTML Copy is about to write; '' when it parses, else the
+// humanized, attributed message.
+export function copySyntaxError(html) {
+  try { Handlebars.parse(String(html || '')); return ''; }
+  catch (e) { const m = (e && e.message) || ''; return humanizeTemplateError(m, attributeTemplateError(m)); }
+}
+
 export function applyTestData(html) {
   if (!state.testDataEnabled || !state.testDataValid) {
     state.templateError = '';
@@ -1937,7 +1944,7 @@ export const copyErrorEl = document.getElementById('copyError');
 let copyErrorTimer;
 // Harness cleanup hook: cancels the pending copy-error auto-hide without exporting the `let`.
 export function clearCopyErrorTimer() { clearTimeout(copyErrorTimer); }
-export function showCopyError(msg) {
+export function showCopyError(msg, holdMs = 4000) {
   clearTimeout(copyErrorTimer);
   copyErrorEl.textContent = msg;
   copyErrorEl.classList.add('visible');
@@ -1949,7 +1956,7 @@ export function showCopyError(msg) {
     copyErrorEl.classList.remove('visible');
     els.copyBtn.classList.remove('error');
     clearAllInvalid();
-  }, 4000);
+  }, holdMs);
 }
 
 els.copyBtn.addEventListener('click', async () => {
@@ -2064,6 +2071,13 @@ export async function runCopyAction() {
   }
 
   if (!state.lastHtml) { render(); if (!state.lastHtml) return 'no-html'; }
+
+  // SendGrid runs Handlebars over what we copy, so refuse HTML it cannot
+  // parse, whatever the Test data toggle says. Moosend templates skip it.
+  if (templateDestination(templates[els.template.value]) !== 'moosend') {
+    const syntaxError = copySyntaxError(state.lastHtml);
+    if (syntaxError) { showCopyError(syntaxError, 8000); return 'validation-failed'; }
+  }
 
   return hooks.copyTextToClipboard(state.lastHtml);
 }

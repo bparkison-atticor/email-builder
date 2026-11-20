@@ -3311,6 +3311,80 @@ export function renderTestHarness() {
     },
   ]);
 
+  // --- Copy HTML Handlebars syntax gate (TASK-095) ---
+  // Shared fixture: runs fn() with a KP template, the given body copy, CTA off and
+  // Test data set as asked; the copy hook is stubbed and everything is restored.
+  function withCopyGateFixture({ bodyHtml, testData, template = 'kellerPostman', seedLastHtml }, fn) {
+    const savedTpl = els.template.value;
+    const savedHtml = bodyAboveQuill.root.innerHTML;
+    const restoreHistory = snapshotEditorHistory([bodyAboveQuill]);
+    const savedErr = copyErrorEl.textContent, savedVisible = copyErrorEl.classList.contains('visible');
+    const savedTestData = state.testDataEnabled, savedLastHtml = state.lastHtml;
+    const savedHook = hooks.copyTextToClipboard;
+    const ctaWasOn = ctaToggle.isOn();
+    const calls = [];
+    hooks.copyTextToClipboard = async (text) => { calls.push(text); return 'copied'; };
+    try {
+      els.template.value = template;
+      if (els.template.value !== template) return false;
+      if (ctaWasOn) ctaToggle.element.click();
+      bodyAboveQuill.setContents(bodyAboveQuill.clipboard.convert({ html: bodyHtml }), 'silent');
+      state.testDataEnabled = testData;
+      render();
+      if (seedLastHtml !== undefined) state.lastHtml = seedLastHtml;
+      // runCopyAction has no await before the gate or the clipboard hook, so the
+      // error banner and the stub call are both observable synchronously (check() is sync).
+      const p = runCopyAction();
+      p.catch(() => {});
+      const syncErr = copyErrorEl.textContent, syncVisible = copyErrorEl.classList.contains('visible');
+      return fn({ calls, syncErr, syncVisible });
+    } finally {
+      clearCopyErrorTimer();
+      clearAllInvalid();
+      hooks.copyTextToClipboard = savedHook;
+      if (ctaWasOn !== ctaToggle.isOn()) ctaToggle.element.click();
+      els.template.value = savedTpl;
+      bodyAboveQuill.setContents(bodyAboveQuill.clipboard.convert({ html: savedHtml }), 'silent');
+      restoreHistory();
+      state.testDataEnabled = savedTestData;
+      render();
+      state.lastHtml = savedLastHtml;
+      copyErrorEl.textContent = savedErr;
+      copyErrorEl.classList.toggle('visible', savedVisible);
+    }
+  }
+  const SYNTAX_BODY = '<p>Hello {{#if Client.FirstName}}there</p>';
+  // Blocked = banner shown and the clipboard stub never called (the 'validation-failed' return follows the banner synchronously).
+  const syntaxBlocked = ({ calls, syncErr, syncVisible }) =>
+    calls.length === 0 && syncVisible
+    && /^(Body copy \(above CTA\)|Template): /.test(syncErr)
+    && !/CLOSE_BLOCK|EOF|Parse error|Expecting|Handlebars/.test(syncErr);
+  harnessSection(body, 'Copy HTML Handlebars syntax gate');
+  renderPredicateFixtures(body, [
+    {
+      label: 'Copy blocked on Handlebars syntax error (Test data OFF)',
+      check: () => withCopyGateFixture({ bodyHtml: SYNTAX_BODY, testData: false }, syntaxBlocked),
+      description: 'Unclosed {{#if}} in body copy: validation-failed, clipboard stub never called, humanized attributed message in #copyError.',
+    },
+    {
+      label: 'Copy blocked on Handlebars syntax error (Test data ON)',
+      check: () => withCopyGateFixture({ bodyHtml: SYNTAX_BODY, testData: true }, syntaxBlocked),
+      description: 'Same assertions with the Test data toggle on.',
+    },
+    {
+      label: 'Copy passes with valid Handlebars',
+      check: () => withCopyGateFixture({ bodyHtml: '<p>Hello {{#if Client.FirstName}}there{{/if}}</p>', testData: false },
+        ({ calls, syncVisible }) => !syncVisible && calls.length === 1 && calls[0] === state.lastHtml && !!calls[0]),
+      description: 'A parseable template reaches the stubbed clipboard with exactly state.lastHtml.',
+    },
+    {
+      label: 'Moosend template: no Handlebars check on Copy',
+      check: () => withCopyGateFixture({ bodyHtml: '<p>Hello</p>', testData: false, template: 'lernerRoweNewsletter', seedLastHtml: '<p>{{#if x}}</p>' },
+        ({ calls, syncVisible }) => !syncVisible && calls.length === 1 && calls[0] === '<p>{{#if x}}</p>'),
+      description: 'Moosend destinations are not Handlebars-processed, so the gate is skipped even for an unclosed block.',
+    },
+  ]);
+
   // --- Section 20c5: Turn-down recipient toggle (TASK-064) ---
   harnessSection(body, 'Turn-down recipient toggle (A / B)');
   renderPredicateFixtures(body, [
