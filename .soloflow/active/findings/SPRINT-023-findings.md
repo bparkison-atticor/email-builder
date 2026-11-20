@@ -1,7 +1,7 @@
 ---
 sprint: SPRINT-023
-pending_count: 4
-last_updated: "2026-11-20T15:40:00.000Z"
+pending_count: 7
+last_updated: "2026-11-20T16:45:00.000Z"
 ---
 # Findings Queue
 
@@ -55,4 +55,34 @@ SPRINT-SPRINT-023 started with missing infra: playwright; tests deferred.
 - **location:** js/helpers.js:442
 - **description:** With the anchored `MISMATCH_RE = /^(\S+) doesn't match (\S+)/`, a mismatch between bracket-literal block names that contain whitespace (live Handlebars 4.7.8: `{{#[a b]}}x{{/[c d]}}` throws `a b doesn't match c d - 6:64`) no longer classifies as `mismatch`; it falls to `unknown` and gets the generic "a {{…}} tag could not be processed" line. Before the anchor it matched mid-string and produced a wrong sentence (`{{#b}} is closed with {{/c}}`), so the new output is safer, but the marketer loses the specific mismatch hint. Not covered by the corpus or unit tests. Bracket-literal names with spaces are very unlikely in marketer copy.
 - **suggested_action:** Optional: match `^(.+?) doesn't match (.+?)(?: - \d+:\d+)?$` (still anchored at both ends so excerpt prose cannot match, since Parse-error messages start with "Parse error"), or leave as is and note the limitation.
+- **resolved_by:** 
+
+## FIND-SPRINT-023-6
+- **source:** TASK-094 (verifier)
+- **type:** bug
+- **severity:** low
+- **status:** open
+- **location:** js/editor.js:955
+- **description:** loadTestData's catch arm still shows the raw JSON.parse exception text to the marketer: `setTestDataHint(\`Invalid JSON: ${e.message}\`, 'error')` (e.g. V8's "Unexpected token } in JSON at position 42"). Position offsets and parser tokens are the kind of library text the CLAUDE.md "library errors must be humanized" rule forbids. This predates TASK-094 and is outside its MJML scope (no mjml2html involvement); found while sweeping editor.js for remaining raw `e.message` displays. The other mjml2html call site, compilePartnerFragment in js/partner.js:167, already routes all failures through humanizePartnerError and needs nothing.
+- **suggested_action:** Add a small humanizer (or a fixed sentence such as "Test data is not valid JSON. Check for a missing comma, quote or brace.") and send the raw message to console.warn, following the humanizeMjmlError pattern.
+- **resolved_by:** 
+
+## FIND-SPRINT-023-7
+- **source:** TASK-094 (verifier)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** js/helpers.js:546
+- **description:** The invalid-value sentence ("a size or colour in this template is in the wrong format") is pinned for every `^Attribute \S+ has invalid value:` message, but mjml's validator emits the same shape for non-unit types too (e.g. Enum values such as `align="middle"`, booleans, integers). For those the sentence names the wrong kind of setting. Only the Unit shape is in the captured corpus. The wording came from the plan's suggested sentence; low impact because the action ("tell the template maintainer") is still correct.
+- **suggested_action:** Capture an Enum invalid-value message into scripts/golden/inputs/mjml-errors.json and either make the sentence type-neutral ("a setting in this template has a value the email builder does not accept") or branch on `for type Unit|Color`.
+- **resolved_by:** 
+
+## FIND-SPRINT-023-8
+- **source:** TASK-094 (code-reviewer)
+- **type:** improvement
+- **severity:** low
+- **status:** open
+- **location:** js/editor.js:1059
+- **description:** `mjmlWarningLine` de-duplicates by sentence and joins the distinct sentences with a space, and every soft-mode sentence starts with "Layout notice:". When a template produces two or more kinds of warning (for example illegal attribute plus wrong nesting), #warn shows "Layout notice: ... tell the template maintainer. Layout notice: ... Tell the template maintainer." The prefix and the call to action repeat. Shipped templates compile with zero warnings, so only a broken template config shows this. Related nit in the same function's caller: the render() catch arm does not reset `lastMjmlConsoleKey`, so after a build failure an unchanged warning set that recompiles cleanly is not logged to the console again (console-only, harmless).
+- **suggested_action:** Have humanizeMjmlError return the bare sentence body (or export the prefix as a constant), and let mjmlWarningLine emit "Layout notice: " once, followed by the de-duplicated bodies and a single "Tell the template maintainer." Update the pinned `expected` strings in scripts/golden/inputs/mjml-errors.json and the harness row in the same change. Optionally set `lastMjmlConsoleKey = ''` in the catch arm.
 - **resolved_by:** 
