@@ -2,7 +2,7 @@ import { state, hooks } from './state.js';
 import mjml2html from 'https://esm.sh/mjml-browser@4.15.3';
 import { templates, tenants } from './templates.js';
 import { buildStandardMjml, isPlaceholderAsset, serializePromoCard, humanizePromoError } from './compile.js';
-import { sanitizeLinkUrl, wireSegControl, escapeHtml, phoneDigits, buildLinkHref, hasRichHtml, plainTextLength, humanizeTemplateError, readStoredValue, writeStoredValue, createModuleToggle, isValidPhone, isHttpsUrl, validatePromoFields } from './helpers.js';
+import { sanitizeLinkUrl, wireSegControl, escapeHtml, phoneDigits, buildLinkHref, hasRichHtml, plainTextLength, humanizeTemplateError, classifyTemplateError, textHasTemplateFault, readStoredValue, writeStoredValue, createModuleToggle, isValidPhone, isHttpsUrl, validatePromoFields } from './helpers.js';
 import { isLetterheadLayout, isLetterheadSMLayout, buildLetterheadMjml, buildLetterheadSMMjml } from './layouts/letterhead.js';
 import { isNewsletterLayout, templateDestination, DESTINATION_UI, moosendPreviewLinks, NEWSLETTER_BLOCK_TYPES, buildNewsletterMjml, newsletterWarnings, nlCreateBlock, nlMoveBlock, nlRemoveBlock, nlDuplicateBlock, NEWSLETTER_DRAFT_MAX_BYTES, serializeNewsletterDraft, parseNewsletterDraft, humanizeDraftError } from './layouts/newsletter.js';
 import { isReferralLayout, referralModuleAvailability, referralSectionsShown, referralAssetUrls, buildReferralMjml } from './layouts/referral.js';
@@ -551,6 +551,14 @@ export const TEMPLATE_ERROR_SOURCES = [
 // offending {{token}} actually lives in, so humanizeTemplateError can point
 // the marketer at the right place instead of always guessing "Body copy".
 //
+// Two paths. (1) Content scan: an EOF-shaped unclosed block or a Lexical
+// stray-brace error carries no usable field text (Handlebars cuts its source
+// excerpt to about 20 characters, which at EOF is the closing HTML of the
+// document), so each field's own text is scanned with textHasTemplateFault
+// (stack-balanced opener/closer scan, or a four-brace run) and the label is
+// returned when exactly one field holds the fault. (2) Needle match: every
+// other error is matched by the {{token}} quoted in the message excerpt.
+//
 // Design contract: this is deliberately biased toward giving up. A wrong
 // field name sends the marketer hunting in a field with no error in it,
 // which is worse than the neutral 'Template' prefix. The needle regex is
@@ -574,6 +582,19 @@ export const TEMPLATE_ERROR_SOURCES = [
 // innerHTML+getText() concatenation.
 export function attributeTemplateError(message) {
   if (!message) return 'Template';
+  const kind = classifyTemplateError(message);
+  if (kind === 'unclosed-block' || kind === 'stray-braces') {
+    const faulty = TEMPLATE_ERROR_SOURCES.filter(source => {
+      try {
+        return textHasTemplateFault(source.text(), kind);
+      } catch {
+        return false;
+      }
+    });
+    if (faulty.length === 1) return faulty[0].label;
+    if (faulty.length > 1) return 'Template';
+    // Zero hits: fall through to the needle logic below.
+  }
   // [ \t] deliberately excludes \n: a real Handlebars message's source
   // excerpt is followed by its own line (the "-----^" caret pointer, all
   // hyphens — themselves in this class) and then the "Expecting …" line —
