@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-11-20 — Fixed: plain-English Handlebars errors and unclosed-block attribution
+
+### Fixed
+- `humanizeTemplateError` (`js/helpers.js`) now classifies the message shapes Handlebars 4.7.8 really throws through a new exported `classifyTemplateError`: a real unclosed block (EOF, `Expecting 'OPEN_ENDBLOCK'`) gets an unclosed-block instruction instead of the generic syntax message, a `Lexical error ... Unrecognized text.` (four or more braces, unterminated `{{!--` comment) gets a stray-braces message instead of reaching the marketer raw, and unknown messages get a generic line containing none of the raw text. Resolves FIND-SPRINT-010-24 and FIND-SPRINT-010-26.
+- The mismatched-tags message named the blocks the wrong way round ("if doesn't match equals" read as `{{#equals}}` closed with `{{/if}}`); it now reads `{{#if}}` is closed with `{{/equals}}`.
+- Removed the dead `Expecting 'CLOSE_BLOCK'` branch: Handlebars 4.7.8 has no such terminal.
+- `attributeTemplateError` (`js/editor.js`) now names the field for an unclosed block or a four-brace token by scanning each field's own text with the new exported `textHasTemplateFault`, instead of relying on the truncated source excerpt. It still declines to `Template` when two fields match.
+
+### Changed
+- Resolves the TASK-040 review decision as option (b): attribution of real unclosed-block errors is delivered here, and the item is removed from the human review queue.
+- Tests: `scripts/golden/template-errors.test.mjs` over `scripts/golden/inputs/handlebars-errors.json` (verbatim 4.7.8 messages); the Ctrl+Shift+T `HUMANIZE_FIXTURES` now capture the message live from Handlebars, plus three attribution rows against the real editors.
+
 ## 2026-11-18 — Added: Wettermark Keith Promotional v2
 
 ### Added
