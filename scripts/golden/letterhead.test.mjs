@@ -111,3 +111,14 @@ test('Sweet James body text is near-black, not the navy ink', () => {
     assert.equal(c.ink, '#0A1254', key);
   }
 });
+
+test('nationalDisabilityCenterV2: letterheadSM contract (legal copy in footer, unsubscribe last, no band)', () => {
+  const t = templates.nationalDisabilityCenterV2;
+  assert.equal(t.layout, 'letterheadSM');
+  assert.ok(!('unsubscribeHtml' in t) && !('disclosureHtml' in t));
+  assert.ok(!('headerBand' in t.letterhead));
+  const legal = t.letterhead.footer.legalHtml;
+  assert.ok(legal.includes('{{Case.CaseType}}'));
+  assert.match(legal.trim(), /<a href="\{\{\{unsubscribe\}\}\}"[^>]*>Unsubscribe<\/a><\/p>$/);
+  assert.ok(footer(t).includes('{{{unsubscribe}}}'));
+});
