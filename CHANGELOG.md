@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-23 — Added: National Disability (ND) Promotional v2
+
+### Added
+- `nationalDisabilityCenterV2` ("National Disability (ND) - ENG - Promotional v2") in the `letterheadSM` format, placed beside the untouched `nationalDisabilityCenter` banner entry: white header with the DBC lockup (`bdc8acc3…/1907x612.png`, 240×77, linked to nationdisability.com), "Call Now" / (833) 922-2799, the 2px navy `#1B2A47` + 1px gold `#E3B437` double rule (no `headerBand`), `#EEF1F5` canvas, a navy CTA with white text, and a "Sincerely," sign-off over the fixed "Steven / Client Care Manager / National Disability / (833) 922-2799" signature block.
+- The in-card footer has no badge row; it carries the proof line "Over $1.5 billion recovered for clients. More than 100,000 cases won. 50+ years of combined experience." and a "Read client reviews" link to nationdisability.com/contact/results/, then the lead-stage `{{Case.CaseType}}` disclosure, an "Attorney Advertising. Case results vary. Prior results do not guarantee a similar outcome." line (confirm with legal), the sent-to / sent-by lines (100 Grandview Pl, Suite 530, Birmingham, AL 35243) and a navy Unsubscribe link last.
+- Harness: new "Letterhead template — National Disability (ND) ENG v2 (letterheadSM)" section. `template-groups.test.mjs` adds the entry to the mapping table (50 templates, ND now 5), the ND Promotional ordering and the "Promotional v2" label. New golden snapshots `nationalDisabilityCenterV2--default` / `--full`; form snapshots refreshed for the picker.
+
 ## 2026-11-20 — Added: URL variable suggestions in the link dialog
 
 ### Added
