@@ -157,6 +157,58 @@ export const templates = {
       <p style="margin:0;">100 Grandview Pl, Suite 530, Birmingham, AL 35243</p>
     `
   },
+  nationalDisabilityCenterV2: {
+    name: "National Disability (ND) - ENG - Promotional v2",
+    tenant: "ND", lang: "ENG", type: "Promotional",
+    layout: 'letterheadSM',
+    // letterheadSM format like lernerRoweV2: white header with the 2px ink + 1px accent double
+    // rule (no headerBand, the DBC lockup is dark on white), no badge row (the site's award
+    // images are placeholders, so there are no real badge files). Proof line from the
+    // nationdisability.com home page stat blocks; reviews link is its Reviews & Results page.
+    ctaBackgroundColor: "#1B2A47",
+    ctaTextColor: "#ffffff",
+    ctaMicrocopyFontSize: DEFAULT_CTA_MICROCOPY_FONT_SIZE,
+    ctaMicrocopyColor: DEFAULT_CTA_MICROCOPY_COLOR,
+    // No unsubscribeHtml / disclosureHtml (letterheadSM contract: legal copy lives in footer.legalHtml).
+    letterhead: {
+      // nationalDisabilityCenterTurnDown / ndcWkReferral palette.
+      colors: { ink: "#1B2A47", accent: "#E3B437", muted: "#4A5872", canvas: "#EEF1F5" },
+      // The DBC lockup (1907x612), rendered at 240x77 (its own aspect ratio).
+      logoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/bdc8acc3-4739-4c4d-bda8-8ab6c7f2e9d1/1907x612.png",
+      logoAlt: "Disability Benefit Center",
+      logoWidth: 240,
+      logoHeight: 77,
+      logoPlaceholder: "DBC logo",
+      logoHref: "https://nationdisability.com",
+      contactLabel: "Call Now",
+      phone: "(833) 922-2799",   // the 24/7 line on nationdisability.com
+      signoff: "Sincerely,",
+      // Fixed config, not a form field (same shape as wettermarkKeithV2's Steven block).
+      signature: "Steven",
+      signatureLines: [
+        "Client Care Manager",
+        "National Disability",
+        "(833) 922-2799"
+      ],
+      footer: {
+        ruleColor: "#DCE1E8",
+        badges: [],
+        // nationdisability.com home page: "$1.5B+ Recovered for Clients", "100K+ Cases Won",
+        // "50+ Years Combined Experience".
+        proofLine: "Over $1.5 billion recovered for clients. More than 100,000 cases won. 50+ years of combined experience.",
+        linkLabel: "Read client reviews",
+        linkUrl: "https://nationdisability.com/contact/results/",
+        // Trusted config HTML. Line 2 is the site footer's wording (confirm with legal).
+        // The unsubscribe link is last and uses colors.ink.
+        legalHtml: `
+          <p style="margin:0 0 6px 0;">You are receiving this email because you contacted National Disability about a potential {{Case.CaseType}} claim. If you no longer wish to receive these messages, use the unsubscribe link below.</p>
+          <p style="margin:0 0 6px 0;">Attorney Advertising. Case results vary. Prior results do not guarantee a similar outcome.</p>
+          <p style="margin:0 0 6px 0;">This message was sent to: {{Client.Email}}<br>This message was sent by: National Disability, 100 Grandview Pl, Suite 530, Birmingham, AL 35243</p>
+          <p style="margin:0;"><a href="{{{unsubscribe}}}" style="color:#1B2A47;text-decoration:underline;">Unsubscribe</a></p>
+        `
+      }
+    }
+  },
   nationalDisabilityCenterTransactional: {
     name: "National Disability (ND) - ENG - Transactional",
     tenant: "ND", lang: "ENG", type: "Transactional",

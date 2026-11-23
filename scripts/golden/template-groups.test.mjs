@@ -10,6 +10,7 @@ import {
 const MAP = `postmanLaw PL ENG Promotional
 postmanLawTransactional PL ENG Transactional
 nationalDisabilityCenter ND ENG Promotional
+nationalDisabilityCenterV2 ND ENG Promotional
 nationalDisabilityCenterTransactional ND ENG Transactional
 ndcWkReferral WK ENG Referral
 nationalDisabilityCenterTurnDown ND ENG Turn Down
@@ -71,8 +72,8 @@ test('constants', () => {
 
 test('metadata: valid and matches the mapping table', () => {
   assert.deepEqual(validateTemplateMeta(templates, tenants), []);
-  assert.equal(MAP.length, 49);
-  assert.equal(Object.keys(templates).length, 49);
+  assert.equal(MAP.length, 50);
+  assert.equal(Object.keys(templates).length, 50);
   for (const m of MAP) {
     const t = templates[m.key];
     assert.equal(t.tenant, m.tenant, m.key);
@@ -111,7 +112,7 @@ test('coverage and counts', () => {
   assert.deepEqual(list.map((t) => t.name), [...list.map((t) => t.name)].sort((a, b) => a.localeCompare(b)));
   assert.equal(list.reduce((n, t) => n + t.count, 0), Object.keys(templates).length);
   assert.equal(list.find((t) => t.id === 'WK').count, 6);
-  assert.equal(list.find((t) => t.id === 'ND').count, 4);
+  assert.equal(list.find((t) => t.id === 'ND').count, 5);
   const keys = allGroups().flatMap((g) => g.rows.map((r) => r.key));
   assert.equal(new Set(keys).size, keys.length);
   assert.deepEqual(new Set(keys), new Set(Object.keys(templates)));
@@ -129,6 +130,8 @@ test('ordering', () => {
     ['lernerRowe', 'lernerRoweV2', 'lernerRoweEs']);
   assert.deepEqual(rowKeys(tenantTemplateGroups(templates, tenants, 'WK'), 'Promotional'),
     ['wettermarkKeith', 'wettermarkKeithV2']);
+  assert.deepEqual(rowKeys(tenantTemplateGroups(templates, tenants, 'ND'), 'Promotional'),
+    ['nationalDisabilityCenter', 'nationalDisabilityCenterV2']);
   assert.deepEqual(rowKeys(tenantTemplateGroups(templates, tenants, 'KLG'), 'Promotional'),
     ['kechesLead', 'kechesLeadEs', 'kechesLeadEsV2']);
 });
@@ -136,6 +139,7 @@ test('ordering', () => {
 test('templateLabel', () => {
   const label = (k) => templateLabel(templates[k], tenants[templates[k].tenant]);
   assert.equal(label('lernerRoweV2'), 'Promotional v2');
+  assert.equal(label('nationalDisabilityCenterV2'), 'Promotional v2');
   assert.equal(label('wettermarkKeithTurnDownEs'), 'Turn Down');
   assert.equal(label('ndcWkReferral'), 'ND WK - Referral');
   assert.equal(templateLabel({ name: 'ENG', lang: 'ENG' }, tenants.WK), 'ENG');
@@ -149,7 +153,7 @@ test('filters', () => {
   assert.deepEqual(esp[0].rows.map((r) => r.key), ['nationalDisabilityCenterTurnDownEs']);
   assert.deepEqual(filterTemplateGroups(nd, 'zzz', 'all'), []);
   assert.deepEqual(filterTemplateGroups(nd, 'TURN', 'all').map((g) => g.type), ['Turn Down']);
-  assert.equal(nd.flatMap((g) => g.rows).length, 4);
+  assert.equal(nd.flatMap((g) => g.rows).length, 5);
   const list = listTenants(templates, tenants);
   assert.deepEqual(filterTenants(list, 'lerner').map((t) => t.id), ['LR']);
   assert.deepEqual(filterTenants(list, 'klg').map((t) => t.id), ['KLG']);

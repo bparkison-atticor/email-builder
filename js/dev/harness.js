@@ -2985,6 +2985,42 @@ export function renderTestHarness() {
     },
   ]);
 
+  // --- Section 20c2e: National Disability (ND) v2 — lernerRoweV2-style letterheadSM, no headerBand ---
+  harnessSection(body, 'Letterhead template — National Disability (ND) ENG v2 (letterheadSM)');
+  const ndV2 = templates.nationalDisabilityCenterV2;
+  const ndV2Mjml = () => buildLetterheadSMMjml(ndV2, lhContent);
+  renderPredicateFixtures(body, [
+    {
+      label: 'nationalDisabilityCenterV2 is in the template picker as National Disability (ND) - ENG - Promotional v2, layout letterheadSM with no unsubscribeHtml / disclosureHtml, no headerBand, phone (833) 922-2799, an empty badges list and the navy CTA',
+      check() {
+        return isLetterheadSMLayout(ndV2) && !('unsubscribeHtml' in ndV2) && !('disclosureHtml' in ndV2)
+          && !ndV2.letterhead.headerBand
+          && ndV2.letterhead.phone === '(833) 922-2799' && Array.isArray(ndV2.letterhead.footer.badges) && ndV2.letterhead.footer.badges.length === 0
+          && ndV2.ctaBackgroundColor === '#1B2A47' && ndV2.ctaTextColor === '#ffffff'
+          && [...templateSelect.options].some(o => o.value === 'nationalDisabilityCenterV2' && o.textContent === 'National Disability (ND) - ENG - Promotional v2');
+      },
+      description: 'Same contract as lernerRoweV2: legal copy lives in footer.legalHtml, no award badges, white header.',
+    },
+    {
+      label: 'ND v2 compiles with zero MJML errors; 2px navy #1B2A47 + 1px gold #E3B437 double rule and no 4px bar, DBC logo linked to nationdisability.com, Steven signature, reviews link to nationdisability.com/contact/results/, {{Case.CaseType}} disclosure, navy Unsubscribe link last',
+      check() {
+        const m = ndV2Mjml();
+        const legal = m.slice(m.indexOf('{{Case.CaseType}}'));
+        return mjml2html(m, { validationLevel: 'soft' }).errors.length === 0
+          && m.includes('border-width="2px" border-color="#1B2A47"') && m.includes('border-width="1px" border-color="#E3B437"')
+          && !m.includes('border-width="4px"') && !m.includes('class="lh-recog-label"')
+          && m.includes('bdc8acc3-4739-4c4d-bda8-8ab6c7f2e9d1/1907x612.png') && m.includes('href="https://nationdisability.com"')
+          && m.includes('Steven') && m.includes('Client Care Manager')
+          && m.includes('Over $1.5 billion recovered for clients.')
+          && m.includes('href="https://nationdisability.com/contact/results/"')
+          && legal.indexOf('Attorney Advertising') > 0 && legal.indexOf('Attorney Advertising') < legal.indexOf('{{{unsubscribe}}}')
+          && m.includes('style="color:#1B2A47;text-decoration:underline;">Unsubscribe</a>')
+          && !m.includes('Wettermark Keith') && !m.includes('Sweet James') && !m.includes('Marvin') && !m.includes('Lerner');
+      },
+      description: 'LR v2 layout with ND assets; a FAIL on the leak check means another firm\'s copy came along in the clone.',
+    },
+  ]);
+
   // --- Section 20c3: Turn-down layout (IDEA-014) — buildTurndownMjml ---
   harnessSection(body, 'Turn-down layout — buildTurndownMjml (Lerner & Rowe)');
   const tdTpl = templates.lernerRoweTurnDown;
