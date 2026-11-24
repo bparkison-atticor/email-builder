@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-11-24 — Added: Copy proof image button
+
+### Added
+- A **Copy proof image** toolbar button (`#proofImageBtn`, between View HTML and Copy HTML) puts a PNG of the preview on the clipboard exactly as displayed: device width, light / dark simulation and test-data substitution. It captures the `#preview` iframe body at its full scroll height with an explicit width, height and background colour.
+- The capture library (modern-screenshot 4.7.0, pinned jsDelivr ESM URL in `PROOF_IMAGE_LIBRARY_URL`) is fetched with a dynamic `import()` on the first click only, never at page load. A failed download is retried on a distinct `?retry=` URL without a reload.
+- Scale follows `devicePixelRatio` (floor 1) and is clamped to 16384 px per side and 16.7M px area; an email too long for that is refused with a message.
+- Every remote image is fetched first (CORS, same options as the library) so a picture that cannot be copied stops the copy with a message naming its host, instead of silently becoming a blank.
+- All failures show a humanized message through `humanizeProofImageError` in the `#copyError` surface and shake the new button. No required-field validation: drafts copy as-is. The button is hidden in Partner newsletter mode (its sandboxed iframe is unreadable).
+- `navigator.clipboard.write` runs synchronously in the click with a Promise-valued `ClipboardItem`, so the whole capture happens inside the user gesture.
+
+### Changed
+- `showCopyError(msg, holdMs, btn)` gains an optional third `btn` argument (default `#copyBtn`); existing callers are unchanged.
+- New `.btn-toolbar` styles: `[hidden]`, `:disabled`, `.copied` and `.error` (the existing `.btn-toolbar.primary.*` rules are untouched).
+- Tests: new `scripts/golden/proof-image.test.mjs`; harness section "Copy proof image (IDEA-021)"; `PRODUCTION_SOURCE_FLOOR` raised to 17. No golden snapshot changes.
+
 ## 2026-11-24 — Changed: referral templates have no unsubscribe link
 
 ### Changed

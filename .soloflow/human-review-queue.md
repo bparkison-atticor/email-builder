@@ -1,9 +1,9 @@
 ---
-pending_count: 15
+pending_count: 16
 buckets:
   decisions: 0
   actions: 0
-  testing: 15
+  testing: 16
   deferred_visual: 0
 items: []
 ---
@@ -185,6 +185,18 @@ _No items._
   blocked_checks:
     - "AC: Human check - the suggestion list appears in Edge"
     - "Goal-backward: picking a suggestion with Enter does not trigger an early apply; Escape behaviour with the popup open"
+  level: requirements
+  severity: high
+
+- task: TASK-104
+  type: action_required
+  bucket: testing
+  plan_ref: .soloflow/active/plans/TASK-104-plan.md
+  action: "Serve the app (python -m http.server 8080 --bind 127.0.0.1) and open it in Edge. On a cold page load click Copy proof image and paste into Teams or Outlook; the picture must match the preview for (a) a standard template on Desktop, (b) the same on Mobile, (c) Dark mode with the Gmail and the Outlook simulation, (d) Test data on, (e) a long lernerRoweNewsletter with several blocks (check nothing is cropped at the bottom and the background is right), and (f) a referral template (Google Fonts render, not fallback fonts). Then (g) set a newsletter article Image URL to an image on a host that sends no CORS headers: the copy must stop with the red An image from <host> message and the button shakes; (h) reload, go offline before the first click, click: the image tool could not be downloaded message shows; reconnect and click again without reloading: the copy succeeds. If (e) crops or loses the html background, the plan fallback is capturing doc.documentElement instead of doc.body in captureProofBlob (js/editor.js)."
+  blocked_checks:
+    - "MANUAL AC: clipboard PNG fidelity across Desktop / Mobile / Dark Gmail+Outlook / Test data / long newsletter / referral Google Fonts"
+    - "MANUAL AC: non-CORS image host produces the humanized image-from-host message"
+    - "MANUAL AC: offline first click shows library-load message; retry after reconnect succeeds without reload"
   level: requirements
   severity: high
 

@@ -664,6 +664,11 @@
     animation: shake 0.3s ease-in-out;
   }
   .btn-toolbar.primary.error:hover { background: var(--danger); }
+  .btn-toolbar[hidden] { display: none; }
+  .btn-toolbar:disabled { opacity: 0.7; cursor: progress; }
+  .btn-toolbar.copied { background: var(--success); border-color: var(--success); color: #fff; }
+  .btn-toolbar.error { background: var(--danger); border-color: var(--danger); color: #fff; animation: shake 0.3s ease-in-out; }
+  .btn-toolbar.error:hover { background: var(--danger); }
 
   /* Raw HTML modal */
   .modal-overlay {

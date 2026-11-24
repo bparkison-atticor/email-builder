@@ -15,6 +15,7 @@ import { createUrlVariableStore, filterLibraryForBrand } from './url-variables.j
 import { createListboxPicker } from './listbox-picker.js';
 import { createSettingsPanel } from './settings-panel.js';
 import { URL_VARIABLES_SECTION_ID, renderUrlVariablesSection } from './url-variables-section.js';
+import { PROOF_CANVAS_LIMITS, ProofImageError, proofClipboardSupport, proofLibraryUrl, collectProofImageUrls, proofImageHost, proofCaptureBox, proofCaptureScale, proofBackgroundColor, humanizeProofImageError } from './proof-image.js';
 
 // Populate the hidden template select (driven by the Tenant / Template pickers), alphabetically by label. Sorting here rather than
 // reordering the `templates` literal keeps the map grouped by how it is edited
@@ -53,6 +54,7 @@ export const els = {
   ctaMicrocopyCount: document.getElementById('ctaMicrocopyCount'),
   preview: document.getElementById('preview'),
   copyBtn: document.getElementById('copyBtn'),
+  proofImageBtn: document.getElementById('proofImageBtn'),
   warn: document.getElementById('warn'),
   testData: document.getElementById('testData'),
   testDataHint: document.getElementById('testDataHint'),
@@ -1245,6 +1247,7 @@ export function setPartnerMode(on) {
   els.partnerSeg.hidden = !state.partnerMode;
   if (state.partnerMode) els.preview.setAttribute('sandbox', PARTNER_SANDBOX_FLAGS);
   else els.preview.removeAttribute('sandbox');
+  els.proofImageBtn.hidden = state.partnerMode;
   if (state.partnerMode) els.copyBtn.setAttribute('title', 'Review links, then copy');
   syncDestinationUi();
   clearAllInvalid();
@@ -2082,17 +2085,20 @@ export const copyErrorEl = document.getElementById('copyError');
 let copyErrorTimer;
 // Harness cleanup hook: cancels the pending copy-error auto-hide without exporting the `let`.
 export function clearCopyErrorTimer() { clearTimeout(copyErrorTimer); }
-export function showCopyError(msg, holdMs = 4000) {
+let copyErrorBtn = null;
+export function showCopyError(msg, holdMs = 4000, btn = els.copyBtn) {
   clearTimeout(copyErrorTimer);
   copyErrorEl.textContent = msg;
   copyErrorEl.classList.add('visible');
-  els.copyBtn.classList.remove('error');
+  if (copyErrorBtn && copyErrorBtn !== btn) copyErrorBtn.classList.remove('error');
+  copyErrorBtn = btn;
+  btn.classList.remove('error');
   // Force reflow so the shake re-triggers on repeated clicks.
-  void els.copyBtn.offsetWidth;
-  els.copyBtn.classList.add('error');
+  void btn.offsetWidth;
+  btn.classList.add('error');
   copyErrorTimer = setTimeout(() => {
     copyErrorEl.classList.remove('visible');
-    els.copyBtn.classList.remove('error');
+    btn.classList.remove('error');
     clearAllInvalid();
   }, holdMs);
 }
@@ -2310,6 +2316,121 @@ export function flashCopyButton(btn, label, cls) {
     if (cls) btn.classList.remove(cls);
   }, 1500);
 }
+
+// --- Copy proof image ---
+// Pure helpers live in js/proof-image.js; this block owns the DOM, the clipboard
+// call and the lazy import() of the capture library.
+let proofBusy = false;
+let proofLibAttempt = 0;
+let proofLibPromise = null;
+const PROOF_IMAGE_LABEL = els.proofImageBtn.querySelector('.label').textContent;
+
+function loadProofLibrary() {
+  if (proofLibPromise) return proofLibPromise;
+  proofLibPromise = import(proofLibraryUrl(proofLibAttempt)).catch(() => {
+    proofLibPromise = null;
+    proofLibAttempt += 1;
+    throw new ProofImageError('library-load');
+  });
+  return proofLibPromise;
+}
+
+// The capture library silently swaps a failed image for a blank placeholder, so
+// every remote image is fetched first with the library's own fetch options.
+async function precheckProofImages(urls) {
+  await Promise.all(urls.map(async (url) => {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 15000);
+    try {
+      let res;
+      try {
+        res = await fetch(url, { mode: 'cors', cache: 'force-cache', signal: ctrl.signal });
+      } catch (e) {
+        if (e && e.name === 'AbortError') throw new ProofImageError('image-timeout', proofImageHost(url));
+        throw new ProofImageError('image-blocked', proofImageHost(url));
+      }
+      if (!res.ok) throw new ProofImageError('image-missing', proofImageHost(url));
+      await res.blob();
+    } finally {
+      clearTimeout(timer);
+    }
+  }));
+}
+
+async function captureProofBlob() {
+  const readDoc = () => { try { return els.preview.contentDocument; } catch (e) { return null; } };
+  let doc = readDoc();
+  if (doc && doc.readyState !== 'complete') {
+    await new Promise((resolve) => {
+      const t = setTimeout(resolve, 5000);
+      els.preview.addEventListener('load', () => { clearTimeout(t); resolve(); }, { once: true });
+    });
+    doc = readDoc();
+  }
+  if (!doc || doc.readyState !== 'complete' || !doc.body) throw new ProofImageError('not-ready');
+  const lib = await loadProofLibrary();
+  await precheckProofImages(collectProofImageUrls([...doc.images].map(i => i.currentSrc || i.src)));
+  doc = readDoc();
+  if (!doc || !doc.body) throw new ProofImageError('not-ready');
+  const box = proofCaptureBox({
+    clientWidth: doc.documentElement.clientWidth,
+    scrollHeight: doc.documentElement.scrollHeight,
+    bodyScrollHeight: doc.body.scrollHeight,
+  });
+  const scale = proofCaptureScale(window.devicePixelRatio, box.width, box.height, PROOF_CANVAS_LIMITS);
+  const view = doc.defaultView;
+  const backgroundColor = proofBackgroundColor(
+    view.getComputedStyle(doc.body).backgroundColor,
+    view.getComputedStyle(doc.documentElement).backgroundColor
+  );
+  const blob = await lib.domToBlob(doc.body, { width: box.width, height: box.height, scale, backgroundColor, type: 'image/png' });
+  if (!blob || !blob.size) throw new ProofImageError('empty-image');
+  return blob;
+}
+
+// Deliberately not async: navigator.clipboard.write must run in the click turn
+// (before any await) so Safari keeps user activation; the whole capture lives
+// inside the ClipboardItem's Promise.
+export function copyProofImage() {
+  const fail = (err) => {
+    console.warn('Copy proof image failed:', err);
+    showCopyError(humanizeProofImageError(err), 8000, els.proofImageBtn);
+    flashCopyButton(els.proofImageBtn, 'Copy failed', null);
+    return 'failed';
+  };
+  if (proofBusy) return Promise.resolve('busy');
+  if (state.partnerMode) return Promise.resolve(fail(new ProofImageError('partner-mode')));
+  if (!proofClipboardSupport({ ClipboardItem: typeof ClipboardItem === 'function' ? ClipboardItem : undefined, clipboard: navigator.clipboard })) {
+    return Promise.resolve(fail(new ProofImageError('unsupported')));
+  }
+  if (!state.lastHtml) return Promise.resolve(fail(new ProofImageError('no-preview')));
+  let hasBody = false;
+  try { hasBody = !!(els.preview.contentDocument && els.preview.contentDocument.body); } catch (e) { hasBody = false; }
+  if (!hasBody) return Promise.resolve(fail(new ProofImageError('no-preview')));
+
+  proofBusy = true;
+  els.proofImageBtn.disabled = true;
+  const label = els.proofImageBtn.querySelector('.label');
+  label.textContent = 'Copying…';
+  let captureError = null;
+  const blobPromise = captureProofBlob().catch((e) => { captureError = e; throw e; });
+  blobPromise.catch(() => {});
+  let writePromise;
+  try {
+    writePromise = navigator.clipboard.write([new ClipboardItem({ 'image/png': blobPromise })]);
+  } catch (e) {
+    writePromise = Promise.reject(e);
+  }
+  return writePromise.then(() => null, (e) => captureError || e).then((err) => {
+    proofBusy = false;
+    els.proofImageBtn.disabled = false;
+    label.textContent = PROOF_IMAGE_LABEL;
+    if (err) return fail(err);
+    flashCopyButton(els.proofImageBtn, 'Copied', 'copied');
+    return 'copied';
+  });
+}
+els.proofImageBtn.addEventListener('click', () => { copyProofImage(); });
 
 // --- Raw HTML inspection modal ---
 export const htmlModal = document.getElementById('htmlModal');
