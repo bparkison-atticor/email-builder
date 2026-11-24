@@ -35,7 +35,7 @@ The server binds to `127.0.0.1` (localhost only) so nothing on your Wi-Fi can re
 10. Optional: fill in the **Test data** fields to substitute `{{tokens}}` in the live preview (does not affect copied HTML)
 11. Toggle viewport between **Desktop** and **Mobile** in the preview header to spot-check responsive layout
 12. Toggle **Dark mode** and pick a client (Gmail, Outlook, or Apple Mail) in the preview header to preview how each renders the email in dark mode
-13. Hit **Copy HTML** (or open **View HTML** to inspect / copy from the raw HTML modal)
+13. Hit **Copy HTML** (or open **View HTML** to inspect / copy from the raw HTML modal). For a proof, hit **Copy proof image** instead: it copies a picture of the preview as shown (device, dark mode, test data) to paste into Teams or Outlook, with no validation
 14. Paste into SendGrid → Design → Code Editor
 15. **Don't forget:** set the subject line directly in SendGrid (it's not in the HTML)
 
@@ -171,6 +171,17 @@ The switch and the selected client **reset on reload**, unlike the Test data tog
 
 **View HTML** opens a modal showing the compiled HTML in a read-only textarea, with size / char count / line count in the footer. The modal's **Copy HTML** button runs the same validation as the main one. `Esc` or click-outside closes it.
 
+### Copy proof image
+
+**Copy proof image** (between View HTML and Copy HTML) puts a picture of the preview on the clipboard, as currently displayed: the Desktop / Mobile width, the dark mode simulation and Test data. Paste it into Teams, Outlook or Slack.
+
+- The first click downloads a small image library, so it needs an internet connection; later clicks reuse it.
+- Errors appear next to the button, which shakes.
+- An image hosted on a site that blocks copying (CORS) stops the copy with a message naming the site. Host the image on the SendGrid CDN or take a screenshot.
+- A very long email is refused with a message; take screenshots in parts instead.
+- Edge or Chrome is recommended.
+- The picture is this app's preview, not real Outlook or Gmail rendering.
+
 ### Partner newsletter mode (Sweet James)
 
 Use **Mode > Partner newsletter** (above the Tenant and Template pickers) to prepare a finished partner newsletter instead of building one from a template. The template form is hidden; only the Mode switch, the partner card and the Test data card remain.
@@ -186,6 +197,7 @@ Use **Mode > Partner newsletter** (above the Tenant and Template pickers) to pre
 - **Source warnings.** The app also checks Sweet James's file for five likely mistakes and lists them at the top of the link report (with whether each is still in the Keller Postman version), plus one line above the preview: an image hosted on a development or staging server, a TikTok link that goes to tiktok.com's home page, a `utm_campaign` whose month does not match the issue month, a double slash (`//`) in a link's address, and `{{` or `}}` in the file (SendGrid would treat them as merge fields). The issue month is read from the uploaded file name (for example `SJ-Newsletter-100126.html` is October 2026); if you paste instead, or the name has no date, the current month is used and the warning says so. These checks never block copying. Ask Sweet James to fix the file if one is flagged.
 - **The file is never rebuilt.** The HTML is kept as-is, never parsed and re-written, so Outlook-only code (conditional comments, VML buttons) survives.
 - **Copy and View HTML** use the partner output, and the preview runs in a sandboxed frame. A file that isn't a complete document is refused with a plain-English message and Copy is blocked.
+- **Copy proof image** is hidden in Partner newsletter mode.
 - The mode is not saved: reloading the page returns to Template mode. A sample file lives in `fixtures/` for the test harness.
 
 ### Settings
