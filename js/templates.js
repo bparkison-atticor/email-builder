@@ -236,7 +236,7 @@ export const templates = {
     // kept so every brand entry carries the same keys.
     ctaBackgroundColor: "#1B2A47",
     ctaTextColor: "#ffffff",
-    unsubscribeHtml: DEFAULT_UNSUBSCRIBE,
+    // No unsubscribeHtml: referrals go to signed clients and carry no unsubscribe link.
     // Referral footer, laid out per the mockup. Deliberately no {{CaseType.*}}
     // merge field and no "you contacted us about a potential claim" line —
     // the recipient has already signed (harness Section 18 guards this).
@@ -425,7 +425,7 @@ export const templates = {
     // brand entry carries the same keys.
     ctaBackgroundColor: "#0A1D40",
     ctaTextColor: "#ffffff",
-    unsubscribeHtml: DEFAULT_UNSUBSCRIBE,
+    // No unsubscribeHtml: referrals go to signed clients and carry no unsubscribe link.
     // Retained-client referral footer: deliberately no {{CaseType.*}} merge
     // field (harness guards this).
     disclosureHtml: `
@@ -1201,9 +1201,11 @@ export const templates = {
       contactLabel: "Call Now",
       phone: "844-977-1900",
       signoff: "Sincerely,",
-      signature: "The Lerner and Rowe Team",
-      // Lines under the signature; phone numbers auto-link. No logo here by design.
+      // The signature is fixed config, not a form field. Same block on every LR entry with a
+      // signature (Spanish entries translate the title). Phone numbers auto-link; no logo by design.
+      signature: "Haley",
       signatureLines: [
+        "Client Care Manager",
         "Lerner and Rowe Injury Attorneys",
         "844-977-1900"
       ],
@@ -1257,8 +1259,9 @@ export const templates = {
       contactLabel: "Questions about your case?",
       phone: "844-977-1900",
       signoff: "Sincerely,",
-      signature: "The Lerner and Rowe Team",
+      signature: "Haley",
       signatureLines: [
+        "Client Care Manager",
         "Lerner and Rowe Injury Attorneys",
         "844-977-1900"
       ],
@@ -1321,8 +1324,9 @@ export const templates = {
       contactLabel: "Call Now",
       phone: "844-977-1900",
       signoff: "Take care,",
-      signature: "The Lerner and Rowe Team",
+      signature: "Haley",
       signatureLines: [
+        "Client Care Manager",
         "Lerner and Rowe Injury Attorneys",
         "844-977-1900"
       ]
@@ -1361,13 +1365,77 @@ export const templates = {
       contactLabel: "Llame ahora",
       phone: "520-357-9776",
       signoff: "Atentamente,",
-      signature: "El equipo de Lerner and Rowe",
+      signature: "Haley",
       signatureLines: [
+        "Gerente de Atención al Cliente",
         "Lerner and Rowe Injury Attorneys",
         "520-357-9776"
       ]
     },
     turndown: turndownConfigEs({ firm: "Lerner and Rowe", phone: "(520) 357-9776" })
+  },
+  lrNationalAdvocatesReferral: {
+    name: "LR NA - ENG - Referral",
+    tenant: "LR", lang: "ENG", type: "Referral",
+    layout: 'referral',
+    // Modelled on ndcWkReferral with the LR palette, minus the "Expect a call from…" callout:
+    // no calloutEyebrow (or alert / calloutBackground colours), so the callout section and its
+    // form segment are unavailable; the steps section stays. No CTA button in this layout;
+    // ctaBackgroundColor is unused and kept so every brand entry carries the same keys.
+    ctaBackgroundColor: "#FFF200",
+    ctaTextColor: "#000000",
+    // No unsubscribeHtml: referrals go to signed clients and carry no unsubscribe link.
+    // Retained-client referral footer: deliberately no {{CaseType.*}} merge
+    // field (harness guards this). Partner name is the working name; confirm the legal entity.
+    disclosureHtml: `
+      <p style="font-size:14px;color:#000000;margin:0 0 2px 0;"><strong>Lerner and Rowe</strong></p>
+      <p style="margin:0 0 12px 0;">11811 N. Tatum Blvd., Suite 1030, Phoenix, AZ 85028</p>
+      <p style="margin:0 0 12px 0;">Our partner firm: National Advocates</p>
+      <p style="font-size:12px;margin:0;">This message was sent to: {{Client.Email}}</p>
+    `,
+    referral: {
+      colors: {
+        ink: "#000000",     // logo black — stripe, headings, body text, footer rule
+        accent: "#FFF200",  // logo yellow — rule beside the stripe, header divider, steps rule
+        muted: "#6b6b6b"    // partner label, signature lines, footer text
+      },
+      // The standard 536x193 LR file at the 260px slot: 94px tall (its own aspect ratio).
+      logoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/699e1bba-1db6-4852-9378-b6664f350b89/536x193.png",
+      logoHeight: 94,
+      logoAlt: "Lerner and Rowe Injury Attorneys",
+      logoPlaceholder: "LR logo",
+      partnerLabel: "In partnership with",
+      // nationaladvocates.com/logo-dark.svg rendered to PNG (1200x90), at the 198px slot:
+      // 15px tall (its own aspect ratio) so Outlook desktop doesn't stretch it.
+      partnerLogoUrl: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/3b8389cd-f01c-46e7-94b5-8f65426368ec/1200x90.png",
+      partnerLogoHeight: 15,
+      partnerLogoAlt: "National Advocates",
+      partnerLogoPlaceholder: "National Advocates logo",
+      stepsHeading: "What happens next",
+      // ndcWkReferral's step icons, reused: at 48px their navy reads near-black beside the LR ink.
+      stepIcons: [
+        { url: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/9a05ba05-5541-4b11-853f-176bee239df8/560x558.png", placeholder: "PHONE" },
+        { url: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/b85ea99a-0579-4eb3-93b9-85c961efc179/559x557.png", placeholder: "ID ✓" },
+        { url: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/3b23fba4-b10d-4363-b37d-0c10cce89c4c/559x557.png", placeholder: "CHAT" },
+        { url: "https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/178b06e6-e22c-4cc3-80d4-6643b88cbc68/558x559.png", placeholder: "CAL" }
+      ],
+      signoff: "Sincerely,",
+      signature: "Haley",
+      signatureLines: [
+        "Client Care Manager",
+        "Lerner and Rowe Injury Attorneys",
+        "844-977-1900"
+      ],
+      // Seeded into the empty step fields when this template is picked.
+      defaults: {
+        steps: [
+          "National Advocates contacts you",
+          "They verify your information",
+          "They discuss your case and explain next steps",
+          "You schedule your appointment"
+        ]
+      }
+    }
   },
   lernerRoweNewsletter: {
     name: "Lerner & Rowe (LR) - ENG - Newsletter",

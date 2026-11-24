@@ -2076,6 +2076,16 @@ export function renderTestHarness() {
       description: 'The referral goes to a client who has already signed, so its footer must not carry the lead-stage "you contacted us about a potential {{Case.CaseType}} claim" disclosure the NDC promotional template uses. Checks the whole compiled MJML, not just disclosureHtml.',
     },
     {
+      label: 'Every referral entry has no unsubscribeHtml and compiles with no unsubscribe link; a forced unsubscribeHtml still renders',
+      check() {
+        const refs = Object.values(templates).filter(t => t.layout === 'referral');
+        const forced = buildReferralMjml({ ...referralTpl, unsubscribeHtml: '<a href="{{{unsubscribe}}}">UnsubProbe</a>' }, referralContent);
+        return refs.length === 3 && refs.every(t => !('unsubscribeHtml' in t) && !/unsubscribe/i.test(buildReferralMjml(t, referralContent)))
+          && forced.includes('UnsubProbe') && compileReferral(referralTpl, referralContent).errors.length === 0;
+      },
+      description: 'Referrals go to signed clients, so like Transactional entries they omit unsubscribeHtml and the layout drops the unsubscribe block; the block is still emitted when an entry supplies one.',
+    },
+    {
       label: 'ndcWkReferral compiles with zero MJML warnings and emits no CTA button',
       check() {
         const mjml = buildReferralMjml(referralTpl, referralContent);
@@ -2317,10 +2327,10 @@ export function renderTestHarness() {
           && m.includes('Our partner firm: Sweet James Accident Attorneys')
           && m.includes('John Taylor') && m.includes('Chief Operating Officer, Client Services')
           && /<a [^>]*href="tel:[^"]*"[^>]*>\(833\) 633-0118<\/a>/.test(m)
-          && m.includes('{{Client.Email}}') && m.includes('{{{unsubscribe}}}')
+          && m.includes('{{Client.Email}}') && !/unsubscribe/i.test(m)
           && !ndcM.includes('tel:');
       },
-      description: 'Footer and signature block as supplied. The phone number auto-links; NDC has no signatureLines so it gains no tel: link.',
+      description: 'Footer and signature block as supplied, with no unsubscribe link (referrals go to signed clients). The phone number auto-links; NDC has no signatureLines so it gains no tel: link.',
     },
     {
       label: 'KP x Sweet James uses the KP palette (ink #0A1D40, accent #20CE9C, muted #49545F)',
@@ -2378,6 +2388,69 @@ export function renderTestHarness() {
           && (block.match(/padding="0 0 32px 0"/g) || []).length === 1;
       },
       description: 'Pure builder check, no live state. With signatureLines the name sits tight above them and only the final line carries the bottom gap.',
+    },
+  ]);
+
+  // --- Section 20a: Lerner & Rowe (LR) x National Advocates referral (steps, no callout) ---
+  harnessSection(body, 'Referral template — Lerner & Rowe (LR) x National Advocates');
+  const lrRefTpl = templates.lrNationalAdvocatesReferral;
+  const lrRefContent = {
+    preheader: '', promoJsonLd: '',
+    bodyAboveHtml: '<p>Dear {{Client.FirstName}},</p><p>LrAboveProbe</p>', bodyBelowHtml: '<p>LrBelowProbe</p>',
+    calloutHeadline: 'LrCalloutProbe', calloutBody: 'LrCalloutBodyProbe', calloutNote: '',
+    steps: ['LrStepProbe1', 'LrStepProbe2', 'LrStepProbe3', 'LrStepProbe4'],
+    showCallout: true, showSteps: true,
+  };
+  renderPredicateFixtures(body, [
+    {
+      label: 'lrNationalAdvocatesReferral is in the template picker as LR NA - ENG - Referral',
+      check() {
+        return [...templateSelect.options].some(o => o.value === 'lrNationalAdvocatesReferral' && o.textContent === 'LR NA - ENG - Referral');
+      },
+      description: 'The picker is built from the templates map, so the entry must exist with exactly this display name.',
+    },
+    {
+      label: 'LR x National Advocates compiles with zero MJML warnings, no CTA button and no {{CaseType.*}}',
+      check() {
+        const mjml = buildReferralMjml(lrRefTpl, lrRefContent);
+        return mjml2html(mjml, { validationLevel: 'soft' }).errors.length === 0
+          && !mjml.includes('<mj-button') && !mjml.includes('CaseType');
+      },
+      description: 'Retained-client referral: no CTA by design and no lead-stage CaseType disclosure.',
+    },
+    {
+      label: 'LR x National Advocates: steps render, callout never does (even with the callout flag on)',
+      check() {
+        const m = buildReferralMjml(lrRefTpl, lrRefContent);
+        return !m.includes('css-class="ref-callout"') && !m.includes('LrCalloutProbe')
+          && m.includes('What happens next') && m.includes('LrStepProbe4')
+          && m.includes('LrAboveProbe') && m.includes('LrBelowProbe');
+      },
+      description: 'The omitted calloutEyebrow makes the callout unavailable; the steps config keeps the second body field.',
+    },
+    {
+      label: 'templateFormLayout(LR x National Advocates): callout segment hidden at any toggle state; steps follow their toggle',
+      check() {
+        const on = templateFormLayout(lrRefTpl, true, true);
+        const off = templateFormLayout(lrRefTpl, true, false);
+        return on.calloutSegHidden && !on.stepsSegHidden && !on.bodyBelowSegHidden && on.bodyAboveTag === 'above steps'
+          && off.calloutSegHidden && !off.stepsSegHidden && off.bodyBelowSegHidden && off.bodyAboveTag === 'above sign-off';
+      },
+      description: 'Only the steps section is available, so the global callout toggle has no effect; with steps off the second body field hides and Body sits above the sign-off.',
+    },
+    {
+      label: 'LR x National Advocates: LR palette, 260x94 LR logo, 198x15 National Advocates logo, Lerner and Rowe footer with National Advocates partner line, no unsubscribe link',
+      check() {
+        const m = buildReferralMjml(lrRefTpl, lrRefContent);
+        return m.includes('border-left="14px solid #000000"') && m.includes('border-left="3px solid #FFF200"')
+          && m.includes('width="260" height="94"') && m.includes('3b8389cd-f01c-46e7-94b5-8f65426368ec/1200x90.png')
+          && m.includes('width="198" height="15"')
+          && m.includes('11811 N. Tatum Blvd., Suite 1030, Phoenix, AZ 85028')
+          && m.includes('Our partner firm: National Advocates')
+          && /<a [^>]*href="tel:[^"]*"[^>]*>844-977-1900<\/a>/.test(m)
+          && m.includes('{{Client.Email}}') && !/unsubscribe/i.test(m);
+      },
+      description: 'Black ink, yellow accent; signature phone auto-links; no unsubscribe link.',
     },
   ]);
 
@@ -2706,7 +2779,7 @@ export function renderTestHarness() {
           && header.includes('href="https://lernerandrowe.com"') && header.includes('>Call Now</div>')
           && (header.match(lrPhoneLink) || []).length === 1 && (header.match(/<img /g) || []).length === 1
           && (sig.match(lrPhoneLink) || []).length === 1
-          && sig.includes('The Lerner and Rowe Team') && sig.includes('Lerner and Rowe Injury Attorneys')
+          && sig.includes('Haley') && sig.indexOf('Client Care Manager') < sig.indexOf('Lerner and Rowe Injury Attorneys')
           && (m.match(/<img /g) || []).length === 4;
       },
       description: 'Same letterhead format as Sweeney Merrigan with the Lerner and Rowe logo file the standard LR banner already uses. Four images: the header logo and the three footer badges.',
@@ -3123,7 +3196,7 @@ export function renderTestHarness() {
       description: 'Turn-down mail has no call to action; the panel rule and scope paragraph go together.',
     },
     {
-      label: 'turn-down chrome + footer match LR v2: 5px ink top border, 2px ink then 1px accent rule, the standard lernerRowe disclosure, no {{{unsubscribe}}}, sign-off Take care, / The Lerner and Rowe Team / Lerner and Rowe Injury Attorneys, logo the only <img>',
+      label: 'turn-down chrome + footer match LR v2: 5px ink top border, 2px ink then 1px accent rule, the standard lernerRowe disclosure, no {{{unsubscribe}}}, sign-off Take care, / Haley / Client Care Manager / Lerner and Rowe Injury Attorneys, logo the only <img>',
       check() {
         const m = tdMjmlA();
         const two = m.indexOf('border-width="2px" border-color="#000000"'), one = m.indexOf('border-width="1px" border-color="#FFF200"');
@@ -3131,8 +3204,9 @@ export function renderTestHarness() {
         return m.includes('border-top="5px solid #000000"') && two > -1 && one > two
           && tdTpl.disclosureHtml === templates.lernerRowe.disclosureHtml && !('unsubscribeHtml' in tdTpl)
           && tdCount(m, '{{{unsubscribe}}}') === 0
-          && m.includes('Take care,') && sig.indexOf('The Lerner and Rowe Team') > -1
-          && sig.indexOf('The Lerner and Rowe Team') < sig.indexOf('Lerner and Rowe Injury Attorneys')
+          && m.includes('Take care,') && sig.indexOf('Haley') > -1
+          && sig.indexOf('Haley') < sig.indexOf('Client Care Manager')
+          && sig.indexOf('Client Care Manager') < sig.indexOf('Lerner and Rowe Injury Attorneys')
           && !m.includes('Lerner &amp; Rowe')
           && (sig.match(lrPhoneLink) || []).length === 1
           && tdCount(m, '<img ') === 1;

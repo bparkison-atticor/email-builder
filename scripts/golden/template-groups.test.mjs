@@ -46,6 +46,7 @@ lernerRoweTransactional LR ENG Transactional
 lernerRoweTransactionalEs LR ESP Transactional
 lernerRoweTurnDown LR ENG Turn Down
 lernerRoweTurnDownEs LR ESP Turn Down
+lrNationalAdvocatesReferral LR ENG Referral
 lernerRoweNewsletter LR ENG Newsletter
 sweeneyMerrigan SM ENG Promotional
 sweeneyMerriganEs SM ESP Promotional
@@ -72,15 +73,15 @@ test('constants', () => {
 
 test('metadata: valid and matches the mapping table', () => {
   assert.deepEqual(validateTemplateMeta(templates, tenants), []);
-  assert.equal(MAP.length, 50);
-  assert.equal(Object.keys(templates).length, 50);
+  assert.equal(MAP.length, 51);
+  assert.equal(Object.keys(templates).length, 51);
   for (const m of MAP) {
     const t = templates[m.key];
     assert.equal(t.tenant, m.tenant, m.key);
     assert.equal(t.lang, m.lang, m.key);
     assert.equal(t.type, m.type, m.key);
     assert.ok(t.name.includes(` - ${t.lang} - ${t.type}`), m.key);
-    if (!['ndcWkReferral'].includes(m.key)) {
+    if (!['ndcWkReferral', 'lrNationalAdvocatesReferral'].includes(m.key)) {
       const ten = tenants[t.tenant];
       assert.ok(t.name.startsWith(`${ten.name} (${ten.abbr}) - `), m.key);
     }
@@ -128,6 +129,8 @@ test('ordering', () => {
     ['Promotional', 'Turn Down', 'Referral', 'Transactional']);
   assert.deepEqual(rowKeys(tenantTemplateGroups(templates, tenants, 'LR'), 'Promotional'),
     ['lernerRowe', 'lernerRoweV2', 'lernerRoweEs']);
+  assert.deepEqual(rowKeys(tenantTemplateGroups(templates, tenants, 'LR'), 'Referral'),
+    ['lrNationalAdvocatesReferral']);
   assert.deepEqual(rowKeys(tenantTemplateGroups(templates, tenants, 'WK'), 'Promotional'),
     ['wettermarkKeith', 'wettermarkKeithV2']);
   assert.deepEqual(rowKeys(tenantTemplateGroups(templates, tenants, 'ND'), 'Promotional'),
@@ -142,6 +145,7 @@ test('templateLabel', () => {
   assert.equal(label('nationalDisabilityCenterV2'), 'Promotional v2');
   assert.equal(label('wettermarkKeithTurnDownEs'), 'Turn Down');
   assert.equal(label('ndcWkReferral'), 'ND WK - Referral');
+  assert.equal(label('lrNationalAdvocatesReferral'), 'LR NA - Referral');
   assert.equal(templateLabel({ name: 'ENG', lang: 'ENG' }, tenants.WK), 'ENG');
 });
 

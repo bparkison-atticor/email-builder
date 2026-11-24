@@ -1,5 +1,26 @@
 # Changelog
 
+## 2026-11-24 — Changed: referral templates have no unsubscribe link
+
+### Changed
+- `ndcWkReferral`, `kpSweetJamesReferral` and `lrNationalAdvocatesReferral` no longer set `unsubscribeHtml`: referrals go to signed clients, so, like the Transactional and turn-down entries, they carry no unsubscribe link. `buildReferralMjml` now emits the 12px unsubscribe block only when the entry supplies `unsubscribeHtml`, and the disclosure block drops its 12px bottom padding when it is the last footer block. The partner newsletter footer is unaffected (it uses `DEFAULT_UNSUBSCRIBE` directly).
+- The LR x National Advocates referral is renamed "LR NA - ENG - Referral" (picker label "LR NA - Referral"), matching "ND WK - ENG - Referral".
+- Tests: `referral.test.mjs` asserts no referral entry has `unsubscribeHtml`; `template-groups.test.mjs` pins the "LR NA - Referral" label. Harness: a new referral-layout row checks every referral compiles without an unsubscribe link (and that a supplied `unsubscribeHtml` still renders); the KP and LR footer rows now expect no unsubscribe link. Golden snapshots for the three referral entries recaptured.
+
+## 2026-11-24 — Changed: Lerner & Rowe sign-off is Haley, Client Care Manager
+
+### Changed
+- Every LR entry with a signature block now signs like the Sweet James entries: "Haley / Client Care Manager / Lerner and Rowe Injury Attorneys / phone" in place of "The Lerner and Rowe Team". Applies to `lernerRoweV2`, `lernerRoweTransactional`, `lernerRoweTurnDown` and `lrNationalAdvocatesReferral` (844-977-1900), and `lernerRoweTurnDownEs` ("Haley / Gerente de Atención al Cliente / Lerner and Rowe Injury Attorneys / 520-357-9776", replacing "El equipo de Lerner and Rowe"). Sign-off defaults ("Sincerely," / "Take care," / "Atentamente,") are unchanged.
+- Harness: the LR v2 and LR turn-down signature rows now expect Haley and the Client Care Manager line. Golden snapshots for the affected entries recaptured.
+
+## 2026-11-24 — Added: Lerner & Rowe (LR) x National Advocates referral
+
+### Added
+- `lrNationalAdvocatesReferral` ("LR NA - ENG - Referral", tenant LR) in the `referral` layout, modelled on `ndcWkReferral` without the "Expect a call from…" callout: no `calloutEyebrow`, so the callout section and its form segment are unavailable; the "What happens next" steps stay, seeded with "National Advocates contacts you / They verify your information / They discuss your case and explain next steps / You schedule your appointment".
+- LR palette (ink `#000000`, accent `#FFF200`, muted `#6b6b6b`), the standard LR logo at 260×94, a "Sincerely," / "Haley / Client Care Manager / Lerner and Rowe Injury Attorneys / 844-977-1900" sign-off, and a footer of Lerner and Rowe / 11811 N. Tatum Blvd., Suite 1030, Phoenix, AZ 85028 / "Our partner firm: National Advocates" / sent-to line with no `{{CaseType.*}}` and no unsubscribe link.
+- The National Advocates logo is nationaladvocates.com's `logo-dark.svg` wordmark rendered to a 1200×90 PNG on the SendGrid CDN (`3b8389cd…/1200x90.png`), shown at 198×15 (`partnerLogoHeight: 15`). The four step icons reuse `ndcWkReferral`'s hosted icons (navy/gold, which reads near-black at 48px), so the template has no placeholder images.
+- Tests: new `scripts/golden/referral.test.mjs` (section availability, footer, pending assets); `template-groups.test.mjs` maps the entry (51 templates) and pins the LR Referral group. Harness: new "Referral template — Lerner & Rowe (LR) x National Advocates" section. New golden snapshots `lrNationalAdvocatesReferral--default` / `--full` / `--steps-off`; form snapshots refreshed for the picker.
+
 ## 2026-11-23 — Added: National Disability (ND) Promotional v2
 
 ### Added

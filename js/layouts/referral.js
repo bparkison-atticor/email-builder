@@ -178,13 +178,13 @@ ${bodyOnly ? '' : richTextToMjText(content.bodyBelowHtml, tpl, bodyOpts)}
           <mj-text padding="${sigLines.length ? '0 0 6px 0' : '0 0 32px 0'}" font-family="${REFERRAL_SERIF}" font-size="22px" font-weight="700" line-height="1.3">${escapeHtml(r.signature)}</mj-text>
 ${signatureLines}
           <mj-divider padding="0 0 20px 0" border-width="1px" border-color="${c.ink}" />
-          <mj-text padding="0 0 12px 0" font-size="13px" line-height="1.6" color="${c.muted}">
+          <mj-text padding="${tpl.unsubscribeHtml ? '0 0 12px 0' : '0'}" font-size="13px" line-height="1.6" color="${c.muted}">
             ${tpl.disclosureHtml}
           </mj-text>
-          <mj-text padding="0" font-size="12px" color="#6b6b6b">
+${tpl.unsubscribeHtml ? `          <mj-text padding="0" font-size="12px" color="#6b6b6b">
             ${tpl.unsubscribeHtml}
           </mj-text>
-        </mj-column>
+` : ''}        </mj-column>
       </mj-section>
     </mj-wrapper>
   </mj-body>
