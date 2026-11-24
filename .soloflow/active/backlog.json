@@ -32,11 +32,6 @@
       "status": "ready",
       "depends_on": [],
       "idea": "SPRINT-022 close (TASK-076 follow-up)"
-    },
-    "TASK-104": {
-      "status": "ready",
-      "depends_on": [],
-      "idea": "IDEA-021"
     }
   }
 }
