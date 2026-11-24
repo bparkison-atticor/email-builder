@@ -1,6 +1,7 @@
 import { state, hooks } from '../state.js';
-import { getOwnerEditor, clearCopyErrorTimer, templateSelect, els, PassthroughLink, richToolbar, allowedFormats, bodyAboveQuill, bodyBelowQuill, microcopyToolbar, microcopyFormats, ctaMicrocopyQuill, linkModal, linkDestination, linkTypeButtons, getLinkType, updateLinkFields, openLinkModal, closeLinkModal, applyLink, linkDestinationHint, ctaTypeButtons, getCtaType, updateCtaFields, createRichEditor, turndownScopeQuill, readCtaContent, buildMjml, readReferralContent, readLetterheadContent, readTurndownContent, applyTurndownVariantDefaults, readNewsletterContent, TEMPLATE_ERROR_SOURCES, attributeTemplateError, mjmlWarningLine, setRichEditorHtml, applyDarkMode, loadTestData, parseTestData, render, testDataToggle, darkClientControl, darkNote, syncDarkNote, onDarkModeToggle, templateFormLayout, seedLetterheadDefaults, seedTurndownDefaults, nlEditors, renderNewsletterBlockForms, removeNewsletterBlock, duplicateNewsletterBlock, applyNewsletterDraft, onCtaToggle, ctaToggle, promoToggle, recipientToggle, clearPromoFields, clearAllInvalid, copyErrorEl, runCopyAction, validatePartnerCopy, runPartnerCopyAction, linkReportModal, linkReportCopy, openLinkReport, renderTestDataRows, autoSizeTestData, refreshTestDataFields, getTestDataFieldPaths, setTestDataView, addTestDataField, tenantPicker, templatePicker, getSelectedTenant, setSelectedTenant, selectTenant, pickTemplate, syncPickersFromTemplate, restoreStoredTenant, setPartnerMode, settingsPanel, urlVariableStore, linkVariableOptions, ctaFieldCopy, getCtaVariableValue, setCtaVariableValue } from '../editor.js';
+import { getOwnerEditor, clearCopyErrorTimer, templateSelect, els, PassthroughLink, richToolbar, allowedFormats, bodyAboveQuill, bodyBelowQuill, microcopyToolbar, microcopyFormats, ctaMicrocopyQuill, linkModal, linkDestination, linkTypeButtons, getLinkType, updateLinkFields, openLinkModal, closeLinkModal, applyLink, linkDestinationHint, ctaTypeButtons, getCtaType, updateCtaFields, createRichEditor, turndownScopeQuill, readCtaContent, buildMjml, readReferralContent, readLetterheadContent, readTurndownContent, applyTurndownVariantDefaults, readNewsletterContent, TEMPLATE_ERROR_SOURCES, attributeTemplateError, mjmlWarningLine, setRichEditorHtml, applyDarkMode, loadTestData, parseTestData, render, testDataToggle, darkClientControl, darkNote, syncDarkNote, onDarkModeToggle, templateFormLayout, seedLetterheadDefaults, seedTurndownDefaults, nlEditors, renderNewsletterBlockForms, removeNewsletterBlock, duplicateNewsletterBlock, applyNewsletterDraft, onCtaToggle, ctaToggle, promoToggle, recipientToggle, clearPromoFields, clearAllInvalid, copyErrorEl, runCopyAction, validatePartnerCopy, runPartnerCopyAction, linkReportModal, linkReportCopy, openLinkReport, renderTestDataRows, autoSizeTestData, refreshTestDataFields, getTestDataFieldPaths, setTestDataView, addTestDataField, tenantPicker, templatePicker, getSelectedTenant, setSelectedTenant, selectTenant, pickTemplate, syncPickersFromTemplate, restoreStoredTenant, setPartnerMode, showCopyError, copyProofImage, settingsPanel, urlVariableStore, linkVariableOptions, ctaFieldCopy, getCtaVariableValue, setCtaVariableValue } from '../editor.js';
 import mjml2html from 'https://esm.sh/mjml-browser@4.15.3';
+import { PROOF_IMAGE_LIBRARY_URL, ProofImageError, humanizeProofImageError } from '../proof-image.js';
 import { createSettingsPanel, SETTINGS_EMPTY_TEXT } from '../settings-panel.js';
 import { URL_VARIABLES_SECTION_ID, renderUrlVariablesSection } from '../url-variables-section.js';
 import { emptyOverrides, parseLibraryFile, createUrlVariableStore, removeEntry, upsertEntry, URL_VARIABLE_DEFAULTS } from '../url-variables.js';
@@ -1911,7 +1912,7 @@ export function renderTestHarness() {
       const fixtures = [];
       const seen = new Map(); // needle -> [docs that carry it]
 
-      const PRODUCTION_SOURCE_FLOOR = 16;
+      const PRODUCTION_SOURCE_FLOOR = 17;
       const productionPaths = [...productionFiles.keys()];
       fixtures.push({
         label: 'Production sources discovered by static-import crawl (' + productionPaths.length + '): ' + productionPaths.join(', '),
@@ -3495,6 +3496,85 @@ export function renderTestHarness() {
       check: () => withCopyGateFixture({ bodyHtml: '<p>Hello</p>', testData: false, template: 'lernerRoweNewsletter', seedLastHtml: '<p>{{#if x}}</p>' },
         ({ calls, syncVisible }) => !syncVisible && calls.length === 1 && calls[0] === '<p>{{#if x}}</p>'),
       description: 'Moosend destinations are not Handlebars-processed, so the gate is skipped even for an unclosed block.',
+    },
+  ]);
+
+  // --- Copy proof image (IDEA-021) ---
+  const resetProofUi = () => {
+    clearCopyErrorTimer();
+    els.proofImageBtn.classList.remove('error');
+    els.copyBtn.classList.remove('error');
+    copyErrorEl.classList.remove('visible');
+    copyErrorEl.textContent = '';
+    els.proofImageBtn.querySelector('.label').textContent = 'Copy proof image';
+  };
+  harnessSection(body, 'Copy proof image (IDEA-021)');
+  renderPredicateFixtures(body, [
+    {
+      label: 'Copy proof image button sits between View HTML and Copy HTML',
+      check: () => {
+        const b = document.getElementById('proofImageBtn');
+        return !!b && b.getAttribute('type') === 'button'
+          && !!b.parentElement && b.parentElement.classList.contains('copy-group')
+          && !!b.previousElementSibling && b.previousElementSibling.id === 'viewHtmlBtn'
+          && !!b.nextElementSibling && b.nextElementSibling.id === 'copyBtn'
+          && b.querySelector('.label').textContent === 'Copy proof image';
+      },
+      description: '#proofImageBtn is a type=button inside .copy-group, directly after #viewHtmlBtn and before #copyBtn, labelled Copy proof image.',
+    },
+    {
+      label: 'Partner mode hides Copy proof image; Template mode shows it',
+      check: () => {
+        const saved = state.partnerMode;
+        try {
+          setPartnerMode(true);
+          const hiddenInPartner = getComputedStyle(els.proofImageBtn).display === 'none';
+          setPartnerMode(false);
+          const shownInTemplate = getComputedStyle(els.proofImageBtn).display !== 'none';
+          return hiddenInPartner && shownInTemplate;
+        } finally {
+          setPartnerMode(saved);
+        }
+      },
+      description: 'Computed display is none while Partner newsletter mode is on and not none in Template mode.',
+    },
+    {
+      label: 'showCopyError shakes the button it is given',
+      check: () => {
+        try {
+          showCopyError('x', 4000, els.proofImageBtn);
+          return els.proofImageBtn.classList.contains('error')
+            && !els.copyBtn.classList.contains('error')
+            && copyErrorEl.textContent === 'x';
+        } finally {
+          resetProofUi();
+        }
+      },
+      description: 'The optional third argument targets #proofImageBtn; #copyBtn is untouched.',
+    },
+    {
+      label: 'Copy proof image with no compiled email shows the no-preview message without touching the clipboard',
+      check: () => {
+        const savedHtml = state.lastHtml;
+        const savedMode = state.partnerMode;
+        try {
+          state.partnerMode = false;
+          state.lastHtml = '';
+          copyProofImage();
+          return copyErrorEl.textContent === humanizeProofImageError(new ProofImageError('no-preview'))
+            && els.proofImageBtn.classList.contains('error');
+        } finally {
+          state.lastHtml = savedHtml;
+          state.partnerMode = savedMode;
+          resetProofUi();
+        }
+      },
+      description: 'With state.lastHtml empty the refusal is synchronous: humanized no-preview text in #copyError and the proof button shakes.',
+    },
+    {
+      label: 'proof library URL is pinned to an exact version',
+      check: () => /^https:\/\/cdn\.jsdelivr\.net\/npm\/modern-screenshot@\d+\.\d+\.\d+\/dist\/index\.mjs$/.test(PROOF_IMAGE_LIBRARY_URL),
+      description: 'PROOF_IMAGE_LIBRARY_URL names an exact semver, never a range or latest.',
     },
   ]);
 
