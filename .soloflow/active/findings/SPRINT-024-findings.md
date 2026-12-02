@@ -1,7 +1,7 @@
 ---
 sprint: SPRINT-024
-pending_count: 5
-last_updated: "2026-12-02T16:00:00.000Z"
+pending_count: 7
+last_updated: "2026-12-02T18:00:00.000Z"
 ---
 # Findings Queue
 
@@ -64,4 +64,24 @@ Suspected tasks: TASK-104
 - **location:** scripts/golden/golden.mjs
 - **description:** `golden.mjs capture` and `check` read the working-tree js/templates.js. When the user has uncommitted template work, a bugfix task cannot get a clean `check` pass: the picker form.html snapshots drift and untracked snapshot dirs appear for new templates. The plan made `golden.mjs check passes` an acceptance criterion anyway. For TASK-105 the executor restored and deleted the drift by hand, and the verifier had to prove the result by stripping the tokens from the committed diff. Nothing in CLAUDE.md or CODE-PATTERNS tells a task how to capture or check snapshots against HEAD only (e.g. from a `git worktree` or `git stash` of unrelated files).
 - **suggested_action:** Document a dirty-tree procedure, such as running capture/check from a temporary `git worktree` of HEAD plus the task's changes. Or give golden.mjs a `--key`/`--only` filter so a task can recapture only the affected cases. Planners should then word the AC as "check passes for the affected cases."
+- **resolved_by:** 
+
+## FIND-SPRINT-024-6
+- **source:** TASK-106 (verifier)
+- **type:** claude-md
+- **severity:** medium
+- **status:** open
+- **location:** .soloflow/active/plans/TASK-106-plan.md (step 4)
+- **description:** The TASK-106 plan changed two newsletter slot sizes (600x338 to 598x337, 600x200 to 598x199) but only told the executor to update `nlImage(` calls, the CODE-PATTERNS bullet and README. It did not ask for a repo-wide grep for the old dimensions. The old sizes survive in 7 places: the user-facing promo-band select option `With image (600×200)` (js/layouts/newsletter.js:388), two builder comments (newsletter.js:184, :229), the ARCHITECTURE.md:39 newsletter bullet (which the CLAUDE.md "behavior changes ship with their docs" rule requires to be correct), README.md:72, and three Ctrl+Shift+T harness checks that assert the old values (js/dev/harness.js ~4216-4224, ~4281-4285, ~4575-4581). Those harness checks now fail. js/dev/harness.js was neither in files_owned nor files_readonly. The executor's report said "ARCHITECTURE.md had no referralImage/max-width references", which is true but beside the point: it grepped for the CSS, not for the sizes.
+- **suggested_action:** Add to CODE-PATTERNS (Documentation Conventions) or CLAUDE.md: "When a task changes a size, label or other literal value, `git grep` the old literal across js/, js/dev/harness.js, *.md and index.html, and list every hit in files_owned (or note it as user-dirty and edit it uncommitted)." Planners should include js/dev/harness.js in files_owned whenever a builder's output changes.
+- **resolved_by:** 
+
+## FIND-SPRINT-024-7
+- **source:** TASK-106 (verifier)
+- **type:** cleanup
+- **severity:** low
+- **status:** open
+- **location:** commits 3e149ce, 759f5fa
+- **description:** TASK-106 landed as two commits. 3e149ce accidentally committed 51 `*/form.html` snapshots containing template-picker drift from the user's uncommitted js/templates.js (in-progress template names). 759f5fa reverts them, so the net HEAD~2..HEAD diff has no form.html change (verified). But 3e149ce on its own is inconsistent: its form.html snapshots do not match its own templates.js, so `golden.mjs check` fails at that commit (a bisect hazard), and unreleased template names sit in history. Both commits also carry `Co-Authored-By: Claude Sonnet 5.5` instead of the Opus trailer the plan asked for (same as FIND-SPRINT-024-4). Main is local only, 190 commits ahead of origin.
+- **suggested_action:** Before pushing, squash 759f5fa into 3e149ce, e.g. `git reset --soft HEAD~2` followed by a commit of the already-staged paths only (check `git diff --cached --name-only` first so none of the user's dirty files get in), and fix the trailer at the same time. Or accept it as is.
 - **resolved_by:** 

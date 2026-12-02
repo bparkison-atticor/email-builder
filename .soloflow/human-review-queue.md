@@ -1,9 +1,9 @@
 ---
-pending_count: 18
+pending_count: 19
 buckets:
   decisions: 0
   actions: 1
-  testing: 17
+  testing: 18
   deferred_visual: 0
 items: []
 ---
@@ -215,6 +215,16 @@ _No items._
   action: "Send a test of a Sweeney Merrigan letterhead template (e.g. sweeneyMerriganTransactional), one turndown, and one referral template (e.g. kpSweetJamesReferral) through SendGrid and open each in classic Outlook for Windows (not new Outlook, not a forwarded copy). Confirm the full header logo renders (no top crop), the referral partner logo and label render fully, and the header row height looks the same as before in Gmail/Apple Mail."
   blocked_checks:
     - Reproduction steps no longer trigger the bug (final classic-Outlook confirmation)
+  level: requirements
+  severity: high
+
+- task: TASK-106
+  type: action_required
+  bucket: testing
+  plan_ref: .soloflow/active/plans/TASK-106-plan.md
+  action: "Send a test of the Sweeney Merrigan letterhead (e.g. sweeneyMerriganTransactional), one referral template (e.g. kpSweetJamesReferral) and lernerRoweNewsletter with a real hero, promo band and article images through SendGrid. Open each in classic Outlook for Windows (not new Outlook, not a forwarded copy). Confirm the header logos render at their designed width (SM logo about 200px, not ~279px), referral logos are not stretched, and the newsletter hero/promo/article images fill their column without overflow. Also check Gmail on a phone that the logos and newsletter images still shrink to fit the column."
+  blocked_checks:
+    - Fluid referralImage output sizes to its designed width in classic Outlook without changing browser rendering (real-client confirmation)
   level: requirements
   severity: high
 
