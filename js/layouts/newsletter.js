@@ -181,7 +181,7 @@ ${inner}    </mj-wrapper>
 `;
 }
 
-// Pure. Intro letter: 600x338 hero, eyebrow, 30px headline, two paragraphs.
+// Pure. Intro letter: 598x337 hero, eyebrow, 30px headline, two paragraphs.
 export function buildNlIntroLetter(tpl, props) {
   const c = tpl.newsletter.colors;
   const alt = props.heroAlt || props.headline;
@@ -226,7 +226,7 @@ ${cols}      </mj-group>
 `;
 }
 
-// Pure. White card with a 4px yellow top border: optional 600x200 image
+// Pure. White card with a 4px yellow top border: optional 598x199 image
 // (placeholder when the URL is empty), headline, one line and a button.
 export function buildNlPromoBand(tpl, props) {
   const c = tpl.newsletter.colors;
@@ -385,7 +385,7 @@ export const NEWSLETTER_BLOCK_TYPES = {
     textFields: ['headline', 'line', 'buttonLabel'],
     imageUrls: p => p.imageMode === 'image' ? [p.imageUrl] : [],
     fields: [
-      { key: 'imageMode', label: 'Image', kind: 'select', options: [['image', 'With image (600×200)'], ['none', 'No image']] },
+      { key: 'imageMode', label: 'Image', kind: 'select', options: [['image', 'With image (598×199)'], ['none', 'No image']] },
       { key: 'imageUrl', label: 'Image URL', kind: 'url', showWhen: p => p.imageMode === 'image', placeholder: 'https://…', hint: 'Paste a hosted https:// image. Empty shows a placeholder.' },
       { key: 'imageAlt', label: 'Image alt text', kind: 'text', showWhen: p => p.imageMode === 'image' },
       { key: 'headline', label: 'Headline', kind: 'text' },

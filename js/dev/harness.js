@@ -4193,7 +4193,7 @@ export function renderTestHarness() {
       description: 'Compact is text only, even when an image URL is still set.',
     },
     {
-      label: 'Newsletter blocks: an empty image URL renders the dashed placeholder at the block\'s size (598x336, 268x179, 600x338)',
+      label: 'Newsletter blocks: an empty image URL renders the dashed placeholder at the block\'s size (598x336, 268x179, 598x337)',
       check() {
         const top = nlArt({ imageUrl: '' });
         const left = nlArt({ layout: 'imageLeft', imageUrl: '' });
@@ -4201,7 +4201,7 @@ export function renderTestHarness() {
         return top.includes('width="598"') && top.includes('height:332px') && top.includes('2px dashed #9A968E')
           && top.includes('#DAD7D0') && !top.includes('<img')
           && left.includes('width="268"') && left.includes('height:175px') && !left.includes('<img')
-          && intro.includes('width="600"') && intro.includes('height:334px') && !intro.includes('<img');
+          && intro.includes('width="598"') && intro.includes('height:333px') && !intro.includes('<img');
       },
       description: 'No URL gives a gray dashed box sized like the real image (height minus the 4px border).',
     },
@@ -4258,11 +4258,11 @@ export function renderTestHarness() {
       description: 'Every link goes through nlHref; phones become tel: and open in the same tab.',
     },
     {
-      label: 'Newsletter blocks: intro letter renders the 600x338 hero, eyebrow, 30px headline and both paragraphs in order',
+      label: 'Newsletter blocks: intro letter renders the 598x337 hero, eyebrow, 30px headline and both paragraphs in order',
       check() {
         const m = buildNewsletterBlock(nlTpl, { id: 'i', type: 'introLetter', props: { heroUrl: 'https://cdn.example.com/h.png', eyebrow: 'Eyebrow', headline: 'Headline', para1Html: '<p>First para</p>', para2Html: '<p>Second para</p>' } });
         const at = t => m.indexOf(t);
-        return m.includes('width="600" height="338"') && m.includes('font-size="30px"')
+        return m.includes('width="598" height="337"') && m.includes('font-size="30px"')
           && at('<img') > 0 && at('<img') < at('>Eyebrow<') && at('>Eyebrow<') < at('>Headline<')
           && at('>Headline<') < at('First para') && at('First para') < at('Second para');
       },
@@ -4552,13 +4552,13 @@ export function renderTestHarness() {
       description: 'Desktop keeps 30px; the mobile rule steps the number down by class.',
     },
     {
-      label: 'Newsletter promo band: with image renders the 600x200 slot under the yellow top border; empty URL renders the placeholder',
+      label: 'Newsletter promo band: with image renders the 598x199 slot under the yellow top border; empty URL renders the placeholder',
       check() {
         const real = nlsPromo({ imageUrl: 'https://cdn.example.com/p.png', headline: 'PromoH' });
         const empty = nlsPromo({ imageUrl: '', headline: 'PromoH' });
-        return real.includes('border-top="4px solid #FFF200"') && real.includes('width="600" height="200"') && real.includes('cdn.example.com/p.png') && !real.includes('2px dashed')
+        return real.includes('border-top="4px solid #FFF200"') && real.includes('width="598" height="199"') && real.includes('cdn.example.com/p.png') && !real.includes('2px dashed')
           && nlcOrder(real, ['border-top="4px solid #FFF200"', '<img', '>PromoH<'])
-          && empty.includes('2px dashed #9A968E') && empty.includes('Promo image 600&times;200') && nlcOrder(empty, ['border-top', 'Promo image', '>PromoH<']);
+          && empty.includes('2px dashed #9A968E') && empty.includes('Promo image 598&times;199') && nlcOrder(empty, ['border-top', 'Promo image', '>PromoH<']);
       },
       description: 'The image sits first inside the top-bordered wrapper; an empty URL shows the labelled dashed placeholder at the same size.',
     },
