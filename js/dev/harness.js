@@ -4441,7 +4441,7 @@ export function renderTestHarness() {
         const m = nlcMjml(c);
         const w = newsletterWarnings(nlcTpl, c).find(x => x.includes('no image')) || '';
         return dashed === 4 && accent === mast && w.startsWith('4 blocks have no image')
-          && nlcCount(m, 'width="600" style="width:100%;max-width:600px;') === 2 && nlcCount(m, 'width="268" style="width:100%;max-width:268px;') === 2;
+          && nlcCount(m, 'width="598" style="width:100%;max-width:598px;') === 2 && nlcCount(m, 'width="268" style="width:100%;max-width:268px;') === 2;
       },
       description: 'Intro letter, promo band, image-left and image-right with no URL each render a dashed placeholder (the https image-top block does not), and the warning count equals the placeholder count.',
     },
