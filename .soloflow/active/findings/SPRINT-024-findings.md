@@ -1,7 +1,7 @@
 ---
 sprint: SPRINT-024
-pending_count: 3
-last_updated: "2026-11-24T19:38:21.355Z"
+pending_count: 5
+last_updated: "2026-12-02T16:00:00.000Z"
 ---
 # Findings Queue
 
@@ -44,4 +44,24 @@ If the marketer types while it says "Copying...", the captured document can be h
 
 Suspected tasks: TASK-104
 - **suggested_action:** In captureProofBlob, keep the Document object read before the precheck and verify that readDoc() still returns that same object (and that readyState is still complete) after the precheck and after domToBlob. If it changed, throw a new ProofImageError code such as "preview-changed" ("The preview changed while copying. Click Copy proof image again.") and add that code to PROOF_ERROR_MESSAGES. Alternatively, record a render generation counter that render() increments and compare it before and after. Add a proof-image.test.mjs case for the new message and a harness row that calls render() between clicking and the capture finishing.
+- **resolved_by:** 
+
+## FIND-SPRINT-024-4
+- **source:** TASK-105 (verifier)
+- **type:** cleanup
+- **severity:** low
+- **status:** open
+- **location:** commit 4baf6a2 (message trailer)
+- **description:** Plan step 8 prescribed the trailer `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`, but commit 4baf6a2 carries `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`. The code is unaffected. The attribution is wrong only in history. The commit is local on main and has not been verified as pushed.
+- **suggested_action:** If attribution accuracy matters, amend the trailer before pushing (`git commit --amend` on a clean index only, so none of the user's dirty files get picked up). Otherwise accept it as is.
+- **resolved_by:** 
+
+## FIND-SPRINT-024-5
+- **source:** TASK-105 (verifier)
+- **type:** claude-md
+- **severity:** low
+- **status:** open
+- **location:** scripts/golden/golden.mjs
+- **description:** `golden.mjs capture` and `check` read the working-tree js/templates.js. When the user has uncommitted template work, a bugfix task cannot get a clean `check` pass: the picker form.html snapshots drift and untracked snapshot dirs appear for new templates. The plan made `golden.mjs check passes` an acceptance criterion anyway. For TASK-105 the executor restored and deleted the drift by hand, and the verifier had to prove the result by stripping the tokens from the committed diff. Nothing in CLAUDE.md or CODE-PATTERNS tells a task how to capture or check snapshots against HEAD only (e.g. from a `git worktree` or `git stash` of unrelated files).
+- **suggested_action:** Document a dirty-tree procedure, such as running capture/check from a temporary `git worktree` of HEAD plus the task's changes. Or give golden.mjs a `--key`/`--only` filter so a task can recapture only the affected cases. Planners should then word the AC as "check passes for the affected cases."
 - **resolved_by:** 

@@ -1,9 +1,9 @@
 ---
-pending_count: 16
+pending_count: 18
 buckets:
   decisions: 0
-  actions: 0
-  testing: 16
+  actions: 1
+  testing: 17
   deferred_visual: 0
 items: []
 ---
@@ -15,7 +15,15 @@ _No items._
 
 ## Actions
 
-_No items._
+- task: TASK-105
+  type: action_required
+  bucket: actions
+  plan_ref: .soloflow/active/plans/TASK-105-plan.md
+  action: "After the uncommitted js/templates.js work (new SJ turn-down / WK ESP v2 templates) is committed and its snapshots captured, run `node scripts/golden/golden.mjs check` (needs Edge + internet) and confirm it reports no drift. It could not be run cleanly for TASK-105 because the dirty templates.js changes the picker form.html and adds untracked snapshot dirs; the committed TASK-105 snapshot diff was independently verified to be token-only."
+  blocked_checks:
+    - "Golden snapshots change only by the new style tokens: golden.mjs check passes after re-capture"
+  level: requirements
+  severity: low
 
 ## Testing
 
@@ -197,6 +205,16 @@ _No items._
     - "MANUAL AC: clipboard PNG fidelity across Desktop / Mobile / Dark Gmail+Outlook / Test data / long newsletter / referral Google Fonts"
     - "MANUAL AC: non-CORS image host produces the humanized image-from-host message"
     - "MANUAL AC: offline first click shows library-load message; retry after reconnect succeeds without reload"
+  level: requirements
+  severity: high
+
+- task: TASK-105
+  type: action_required
+  bucket: testing
+  plan_ref: .soloflow/active/plans/TASK-105-plan.md
+  action: "Send a test of a Sweeney Merrigan letterhead template (e.g. sweeneyMerriganTransactional), one turndown, and one referral template (e.g. kpSweetJamesReferral) through SendGrid and open each in classic Outlook for Windows (not new Outlook, not a forwarded copy). Confirm the full header logo renders (no top crop), the referral partner logo and label render fully, and the header row height looks the same as before in Gmail/Apple Mail."
+  blocked_checks:
+    - Reproduction steps no longer trigger the bug (final classic-Outlook confirmation)
   level: requirements
   severity: high
 
