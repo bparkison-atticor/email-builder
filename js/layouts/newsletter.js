@@ -188,7 +188,7 @@ export function buildNlIntroLetter(tpl, props) {
   const text = nlTextStack(tpl, props, { eyebrowKey: 'eyebrow', headlineKey: 'headline', headlineSize: '30px', bodyKeys: ['para1Html', 'para2Html'], bodySize: '17px' });
   return `    <mj-wrapper padding="0" border="1px solid ${c.cardBorder}" background-color="${c.card}">
     <mj-section padding="0">
-      <mj-column>${nlSlot(nlImage(props.heroUrl, alt, 600, 338, 'Hero photo 600&times;338'))}</mj-column>
+      <mj-column>${nlSlot(nlImage(props.heroUrl, alt, 598, 337, 'Hero photo 598&times;337'))}</mj-column>
     </mj-section>
     <mj-section padding="28px 30px 26px 30px" css-class="nl-pad">
       <mj-column>
@@ -231,7 +231,7 @@ ${cols}      </mj-group>
 export function buildNlPromoBand(tpl, props) {
   const c = tpl.newsletter.colors;
   const img = props.imageMode === 'image' ? `    <mj-section padding="0">
-      <mj-column>${nlSlot(nlImage(props.imageUrl, props.imageAlt || props.headline, 600, 200, 'Promo image 600&times;200'))}</mj-column>
+      <mj-column>${nlSlot(nlImage(props.imageUrl, props.imageAlt || props.headline, 598, 199, 'Promo image 598&times;199'))}</mj-column>
     </mj-section>
 ` : '';
   const headline = nlStr(props.headline);

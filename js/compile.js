@@ -162,12 +162,14 @@ export function referralPlaceholder(label, width, height, { border, round, color
   return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="${width}" style="${widthCss}border-collapse:separate;"><tr><td height="${height - 4}" align="center" valign="middle" style="height:${height - 4}px;border:${border};${radius}background:${fill};font-family:${fontFamily};font-size:11px;font-weight:700;line-height:1.3;color:${color};">${label}</td></tr></table>`;
 }
 
-// `fluid` images keep their width attribute (Outlook desktop honours it)
-// but scale down with the column elsewhere — the header row is wider than
-// a 375px phone once the stripe and side padding are counted.
+// Classic Outlook (Word engine) ignores `max-width` and lets CSS `width`
+// override the `width` attribute, so a fluid image carries its px width in CSS
+// `width` (Outlook uses it) and `max-width:100%` lets other clients shrink it
+// with the column on phones (the header row is wider than a 375px phone once
+// the stripe and side padding are counted).
 export function referralImage(url, alt, width, height, fluid = false) {
   const sizeCss = fluid
-    ? `width:100%;max-width:${width}px;height:auto;`
+    ? `width:${width}px;max-width:100%;height:auto;`
     : `width:${width}px;height:${height}px;`;
   return `<img src="${escapeHtml(url)}" alt="${escapeHtml(alt)}" width="${width}" height="${height}" style="display:block;${sizeCss}border:0;" />`;
 }
