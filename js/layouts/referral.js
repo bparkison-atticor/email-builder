@@ -62,11 +62,13 @@ export function buildReferralHeaderTable(tpl, opts = {}) {
   const partnerLogo = isPlaceholderAsset(r.partnerLogoUrl)
     ? referralPlaceholder(r.partnerLogoPlaceholder || 'Partner logo', 198, partnerLogoH, { border: `2px dashed ${c.ink}`, round: false, color: c.ink, fluid: true })
     : referralImage(r.partnerLogoUrl, r.partnerLogoAlt, 198, partnerLogoH, true);
+  // Classic Outlook (Word engine) treats the img as inline and clips it to the mj-table's fixed 22px
+  // line-height unless the logo cell sets its own relative line-height (line-height:100% + mso rule).
   return `<mj-table padding="0" cellpadding="0" cellspacing="0">
             <tr>
-              <td width="56%" style="width:56%;padding:0 20px 0 0;vertical-align:middle;">${logo}</td>
-              <td width="44%" style="width:44%;border-left:3px solid ${c.accent};padding:4px 0 4px 20px;vertical-align:middle;">
-                <div class="ref-partner-label" style="font-family:${REFERRAL_SANS};font-size:${labelFontSize};font-weight:700;letter-spacing:${labelLetterSpacing};text-transform:uppercase;color:${c.muted};margin:0 0 10px 0;">${escapeHtml(r.partnerLabel)}</div>
+              <td width="56%" style="width:56%;padding:0 20px 0 0;vertical-align:middle;line-height:100%;mso-line-height-rule:at-least;">${logo}</td>
+              <td width="44%" style="width:44%;border-left:3px solid ${c.accent};padding:4px 0 4px 20px;vertical-align:middle;line-height:100%;mso-line-height-rule:at-least;">
+                <div class="ref-partner-label" style="font-family:${REFERRAL_SANS};font-size:${labelFontSize};font-weight:700;letter-spacing:${labelLetterSpacing};text-transform:uppercase;color:${c.muted};margin:0 0 10px 0;line-height:22px;">${escapeHtml(r.partnerLabel)}</div>
                 ${partnerLogo}
               </td>
             </tr>

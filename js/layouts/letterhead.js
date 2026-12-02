@@ -53,9 +53,11 @@ export function buildLetterheadHeaderTable(tpl) {
   const label = l.contactLabel
     ? `<div style="font-family:${DEFAULT_FONT};font-size:16px;line-height:1.3;color:${band ? band.labelColor : c.muted};margin:0 0 4px 0;">${escapeHtml(l.contactLabel)}</div>`
     : '';
+  // Classic Outlook (Word engine) treats the img as inline and clips it to the mj-table's fixed 22px
+  // line-height unless the logo cell sets its own relative line-height (line-height:100% + mso rule).
   return `<mj-table padding="0" cellpadding="0" cellspacing="0">
             <tr>
-              <td width="55%" style="width:55%;padding:0 16px 0 0;vertical-align:middle;">${logo}</td>
+              <td width="55%" style="width:55%;padding:0 16px 0 0;vertical-align:middle;line-height:100%;mso-line-height-rule:at-least;">${logo}</td>
               <td width="45%" align="right" style="width:45%;padding:0;vertical-align:middle;text-align:right;">
                 ${label}
                 ${phone}
