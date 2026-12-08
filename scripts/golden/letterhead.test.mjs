@@ -105,10 +105,61 @@ test('Sweeney Merrigan signature (all four entries): Marvin over the Client Care
 });
 
 test('Sweet James body text is near-black, not the navy ink', () => {
-  for (const key of ['sweetJames', 'sweetJamesEs', 'sweetJamesTransactional', 'sweetJamesTransactionalEs']) {
+  for (const key of ['sweetJames', 'sweetJamesEs', 'sweetJamesTransactional', 'sweetJamesTransactionalEs', 'sweetJamesTurnDown', 'sweetJamesTurnDownEs']) {
     const c = templates[key].letterhead.colors;
     assert.equal(c.text, '#222222', key);
     assert.equal(c.ink, '#0A1254', key);
+  }
+});
+
+test('Sweet James turn-downs: sweetJames header band, logo and Marvin signature; disclosure has no unsubscribe or advertising line', () => {
+  const base = templates.sweetJames.letterhead;
+  const cases = {
+    sweetJamesTurnDown: { label: 'Call Now', title: 'Client Care Manager', href: 'https://sweetjames.com', said: 'contacted Sweet James' },
+    sweetJamesTurnDownEs: { label: 'Llame ahora', title: 'Gerente de Atención al Cliente', href: 'https://abogado.sweetjames.com/', said: 'se puso en contacto con Sweet James' },
+  };
+  for (const [key, want] of Object.entries(cases)) {
+    const t = templates[key];
+    const lh = t.letterhead;
+    assert.equal(t.layout, 'turndown', key);
+    assert.deepEqual(lh.headerBand, base.headerBand, key);
+    assert.equal(lh.logoUrl, base.logoUrl, key);
+    assert.equal(lh.logoHref, want.href, key);
+    assert.equal(lh.contactLabel, want.label, key);
+    assert.equal(lh.phone, '(800) 900-0000', key);
+    assert.equal(lh.signature, 'Marvin', key);
+    assert.deepEqual(lh.signatureLines, [want.title, 'Sweet James Accident Attorneys', '(800) 900-0000'], key);
+    assert.ok(t.disclosureHtml.includes(want.said), key);
+    assert.doesNotMatch(t.disclosureHtml, /unsubscribe|Attorney Advertising|Publicidad/i, key);
+    const top = buildLetterheadTopSections(t, '32px');
+    assert.match(top, /background-color="#0A1254"/, key);
+    assert.match(top, /border-width="4px" border-color="#F9E800"/, key);
+  }
+  assert.ok(!templates.sweetJamesTurnDownEs.disclosureHtml.includes('{{CaseType'));
+});
+
+test('Keller Postman ESP turn-down: kellerPostmanTurnDown chrome, Spanish labels, copy and disclosure', () => {
+  const en = templates.kellerPostmanTurnDown;
+  const es = templates.kellerPostmanTurnDownEs;
+  assert.equal(es.layout, 'turndown');
+  assert.equal(es.ctaBackgroundColor, en.ctaBackgroundColor);
+  for (const k of ['colors', 'logoUrl', 'logoAlt', 'logoWidth', 'logoHeight', 'logoPlaceholder', 'logoHref', 'phone', 'signatureLines']) {
+    assert.deepEqual(es.letterhead[k], en.letterhead[k], k);
+  }
+  assert.equal(es.letterhead.contactLabel, 'Llame ahora');
+  assert.equal(es.letterhead.signoff, 'Atentamente,');
+  assert.equal(es.letterhead.signature, 'El equipo de Keller Postman');
+  assert.ok(es.disclosureHtml.includes('se comunic&oacute; con Keller Postman sobre un posible caso de {{CaseType.FriendlyName}}'));
+  assert.ok(es.disclosureHtml.includes('150 North Riverside Plaza, Suite 4100, Chicago, IL 60606'));
+  // buildTurndownMjml needs a DOM (richTextToMjText); the harness turn-down tenants row compiles it.
+  assert.deepEqual(es.turndown.rows.map((r) => r.label), ['Tipo de caso', 'Parte lesionada', 'Relación']);
+  assert.equal(es.turndown.status.label, 'Estado');
+  for (const variant of ['self', 'onBehalf']) {
+    const d = es.turndown.defaults[variant];
+    const copy = Object.values(d).join('') + es.turndown.preheader + es.turndown.status.text + es.disclosureHtml;
+    assert.ok(d.openingHtml.includes('Gracias por comunicarse con Keller Postman'), variant);
+    assert.ok(d.closingHtml.includes('llámenos al (833) 633-0118'), variant);
+    assert.doesNotMatch(copy, /Thank you|Dear |Case type|Injured party|This message|You are receiving|unsubscribe/i, variant);
   }
 });
 

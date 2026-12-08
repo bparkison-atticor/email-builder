@@ -2780,7 +2780,7 @@ export function renderTestHarness() {
           && header.includes('href="https://lernerandrowe.com"') && header.includes('>Call Now</div>')
           && (header.match(lrPhoneLink) || []).length === 1 && (header.match(/<img /g) || []).length === 1
           && (sig.match(lrPhoneLink) || []).length === 1
-          && sig.includes('Haley') && sig.indexOf('Client Care Manager') < sig.indexOf('Lerner and Rowe Injury Attorneys')
+          && sig.includes('Brendan') && sig.indexOf('Client Care Manager') < sig.indexOf('Lerner and Rowe Injury Attorneys')
           && (m.match(/<img /g) || []).length === 4;
       },
       description: 'Same letterhead format as Sweeney Merrigan with the Lerner and Rowe logo file the standard LR banner already uses. Four images: the header logo and the three footer badges.',
@@ -3057,6 +3057,26 @@ export function renderTestHarness() {
       },
       description: 'Sweet James layout with WK assets; a FAIL on the leak check means SJ copy came along in the clone.',
     },
+    {
+      label: 'wettermarkKeithV2Es (WK - ESP - Promotional v2) is in the picker, shares WK v2\'s band, logo, CTA and main line, and compiles with zero MJML errors with Spanish header, signature title, legal block and a "Cancelar suscripción" link last, and no English footer copy',
+      check() {
+        const es = templates.wettermarkKeithV2Es;
+        const m = buildLetterheadSMMjml(es, lhContent);
+        const legal = m.slice(m.indexOf('{{Case.CaseType}}'));
+        return isLetterheadSMLayout(es) && !('unsubscribeHtml' in es) && !('disclosureHtml' in es)
+          && JSON.stringify(es.letterhead.headerBand) === JSON.stringify(wkV2.letterhead.headerBand)
+          && es.letterhead.logoUrl === wkV2.letterhead.logoUrl && es.letterhead.phone === '(833) 588-9009'
+          && es.ctaBackgroundColor === wkV2.ctaBackgroundColor && es.ctaTextColor === wkV2.ctaTextColor
+          && [...templateSelect.options].some(o => o.value === 'wettermarkKeithV2Es' && o.textContent === 'Wettermark Keith (WK) - ESP - Promotional v2')
+          && mjml2html(m, { validationLevel: 'soft' }).errors.length === 0
+          && m.includes('Llame ahora') && m.includes('Gerente de Atenci') && m.includes('href="https://wkfirm.com/results/"')
+          && legal.indexOf('Publicidad de abogados') > 0 && legal.indexOf('Publicidad de abogados') < legal.indexOf('{{{unsubscribe}}}')
+          && m.includes('style="color:#040707;text-decoration:underline;">Cancelar suscripci&oacute;n</a>')
+          && !m.includes('Attorney Advertising') && !m.includes('>Unsubscribe<') && !m.includes('Client Care Manager')
+          && !m.includes('Sweet James') && !m.includes('Marvin');
+      },
+      description: 'Spanish clone of WK v2; a FAIL on the English checks means untranslated copy came along in the clone.',
+    },
   ]);
 
   // --- Section 20c2e: National Disability (ND) v2 — lernerRoweV2-style letterheadSM, no headerBand ---
@@ -3197,7 +3217,7 @@ export function renderTestHarness() {
       description: 'Turn-down mail has no call to action; the panel rule and scope paragraph go together.',
     },
     {
-      label: 'turn-down chrome + footer match LR v2: 5px ink top border, 2px ink then 1px accent rule, the standard lernerRowe disclosure, no {{{unsubscribe}}}, sign-off Take care, / Haley / Client Care Manager / Lerner and Rowe Injury Attorneys, logo the only <img>',
+      label: 'turn-down chrome + footer match LR v2: 5px ink top border, 2px ink then 1px accent rule, the standard lernerRowe disclosure, no {{{unsubscribe}}}, sign-off Take care, / Brendan / Client Care Manager / Lerner and Rowe Injury Attorneys, logo the only <img>',
       check() {
         const m = tdMjmlA();
         const two = m.indexOf('border-width="2px" border-color="#000000"'), one = m.indexOf('border-width="1px" border-color="#FFF200"');
@@ -3205,8 +3225,8 @@ export function renderTestHarness() {
         return m.includes('border-top="5px solid #000000"') && two > -1 && one > two
           && tdTpl.disclosureHtml === templates.lernerRowe.disclosureHtml && !('unsubscribeHtml' in tdTpl)
           && tdCount(m, '{{{unsubscribe}}}') === 0
-          && m.includes('Take care,') && sig.indexOf('Haley') > -1
-          && sig.indexOf('Haley') < sig.indexOf('Client Care Manager')
+          && m.includes('Take care,') && sig.indexOf('Brendan') > -1
+          && sig.indexOf('Brendan') < sig.indexOf('Client Care Manager')
           && sig.indexOf('Client Care Manager') < sig.indexOf('Lerner and Rowe Injury Attorneys')
           && !m.includes('Lerner &amp; Rowe')
           && (sig.match(lrPhoneLink) || []).length === 1
@@ -3230,10 +3250,10 @@ export function renderTestHarness() {
       description: 'A second brand needs only a new template entry; no builder edits.',
     },
     {
-      label: 'turn-down tenants: all 13 turn-down entries compile A and B with zero MJML errors, no unsubscribe link or wording, and {{Case.CaseType}} in the panel Case type row; the 11 non-LR entries never mention Lerner, 844-977-1900 or #FFF200 and carry their own turndownConfig copy; the ESP entries (LR, KLG, PDV, WK, NDC, SM) carry the Spanish panel and copy with no English body copy, and LR / KLG / PDV no English phone',
+      label: 'turn-down tenants: all 16 turn-down entries compile A and B with zero MJML errors, no unsubscribe link or wording, and {{Case.CaseType}} in the panel Case type row; the 14 non-LR entries never mention Lerner, 844-977-1900 or #FFF200 and carry their own turndownConfig copy; the ESP entries (LR, KLG, PDV, WK, NDC, SM, SJ, KP) carry the Spanish panel and copy with no English body copy, and LR / KLG / PDV no English phone',
       check() {
         const keys = Object.keys(templates).filter(k => isTurndownLayout(templates[k]));
-        if (keys.length !== 13) return false;
+        if (keys.length !== 16) return false;
         return keys.every(k => {
           const t = templates[k];
           return [false, true].every(onBehalf => {
@@ -5494,7 +5514,7 @@ export function renderTestHarness() {
         selectTenant('WK');
         const t1 = tenantPicker.trigger.textContent;
         const ok1 = els.template.value === 'wettermarkKeith' && savedTenantKey() === 'WK'
-          && t1.includes('Wettermark Keith') && t1.includes('6 templates');
+          && t1.includes('Wettermark Keith') && t1.includes('7 templates');
         selectTenant('LR');
         return ok1 && tenantPicker.trigger.textContent.includes('Spanish line (520) 357-9776');
       }),

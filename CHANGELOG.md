@@ -1,5 +1,44 @@
 # Changelog
 
+## 2026-12-08 — Added: Keller Postman ESP Turn Down
+
+### Added
+- `kellerPostmanTurnDownEs` ("Keller Postman (KP) - ESP - Turn Down"), a Spanish clone of `kellerPostmanTurnDown` placed right after it: same `turndown` layout, KP logo, navy / green palette and canvas, built with `turndownConfigEs` and the `{{CaseType.FriendlyName}}` token. Header "Llame ahora" with the main line (833) 633-0118 (KP has no Spanish line); sign-off seed "Atentamente,"; signature "El equipo de Keller Postman / Keller Postman LLC / (833) 633-0118". The disclosure translates the English turn-down's in `nationalDisabilityCenterTurnDownEs`'s wording, with the sent-to / sent-by lines and Chicago address.
+- Tests: `template-groups.test.mjs` counts 55 templates and 5 for KP; `letterhead.test.mjs` checks the entry keeps the English chrome and carries only Spanish labels, copy and disclosure; the harness all-tenants turn-down row expects 16 entries (14 non-LR) and lists KP among the ESP entries. Golden snapshots captured for the new entry; the same capture wrote the snapshots still pending for `sweetJamesTurnDown`, `sweetJamesTurnDownEs` and `wettermarkKeithV2Es`, and refreshed every `--default/form.html` for the longer template list. No existing compiled or preview snapshot changed.
+
+## 2026-12-07 — Changed: Lerner & Rowe sign-off is Brendan
+
+### Changed
+- Every LR entry with a signature block (`lernerRoweV2`, `lernerRoweTransactional`, `lernerRoweTurnDown`, `lernerRoweTurnDownEs`, `lrNationalAdvocatesReferral`) now signs as "Brendan" in place of "Haley". Title, firm and phone lines are unchanged.
+- Harness: the LR v2 and LR turn-down signature rows now expect Brendan. Golden snapshots for the five LR entries updated by the name swap only.
+
+## 2026-12-02 — Fixed: fluid images oversized in classic Outlook
+
+### Fixed
+- Classic Outlook for Windows (Word engine) ignores `max-width` and lets CSS `width:100%` override the `width` attribute, so fluid images (header logos, referral logos, newsletter images) rendered at the full width of their cell, about 40% too large for the Sweeney Merrigan letterhead logo (200px drawn at ~279px). Fluid `referralImage` output now carries its px width in CSS with `max-width:100%` (`width:200px;max-width:100%;height:auto`), so Outlook uses the designed width and other clients still shrink the image with the column on phones.
+- The newsletter intro-letter hero and promo band image slots are now 598px wide (598x337 and 598x199, was 600x338 and 600x200) to fit their 598px column.
+- Tests: new `outlook-fluid-image-width.test.mjs`; golden snapshots updated only by the image style swap and the two newsletter slot sizes.
+
+## 2026-12-02 — Fixed: header logo cropped in classic Outlook
+
+### Fixed
+- Classic Outlook for Windows (Word engine) showed only the bottom ~22px of the header logo on letterhead, turndown and referral emails (e.g. Sweeney Merrigan). The header `<mj-table>` carries MJML's default fixed `line-height:22px`, the logo cell inherited it, and Word clipped the inline image to that line. `buildLetterheadHeaderTable`'s 55% logo cell and `buildReferralHeaderTable`'s 56% logo and 44% partner cells now set `line-height:100%;mso-line-height-rule:at-least;`. The referral partner label keeps an explicit `line-height:22px` so browser rendering is unchanged. Real classic-Outlook confirmation is still to be done by sending a test.
+- Tests: new `outlook-logo-line-height.test.mjs`; golden snapshots updated only by the new style tokens.
+
+## 2026-11-30 — Added: Sweet James ENG and ESP Turn Down
+
+### Added
+- `sweetJamesTurnDown` ("Sweet James (SJ) - ENG - Turn Down") and `sweetJamesTurnDownEs` ("Sweet James (SJ) - ESP - Turn Down"), placed after `sweetJamesTransactionalEs`. Same `turndown` layout, panel and `turndownConfig` / `turndownConfigEs` copy as the LR and PDV turn-downs, with the `sweetJames` header: white logo on the navy `#0A1254` band with a 4px yellow bar (the first turn-down with `letterhead.headerBand`; `buildTurndownMjml` already routes it through `buildLetterheadTopSections`), `colors.text` `#222222` for running text and panel values, "Call Now" / "Llame ahora" and (800) 900-0000 (SJ has no Spanish line), "Take care," / "Atentamente," over the fixed Marvin / Client Care Manager signature. The ESP logo links to abogado.sweetjames.com.
+- Disclosures: the `sweetJames` / `sweetJamesEs` lead sentence plus sent-to, sent-by and the Newport Beach address, in the standard four turn-down lines, with no "Attorney Advertising" disclaimer and no unsubscribe link. The ESP line has no case-type token, as in `sweetJamesEs`.
+- Tests: `template-groups.test.mjs` counts 54 templates and 6 for SJ; `letterhead.test.mjs` checks both entries' band, logo, signature and disclosure, and adds them to the near-black text check; the harness all-tenants turn-down row expects 15 entries (13 non-LR) and lists SJ among the ESP entries. Golden snapshots for the two new entries still need `node scripts/golden/golden.mjs capture`.
+
+## 2026-11-30 — Added: Wettermark Keith ESP Promotional v2
+
+### Added
+- `wettermarkKeithV2Es` ("Wettermark Keith (WK) - ESP - Promotional v2"), a Spanish clone of `wettermarkKeithV2` placed right after it: same `letterheadSM` layout, black header band, reversed logo, gold bar and gold CTA. Header "Llame ahora" with the main line (833) 588-9009 (WK has no Spanish line); sign-off seed "Atentamente,"; signature "Steven / Gerente de Atención al Cliente / Wettermark Keith Personal Injury Lawyers / (833) 588-9009".
+- Footer: translated proof line, a "Ver resultados de casos" link to wkfirm.com/results/, then the legal block: `wettermarkKeithTurnDownEs`'s disclosure sentence (keeps `{{Case.CaseType}}`), a "Publicidad de abogados" line translating the English Alabama Rule 7.2(e) statement and past-results disclaimer (confirm with legal), the sent-to / sent-by lines and a "Cancelar suscripción" link last.
+- Tests: `template-groups.test.mjs` counts 52 templates and 7 for WK and checks the WK Promotional order; the harness tenant-switch row expects "7 templates" and Section 20c2d gains a row for the ESP entry (shared chrome, Spanish copy, no English footer copy). Golden snapshots not yet captured: `golden.mjs capture` could not get a result from Edge in this session (it fails the same way on the unchanged tree). Until `node scripts/golden/golden.mjs capture` is run, the new entry has no snapshots and `golden.mjs check` will report every `--default/form.html` (the picker's template list gained a row).
+
 ## 2026-11-24 — Added: Copy proof image button
 
 ### Added
