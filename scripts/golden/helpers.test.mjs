@@ -29,6 +29,69 @@ test('sanitizeLinkUrl keeps Handlebars tokens, anchors, and scheme-less values',
   assert.equal(sanitizeLinkUrl('/relative/path'), '/relative/path');
 });
 
+test('sanitizeLinkUrl checks the text around Handlebars tokens', () => {
+  for (const u of [
+    '{{x}}javascript:alert(1)',
+    'java{{!}}script:alert(1)',
+    '{{!-- }} --}}javascript:alert(1)',
+    '{{{{raw}}}}javascript:alert(1){{{{/raw}}}}',
+  ]) assert.equal(sanitizeLinkUrl(u), '#');
+  for (const u of ['{{a}}/{{b}}', 'https://example.com/{{slug}}']) assert.equal(sanitizeLinkUrl(u), u);
+});
+
+test('sanitizeLinkUrl rejects token bodies containing braces and unparseable tokens', () => {
+  for (const u of [
+    '{{! } }}javascript:alert(1)',
+    '{{!{}}javascript:alert(1)',
+    '{{~!{}}javascript:alert(1)',
+    '{{[a}]}}javascript:alert(1)',
+    '{{#equals a "}"}}{{/equals}}javascript:alert(1)',
+    '{{x',
+    "{{#equals a '}}'}}{{/equals}}javascript:alert(1)",
+    "{{log '}}'}}javascript:alert(1)",
+    '{{[}}]}}javascript:alert(1)',
+    'java{{[}}]}}script:alert(1)',
+    "java{{x '}}' '{{'}}script:alert(1)",
+    'java\u2003{{~x}}script:alert(1)',
+    'java\u3000{{~!}}script:alert(1)',
+    '\ufeff{{~x}}javascript:alert(1)',
+    '{{x}}}javascript:alert(1)',
+    '{x}',
+    // comment opener inside a string/segment of a real token
+    "{{log '{{!' }}javascript:alert(1)//'}}",
+    '{{log "{{!" }}javascript:alert(1)//"}}',
+    "{{log '{{!--' }}javascript:alert(1)//--}}'}}",
+    "{{{log '{{!'}}}javascript:alert(1)//'}}}",
+    "{{#if '{{!'}}{{/if}}javascript:alert(1)//'}}",
+    '{{log [{{!] }}javascript:alert(1)//]}}',
+  ]) assert.equal(sanitizeLinkUrl(u), '#');
+  for (const u of [
+    '{{url}}',
+    '{{{url}}}',
+    '{{{unsubscribe}}}',
+    '{{a}}/{{b}}',
+    'https://example.com/{{slug}}',
+    "{{insert url 'default=https://a.com'}}",
+    '{{#if a}}https://a.com{{else}}https://b.com{{/if}}',
+    '{{! } }}',
+  ]) assert.equal(sanitizeLinkUrl(u), u);
+});
+
+test('sanitizeLinkUrl stays linear on adversarial unterminated tokens', () => {
+  const bs = '\\"'.repeat(5000);
+  const inputs = [
+    '{{"' + bs, '{{{"' + bs, 'javascript:{{"' + bs,
+    "{{'" + "\'".repeat(5000), "{{{'" + "\'".repeat(5000), "javascript:{{'" + "\'".repeat(5000),
+    '{{[' + '\]'.repeat(5000), '{{{[' + '\]'.repeat(5000), 'javascript:{{[' + '\]'.repeat(5000),
+    '{{{{' + 'a'.repeat(5000), '{{!--' + '-'.repeat(5000), '{{!' + '{'.repeat(5000),
+  ];
+  for (const u of inputs) {
+    const t = performance.now();
+    assert.equal(sanitizeLinkUrl(u), '#');
+    assert.ok(performance.now() - t < 50, 'slow input: ' + u.slice(0, 20));
+  }
+});
+
 test('sanitizeLinkUrl treats null and undefined as empty', () => {
   assert.equal(sanitizeLinkUrl(null), '');
   assert.equal(sanitizeLinkUrl(undefined), '');

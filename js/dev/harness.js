@@ -1,15 +1,21 @@
 import { state, hooks } from '../state.js';
-import { getOwnerEditor, clearCopyErrorTimer, templateSelect, els, PassthroughLink, richToolbar, allowedFormats, bodyAboveQuill, bodyBelowQuill, microcopyToolbar, microcopyFormats, ctaMicrocopyQuill, linkModal, linkDestination, linkTypeButtons, getLinkType, updateLinkFields, openLinkModal, closeLinkModal, createRichEditor, turndownScopeQuill, readCtaContent, buildMjml, readReferralContent, readLetterheadContent, readTurndownContent, applyTurndownVariantDefaults, readNewsletterContent, TEMPLATE_ERROR_SOURCES, applyDarkMode, loadTestData, parseTestData, render, testDataToggle, darkClientControl, darkNote, syncDarkNote, onDarkModeToggle, templateFormLayout, seedLetterheadDefaults, seedTurndownDefaults, nlEditors, renderNewsletterBlockForms, applyNewsletterDraft, onCtaToggle, ctaToggle, promoToggle, recipientToggle, clearPromoFields, clearAllInvalid, copyErrorEl, runCopyAction, validatePartnerCopy, runPartnerCopyAction, linkReportModal, linkReportCopy, openLinkReport } from '../editor.js';
+import { getOwnerEditor, clearCopyErrorTimer, templateSelect, els, PassthroughLink, richToolbar, allowedFormats, bodyAboveQuill, bodyBelowQuill, microcopyToolbar, microcopyFormats, ctaMicrocopyQuill, linkModal, linkDestination, linkTypeButtons, getLinkType, updateLinkFields, openLinkModal, closeLinkModal, applyLink, linkDestinationHint, ctaTypeButtons, getCtaType, updateCtaFields, createRichEditor, turndownScopeQuill, readCtaContent, buildMjml, readReferralContent, readLetterheadContent, readTurndownContent, applyTurndownVariantDefaults, readNewsletterContent, TEMPLATE_ERROR_SOURCES, attributeTemplateError, mjmlWarningLine, setRichEditorHtml, applyDarkMode, loadTestData, parseTestData, render, testDataToggle, darkClientControl, darkNote, syncDarkNote, onDarkModeToggle, templateFormLayout, seedLetterheadDefaults, seedTurndownDefaults, nlEditors, renderNewsletterBlockForms, removeNewsletterBlock, duplicateNewsletterBlock, applyNewsletterDraft, onCtaToggle, ctaToggle, promoToggle, recipientToggle, clearPromoFields, clearAllInvalid, copyErrorEl, runCopyAction, validatePartnerCopy, runPartnerCopyAction, linkReportModal, linkReportCopy, openLinkReport, renderTestDataRows, autoSizeTestData, refreshTestDataFields, getTestDataFieldPaths, setTestDataView, addTestDataField, tenantPicker, templatePicker, getSelectedTenant, setSelectedTenant, selectTenant, pickTemplate, syncPickersFromTemplate, restoreStoredTenant, setPartnerMode, showCopyError, copyProofImage, settingsPanel, urlVariableStore, linkVariableOptions, ctaFieldCopy, getCtaVariableValue, setCtaVariableValue } from '../editor.js';
 import mjml2html from 'https://esm.sh/mjml-browser@4.15.3';
-import { DEFAULT_UNSUBSCRIBE, turndownConfig, templates } from '../templates.js';
+import { PROOF_IMAGE_LIBRARY_URL, ProofImageError, humanizeProofImageError } from '../proof-image.js';
+import { createSettingsPanel, SETTINGS_EMPTY_TEXT } from '../settings-panel.js';
+import { URL_VARIABLES_SECTION_ID, renderUrlVariablesSection } from '../url-variables-section.js';
+import { emptyOverrides, parseLibraryFile, createUrlVariableStore, removeEntry, upsertEntry, URL_VARIABLE_DEFAULTS } from '../url-variables.js';
+import { DEFAULT_UNSUBSCRIBE, turndownConfig, templates, tenants } from '../templates.js';
+import { listTenants, tenantTemplateGroups, resolveStoredTenant, TENANT_STORAGE_KEY, isTransactionalTemplate } from '../template-groups.js';
 import { DEFAULT_FONT, buildMicrocopyBlock, ctaButtonPadding, buildCtaBlock, REFERRAL_SANS, isPlaceholderAsset, referralPlaceholder, serializePromoCard, humanizePromoError } from '../compile.js';
-import { LINK_SCHEME_ALLOWLIST, wireSegControl, escapeHtml, buildLinkHref, hasRichHtml, richTextToMjText, plainTextLength, humanizeTemplateError, readStoredValue, createModuleToggle, validatePromoFields } from '../helpers.js';
+import { LINK_SCHEME_ALLOWLIST, wireSegControl, escapeHtml, buildLinkHref, normalizeLinkTarget, hasRichHtml, richTextToMjText, plainTextLength, humanizeTemplateError, humanizeMjmlError, readStoredValue, createModuleToggle, validatePromoFields } from '../helpers.js';
 import { isLetterheadLayout, isLetterheadSMLayout, buildLetterheadMjml, buildLetterheadSMMjml, buildLetterheadBadgeRow } from '../layouts/letterhead.js';
 import { isNewsletterLayout, templateDestination, DESTINATION_UI, moosendPreviewLinks, nlHref, NEWSLETTER_BLOCK_TYPES, buildNewsletterBlock, buildNewsletterMjml, newsletterWarnings, nlCreateBlock, nlMoveBlock, nlRemoveBlock, nlDuplicateBlock, NEWSLETTER_DRAFT_VERSION, serializeNewsletterDraft, parseNewsletterDraft, humanizeDraftError } from '../layouts/newsletter.js';
 import { isReferralLayout, referralAssetUrls, buildReferralHeaderTable, buildReferralMjml } from '../layouts/referral.js';
 import { isTurndownLayout, buildTurndownPanel, turndownVariantDefaults, buildTurndownMjml } from '../layouts/turndown.js';
-import { SWEET_JAMES_PARTNER, humanizePartnerError, unwrapPartnerHtml, partnerSentenceHtml, buildPartnerHeaderMjml, getPartnerHeaderHtml, injectPartnerHeader, findHtmlCommentRanges, findElementRange, findEnclosingElement, findPartnerHrefs, removeMailchimpArtifacts, PARTNER_DISCLAIMER_SLOT, buildPartnerFooterMjml, getPartnerFooterHtml, pnFindDisclaimer, classifyPartnerHref, rewritePartnerUtm, slugifyPartnerLabel, rewritePartnerLinks, buildLinkReportHtml, partnerIssueDate, lintPartnerSource, buildPartnerNewsletter } from '../partner.js';
-import { SAMPLE_TEST_DATA, safeAttrHtml, injectPreviewStyle, gmailDarkTransform, parseCssColor, relLuminance, contrastRatio, rgbToHsl, remapLightness, liftForContrast, OUTLOOK_DARK_SURFACE, remapInlineColors, outlookDarkTransform, detectAuthorDarkScheme, appleMailDarkTransform, DARK_MODE_TRANSFORMS, DARK_MODE_CLIENT_NOTES } from '../preview.js';
+import { SWEET_JAMES_PARTNER, humanizePartnerError, unwrapPartnerHtml, partnerSentenceHtml, buildPartnerHeaderMjml, getPartnerHeaderHtml, injectPartnerHeader, findHtmlCommentRanges, findElementRange, findEnclosingElement, findPartnerHrefs, removeMailchimpArtifacts, PARTNER_DISCLAIMER_SLOT, buildPartnerFooterMjml, getPartnerFooterHtml, pnFindDisclaimer, classifyPartnerHref, rewritePartnerUtm, slugifyPartnerLabel, rewritePartnerLinks, buildLinkReportHtml, partnerIssueDate, lintPartnerSource, buildPartnerNewsletter, pnFindLayoutAnchors } from '../partner.js';
+import { TEST_DATA_STORAGE_KEY, SAMPLE_TEST_DATA, buildTestDataContext, safeAttrHtml, injectPreviewStyle, gmailDarkTransform, parseCssColor, relLuminance, contrastRatio, rgbToHsl, remapLightness, liftForContrast, OUTLOOK_DARK_SURFACE, remapInlineColors, outlookDarkTransform, detectAuthorDarkScheme, appleMailDarkTransform, DARK_MODE_TRANSFORMS, DARK_MODE_CLIENT_NOTES } from '../preview.js';
+import { TEST_DATA_HELPER_NAMES, TEST_DATA_SEEDED_KEYS, scanTemplateDataPaths, setTestDataPath } from '../testdata.js';
 
 // ============================================================================
 // ===== DEV TEST HARNESS (Ctrl+Shift+T) =====
@@ -23,57 +29,102 @@ import { SAMPLE_TEST_DATA, safeAttrHtml, injectPreviewStyle, gmailDarkTransform,
 // the document URL, not this module's URL.
 // ============================================================================
 // Fixture table for the developer test harness (Ctrl+Shift+T).
-// Each entry exercises one branch of humanizeTemplateError; expected_pattern is
-// matched as a substring so minor wording tweaks don't break the assertion.
+// Each library row carries a Handlebars `source` and a `mode` ('parse' runs
+// Handlebars.parse, 'render' runs Handlebars.compile(source)({})); the message
+// is captured LIVE from the loaded library at run time, so the rows cannot drift
+// from what the library really throws (the old hand-written messages masked the
+// real shapes, FIND-SPRINT-010-24/26). The sources mirror the cases in
+// scripts/golden/inputs/handlebars-errors.json with shorter padding; the Node
+// test (scripts/golden/template-errors.test.mjs) pins the same sources against
+// output captured from Handlebars 4.7.8. The two rows with `input` and no
+// `source` are labelled contract rows: they feed humanizeTemplateError text that
+// no library run produces (the empty-message guard and the unknown-message
+// fallback). expected_pattern is matched as a substring.
+const HUMANIZE_PAD = '<table><tr><td style="border-collapse:collapse;padding:0 0 12px 0">';
 const HUMANIZE_FIXTURES = [
   {
-    label: 'unclosed block (named)',
-    input: "Parse error on line 3: ...\n{{#equals foo \"bar\"}}\n-----^\nExpecting 'CLOSE_BLOCK', got 'EOF'",
-    expected_pattern: "unclosed {{#equals}} block",
+    label: 'unclosed block (EOF, {{#if}})',
+    mode: 'parse',
+    source: HUMANIZE_PAD + '{{#if Client.FirstName}}Hi {{Client.FirstName}},</td></tr></table>',
+    expected_pattern: 'a {{#…}} block is never closed',
   },
   {
-    label: 'mismatched tags',
-    input: "equals doesn't match if",
-    expected_pattern: "mismatched template tags",
+    label: 'unclosed block (EOF, {{#equals}})',
+    mode: 'parse',
+    source: HUMANIZE_PAD + '{{#equals Case.CaseType "Auto"}}</td></tr></table>',
+    expected_pattern: 'a {{#…}} block is never closed',
   },
   {
-    label: 'unclosed raw block',
-    input: "Expecting 'CLOSE_RAW_BLOCK', got 'EOF'",
-    expected_pattern: "unclosed raw block",
+    label: 'mismatched tags (opener first, closer second)',
+    mode: 'parse',
+    source: HUMANIZE_PAD + '{{#if Client.FirstName}}x{{/equals}}</td></tr></table>',
+    expected_pattern: 'mismatched template tags — {{#if}} is closed with {{/equals}}',
   },
   {
-    label: 'unclosed mustache',
-    input: "Expecting 'CLOSE', got 'EOF'",
-    expected_pattern: "unclosed {{ tag",
+    label: 'four-brace href (Lexical error)',
+    mode: 'parse',
+    source: HUMANIZE_PAD + '<a href="{{{{eligibilityLink}}}}">x</a></td></tr></table>',
+    expected_pattern: 'too many braces',
   },
   {
-    label: 'empty message (guard)',
-    input: "",
-    expected_pattern: "template syntax error.",
+    label: 'unclosed comment (Lexical error)',
+    mode: 'parse',
+    source: HUMANIZE_PAD + '{{!-- note</td></tr></table>',
+    expected_pattern: 'too many braces',
   },
   {
-    label: 'generic parse error (no token)',
-    input: "Parse error on line 1: invalid token",
-    expected_pattern: "check your {{…}} tags",
+    label: 'unclosed triple mustache',
+    mode: 'parse',
+    source: HUMANIZE_PAD + '{{{unsubscribe}}</td></tr></table>',
+    expected_pattern: 'unclosed {{ tag',
   },
   {
-    label: 'fallback / render-time error',
-    input: "TypeError: Cannot read properties of undefined",
-    field: 'Body copy',
-    expected_pattern: "Body copy: TypeError",
+    label: 'incomplete mustache (generic parse error)',
+    mode: 'parse',
+    source: HUMANIZE_PAD + '<p>Hi {{Client.FirstName</p></td></tr></table>',
+    expected_pattern: 'check your {{…}} tags',
+  },
+  {
+    label: '#if with two arguments (render-time error)',
+    mode: 'render',
+    source: HUMANIZE_PAD + '{{#if a b}}x{{/if}}</td></tr></table>',
+    expected_pattern: 'take exactly one value',
   },
   {
     label: 'no field supplied — neutral default prefix',
-    input: "Parse error on line 1: invalid token",
-    expected_pattern: "Template: ",
+    mode: 'parse',
+    source: HUMANIZE_PAD + '<p>{{</p></td></tr></table>',
+    expected_pattern: 'Template: ',
   },
   {
     label: 'field threading — CTA microcopy attribution',
-    input: "Parse error on line 3: ...\n{{#if foo}}\n-----^\nExpecting 'CLOSE_BLOCK', got 'EOF'",
+    mode: 'parse',
+    source: HUMANIZE_PAD + '{{#if foo}}x</td></tr></table>',
     field: 'CTA microcopy',
-    expected_pattern: "CTA microcopy: unclosed {{#if}} block",
+    expected_pattern: 'CTA microcopy: a {{#…}} block is never closed',
+  },
+  {
+    label: 'contract row: empty message (guard)',
+    input: '',
+    expected_pattern: 'template syntax error.',
+  },
+  {
+    label: 'contract row: unknown message gives a generic line with no raw text',
+    input: 'TypeError: Cannot read properties of undefined',
+    field: 'Body copy',
+    expected_pattern: 'Body copy: a {{…}} tag could not be processed',
+    forbidden: 'TypeError',
   },
 ];
+
+// Captures the message Handlebars really throws for `source`, or '' when it
+// does not throw. Used by the humanize rows and the attribution rows below.
+function captureHandlebarsMessage(source, mode = 'parse') {
+  try {
+    if (mode === 'render') Handlebars.compile(source)({}); else Handlebars.parse(source);
+  } catch (e) { return String((e && e.message) || ''); }
+  return '';
+}
 
 // Fixtures for safeAttrHtml — the preview-only attribute-value pre-processor
 // that prevents missing-key chips from shattering anchor markup (TASK-015).
@@ -168,7 +219,9 @@ const SAFE_ATTR_FIXTURES = [
 // a null input pinning the `String(url ?? '')` coercion at the top of
 // sanitize() — the one line no string-input fixture above exercises, and
 // the guard that keeps a nullish value (e.g. a Quill format-clear op) from
-// reaching `.replace()` unstringified.
+// reaching `.replace()` unstringified. The token rows pin the Handlebars
+// token strip, including the two shapes a naive `{{…}}`/`{{{…}}}` strip
+// misses (raw blocks, long comments containing `}}`).
 const LINK_SANITIZE_FIXTURES = [
   {
     label: 'deny: javascript: scheme',
@@ -216,6 +269,30 @@ const LINK_SANITIZE_FIXTURES = [
     description: 'vbscript: is not on LINK_SCHEME_ALLOWLIST and must be rejected',
   },
   {
+    label: 'deny: {{x}}javascript: — token prefix does not exempt the rest',
+    input: '{{x}}javascript:alert(1)',
+    expected: '#',
+    description: 'A leading Handlebars token must be stripped from the probe, so the javascript: scheme after it is still rejected',
+  },
+  {
+    label: 'deny: java{{!}}script: — comment token inside the scheme',
+    input: 'java{{!}}script:alert(1)',
+    expected: '#',
+    description: 'A comment token inside the scheme renders to nothing, so this is a live javascript: URL and must be rejected',
+  },
+  {
+    label: 'deny: {{!-- }} --}}javascript: — long comment containing }}',
+    input: '{{!-- }} --}}javascript:alert(1)',
+    expected: '#',
+    description: 'A long comment may contain }}; stripping it as a short token would leave the payload hidden behind --}}',
+  },
+  {
+    label: 'deny: {{{{raw}}}}javascript: raw-block content is checked',
+    input: '{{{{raw}}}}javascript:alert(1){{{{/raw}}}}',
+    expected: '#',
+    description: 'Raw-block delimiters are stripped but their content is emitted verbatim, so it stays in the probe and is rejected',
+  },
+  {
     label: 'allow: https:// URL',
     input: 'https://example.com/x',
     expected: 'https://example.com/x',
@@ -250,6 +327,18 @@ const LINK_SANITIZE_FIXTURES = [
     input: '{{{unsubscribe}}}',
     expected: '{{{unsubscribe}}}',
     description: 'Triple-brace Handlebars token — matches DEFAULT_UNSUBSCRIBE\'s unsubscribe href',
+  },
+  {
+    label: 'allow: {{a}}/{{b}} — only tokens and a path',
+    input: '{{a}}/{{b}}',
+    expected: '{{a}}/{{b}}',
+    description: 'Tokens around a scheme-less path leave no scheme, so the value passes through unchanged',
+  },
+  {
+    label: 'allow: https://example.com/{{slug}} — token after an allowlisted scheme',
+    input: 'https://example.com/{{slug}}',
+    expected: 'https://example.com/{{slug}}',
+    description: 'An allowlisted scheme followed by a token passes through verbatim',
   },
   {
     label: 'allow: #unsubscribe-preview in-page anchor',
@@ -370,16 +459,19 @@ export function renderTestHarness() {
   // actual-shaped fixtures). check() is called inside a try/catch so a
   // throwing predicate renders as FAIL rather than aborting the whole
   // harness. New predicate sections should call this; new input/expected/
-  // actual sections should call renderHarnessRows.
+  // actual sections should call renderHarnessRows. A failText starting with
+  // SKIPPED marks a by-design skip: the row keeps the .fail class but renders
+  // a SKIPPED badge and a neutral .skip style instead of a red FAIL.
   function renderPredicateFixtures(body, fixtures, failText = 'FAIL') {
     for (const fixture of fixtures) {
       const pass = (() => { try { return fixture.check(); } catch { return false; } })();
+      const skip = !pass && /^SKIPPED/.test(failText);
       const row = document.createElement('div');
-      row.className = 'harness-row ' + (pass ? 'pass' : 'fail');
+      row.className = 'harness-row ' + (pass ? 'pass' : 'fail') + (skip ? ' skip' : '');
       row.innerHTML =
         '<div class="harness-row-label">' +
           '<span>' + escapeHtml(fixture.label) + '</span>' +
-          '<span class="harness-badge">' + (pass ? 'PASS' : 'FAIL') + '</span>' +
+          '<span class="harness-badge">' + (pass ? 'PASS' : skip ? 'SKIPPED' : 'FAIL') + '</span>' +
         '</div>' +
         '<div class="harness-field"><strong>Check:</strong> <code>' + escapeHtml(fixture.description) + '</code></div>' +
         '<div class="harness-field"><strong>Result:</strong> <code>' + (pass ? 'PASS' : escapeHtml(failText)) + '</code></div>';
@@ -391,8 +483,15 @@ export function renderTestHarness() {
   harnessSection(body, 'humanizeTemplateError');
 
   renderHarnessRows(body, HUMANIZE_FIXTURES, (fixture) => {
-    const actual = humanizeTemplateError(fixture.input, fixture.field);
-    return { actual, pass: actual.includes(fixture.expected_pattern), fields: [['field', fixture.field || '(none)']] };
+    const live = 'source' in fixture;
+    const message = live ? captureHandlebarsMessage(fixture.source, fixture.mode) : fixture.input;
+    const actual = humanizeTemplateError(message, fixture.field);
+    const pass = actual.includes(fixture.expected_pattern)
+      && (!live || message !== '')
+      && (!fixture.forbidden || !actual.includes(fixture.forbidden));
+    const fields = [['field', fixture.field || '(none)']];
+    if (live) fields.unshift(['source', fixture.source], ['live message', message || '(library did not throw)']);
+    return { actual, pass, fields };
   });
 
   // Config assertion, not an input/expected/actual fixture (TASK-040) — a
@@ -407,6 +506,112 @@ export function renderTestHarness() {
         && TEMPLATE_ERROR_SOURCES.some(s => s.label === 'CTA microcopy')
         && TEMPLATE_ERROR_SOURCES.some(s => s.label === 'Preheader'),
       description: 'attributeTemplateError can only point at a field listed here. This guards against a new token-bearing input (e.g. a future field) shipping without an attribution entry.',
+    },
+  ]);
+
+  // Attribution against real fields (TASK-093): messages are captured live and the
+  // sources are the real editors. Each row blanks every attribution source first (so
+  // default-template content cannot add a second hit), then restores values and Quill
+  // history in finally.
+  function withBlankedSources(fn) {
+    const qs = [bodyAboveQuill, bodyBelowQuill, ctaMicrocopyQuill];
+    const saved = qs.map(q => q.root.innerHTML);
+    const restoreHistory = snapshotEditorHistory(qs);
+    const savedPre = els.preheader.value, savedDest = els.ctaDestination.value;
+    try {
+      qs.forEach(q => q.setContents([], 'silent'));
+      els.preheader.value = ''; els.ctaDestination.value = '';
+      return fn();
+    } finally {
+      qs.forEach((q, i) => q.setContents(q.clipboard.convert({ html: saved[i] }), 'silent'));
+      restoreHistory();
+      els.preheader.value = savedPre; els.ctaDestination.value = savedDest;
+      els.preheaderCount.textContent = els.preheader.value.length;
+    }
+  }
+  renderPredicateFixtures(body, [
+    {
+      label: 'attributeTemplateError: unclosed {{#if}} in the preheader names Preheader',
+      check: () => withBlankedSources(() => {
+        els.preheader.value = '{{#if Client.FirstName}}Hi';
+        const msg = captureHandlebarsMessage(HUMANIZE_PAD + els.preheader.value + '</td></tr></table>');
+        return /OPEN_ENDBLOCK/.test(msg) && attributeTemplateError(msg) === 'Preheader';
+      }),
+      description: 'EOF-shaped unclosed block: the message excerpt holds no field text, so attribution scans each field for an unclosed opener.',
+    },
+    {
+      label: 'attributeTemplateError: four-brace link in body above CTA names Body copy (above CTA)',
+      check: () => withBlankedSources(() => {
+        setRichEditorHtml(bodyAboveQuill, '<p><a href="{{{{eligibilityLink}}}}">x</a></p>', 'silent');
+        if (!bodyAboveQuill.root.innerHTML.includes('{{{{eligibilityLink}}}}')) return false;
+        const msg = captureHandlebarsMessage(HUMANIZE_PAD + bodyAboveQuill.root.innerHTML + '</td></tr></table>');
+        return /^Lexical error/.test(msg) && attributeTemplateError(msg) === 'Body copy (above CTA)';
+      }),
+      description: 'Lexical error: the four-brace run is found in the single field that holds it.',
+    },
+    {
+      label: 'attributeTemplateError: the same unclosed opener in two fields declines to Template',
+      check: () => withBlankedSources(() => {
+        els.preheader.value = '{{#if Client.FirstName}}Hi';
+        setRichEditorHtml(ctaMicrocopyQuill, '<p>{{#if Client.FirstName}}Hi</p>', 'silent');
+        const msg = captureHandlebarsMessage(HUMANIZE_PAD + els.preheader.value + ctaMicrocopyQuill.root.innerHTML + '</td></tr></table>');
+        return /OPEN_ENDBLOCK/.test(msg) && attributeTemplateError(msg) === 'Template';
+      }),
+      description: 'Two hits keep the exactly-one-field rule: attribution gives up rather than guess.',
+    },
+  ]);
+
+  // --- MJML messages (TASK-094): live mjml2html output through humanizeMjmlError ---
+  harnessSection(body, 'MJML messages — humanizeMjmlError');
+  const MJML_WRAP = (inner) => '<mjml><mj-body><mj-section><mj-column>' + inner + '</mj-column></mj-section></mj-body></mjml>';
+  const MJML_FIXTURES = [
+    { label: 'illegal attribute', source: MJML_WRAP('<mj-text foo="1">Hi</mj-text>'), expected_pattern: 'a setting the email builder ignores' },
+    { label: 'invalid attribute value', source: MJML_WRAP('<mj-text font-size="big">Hi</mj-text>'), expected_pattern: 'in the wrong format' },
+    { label: 'wrong nesting', source: '<mjml><mj-body><mj-text>Hi</mj-text></mj-body></mjml>', expected_pattern: 'placed where the email builder does not allow it' },
+    { label: 'unknown element', source: MJML_WRAP('<mj-foo>Hi</mj-foo>'), expected_pattern: 'a building block the email builder does not know' },
+  ];
+  renderHarnessRows(body, MJML_FIXTURES, (fixture) => {
+    const errors = mjml2html(fixture.source, { validationLevel: 'soft' }).errors;
+    const message = errors.length ? errors[0].message : '';
+    const actual = humanizeMjmlError(message);
+    const pass = message !== '' && actual.includes(fixture.expected_pattern) && !/mj-|[Ll]ine \d|illegal|invalid value|for type|not registered/.test(actual);
+    return { actual, pass, fields: [['source', fixture.source], ['live message', message || '(library reported nothing)']] };
+  });
+  renderPredicateFixtures(body, [
+    {
+      label: 'MJML warnings: humanized, de-duplicated, raw only in console',
+      check() {
+        const errsFor = (src) => mjml2html(src, { validationLevel: 'soft' }).errors;
+        const src = MJML_WRAP('<mj-text foo="1">Hi</mj-text><mj-text bar="2">Hi</mj-text>');
+        const realWarn = console.warn;
+        let calls = 0;
+        console.warn = () => { calls++; };
+        try {
+          mjmlWarningLine(errsFor(MJML_WRAP('<mj-text zed="1">Hi</mj-text>')));
+          calls = 0;
+          const first = mjmlWarningLine(errsFor(src));
+          const callsAfterFirst = calls;
+          const second = mjmlWarningLine(errsFor(src));
+          return errsFor(src).length === 2
+            && first === second
+            && first === humanizeMjmlError('Attribute foo is illegal')
+            && !/mj-|foo|bar|[Ll]ine \d|illegal/.test(first)
+            && callsAfterFirst === 1 && calls === 1;
+        } finally {
+          console.warn = realWarn;
+        }
+      },
+      description: 'Two elements with an illegal attribute give two errors but one humanized sentence; compiling the same snippet twice logs raw text to console.warn once.',
+    },
+    {
+      label: 'MJML build failure: humanizeMjmlError fatal line has no library text',
+      check: () => {
+        let msg = '';
+        try { mjml2html('<p>not mjml</p>', { validationLevel: 'soft' }); } catch (e) { msg = String(e && e.message); }
+        const out = humanizeMjmlError(msg, { fatal: true });
+        return msg !== '' && !out.includes('MJML') && !out.includes('Malformed') && /could not be built/.test(out);
+      },
+      description: 'A real mjml2html throw is humanized to the fixed fatal sentence.',
     },
   ]);
 
@@ -1627,7 +1832,7 @@ export function renderTestHarness() {
     const countIn = (hay, ndl) => hay.split(ndl).length - 1;
 
     // Production source = index.html plus every file
-    // statically reachable from it: <link rel="stylesheet" href>, <script
+    // statically reachable from it: <link rel="stylesheet" href> and <link rel="modulepreload" href>, <script
     // type="module" src>, and relative `import ... from` / `import '...'` /
     // `export ... from` specifiers, followed recursively (breadth-first, capped
     // at 100 files). Absolute (http/https/protocol-relative) specifiers are CDN
@@ -1647,7 +1852,7 @@ export function renderTestHarness() {
         if (/^(?:https?:|\/\/)/i.test(spec)) return;
         const u = new URL(spec, fromUrl);
         u.hash = ''; u.search = '';
-        if (!u.href.startsWith(pageDir)) return;
+        if (!u.href.startsWith(pageDir)) throw new Error(spec + ' -> resolves outside the app folder');
         const rel = u.href.slice(pageDir.length);
         if (queued.has(rel)) return;
         queued.add(rel);
@@ -1656,7 +1861,7 @@ export function renderTestHarness() {
       const scan = (text, fromUrl, isHtml) => {
         if (isHtml) {
           for (const m of text.matchAll(/<link\b[^>]*>/gi)) {
-            if (!/\brel\s*=\s*["']?stylesheet/i.test(m[0])) continue;
+            if (!/\brel\s*=\s*["']?(?:stylesheet|modulepreload)/i.test(m[0])) continue;
             const h = m[0].match(/\bhref\s*=\s*["']([^"']+)["']/i);
             if (h) enqueue(h[1], fromUrl);
           }
@@ -1689,15 +1894,16 @@ export function renderTestHarness() {
       productionFiles = await discoverProductionSources(src);
     } catch (err) {
       renderPredicateFixtures(anchorSection, [{
-        label: 'Discover production sources by static-import crawl',
+        label: 'Discover production sources by static-import crawl -> ' + String((err && err.message) || err),
         check() { return false; },
         description: 'The static-import crawl failed (' + String((err && err.message) || err) + '). Every file index.html imports or links must be fetchable over http:// from the page\'s own folder.',
       }], 'FAIL — fix the missing or unreadable production file');
       return;
     }
-    // Every discovered file is concatenated whole, in discovery order.
+    // Every discovered file is concatenated in discovery order; comments are stripped per file, so an
+    // unpaired opener in one module cannot swallow the next. outsideAll stays unstripped for the comment-count hint.
     const outsideAll = [...productionFiles.values()].join('\n');
-    const prodSrc = stripHtmlComments(outsideAll);
+    const prodSrc = [...productionFiles.values()].map(stripHtmlComments).join('\n');
 
     // The fetch stage above has its own catch; this one covers row-building.
     // Without it, a throw here dies as an unhandled rejection and the section
@@ -1706,7 +1912,7 @@ export function renderTestHarness() {
       const fixtures = [];
       const seen = new Map(); // needle -> [docs that carry it]
 
-      const PRODUCTION_SOURCE_FLOOR = 13;
+      const PRODUCTION_SOURCE_FLOOR = 17;
       const productionPaths = [...productionFiles.keys()];
       fixtures.push({
         label: 'Production sources discovered by static-import crawl (' + productionPaths.length + '): ' + productionPaths.join(', '),
@@ -1869,6 +2075,16 @@ export function renderTestHarness() {
         return !buildReferralMjml(referralTpl, referralContent).includes('CaseType');
       },
       description: 'The referral goes to a client who has already signed, so its footer must not carry the lead-stage "you contacted us about a potential {{Case.CaseType}} claim" disclosure the NDC promotional template uses. Checks the whole compiled MJML, not just disclosureHtml.',
+    },
+    {
+      label: 'Every referral entry has no unsubscribeHtml and compiles with no unsubscribe link; a forced unsubscribeHtml still renders',
+      check() {
+        const refs = Object.values(templates).filter(t => t.layout === 'referral');
+        const forced = buildReferralMjml({ ...referralTpl, unsubscribeHtml: '<a href="{{{unsubscribe}}}">UnsubProbe</a>' }, referralContent);
+        return refs.length === 3 && refs.every(t => !('unsubscribeHtml' in t) && !/unsubscribe/i.test(buildReferralMjml(t, referralContent)))
+          && forced.includes('UnsubProbe') && compileReferral(referralTpl, referralContent).errors.length === 0;
+      },
+      description: 'Referrals go to signed clients, so like Transactional entries they omit unsubscribeHtml and the layout drops the unsubscribe block; the block is still emitted when an entry supplies one.',
     },
     {
       label: 'ndcWkReferral compiles with zero MJML warnings and emits no CTA button',
@@ -2112,10 +2328,10 @@ export function renderTestHarness() {
           && m.includes('Our partner firm: Sweet James Accident Attorneys')
           && m.includes('John Taylor') && m.includes('Chief Operating Officer, Client Services')
           && /<a [^>]*href="tel:[^"]*"[^>]*>\(833\) 633-0118<\/a>/.test(m)
-          && m.includes('{{Client.Email}}') && m.includes('{{{unsubscribe}}}')
+          && m.includes('{{Client.Email}}') && !/unsubscribe/i.test(m)
           && !ndcM.includes('tel:');
       },
-      description: 'Footer and signature block as supplied. The phone number auto-links; NDC has no signatureLines so it gains no tel: link.',
+      description: 'Footer and signature block as supplied, with no unsubscribe link (referrals go to signed clients). The phone number auto-links; NDC has no signatureLines so it gains no tel: link.',
     },
     {
       label: 'KP x Sweet James uses the KP palette (ink #0A1D40, accent #20CE9C, muted #49545F)',
@@ -2173,6 +2389,69 @@ export function renderTestHarness() {
           && (block.match(/padding="0 0 32px 0"/g) || []).length === 1;
       },
       description: 'Pure builder check, no live state. With signatureLines the name sits tight above them and only the final line carries the bottom gap.',
+    },
+  ]);
+
+  // --- Section 20a: Lerner & Rowe (LR) x National Advocates referral (steps, no callout) ---
+  harnessSection(body, 'Referral template — Lerner & Rowe (LR) x National Advocates');
+  const lrRefTpl = templates.lrNationalAdvocatesReferral;
+  const lrRefContent = {
+    preheader: '', promoJsonLd: '',
+    bodyAboveHtml: '<p>Dear {{Client.FirstName}},</p><p>LrAboveProbe</p>', bodyBelowHtml: '<p>LrBelowProbe</p>',
+    calloutHeadline: 'LrCalloutProbe', calloutBody: 'LrCalloutBodyProbe', calloutNote: '',
+    steps: ['LrStepProbe1', 'LrStepProbe2', 'LrStepProbe3', 'LrStepProbe4'],
+    showCallout: true, showSteps: true,
+  };
+  renderPredicateFixtures(body, [
+    {
+      label: 'lrNationalAdvocatesReferral is in the template picker as LR NA - ENG - Referral',
+      check() {
+        return [...templateSelect.options].some(o => o.value === 'lrNationalAdvocatesReferral' && o.textContent === 'LR NA - ENG - Referral');
+      },
+      description: 'The picker is built from the templates map, so the entry must exist with exactly this display name.',
+    },
+    {
+      label: 'LR x National Advocates compiles with zero MJML warnings, no CTA button and no {{CaseType.*}}',
+      check() {
+        const mjml = buildReferralMjml(lrRefTpl, lrRefContent);
+        return mjml2html(mjml, { validationLevel: 'soft' }).errors.length === 0
+          && !mjml.includes('<mj-button') && !mjml.includes('CaseType');
+      },
+      description: 'Retained-client referral: no CTA by design and no lead-stage CaseType disclosure.',
+    },
+    {
+      label: 'LR x National Advocates: steps render, callout never does (even with the callout flag on)',
+      check() {
+        const m = buildReferralMjml(lrRefTpl, lrRefContent);
+        return !m.includes('css-class="ref-callout"') && !m.includes('LrCalloutProbe')
+          && m.includes('What happens next') && m.includes('LrStepProbe4')
+          && m.includes('LrAboveProbe') && m.includes('LrBelowProbe');
+      },
+      description: 'The omitted calloutEyebrow makes the callout unavailable; the steps config keeps the second body field.',
+    },
+    {
+      label: 'templateFormLayout(LR x National Advocates): callout segment hidden at any toggle state; steps follow their toggle',
+      check() {
+        const on = templateFormLayout(lrRefTpl, true, true);
+        const off = templateFormLayout(lrRefTpl, true, false);
+        return on.calloutSegHidden && !on.stepsSegHidden && !on.bodyBelowSegHidden && on.bodyAboveTag === 'above steps'
+          && off.calloutSegHidden && !off.stepsSegHidden && off.bodyBelowSegHidden && off.bodyAboveTag === 'above sign-off';
+      },
+      description: 'Only the steps section is available, so the global callout toggle has no effect; with steps off the second body field hides and Body sits above the sign-off.',
+    },
+    {
+      label: 'LR x National Advocates: LR palette, 260x94 LR logo, 198x15 National Advocates logo, Lerner and Rowe footer with National Advocates partner line, no unsubscribe link',
+      check() {
+        const m = buildReferralMjml(lrRefTpl, lrRefContent);
+        return m.includes('border-left="14px solid #000000"') && m.includes('border-left="3px solid #FFF200"')
+          && m.includes('width="260" height="94"') && m.includes('3b8389cd-f01c-46e7-94b5-8f65426368ec/1200x90.png')
+          && m.includes('width="198" height="15"')
+          && m.includes('11811 N. Tatum Blvd., Suite 1030, Phoenix, AZ 85028')
+          && m.includes('Our partner firm: National Advocates')
+          && /<a [^>]*href="tel:[^"]*"[^>]*>844-977-1900<\/a>/.test(m)
+          && m.includes('{{Client.Email}}') && !/unsubscribe/i.test(m);
+      },
+      description: 'Black ink, yellow accent; signature phone auto-links; no unsubscribe link.',
     },
   ]);
 
@@ -2253,11 +2532,11 @@ export function renderTestHarness() {
       description: 'The letterhead keeps the standard CTA module between the two body fields, through the shared buildCtaBlock.',
     },
     {
-      label: 'Sign-off: Sincerely, / The Sweeney Merrigan Team / Sweeney Merrigan Personal Injury Lawyers / auto-linked phone — the header logo is the only <img> above the footer rule; the footer adds exactly the three badges',
+      label: 'Sign-off: Sincerely, / Marvin / Client Care Manager / Sweeney Merrigan Personal Injury Lawyers / auto-linked phone — the header logo is the only <img> above the footer rule; the footer adds exactly the three badges',
       check() {
         const m = lhMjml();
         const sig = m.slice(m.indexOf('Sincerely,'));
-        return m.includes('Sincerely,') && sig.includes('The Sweeney Merrigan Team') && sig.includes('Sweeney Merrigan Personal Injury Lawyers')
+        return m.includes('Sincerely,') && sig.includes('>Marvin</mj-text>') && sig.includes('Client Care Manager') && sig.includes('Sweeney Merrigan Personal Injury Lawyers')
           && (sig.match(lhPhoneLink) || []).length === 1 && (m.match(/<img /g) || []).length === 4
           && (m.slice(0, m.indexOf('border-color="#E6E2DC"')).match(/<img /g) || []).length === 1
           && m.indexOf('<img ') < m.indexOf('Sincerely,');
@@ -2270,9 +2549,9 @@ export function renderTestHarness() {
         const custom = lhMjml(lhTpl, { ...lhContent, signoff: 'Warm <regards>,' });
         const none = lhMjml(lhTpl, { ...lhContent, signoff: '' });
         return custom.includes('Warm &lt;regards&gt;,') && !custom.includes('Sincerely,')
-          && custom.indexOf('Warm &lt;regards&gt;,') < custom.indexOf('The Sweeney Merrigan Team')
+          && custom.indexOf('Warm &lt;regards&gt;,') < custom.indexOf('>Marvin</mj-text>')
           && custom.includes('padding="0 0 4px 0" font-size="20px"')
-          && !none.includes('Sincerely,') && none.includes('The Sweeney Merrigan Team')
+          && !none.includes('Sincerely,') && none.includes('>Marvin</mj-text>')
           && none.includes('padding="8px 0 4px 0" font-size="20px"')
           && compileLh(lhTpl, { ...lhContent, signoff: '' }).errors.length === 0;
       },
@@ -2344,27 +2623,27 @@ export function renderTestHarness() {
       description: 'Fixed brand copy from letterhead.footer. The proof line inherits the serif from mj-all; the link is sans, ink, with a thin red underline.',
     },
     {
-      label: 'Config: sweeneyMerrigan is layout letterheadSM with no unsubscribeHtml / disclosureHtml; its legal copy, proof line and link live in letterhead.footer; lernerRoweV2 stays layout letterhead with its own footer fields',
+      label: 'Config: sweeneyMerrigan is layout letterheadSM with no unsubscribeHtml / disclosureHtml; its legal copy, proof line and link live in letterhead.footer; a bare layout letterhead object is a letterhead but not letterheadSM',
       check() {
         const foot = lhTpl.letterhead.footer;
+        const legacy = { layout: 'letterhead' };
         return lhTpl.layout === 'letterheadSM' && !('unsubscribeHtml' in lhTpl) && !('disclosureHtml' in lhTpl)
           && ['ruleColor', 'proofLine', 'linkLabel', 'linkUrl', 'legalHtml'].every(k => !!foot && typeof foot[k] === 'string' && foot[k].length > 0)
-          && templates.lernerRoweV2.layout === 'letterhead' && isLetterheadLayout(templates.lernerRoweV2) && !isLetterheadSMLayout(templates.lernerRoweV2)
-          && typeof templates.lernerRoweV2.unsubscribeHtml === 'string' && !('footer' in templates.lernerRoweV2.letterhead);
+          && isLetterheadLayout(legacy) && !isLetterheadSMLayout(legacy);
       },
-      description: 'The legal copy moved out of unsubscribeHtml / disclosureHtml into the footer config; Lerner & Rowe v2 keeps the canvas footer fields.',
+      description: 'The legal copy moved out of unsubscribeHtml / disclosureHtml into the footer config. No templates entry uses layout letterhead any more; buildLetterheadMjml stays for that layout value.',
     },
     {
-      label: 'buildMjml() sends sweeneyMerrigan (letterheadSM) to buildLetterheadSMMjml and lernerRoweV2 (letterhead) to buildLetterheadMjml',
+      label: 'buildMjml() sends sweeneyMerrigan and lernerRoweTransactional (both letterheadSM) to buildLetterheadSMMjml',
       check() {
         const before = els.template.value;
         try {
           els.template.value = 'sweeneyMerrigan';
           const sm = buildMjml();
-          els.template.value = 'lernerRoweV2';
+          els.template.value = 'lernerRoweTransactional';
           const lr = buildMjml();
           return sm.includes('border-bottom="5px solid #1A1818"') && sm.includes('See case results')
-            && !lr.includes('border-bottom=') && lr.includes('11811 N. Tatum Blvd.');
+            && lr.includes('border-bottom="5px solid #000000"') && lr.includes('11811 N. Tatum Blvd.');
         } finally {
           els.template.value = before;
         }
@@ -2475,22 +2754,23 @@ export function renderTestHarness() {
     },
   ]);
 
-  // --- Section 20c: Lerner & Rowe (LR) v2 — second letterhead entry ---
-  harnessSection(body, 'Letterhead template — Lerner & Rowe (LR) v2');
+  // --- Section 20c: Lerner & Rowe (LR) v2 — letterheadSM with the in-card footer ---
+  harnessSection(body, 'Letterhead template — Lerner & Rowe (LR) v2 (letterheadSM)');
   const lrV2 = templates.lernerRoweV2;
-  const lrV2Mjml = () => buildLetterheadMjml(lrV2, lhContent);
+  const lrV2Mjml = () => buildLetterheadSMMjml(lrV2, lhContent);
   const lrPhoneLink = /<a [^>]*href="tel:8449771900"[^>]*>844-977-1900<\/a>/g;
   renderPredicateFixtures(body, [
     {
-      label: 'lernerRoweV2 is in the template picker as Lerner & Rowe (LR) - ENG - Promotional v2, layout letterhead',
+      label: 'lernerRoweV2 is in the template picker as Lerner & Rowe (LR) - ENG - Promotional v2, layout letterheadSM with no unsubscribeHtml / disclosureHtml',
       check() {
-        return isLetterheadLayout(lrV2)
+        return isLetterheadLayout(lrV2) && isLetterheadSMLayout(lrV2)
+          && !('unsubscribeHtml' in lrV2) && !('disclosureHtml' in lrV2)
           && [...templateSelect.options].some(o => o.value === 'lernerRoweV2' && o.textContent === 'Lerner & Rowe (LR) - ENG - Promotional v2');
       },
-      description: 'The picker is built from the templates map, so the entry must exist with exactly this display name and the letterhead layout flag.',
+      description: 'The picker is built from the templates map, so the entry must exist with exactly this display name and the letterheadSM layout flag; its legal copy lives in letterhead.footer like sweeneyMerrigan.',
     },
     {
-      label: 'LR v2 compiles with zero MJML warnings; header has the LR logo (200x72, linked to lernerandrowe.com), "Call Now" and a tel: link to 844-977-1900; sign-off repeats the number; the logo is the only <img>',
+      label: 'LR v2 compiles with zero MJML errors; header has the LR logo (200x72, linked to lernerandrowe.com), "Call Now" and a tel: link to 844-977-1900; sign-off repeats the number; the logo is the only <img> above the footer rule and the email has exactly four',
       check() {
         const m = lrV2Mjml();
         const header = m.slice(0, m.indexOf('<mj-divider'));
@@ -2498,32 +2778,71 @@ export function renderTestHarness() {
         return mjml2html(m, { validationLevel: 'soft' }).errors.length === 0
           && header.includes('699e1bba-1db6-4852-9378-b6664f350b89/536x193.png') && header.includes('width="200" height="72"')
           && header.includes('href="https://lernerandrowe.com"') && header.includes('>Call Now</div>')
-          && (header.match(lrPhoneLink) || []).length === 1 && (sig.match(lrPhoneLink) || []).length === 1
-          && sig.includes('The Lerner and Rowe Team') && sig.includes('Lerner and Rowe Injury Attorneys')
-          && (m.match(/<img /g) || []).length === 1;
+          && (header.match(lrPhoneLink) || []).length === 1 && (header.match(/<img /g) || []).length === 1
+          && (sig.match(lrPhoneLink) || []).length === 1
+          && sig.includes('Brendan') && sig.indexOf('Client Care Manager') < sig.indexOf('Lerner and Rowe Injury Attorneys')
+          && (m.match(/<img /g) || []).length === 4;
       },
-      description: 'Same letterhead format as Sweeney Merrigan with the Lerner and Rowe logo file the standard LR banner already uses.',
+      description: 'Same letterhead format as Sweeney Merrigan with the Lerner and Rowe logo file the standard LR banner already uses. Four images: the header logo and the three footer badges.',
     },
     {
-      label: 'LR v2 palette: ink #000000 and accent #FFF200 from the logo; CTA keeps the yellow fill with black text',
+      label: 'LR v2 palette: ink #000000 on the 5px top and bottom bars and 2px rule, accent #FFF200 on the 1px rule and footer dash, footer rule #E6E2DC; CTA keeps the yellow fill with black text',
       check() {
         const m = lrV2Mjml();
         const c = lrV2.letterhead.colors;
-        return c.ink === '#000000' && c.accent === '#FFF200'
-          && m.includes('border-top="5px solid #000000"') && m.includes('border-width="1px" border-color="#FFF200"')
+        return c.ink === '#000000' && c.accent === '#FFF200' && lrV2.letterhead.footer.ruleColor === '#E6E2DC'
+          && m.includes('border-top="5px solid #000000" border-bottom="5px solid #000000"')
+          && m.includes('border-width="2px" border-color="#000000"') && m.includes('border-width="1px" border-color="#FFF200"')
+          && m.includes('border-width="1px" border-color="#E6E2DC"')
+          && m.includes('width="28px" align="left" border-width="2px" border-color="#FFF200"')
           && m.includes('background-color="#FFF200" color="#000000"');
       },
       description: 'Black wordmark, yellow mark. The button matches the standard LR entry (ctaBackgroundColor #FFF200, ctaTextColor #000000).',
     },
     {
-      label: 'LR v2 footer is byte-identical to the standard lernerRowe disclosure (Phoenix address, {{CaseType.FriendlyName}}); nothing from the Sweeney Merrigan entry leaks in',
+      label: 'LR v2 footer: "Recognized by" + Best Lawyers 2027 87x30, Best Law Firms 2027 31x36 and 1 Billion Dollar Club 49x36 from the SendGrid CDN; the multi-state proof line (no years-of-experience claim); "See case results" to /billion-dollar-results/; Phoenix legal block with {{CaseType.FriendlyName}}, the associated-firms results disclaimer and an ink {{{unsubscribe}}} link last; nothing from the Sweeney Merrigan entry leaks in',
       check() {
         const m = lrV2Mjml();
-        return lrV2.disclosureHtml === templates.lernerRowe.disclosureHtml && lrV2.unsubscribeHtml === templates.lernerRowe.unsubscribeHtml
-          && m.includes('11811 N. Tatum Blvd., Suite 1030, Phoenix, AZ 85028') && m.includes('{{CaseType.FriendlyName}}') && m.includes('{{{unsubscribe}}}')
-          && !m.includes('Sweeney') && !m.includes('(617) 391-9001') && !m.includes('Boston');
+        const f = lrV2.letterhead.footer;
+        const cdn = 'https://cdn.mcauto-images-production.sendgrid.net/53a6f228e7d10c92/';
+        const badge = (file, alt, w, h) => m.includes(`<img src="${cdn}${file}" alt="${alt}" width="${w}" height="${h}" style="display:block;width:${w}px;height:${h}px;border:0;`);
+        const rule = m.indexOf('<mj-divider padding="32px 0 20px 0" border-width="1px" border-color="#E6E2DC" />');
+        const proof = m.indexOf('>Billions of dollars recovered for more than 150,000 clients (multi-state recoveries).</mj-text>');
+        const link = m.indexOf('<a href="https://lernerandrowe.com/billion-dollar-results/" target="_blank" rel="noopener noreferrer" style="color:#000000;text-decoration:none;border-bottom:1px solid #FFF200;padding-bottom:1px;">See case results</a>');
+        const legal = m.indexOf('you contacted Lerner and Rowe to represent you in a potential {{CaseType.FriendlyName}} claim');
+        const disclaimer = m.indexOf('Results may reflect work performed by Lerner and Rowe Injury Attorneys, or other associated firms.');
+        const unsub = m.indexOf('<a href="{{{unsubscribe}}}" style="color:#000000;text-decoration:underline;">Unsubscribe</a>');
+        return f.badges.length === 3
+          && m.includes('>Recognized by</td>')
+          && badge('4291773b-ef41-44e7-877e-658808e1c6ad/600x206.png', 'Best Lawyers 2027', 87, 30)
+          && badge('1f0f829e-7bc4-4934-a8b7-9075e50ac8d8/300x351.png', 'Best Law Firms 2027', 31, 36)
+          && badge('c604ca24-bacb-4b3d-a561-e2cd5a3820b6/1000x732.png', 'American Academy of Attorneys 1 Billion Dollar Club', 49, 36)
+          && rule > 0 && proof > rule && link > proof && legal > link && disclaimer > legal && unsub > disclaimer
+          && m.includes('This message was sent to: {{Client.Email}}<br>This message was sent by: Lerner and Rowe, 11811 N. Tatum Blvd., Suite 1030, Phoenix, AZ 85028')
+          && m.indexOf('{{{unsubscribe}}}') === m.lastIndexOf('{{{unsubscribe}}}')
+          && !m.includes('lernerandrowe.com/wp-content')
+          && !m.includes('Sweeney') && !m.includes('(617) 391-9001') && !m.includes('Boston') && !m.includes('sweeneymerrigan.com');
       },
-      description: 'A clone must carry its own brand everywhere: footer, sign-off, header phone.',
+      description: 'A clone must carry its own brand everywhere: badges, proof line, results link and legal block. The badges are SendGrid CDN copies (lernerandrowe.com sits behind Cloudflare bot protection, so its files are not hotlinked).',
+    },
+    {
+      label: 'LR Transactional is letterheadSM with the LR v2 header and signature, "Questions about your case?" label, no badges / proof line / results link / unsubscribe, and the hired-stage Phoenix legal block inside the card',
+      check() {
+        const tx = templates.lernerRoweTransactional;
+        const m = buildLetterheadSMMjml(tx, lhContent);
+        const l = tx.letterhead, v = lrV2.letterhead;
+        return isLetterheadSMLayout(tx) && !('unsubscribeHtml' in tx) && !('disclosureHtml' in tx)
+          && ['logoUrl', 'logoWidth', 'logoHeight', 'phone', 'signature'].every(k => l[k] === v[k])
+          && JSON.stringify(l.signatureLines) === JSON.stringify(v.signatureLines) && JSON.stringify(l.colors) === JSON.stringify(v.colors)
+          && mjml2html(m, { validationLevel: 'soft' }).errors.length === 0
+          && m.includes('>Questions about your case?</div>') && !m.includes('Call Now')
+          && m.includes('border-top="5px solid #000000" border-bottom="5px solid #000000"')
+          && m.includes('you hired Lerner and Rowe to represent you in a {{CaseType.FriendlyName}} claim')
+          && m.includes('This message was sent to: {{Client.Email}}<br>This message was sent by: Lerner and Rowe, 11811 N. Tatum Blvd., Suite 1030, Phoenix, AZ 85028')
+          && !m.includes('{{{unsubscribe}}}') && !m.includes('Recognized by') && !m.includes('See case results') && !m.includes('Billions')
+          && (m.match(/<img /g) || []).length === 1;
+      },
+      description: 'Same format as the promo v2 without the promotional pieces, like sweeneyMerriganTransactional. The logo is the only image.',
     },
   ]);
 
@@ -2574,7 +2893,7 @@ export function renderTestHarness() {
           && m.includes('line-height="1.3" color="#333132">El equipo de Keches Law</mj-text>')
           && m.includes('font-size="15px" line-height="1.5" color="#333132">Más de $3 mil millones')
           && !m.includes('color="#333132">Headline') && !m.includes('color="#333132">(508)')
-          && !('text' in lhTpl.letterhead.colors) && sm.includes('<mj-text font-size="17px" line-height="1.55" color="#1A1818" />') && sm.includes('line-height="1.3" color="#1A1818">The Sweeney Merrigan Team</mj-text>')
+          && !('text' in lhTpl.letterhead.colors) && sm.includes('<mj-text font-size="17px" line-height="1.55" color="#1A1818" />') && sm.includes('line-height="1.3" color="#1A1818">Marvin</mj-text>')
           && m.includes('<mj-body background-color="#EDF1F5">')
           && m.includes('border-top="5px solid #245280" border-bottom="5px solid #245280"')
           && m.includes('border-width="2px" border-color="#245280"') && m.includes('border-width="1px" border-color="#3279BB"')
@@ -2648,15 +2967,151 @@ export function renderTestHarness() {
       description: 'Translated slots come from the firm\'s Spanish (MX) template doc. The proof line is escaped by the builder, so its accents are literal UTF-8; legalHtml keeps entities.',
     },
     {
-      label: 'SM ESP keeps the branding and builder-field defaults English: "Sincerely," sign-off seed, The Sweeney Merrigan Team / Sweeney Merrigan Personal Injury Lawyers signature block; legal block has no {{CaseType.FriendlyName}}',
+      label: 'SM ESP keeps the branding and builder-field defaults English: "Sincerely," sign-off seed, Marvin / Client Care Manager / Sweeney Merrigan Personal Injury Lawyers signature block; legal block has no {{CaseType.FriendlyName}}',
       check() {
         const m = smEsMjml();
         const sig = m.slice(m.indexOf('Sincerely,'));
         return smEs.letterhead.signoff === 'Sincerely,'
-          && sig.includes('>The Sweeney Merrigan Team</mj-text>') && sig.includes('Sweeney Merrigan Personal Injury Lawyers')
+          && sig.includes('>Marvin</mj-text>') && sig.includes('Client Care Manager') && sig.includes('Sweeney Merrigan Personal Injury Lawyers')
           && !smEs.letterhead.footer.legalHtml.includes('{{CaseType') && !m.includes('{{CaseType');
       },
       description: 'The sign-off is a builder field (seeded from letterhead.signoff) and the signature is firm branding, so neither is translated. The case-type value renders in English, so the Spanish disclosure leaves it out.',
+    },
+  ]);
+
+  // --- Section 20c2c: Sweet James (SJ) ENG + ESP — letterheadSM with the optional headerBand ---
+  harnessSection(body, 'Letterhead template — Sweet James (SJ) ENG + ESP (letterheadSM, headerBand)');
+  const sjEn = templates.sweetJames;
+  const sjEs = templates.sweetJamesEs;
+  const sjEnMjml = () => buildLetterheadSMMjml(sjEn, lhContent);
+  const sjEsMjml = () => buildLetterheadSMMjml(sjEs, lhContent);
+  renderPredicateFixtures(body, [
+    {
+      label: 'sweetJames and sweetJamesEs are in the template picker as Sweet James (SJ) - ENG / ESP - Promotional, layout letterheadSM with no unsubscribeHtml / disclosureHtml, phone (800) 900-0000 and an empty badges list',
+      check() {
+        const named = (key, name) => [...templateSelect.options].some(o => o.value === key && o.textContent === name);
+        return [sjEn, sjEs].every(t => isLetterheadSMLayout(t) && !('unsubscribeHtml' in t) && !('disclosureHtml' in t)
+            && t.letterhead.phone === '(800) 900-0000' && Array.isArray(t.letterhead.footer.badges) && t.letterhead.footer.badges.length === 0)
+          && named('sweetJames', 'Sweet James (SJ) - ENG - Promotional') && named('sweetJamesEs', 'Sweet James (SJ) - ESP - Promotional');
+      },
+      description: 'The picker is built from the templates map; the SJ phone is the same in both languages and there are no awards to show as badges.',
+    },
+    {
+      label: 'SJ ENG and ESP compile with zero MJML errors; the header section has the navy #0A1254 background, white #FFFFFF label and yellow #F9E800 phone, a single 4px #F9E800 divider replaces the 2px ink rule, and there is no recognized-by cell',
+      check() {
+        return [sjEnMjml(), sjEsMjml()].every(m => {
+          const header = m.slice(m.indexOf('<mj-body'), m.indexOf('<mj-divider'));
+          return mjml2html(m, { validationLevel: 'soft' }).errors.length === 0
+            && header.includes('background-color="#0A1254"') && header.includes('color:#FFFFFF;margin:0 0 4px 0;')
+            && header.includes('font-weight:700;line-height:1.3;color:#F9E800;')
+            && m.includes('<mj-divider padding="0" border-width="4px" border-color="#F9E800" />')
+            && !m.includes('border-width="2px" border-color="#0A1254"') && !m.includes('class="lh-recog-label"');
+        });
+      },
+      description: 'The logo is white artwork, so the header row sits on a navy band; the double rule becomes one accent bar.',
+    },
+    {
+      label: 'headerBand-absent path unchanged: sweeneyMerrigan still renders the 2px ink + 1px accent double rule, no header section background and no 4px divider',
+      check() {
+        const m = lhMjml();
+        const header = m.slice(m.indexOf('<mj-body'), m.indexOf('<mj-divider'));
+        return !lhTpl.letterhead.headerBand
+          && m.includes('<mj-divider padding="0" border-width="2px" border-color="#1A1818" />')
+          && m.includes('<mj-divider padding="2px 0 0 0" border-width="1px" border-color="#EB150D" />')
+          && !header.includes('background-color="#1A1818"') && !m.includes('border-width="4px"');
+      },
+      description: 'The optional token must not change any existing entry; the golden snapshots guard the full output.',
+    },
+  ]);
+
+  // --- Section 20c2d: Wettermark Keith (WK) v2 — sweetJames' letterheadSM + headerBand format ---
+  harnessSection(body, 'Letterhead template — Wettermark Keith (WK) ENG v2 (letterheadSM, headerBand)');
+  const wkV2 = templates.wettermarkKeithV2;
+  const wkV2Mjml = () => buildLetterheadSMMjml(wkV2, lhContent);
+  renderPredicateFixtures(body, [
+    {
+      label: 'wettermarkKeithV2 is in the template picker as Wettermark Keith (WK) - ENG - Promotional v2, layout letterheadSM with no unsubscribeHtml / disclosureHtml, phone (833) 588-9009, an empty badges list and the gold CTA',
+      check() {
+        return isLetterheadSMLayout(wkV2) && !('unsubscribeHtml' in wkV2) && !('disclosureHtml' in wkV2)
+          && wkV2.letterhead.phone === '(833) 588-9009' && Array.isArray(wkV2.letterhead.footer.badges) && wkV2.letterhead.footer.badges.length === 0
+          && wkV2.ctaBackgroundColor === '#DDC35E' && wkV2.ctaTextColor === '#040707'
+          && [...templateSelect.options].some(o => o.value === 'wettermarkKeithV2' && o.textContent === 'Wettermark Keith (WK) - ENG - Promotional v2');
+      },
+      description: 'Same contract as sweetJames: legal copy lives in footer.legalHtml, no award badges.',
+    },
+    {
+      label: 'WK v2 compiles with zero MJML errors; black #040707 header band, white label, gold #DDC35E phone, one 4px gold divider, results link to wkfirm.com/results/, {{Case.CaseType}} disclosure, black Unsubscribe link last',
+      check() {
+        const m = wkV2Mjml();
+        const header = m.slice(m.indexOf('<mj-body'), m.indexOf('<mj-divider'));
+        const legal = m.slice(m.indexOf('{{Case.CaseType}}'));
+        return mjml2html(m, { validationLevel: 'soft' }).errors.length === 0
+          && header.includes('background-color="#040707"') && header.includes('color:#FFFFFF;margin:0 0 4px 0;')
+          && header.includes('font-weight:700;line-height:1.3;color:#DDC35E;')
+          && m.includes('<mj-divider padding="0" border-width="4px" border-color="#DDC35E" />')
+          && !m.includes('border-width="2px" border-color="#040707"') && !m.includes('class="lh-recog-label"')
+          && m.includes('href="https://wkfirm.com/results/"')
+          && legal.indexOf('Attorney Advertising') > 0 && legal.indexOf('Attorney Advertising') < legal.indexOf('{{{unsubscribe}}}')
+          && m.includes('style="color:#040707;text-decoration:underline;">Unsubscribe</a>')
+          && !m.includes('Sweet James') && !m.includes('Marvin');
+      },
+      description: 'Sweet James layout with WK assets; a FAIL on the leak check means SJ copy came along in the clone.',
+    },
+    {
+      label: 'wettermarkKeithV2Es (WK - ESP - Promotional v2) is in the picker, shares WK v2\'s band, logo, CTA and main line, and compiles with zero MJML errors with Spanish header, signature title, legal block and a "Cancelar suscripción" link last, and no English footer copy',
+      check() {
+        const es = templates.wettermarkKeithV2Es;
+        const m = buildLetterheadSMMjml(es, lhContent);
+        const legal = m.slice(m.indexOf('{{Case.CaseType}}'));
+        return isLetterheadSMLayout(es) && !('unsubscribeHtml' in es) && !('disclosureHtml' in es)
+          && JSON.stringify(es.letterhead.headerBand) === JSON.stringify(wkV2.letterhead.headerBand)
+          && es.letterhead.logoUrl === wkV2.letterhead.logoUrl && es.letterhead.phone === '(833) 588-9009'
+          && es.ctaBackgroundColor === wkV2.ctaBackgroundColor && es.ctaTextColor === wkV2.ctaTextColor
+          && [...templateSelect.options].some(o => o.value === 'wettermarkKeithV2Es' && o.textContent === 'Wettermark Keith (WK) - ESP - Promotional v2')
+          && mjml2html(m, { validationLevel: 'soft' }).errors.length === 0
+          && m.includes('Llame ahora') && m.includes('Gerente de Atenci') && m.includes('href="https://wkfirm.com/results/"')
+          && legal.indexOf('Publicidad de abogados') > 0 && legal.indexOf('Publicidad de abogados') < legal.indexOf('{{{unsubscribe}}}')
+          && m.includes('style="color:#040707;text-decoration:underline;">Cancelar suscripci&oacute;n</a>')
+          && !m.includes('Attorney Advertising') && !m.includes('>Unsubscribe<') && !m.includes('Client Care Manager')
+          && !m.includes('Sweet James') && !m.includes('Marvin');
+      },
+      description: 'Spanish clone of WK v2; a FAIL on the English checks means untranslated copy came along in the clone.',
+    },
+  ]);
+
+  // --- Section 20c2e: National Disability (ND) v2 — lernerRoweV2-style letterheadSM, no headerBand ---
+  harnessSection(body, 'Letterhead template — National Disability (ND) ENG v2 (letterheadSM)');
+  const ndV2 = templates.nationalDisabilityCenterV2;
+  const ndV2Mjml = () => buildLetterheadSMMjml(ndV2, lhContent);
+  renderPredicateFixtures(body, [
+    {
+      label: 'nationalDisabilityCenterV2 is in the template picker as National Disability (ND) - ENG - Promotional v2, layout letterheadSM with no unsubscribeHtml / disclosureHtml, no headerBand, phone (833) 922-2799, an empty badges list and the navy CTA',
+      check() {
+        return isLetterheadSMLayout(ndV2) && !('unsubscribeHtml' in ndV2) && !('disclosureHtml' in ndV2)
+          && !ndV2.letterhead.headerBand
+          && ndV2.letterhead.phone === '(833) 922-2799' && Array.isArray(ndV2.letterhead.footer.badges) && ndV2.letterhead.footer.badges.length === 0
+          && ndV2.ctaBackgroundColor === '#1B2A47' && ndV2.ctaTextColor === '#ffffff'
+          && [...templateSelect.options].some(o => o.value === 'nationalDisabilityCenterV2' && o.textContent === 'National Disability (ND) - ENG - Promotional v2');
+      },
+      description: 'Same contract as lernerRoweV2: legal copy lives in footer.legalHtml, no award badges, white header.',
+    },
+    {
+      label: 'ND v2 compiles with zero MJML errors; 2px navy #1B2A47 + 1px gold #E3B437 double rule and no 4px bar, DBC logo linked to nationdisability.com, Steven signature, reviews link to nationdisability.com/contact/results/, {{Case.CaseType}} disclosure, navy Unsubscribe link last',
+      check() {
+        const m = ndV2Mjml();
+        const legal = m.slice(m.indexOf('{{Case.CaseType}}'));
+        return mjml2html(m, { validationLevel: 'soft' }).errors.length === 0
+          && m.includes('border-width="2px" border-color="#1B2A47"') && m.includes('border-width="1px" border-color="#E3B437"')
+          && !m.includes('border-width="4px"') && !m.includes('class="lh-recog-label"')
+          && m.includes('bdc8acc3-4739-4c4d-bda8-8ab6c7f2e9d1/1907x612.png') && m.includes('href="https://nationdisability.com"')
+          && m.includes('Steven') && m.includes('Client Care Manager')
+          && m.includes('Over $1.5 billion recovered for clients.')
+          && m.includes('href="https://nationdisability.com/contact/results/"')
+          && legal.indexOf('Attorney Advertising') > 0 && legal.indexOf('Attorney Advertising') < legal.indexOf('{{{unsubscribe}}}')
+          && m.includes('style="color:#1B2A47;text-decoration:underline;">Unsubscribe</a>')
+          && !m.includes('Wettermark Keith') && !m.includes('Sweet James') && !m.includes('Marvin') && !m.includes('Lerner');
+      },
+      description: 'LR v2 layout with ND assets; a FAIL on the leak check means another firm\'s copy came along in the clone.',
     },
   ]);
 
@@ -2762,16 +3217,17 @@ export function renderTestHarness() {
       description: 'Turn-down mail has no call to action; the panel rule and scope paragraph go together.',
     },
     {
-      label: 'turn-down chrome + footer match LR v2: 5px ink top border, 2px ink then 1px accent rule, identical disclosure, no {{{unsubscribe}}}, sign-off Take care, / The Lerner and Rowe Team / Lerner and Rowe Injury Attorneys, logo the only <img>',
+      label: 'turn-down chrome + footer match LR v2: 5px ink top border, 2px ink then 1px accent rule, the standard lernerRowe disclosure, no {{{unsubscribe}}}, sign-off Take care, / Brendan / Client Care Manager / Lerner and Rowe Injury Attorneys, logo the only <img>',
       check() {
         const m = tdMjmlA();
         const two = m.indexOf('border-width="2px" border-color="#000000"'), one = m.indexOf('border-width="1px" border-color="#FFF200"');
         const sig = m.slice(m.indexOf('Take care,'));
         return m.includes('border-top="5px solid #000000"') && two > -1 && one > two
-          && tdTpl.disclosureHtml === templates.lernerRoweV2.disclosureHtml && !('unsubscribeHtml' in tdTpl)
+          && tdTpl.disclosureHtml === templates.lernerRowe.disclosureHtml && !('unsubscribeHtml' in tdTpl)
           && tdCount(m, '{{{unsubscribe}}}') === 0
-          && m.includes('Take care,') && sig.indexOf('The Lerner and Rowe Team') > -1
-          && sig.indexOf('The Lerner and Rowe Team') < sig.indexOf('Lerner and Rowe Injury Attorneys')
+          && m.includes('Take care,') && sig.indexOf('Brendan') > -1
+          && sig.indexOf('Brendan') < sig.indexOf('Client Care Manager')
+          && sig.indexOf('Client Care Manager') < sig.indexOf('Lerner and Rowe Injury Attorneys')
           && !m.includes('Lerner &amp; Rowe')
           && (sig.match(lrPhoneLink) || []).length === 1
           && tdCount(m, '<img ') === 1;
@@ -2794,10 +3250,10 @@ export function renderTestHarness() {
       description: 'A second brand needs only a new template entry; no builder edits.',
     },
     {
-      label: 'turn-down tenants: all 13 turn-down entries compile A and B with zero MJML errors, no unsubscribe link or wording, and {{Case.CaseType}} in the panel Case type row; the 11 non-LR entries never mention Lerner, 844-977-1900 or #FFF200 and carry their own turndownConfig copy; the ESP entries (LR, KLG, PDV, WK, NDC, SM) carry the Spanish panel and copy with no English body copy, and LR / KLG / PDV no English phone',
+      label: 'turn-down tenants: all 16 turn-down entries compile A and B with zero MJML errors, no unsubscribe link or wording, and {{Case.CaseType}} in the panel Case type row; the 14 non-LR entries never mention Lerner, 844-977-1900 or #FFF200 and carry their own turndownConfig copy; the ESP entries (LR, KLG, PDV, WK, NDC, SM, SJ, KP) carry the Spanish panel and copy with no English body copy, and LR / KLG / PDV no English phone',
       check() {
         const keys = Object.keys(templates).filter(k => isTurndownLayout(templates[k]));
-        if (keys.length !== 13) return false;
+        if (keys.length !== 16) return false;
         return keys.every(k => {
           const t = templates[k];
           return [false, true].every(onBehalf => {
@@ -2842,9 +3298,10 @@ export function renderTestHarness() {
       description: 'No change event fires, so nothing re-renders; the live selection is restored.',
     },
     {
-      label: 'turn-down L&R v2 MJML carries no turn-down hooks and exactly one 480px block',
+      label: 'turn-down: buildLetterheadMjml output (LR v2 assets on layout letterhead with the canvas footer) carries no turn-down hooks and exactly one 480px block',
       check() {
-        const m = buildLetterheadMjml(templates.lernerRoweV2, lhContent);
+        const legacy = { ...templates.lernerRoweV2, layout: 'letterhead', unsubscribeHtml: templates.lernerRowe.unsubscribeHtml, disclosureHtml: templates.lernerRowe.disclosureHtml };
+        const m = buildLetterheadMjml(legacy, lhContent);
         return !m.includes('lh-panel') && !m.includes('lh-lbl') && (m.match(/max-width:480px/g) || []).length === 1;
       },
       description: 'The turn-down builder shares the letterhead chrome helpers but adds its panel hooks and media rules only to its own document; buildLetterheadMjml stays free of them.',
@@ -2862,7 +3319,7 @@ export function renderTestHarness() {
   harnessSection(body, 'Turn-down form — templateFormLayout, scope editor and seeding');
   renderPredicateFixtures(body, [
     {
-      label: 'templateFormLayout: turn-down form hides CTA/Headline/Callout/Steps/Newsletter/Promo, shows Body segments, Sign-off and scope with opening/closing tags; every other template has scopeSegHidden true and promoSegHidden false',
+      label: 'templateFormLayout: turn-down form hides CTA/Headline/Callout/Steps/Newsletter/Promo, shows Body segments, Sign-off and scope with opening/closing tags; every other template has scopeSegHidden true, and promoSegHidden true only for Transactional entries',
       check() {
         const l = templateFormLayout(templates.lernerRoweTurnDown, false, false);
         const want = { ctaSegHidden: true, calloutSegHidden: true, stepsSegHidden: true, headlineSegHidden: true, signoffSegHidden: false,
@@ -2872,18 +3329,19 @@ export function renderTestHarness() {
         if (!Object.keys(want).every(k => l[k] === want[k])) return false;
         return Object.keys(templates).filter(k => !isTurndownLayout(templates[k])).every(k => {
           const o = templateFormLayout(templates[k], false, false);
-          return o.scopeSegHidden === true && o.promoSegHidden === false;
+          return o.scopeSegHidden === true && o.promoSegHidden === isTransactionalTemplate(templates[k]);
         });
       },
-      description: 'Pins the turn-down branch and proves no other template gains the scope segment or loses the Promo segment.',
+      description: 'Pins the turn-down branch and proves no other template gains the scope segment, and only Transactional entries lose the Promo segment.',
     },
     {
-      label: 'DOM: #scopeSeg holds a compact .rich-editor-wrap containing turndownScopeQuill.root, hidden unless a turn-down template is selected; Promo segment hidden for turn-down only',
+      label: 'DOM: #scopeSeg holds a compact .rich-editor-wrap containing turndownScopeQuill.root, hidden unless a turn-down template is selected; Promo segment hidden for turn-down and Transactional only',
       check() {
         const seg = document.getElementById('scopeSeg');
         const wrap = seg && seg.querySelector('.rich-editor-wrap.compact');
-        const td = isTurndownLayout(templates[els.template.value]);
-        return !!wrap && wrap.contains(turndownScopeQuill.root) && seg.hidden === !td && els.promoSeg.hidden === td;
+        const tpl = templates[els.template.value];
+        const td = isTurndownLayout(tpl);
+        return !!wrap && wrap.contains(turndownScopeQuill.root) && seg.hidden === !td && els.promoSeg.hidden === (td || isTransactionalTemplate(tpl));
       },
       description: 'Read-only DOM row; the selected template is never changed here.',
     },
@@ -2984,6 +3442,320 @@ export function renderTestHarness() {
         }
       },
       description: 'Sets the select value without dispatching change, so no render/seed runs; the failure path returns before copyTextToClipboard. Restores template, opening copy and error banner in finally.',
+    },
+  ]);
+
+  // --- Copy HTML Handlebars syntax gate (TASK-095) ---
+  // Shared fixture: runs fn() with a KP template, the given body copy, CTA off and
+  // Test data set as asked; the copy hook is stubbed and everything is restored.
+  function withCopyGateFixture({ bodyHtml, testData, template = 'kellerPostman', seedLastHtml }, fn) {
+    const savedTpl = els.template.value;
+    const savedHtml = bodyAboveQuill.root.innerHTML;
+    const restoreHistory = snapshotEditorHistory([bodyAboveQuill]);
+    const savedErr = copyErrorEl.textContent, savedVisible = copyErrorEl.classList.contains('visible');
+    const savedTestData = state.testDataEnabled, savedLastHtml = state.lastHtml;
+    const savedHook = hooks.copyTextToClipboard;
+    const ctaWasOn = ctaToggle.isOn();
+    const calls = [];
+    hooks.copyTextToClipboard = async (text) => { calls.push(text); return 'copied'; };
+    try {
+      els.template.value = template;
+      if (els.template.value !== template) return false;
+      if (ctaWasOn) ctaToggle.element.click();
+      bodyAboveQuill.setContents(bodyAboveQuill.clipboard.convert({ html: bodyHtml }), 'silent');
+      state.testDataEnabled = testData;
+      render();
+      if (seedLastHtml !== undefined) state.lastHtml = seedLastHtml;
+      // runCopyAction has no await before the gate or the clipboard hook, so the
+      // error banner and the stub call are both observable synchronously (check() is sync).
+      const p = runCopyAction();
+      p.catch(() => {});
+      const syncErr = copyErrorEl.textContent, syncVisible = copyErrorEl.classList.contains('visible');
+      return fn({ calls, syncErr, syncVisible });
+    } finally {
+      clearCopyErrorTimer();
+      clearAllInvalid();
+      hooks.copyTextToClipboard = savedHook;
+      if (ctaWasOn !== ctaToggle.isOn()) ctaToggle.element.click();
+      els.template.value = savedTpl;
+      bodyAboveQuill.setContents(bodyAboveQuill.clipboard.convert({ html: savedHtml }), 'silent');
+      restoreHistory();
+      state.testDataEnabled = savedTestData;
+      render();
+      state.lastHtml = savedLastHtml;
+      copyErrorEl.textContent = savedErr;
+      copyErrorEl.classList.toggle('visible', savedVisible);
+    }
+  }
+  const SYNTAX_BODY = '<p>Hello {{#if Client.FirstName}}there</p>';
+  // Blocked = banner shown and the clipboard stub never called (the 'validation-failed' return follows the banner synchronously).
+  const syntaxBlocked = ({ calls, syncErr, syncVisible }) =>
+    calls.length === 0 && syncVisible
+    && /^(Body copy \(above CTA\)|Template): /.test(syncErr)
+    && !/CLOSE_BLOCK|EOF|Parse error|Expecting|Handlebars/.test(syncErr);
+  harnessSection(body, 'Copy HTML Handlebars syntax gate');
+  renderPredicateFixtures(body, [
+    {
+      label: 'Copy blocked on Handlebars syntax error (Test data OFF)',
+      check: () => withCopyGateFixture({ bodyHtml: SYNTAX_BODY, testData: false }, syntaxBlocked),
+      description: 'Unclosed {{#if}} in body copy: validation-failed, clipboard stub never called, humanized attributed message in #copyError.',
+    },
+    {
+      label: 'Copy blocked on Handlebars syntax error (Test data ON)',
+      check: () => withCopyGateFixture({ bodyHtml: SYNTAX_BODY, testData: true }, syntaxBlocked),
+      description: 'Same assertions with the Test data toggle on.',
+    },
+    {
+      label: 'Copy passes with valid Handlebars',
+      check: () => withCopyGateFixture({ bodyHtml: '<p>Hello {{#if Client.FirstName}}there{{/if}}</p>', testData: false },
+        ({ calls, syncVisible }) => !syncVisible && calls.length === 1 && calls[0] === state.lastHtml && !!calls[0]),
+      description: 'A parseable template reaches the stubbed clipboard with exactly state.lastHtml.',
+    },
+    {
+      label: 'Moosend template: no Handlebars check on Copy',
+      check: () => withCopyGateFixture({ bodyHtml: '<p>Hello</p>', testData: false, template: 'lernerRoweNewsletter', seedLastHtml: '<p>{{#if x}}</p>' },
+        ({ calls, syncVisible }) => !syncVisible && calls.length === 1 && calls[0] === '<p>{{#if x}}</p>'),
+      description: 'Moosend destinations are not Handlebars-processed, so the gate is skipped even for an unclosed block.',
+    },
+  ]);
+
+  // --- Copy proof image (IDEA-021) ---
+  const resetProofUi = () => {
+    clearCopyErrorTimer();
+    els.proofImageBtn.classList.remove('error');
+    els.copyBtn.classList.remove('error');
+    copyErrorEl.classList.remove('visible');
+    copyErrorEl.textContent = '';
+    els.proofImageBtn.querySelector('.label').textContent = 'Copy proof image';
+  };
+  harnessSection(body, 'Copy proof image (IDEA-021)');
+  renderPredicateFixtures(body, [
+    {
+      label: 'Copy proof image button sits between View HTML and Copy HTML',
+      check: () => {
+        const b = document.getElementById('proofImageBtn');
+        return !!b && b.getAttribute('type') === 'button'
+          && !!b.parentElement && b.parentElement.classList.contains('copy-group')
+          && !!b.previousElementSibling && b.previousElementSibling.id === 'viewHtmlBtn'
+          && !!b.nextElementSibling && b.nextElementSibling.id === 'copyBtn'
+          && b.querySelector('.label').textContent === 'Copy proof image';
+      },
+      description: '#proofImageBtn is a type=button inside .copy-group, directly after #viewHtmlBtn and before #copyBtn, labelled Copy proof image.',
+    },
+    {
+      label: 'Partner mode hides Copy proof image; Template mode shows it',
+      check: () => {
+        const saved = state.partnerMode;
+        try {
+          setPartnerMode(true);
+          const hiddenInPartner = getComputedStyle(els.proofImageBtn).display === 'none';
+          setPartnerMode(false);
+          const shownInTemplate = getComputedStyle(els.proofImageBtn).display !== 'none';
+          return hiddenInPartner && shownInTemplate;
+        } finally {
+          setPartnerMode(saved);
+        }
+      },
+      description: 'Computed display is none while Partner newsletter mode is on and not none in Template mode.',
+    },
+    {
+      label: 'showCopyError shakes the button it is given',
+      check: () => {
+        try {
+          showCopyError('x', 4000, els.proofImageBtn);
+          return els.proofImageBtn.classList.contains('error')
+            && !els.copyBtn.classList.contains('error')
+            && copyErrorEl.textContent === 'x';
+        } finally {
+          resetProofUi();
+        }
+      },
+      description: 'The optional third argument targets #proofImageBtn; #copyBtn is untouched.',
+    },
+    {
+      label: 'Copy proof image with no compiled email shows the no-preview message without touching the clipboard',
+      check: () => {
+        const savedHtml = state.lastHtml;
+        const savedMode = state.partnerMode;
+        try {
+          state.partnerMode = false;
+          state.lastHtml = '';
+          copyProofImage();
+          return copyErrorEl.textContent === humanizeProofImageError(new ProofImageError('no-preview'))
+            && els.proofImageBtn.classList.contains('error');
+        } finally {
+          state.lastHtml = savedHtml;
+          state.partnerMode = savedMode;
+          resetProofUi();
+        }
+      },
+      description: 'With state.lastHtml empty the refusal is synchronous: humanized no-preview text in #copyError and the proof button shakes.',
+    },
+    {
+      label: 'proof library URL is pinned to an exact version',
+      check: () => /^https:\/\/cdn\.jsdelivr\.net\/npm\/modern-screenshot@\d+\.\d+\.\d+\/dist\/index\.mjs$/.test(PROOF_IMAGE_LIBRARY_URL),
+      description: 'PROOF_IMAGE_LIBRARY_URL names an exact semver, never a range or latest.',
+    },
+  ]);
+
+  // --- Link targets: dialog and CTA URL variable (TASK-096) ---
+  // Runs fn() with the link dialog opened over an empty cursor in bodyAboveQuill;
+  // restores editor content and history, dialog state and the active link type.
+  function withLinkDialogFixture(type, fn) {
+    const savedHtml = bodyAboveQuill.root.innerHTML;
+    const restoreHistory = snapshotEditorHistory([bodyAboveQuill]);
+    const priorDestination = linkDestination.value;
+    const priorLinkType = getLinkType();
+    // openLinkModal re-derives the type from the link under the cursor (phone when none), so tests re-set it after each open.
+    const setType = (t) => {
+      linkTypeButtons.forEach(b => {
+        const isActive = b.dataset.linkType === t;
+        b.classList.toggle('active', isActive);
+        b.setAttribute('aria-pressed', String(isActive));
+      });
+      updateLinkFields();
+    };
+    try {
+      bodyAboveQuill.setContents([], 'silent');
+      bodyAboveQuill.setSelection(0, 0, 'silent');
+      openLinkModal(bodyAboveQuill);
+      setType(type);
+      return fn(setType);
+    } finally {
+      closeLinkModal();
+      linkDestination.value = priorDestination;
+      setType(priorLinkType);
+      bodyAboveQuill.setContents(bodyAboveQuill.clipboard.convert({ html: savedHtml }), 'silent');
+      restoreHistory();
+    }
+  }
+  // Runs fn(ctx) with CTA on, text 'Go', a short body and Copy stubbed. opts: type (phone|variable|web),
+  // dest (#ctaDestination), variable (library name), template. ctx.copy() renders and runs
+  // runCopyAction() (its gates and the stubbed clipboard call are synchronous) and returns what it showed.
+  // Template, CTA state, values, body, library storage and the Copy hook are restored afterwards.
+  const CTA_UV_KEY = 'emailBuilder.module.urlVariableLibrary';
+  function withCtaFixture(opts, fn) {
+    const { type = 'web', dest = '', variable = '', template = 'kellerPostman' } = opts;
+    const savedTpl = els.template.value;
+    const savedErr = copyErrorEl.textContent, savedVisible = copyErrorEl.classList.contains('visible');
+    const savedHook = hooks.copyTextToClipboard;
+    const ctaWasOn = ctaToggle.isOn();
+    const priorType = getCtaType();
+    const priorText = els.ctaText.value, priorDest = els.ctaDestination.value;
+    const priorVariable = getCtaVariableValue();
+    const savedLastHtml = state.lastHtml;
+    const savedHtml = bodyAboveQuill.root.innerHTML;
+    const savedStore = localStorage.getItem(CTA_UV_KEY);
+    const restoreHistory = snapshotEditorHistory([bodyAboveQuill]);
+    const calls = [];
+    hooks.copyTextToClipboard = async (text) => { calls.push(text); return 'copied'; };
+    const clickType = (t) => ctaTypeButtons.forEach(b => { if (b.dataset.ctaType === t) b.click(); });
+    const setTemplate = (v) => { els.template.value = v; els.template.dispatchEvent(new Event('change', { bubbles: true })); };
+    try {
+      localStorage.removeItem(CTA_UV_KEY);
+      urlVariableStore.reload();
+      setTemplate(template);
+      if (els.template.value !== template) return false;
+      bodyAboveQuill.setContents(bodyAboveQuill.clipboard.convert({ html: '<p>Hello</p>' }), 'silent');
+      if (!ctaWasOn) ctaToggle.element.click();
+      clickType(type);
+      els.ctaText.value = 'Go';
+      els.ctaDestination.value = dest;
+      setCtaVariableValue(variable);
+      const copy = () => {
+        render();
+        calls.length = 0;
+        runCopyAction().catch(() => {});
+        return {
+          calls: calls.slice(),
+          syncErr: copyErrorEl.textContent,
+          destInvalid: els.ctaDestination.classList.contains('invalid'),
+          varInvalid: els.ctaVariable.classList.contains('invalid'),
+          href: readCtaContent().href,
+        };
+      };
+      return fn({ calls, copy, clickType, setTemplate });
+    } finally {
+      clearCopyErrorTimer();
+      clearAllInvalid();
+      hooks.copyTextToClipboard = savedHook;
+      if (savedStore === null) localStorage.removeItem(CTA_UV_KEY); else localStorage.setItem(CTA_UV_KEY, savedStore);
+      urlVariableStore.reload();
+      clickType(priorType);
+      els.ctaText.value = priorText;
+      els.ctaDestination.value = priorDest;
+      if (ctaWasOn !== ctaToggle.isOn()) ctaToggle.element.click();
+      setTemplate(savedTpl);
+      setCtaVariableValue(priorVariable);
+      bodyAboveQuill.setContents(bodyAboveQuill.clipboard.convert({ html: savedHtml }), 'silent');
+      restoreHistory();
+      settingsPanel.close();
+      updateCtaFields();
+      render();
+      state.lastHtml = savedLastHtml;
+      copyErrorEl.textContent = savedErr;
+      copyErrorEl.classList.toggle('visible', savedVisible);
+    }
+  }
+  harnessSection(body, 'Link targets: dialog and CTA URL variable');
+  renderPredicateFixtures(body, [
+    {
+      label: 'Link dialog refuses www.example.com and keeps the modal open',
+      check: () => withLinkDialogFixture('url', () => {
+        const before = bodyAboveQuill.root.innerHTML;
+        linkDestination.value = 'www.example.com';
+        applyLink();
+        return linkModal.classList.contains('visible')
+          && linkDestination.classList.contains('invalid')
+          && linkDestinationHint.classList.contains('error')
+          && linkDestinationHint.textContent === normalizeLinkTarget('www.example.com').message
+          && bodyAboveQuill.root.innerHTML === before;
+      }),
+      description: 'A bare web address is refused inline: modal stays open, field marked invalid, hint shows the normalizer message, editor unchanged.',
+    },
+    {
+      label: 'Link dialog refuses {{www.example.com}} and keeps the modal open',
+      check: () => withLinkDialogFixture('url', () => {
+        const before = bodyAboveQuill.root.innerHTML;
+        linkDestination.value = '{{www.example.com}}';
+        applyLink();
+        return linkModal.classList.contains('visible')
+          && linkDestination.classList.contains('invalid')
+          && linkDestinationHint.classList.contains('error')
+          && linkDestinationHint.textContent === normalizeLinkTarget('{{www.example.com}}').message
+          && bodyAboveQuill.root.innerHTML === before;
+      }),
+      description: 'A braced web address is refused inline too: modal stays open, field invalid, normalizer message shown, editor unchanged.',
+    },
+    {
+      label: 'Link dialog restores the normal hint on typing',
+      check: () => withLinkDialogFixture('url', () => {
+        linkDestination.value = 'www.example.com';
+        applyLink();
+        if (!linkDestinationHint.classList.contains('error')) return false;
+        linkDestination.dispatchEvent(new Event('input'));
+        return !linkDestinationHint.classList.contains('error') && !linkDestination.classList.contains('invalid');
+      }),
+      description: 'The input listener clears the error state after a refusal.',
+    },
+    {
+      label: 'Link dialog keeps braced tokens',
+      check: () => withLinkDialogFixture('url', (setType) => {
+        linkDestination.value = '{{eligibilityLink}}';
+        applyLink();
+        const html = bodyAboveQuill.root.innerHTML;
+        if (!html.includes('href="{{eligibilityLink}}"') || html.includes('{{{{') || !html.includes('>eligibilityLink<')) return false;
+        bodyAboveQuill.setContents([], 'silent');
+        bodyAboveQuill.setSelection(0, 0, 'silent');
+        openLinkModal(bodyAboveQuill);
+        setType('url');
+        linkDestination.value = '{{{unsubscribe}}}';
+        applyLink();
+        bodyAboveQuill.setSelection(2, 0, 'silent');
+        openLinkModal(bodyAboveQuill);
+        return linkDestination.value === '{{{unsubscribe}}}';
+      }),
+      description: '{{eligibilityLink}} is applied as that same token with the bare name as link text, and a {{{unsubscribe}}} link re-opens with its triple braces.',
     },
   ]);
 
@@ -3441,7 +4213,7 @@ export function renderTestHarness() {
       description: 'Compact is text only, even when an image URL is still set.',
     },
     {
-      label: 'Newsletter blocks: an empty image URL renders the dashed placeholder at the block\'s size (598x336, 268x179, 600x338)',
+      label: 'Newsletter blocks: an empty image URL renders the dashed placeholder at the block\'s size (598x336, 268x179, 598x337)',
       check() {
         const top = nlArt({ imageUrl: '' });
         const left = nlArt({ layout: 'imageLeft', imageUrl: '' });
@@ -3449,7 +4221,7 @@ export function renderTestHarness() {
         return top.includes('width="598"') && top.includes('height:332px') && top.includes('2px dashed #9A968E')
           && top.includes('#DAD7D0') && !top.includes('<img')
           && left.includes('width="268"') && left.includes('height:175px') && !left.includes('<img')
-          && intro.includes('width="600"') && intro.includes('height:334px') && !intro.includes('<img');
+          && intro.includes('width="598"') && intro.includes('height:333px') && !intro.includes('<img');
       },
       description: 'No URL gives a gray dashed box sized like the real image (height minus the 4px border).',
     },
@@ -3506,11 +4278,11 @@ export function renderTestHarness() {
       description: 'Every link goes through nlHref; phones become tel: and open in the same tab.',
     },
     {
-      label: 'Newsletter blocks: intro letter renders the 600x338 hero, eyebrow, 30px headline and both paragraphs in order',
+      label: 'Newsletter blocks: intro letter renders the 598x337 hero, eyebrow, 30px headline and both paragraphs in order',
       check() {
         const m = buildNewsletterBlock(nlTpl, { id: 'i', type: 'introLetter', props: { heroUrl: 'https://cdn.example.com/h.png', eyebrow: 'Eyebrow', headline: 'Headline', para1Html: '<p>First para</p>', para2Html: '<p>Second para</p>' } });
         const at = t => m.indexOf(t);
-        return m.includes('width="600" height="338"') && m.includes('font-size="30px"')
+        return m.includes('width="598" height="337"') && m.includes('font-size="30px"')
           && at('<img') > 0 && at('<img') < at('>Eyebrow<') && at('>Eyebrow<') < at('>Headline<')
           && at('>Headline<') < at('First para') && at('First para') < at('Second para');
       },
@@ -3689,7 +4461,7 @@ export function renderTestHarness() {
         const m = nlcMjml(c);
         const w = newsletterWarnings(nlcTpl, c).find(x => x.includes('no image')) || '';
         return dashed === 4 && accent === mast && w.startsWith('4 blocks have no image')
-          && nlcCount(m, 'width="600" style="width:100%;max-width:600px;') === 2 && nlcCount(m, 'width="268" style="width:100%;max-width:268px;') === 2;
+          && nlcCount(m, 'width="598" style="width:100%;max-width:598px;') === 2 && nlcCount(m, 'width="268" style="width:100%;max-width:268px;') === 2;
       },
       description: 'Intro letter, promo band, image-left and image-right with no URL each render a dashed placeholder (the https image-top block does not), and the warning count equals the placeholder count.',
     },
@@ -3800,13 +4572,13 @@ export function renderTestHarness() {
       description: 'Desktop keeps 30px; the mobile rule steps the number down by class.',
     },
     {
-      label: 'Newsletter promo band: with image renders the 600x200 slot under the yellow top border; empty URL renders the placeholder',
+      label: 'Newsletter promo band: with image renders the 598x199 slot under the yellow top border; empty URL renders the placeholder',
       check() {
         const real = nlsPromo({ imageUrl: 'https://cdn.example.com/p.png', headline: 'PromoH' });
         const empty = nlsPromo({ imageUrl: '', headline: 'PromoH' });
-        return real.includes('border-top="4px solid #FFF200"') && real.includes('width="600" height="200"') && real.includes('cdn.example.com/p.png') && !real.includes('2px dashed')
+        return real.includes('border-top="4px solid #FFF200"') && real.includes('width="598" height="199"') && real.includes('cdn.example.com/p.png') && !real.includes('2px dashed')
           && nlcOrder(real, ['border-top="4px solid #FFF200"', '<img', '>PromoH<'])
-          && empty.includes('2px dashed #9A968E') && empty.includes('Promo image 600&times;200') && nlcOrder(empty, ['border-top', 'Promo image', '>PromoH<']);
+          && empty.includes('2px dashed #9A968E') && empty.includes('Promo image 598&times;199') && nlcOrder(empty, ['border-top', 'Promo image', '>PromoH<']);
       },
       description: 'The image sits first inside the top-bordered wrapper; an empty URL shows the labelled dashed placeholder at the same size.',
     },
@@ -4026,9 +4798,9 @@ export function renderTestHarness() {
         const odd = nldFail(nldBase({ blocks: [{ type: 'toString', props: {} }] }));
         const none = nldFail(nldBase({ blocks: ['x'] }));
         return !r.ok && r.code === 'block-type-unknown' && r.detail.index === 1 && msg.includes('section 2') && msg.includes('"carousel"')
-          && odd.code === 'block-type-unknown' && none.code === 'block-type-unknown';
+          && odd.code === 'block-type-unknown' && none.code === 'block-props-invalid' && none.detail.index === 0;
       },
-      description: 'An unknown type (also a prototype key or a non-object entry) never reaches buildNewsletterBlockCard.',
+      description: 'An unknown type (also a prototype key) never reaches buildNewsletterBlockCard; a non-object entry is a damaged section.',
     },
     {
       label: 'Newsletter drafts: malformed props are rejected (non-object, non-string value, select value outside its options)',
@@ -4068,7 +4840,25 @@ export function renderTestHarness() {
         const real = parseNewsletterDraft('{oops');
         const msgs = codes.map(c => humanizeDraftError(c, { index: 0, type: 'x', key: 'k', field: 'f' })).concat([humanizeDraftError(real.code, real.detail), humanizeDraftError(undefined)]);
         return raw.length > 0 && msgs.every(m => m.startsWith('Newsletter draft: ') && !m.includes('JSON.parse') && !m.includes('Unexpected token') && !m.includes(raw))
-          && new Set(msgs.slice(0, 12)).size === 12;
+          && new Set(msgs.slice(0, 12)).size === 12
+          && (() => {
+            const hm = (o) => { const r = nldFail(o); return humanizeDraftError(r.code, r.detail); };
+            const art = (props) => nldBase({ blocks: [{ type: 'article', props }] });
+            const cases = [
+              [nldBase({ preheader: 3 }), 'Preheader'],
+              [nldBase({ wrapper: { issueLabel: 3 } }), 'Issue label'],
+              [nldBase({ blocks: ['x'] }), 'section 1'],
+              [nldBase({ blocks: [{ props: {} }] }), 'has no section type'],
+              [art({ headline: 5 }), 'Headline'],
+              [art({ layout: 'diagonal' }), 'Layout'],
+            ];
+            const out = cases.map(([o, want]) => ({ m: hm(o), want }));
+            const action = 'Re-save the draft or pick a different file.';
+            const blocksInvalid = hm(nldBase({ blocks: {} }));
+            return out.every(x => x.m.includes(x.want) && !/[a-z][A-Z]/.test(x.m) && !x.m.includes('undefined'))
+              && !/[a-z][A-Z]/.test(blocksInvalid) && blocksInvalid.endsWith(action)
+              && out.every(x => x.m.endsWith(action));
+          })();
       },
       description: 'Every code, including an unknown one, maps to a fixed sentence; a real JSON.parse failure is never leaked.',
     },
@@ -4111,6 +4901,1252 @@ export function renderTestHarness() {
         }
       },
       description: 'Live: loading replaces every field and the block list, ids are regenerated, and the editor mount strips the javascript: link and the onerror image; state is restored afterwards.',
+    },
+    {
+      label: 'Newsletter drafts: Load draft is a focusable button that opens the file picker',
+      check() {
+        const b = els.nlDraftLoad;
+        if (!(b && b.tagName === 'BUTTON' && b.type === 'button' && b.tabIndex >= 0 && !b.hidden)) return false;
+        let called = false;
+        els.nlDraftFile.click = () => { called = true; };
+        try {
+          b.click();
+          return called;
+        } finally {
+          delete els.nlDraftFile.click;
+        }
+      },
+      description: 'Load draft is a real type=button button (Tab reaches it) whose click forwards to the hidden file input.',
+    },
+    {
+      label: 'Newsletter blocks: Remove and Duplicate keep keyboard focus in the section list',
+      check() {
+        const savedBlocks = state.newsletterBlocks;
+        const savedSeq = state.nlIdSeq;
+        const savedHidden = els.newsletterSeg.hidden;
+        const savedActive = document.activeElement;
+        const removeBtn = (id) => els.nlBlocks.querySelector(`[data-block-id="${id}"] [data-nl-action="remove"]`);
+        try {
+          els.newsletterSeg.hidden = false;
+          state.newsletterBlocks = [nlHdr('f1', 'A'), nlHdr('f2', 'B'), nlHdr('f3', 'C')];
+          renderNewsletterBlockForms();
+          removeNewsletterBlock('f2');
+          const a = document.activeElement === removeBtn('f3');
+          removeNewsletterBlock('f3');
+          const b = document.activeElement === removeBtn('f1');
+          duplicateNewsletterBlock('f1');
+          const cards = els.nlBlocks.querySelectorAll('.nl-block-card');
+          const ae = document.activeElement;
+          const c = cards.length === 2 && cards[1].contains(ae) && ae.tagName === 'INPUT' && !ae.closest('[hidden]');
+          const ids = state.newsletterBlocks.map(x => x.id);
+          ids.forEach(id => removeNewsletterBlock(id));
+          const d = document.activeElement === els.nlAddType;
+          return a && b && c && d;
+        } finally {
+          state.newsletterBlocks = savedBlocks;
+          state.nlIdSeq = savedSeq;
+          els.newsletterSeg.hidden = savedHidden;
+          renderNewsletterBlockForms();
+          render();
+          if (savedActive && savedActive.focus) savedActive.focus();
+        }
+      },
+      description: 'After Remove focus lands on the Remove button now at that index (previous card at the end, the Add section picker when empty); after Duplicate on the copy\'s first visible field.',
+    },
+    {
+      label: 'Newsletter blocks: a select change keeps the card and its editors and toggles showWhen fields in place',
+      check() {
+        const savedBlocks = state.newsletterBlocks;
+        const savedSeq = state.nlIdSeq;
+        const savedHidden = els.newsletterSeg.hidden;
+        try {
+          els.newsletterSeg.hidden = false;
+          const block = nlCreateBlock('article', 'g1');
+          block.props.layout = 'imageTop';
+          state.newsletterBlocks = [block];
+          renderNewsletterBlockForms();
+          const card = els.nlBlocks.querySelector('[data-block-id="g1"]');
+          const ed = nlEditors.get('g1')[0];
+          const url = card.querySelector('[data-nl-field="imageUrl"]');
+          const alt = card.querySelector('[data-nl-field="imageAlt"]');
+          const sel = card.querySelector('[data-nl-field="layout"] select');
+          if (!card || !ed || !url || !alt || !sel) return false;
+          sel.value = 'compact';
+          sel.dispatchEvent(new Event('change'));
+          const hid = card.isConnected && nlEditors.get('g1')[0] === ed && url.hidden && alt.hidden && block.props.layout === 'compact';
+          sel.value = 'imageTop';
+          sel.dispatchEvent(new Event('change'));
+          return hid && !url.hidden && !alt.hidden && block.props.layout === 'imageTop' && nlEditors.get('g1')[0] === ed
+            && els.nlBlocks.querySelector('[data-block-id="g1"]') === card;
+        } finally {
+          state.newsletterBlocks = savedBlocks;
+          state.nlIdSeq = savedSeq;
+          els.newsletterSeg.hidden = savedHidden;
+          renderNewsletterBlockForms();
+          render();
+        }
+      },
+      description: 'Changing the article layout select toggles imageUrl/imageAlt in place; the card node and its Quill editor survive, so undo history is kept.',
+    },
+  ]);
+
+  // --- Test data token scanner (IDEA-016) ---
+  harnessSection(body, 'Test data token scanner (IDEA-016)');
+  const TD_SCAN_FIXTURES = [
+    { label: "plain-and-triple-dedupe", input: "<p>Hi {{Client.FirstName}}</p><a href=\"{{Request.UniqueUrl}}\">x</a>{{{Request.UniqueUrl}}} {{Client.FirstName}}", expected: ["Client.FirstName", "Request.UniqueUrl"] },
+    { label: "helper-args", input: "{{#if Client.Phone}}{{Client.Phone}}{{/if}}{{#equals Case.CaseType \"x\"}}y{{else}}z{{/equals}}{{insert Matter.Note \"default=n/a\"}}{{formatDate Request.Date \"MM/DD/YYYY\"}}", expected: ["Client.Phone", "Case.CaseType", "Matter.Note", "Request.Date"] },
+    { label: "subexpr-and-hash", input: "{{#and Client.Email (equals CaseType.FriendlyName \"x\")}}a{{/and}}{{formatDate Request.Date format=Matter.DateFormat}}", expected: ["Client.Email", "CaseType.FriendlyName", "Request.Date", "Matter.DateFormat"] },
+    { label: "each-with-scope", input: "{{#each Items}}{{name}}{{this}}{{@index}}{{../Client.LastName}}{{else}}{{Fallback.Text}}{{/each}}{{#with Client}}{{FirstName}}{{/with}}", expected: ["Items", "Client.LastName", "Fallback.Text", "Client"] },
+    { label: "else-if-chain", input: "{{#if Client.Phone}}a{{else if Client.Email}}b{{else}}c{{/if}}", expected: ["Client.Phone", "Client.Email"] },
+    { label: "this-root-data-unsub-partial-comment", input: "{{this.Client.FirstName}}{{@root.Request.UniqueUrl}}{{@first}}{{{unsubscribe}}}{{formatDate}}{{> footer}}{{!-- {{Hidden.Key}} --}}", expected: ["Client.FirstName", "Request.UniqueUrl"] },
+    { label: "paramless-block-and-inverse-section", input: "{{#Client}}{{FirstName}}{{/Client}}{{^Matter}}{{Matter.IPRelationship}}{{/Matter}}", expected: ["Client", "Matter", "Matter.IPRelationship"] },
+    { label: "above-root-and-forbidden", input: "{{../Client.FirstName}}{{constructor.name}}{{Client.__proto__}}", expected: [] },
+    { label: "block-params", input: "{{#each Items as |item|}}{{item.name}}{{/each}}", expected: ["Items"] },
+    { label: "lookup", input: "{{lookup Client \"FirstName\"}}", expected: ["Client"] },
+    { label: "index-literal-segment", input: "{{Items.[0].name}}", expected: ["Items.0.name"] },
+  ];
+  renderHarnessRows(body, TD_SCAN_FIXTURES, (fixture) => {
+    const r = scanTemplateDataPaths(fixture.input, s => Handlebars.parse(s));
+    return { actual: r.ok ? r.paths : r.message, pass: r.ok && JSON.stringify(r.paths) === JSON.stringify(fixture.expected) };
+  }, { json: true });
+  renderPredicateFixtures(body, [
+    {
+      label: 'Every Handlebars.helpers key is in TEST_DATA_HELPER_NAMES',
+      check: () => Object.keys(Handlebars.helpers).every(k => TEST_DATA_HELPER_NAMES.has(k)),
+      description: 'A helper registered by Handlebars or js/preview.js but missing from TEST_DATA_HELPER_NAMES would be reported as a data field.',
+    },
+    {
+      label: 'Every key buildTestDataContext seeds is in TEST_DATA_SEEDED_KEYS',
+      check: () => Object.keys(buildTestDataContext({})).every(k => TEST_DATA_SEEDED_KEYS.has(k)),
+      description: 'Object.keys(buildTestDataContext({})) is a subset of TEST_DATA_SEEDED_KEYS.',
+    },
+    {
+      label: 'A broken source returns ok:false without throwing',
+      check: () => scanTemplateDataPaths('<p>{{#if Client.Phone}}', s => Handlebars.parse(s)).ok === false,
+      description: "scanTemplateDataPaths('<p>{{#if Client.Phone}}', parse).ok === false.",
+    },
+  ]);
+
+  // --- Test data fields (IDEA-016) ---
+  harnessSection(body, 'Test data fields (IDEA-016)');
+  const TD_STORE_KEY = TEST_DATA_STORAGE_KEY;
+  // Snapshots textarea + storage, runs fn, then restores both and re-renders.
+  function withTestDataRestore(fn) {
+    const savedText = els.testData.value;
+    const savedStore = localStorage.getItem(TD_STORE_KEY);
+    try { return fn(); }
+    finally {
+      els.testData.value = savedText;
+      parseTestData();
+      if (savedStore === null) localStorage.removeItem(TD_STORE_KEY); else localStorage.setItem(TD_STORE_KEY, savedStore);
+      render();
+    }
+  }
+  const tdRowKeys = () => Array.from(els.testDataRows.querySelectorAll('.td-row')).map(n => n.dataset.tdKey);
+  const tdInput = key => Array.from(els.testDataRows.querySelectorAll('.td-input')).find(i => i.dataset.tdKey === key);
+  render();
+  renderPredicateFixtures(body, [
+    {
+      label: 'Fields view is the default and the Raw JSON field is hidden',
+      check: () => {
+        setTestDataView('fields');
+        const btn = document.querySelector('button[data-td-view="fields"]');
+        return getComputedStyle(els.testDataFields).display !== 'none'
+          && getComputedStyle(els.testDataRawField).display === 'none'
+          && btn.getAttribute('aria-pressed') === 'true';
+      },
+      description: "After setTestDataView('fields'): #testDataFields displayed, #testDataRawField display none, Fields button aria-pressed true.",
+    },
+    {
+      label: 'Row keys equal getTestDataFieldPaths() and a fresh scan of state.lastHtml',
+      check: () => {
+        const keys = tdRowKeys().join('|');
+        return keys === getTestDataFieldPaths().join('|')
+          && keys === scanTemplateDataPaths(state.lastHtml, s => Handlebars.parse(s)).paths.join('|')
+          && keys !== '';
+      },
+      description: 'Ordered data-td-key list equals the module path list and scanTemplateDataPaths(state.lastHtml).paths.',
+    },
+    {
+      label: 'Editing a row writes a string at the path, the textarea and storage',
+      check: () => withTestDataRestore(() => {
+        const key = 'Zz.Harness.Write';
+        els.testData.value = '{}'; parseTestData();
+        renderTestDataRows([key]);
+        const input = tdInput(key);
+        input.value = '42';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        return state.testData.Zz.Harness.Write === '42'
+          && JSON.parse(els.testData.value).Zz.Harness.Write === '42'
+          && els.testData.value === JSON.stringify(state.testData, null, 2)
+          && localStorage.getItem(TD_STORE_KEY) === els.testData.value;
+      }),
+      description: 'Typing 42 into a row stores the string "42" at the nested path in state.testData, #testData and emailBuilder.testData.',
+    },
+    {
+      label: 'Clearing a row removes the key, prunes empty parents and marks the row missing',
+      check: () => withTestDataRestore(() => {
+        const key = 'Zz.Harness.Clear';
+        els.testData.value = JSON.stringify({ Zz: { Harness: { Clear: 'x' } }, Keep: 'k' }); parseTestData();
+        renderTestDataRows([key]);
+        const input = tdInput(key);
+        input.value = '';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        return !('Zz' in state.testData) && state.testData.Keep === 'k'
+          && input.closest('.td-row').classList.contains('td-missing');
+      }),
+      description: 'Clearing the input deletes the key, prunes empty parents and adds td-missing.',
+    },
+    {
+      label: 'Valid Raw JSON edits update the row values',
+      check: () => withTestDataRestore(() => {
+        const key = getTestDataFieldPaths()[0];
+        els.testData.value = '{}'; parseTestData();
+        els.testData.value = JSON.stringify(setTestDataPath({}, key, 'hello').data);
+        els.testData.dispatchEvent(new Event('input', { bubbles: true }));
+        return tdInput(key).value === 'hello';
+      }),
+      description: 'Setting #testData and dispatching input refreshes the row value.',
+    },
+    {
+      label: 'Invalid JSON disables every row and keeps the error in #testDataHint',
+      check: () => withTestDataRestore(() => {
+        els.testData.value = '{ nope';
+        els.testData.dispatchEvent(new Event('input', { bubbles: true }));
+        const inputs = Array.from(els.testDataRows.querySelectorAll('.td-input'));
+        return inputs.length > 0 && inputs.every(i => i.disabled)
+          && els.testDataHint.classList.contains('error')
+          && els.testDataFieldsHint.textContent.includes('Fix the JSON in Raw JSON');
+      }),
+      description: 'Every .td-input disabled, #testDataHint has class error, fields hint tells the marketer to fix the JSON.',
+    },
+    {
+      label: 'Object, conflict, missing and value rows render their shapes',
+      check: () => {
+        try {
+          renderTestDataRows(['Grp', 'Case.CaseType', 'Miss.Key', 'Val'], { Grp: { a: '1' }, Case: 'x', Val: 'v' });
+          const rows = Array.from(els.testDataRows.children);
+          return rows.length === 4
+            && !rows[0].querySelector('input') && !!rows[0].querySelector('.td-raw-link')
+            && !rows[1].querySelector('input') && !!rows[1].querySelector('.td-raw-link') && rows[1].textContent.includes('Case already holds a value')
+            && rows[2].classList.contains('td-missing') && rows[2].querySelector('input').placeholder === 'not set'
+            && rows[3].querySelector('input').value === 'v' && !rows[3].classList.contains('td-missing');
+        } finally { renderTestDataRows(); }
+      },
+      description: 'Object and conflict rows have an Edit in Raw JSON button and no input; missing rows carry td-missing and placeholder "not set".',
+    },
+    {
+      label: 'Parse failure keeps the last list and shows a humanized hint',
+      check: () => {
+        try {
+          refreshTestDataFields('<p>{{Client.FirstName}}</p>');
+          refreshTestDataFields('<p>{{#if Client.Phone}}');
+          const hint = els.testDataFieldsHint.textContent;
+          return getTestDataFieldPaths().join('|') === 'Client.FirstName'
+            && hint.startsWith('Field list not updated')
+            && !/Parse error|Expecting|line \d/.test(hint);
+        } finally { render(); }
+      },
+      description: 'Paths stay [Client.FirstName]; hint starts with "Field list not updated" and has no raw parser text.',
+    },
+    {
+      label: 'setTestDataView("raw") shows the textarea and Fields restores',
+      check: () => withTestDataRestore(() => {
+        try {
+          setTestDataView('raw');
+          return getComputedStyle(els.testDataRawField).display !== 'none'
+            && getComputedStyle(els.testDataFields).display === 'none'
+            && document.querySelector('button[data-td-view="raw"]').getAttribute('aria-pressed') === 'true';
+        } finally { setTestDataView('fields'); }
+      }),
+      description: 'Raw view shows #testDataRawField and hides #testDataFields; aria-pressed follows. Wrapped in withTestDataRestore because opening Raw JSON may scaffold null fields.',
+    },
+    {
+      label: 'A path-list rebuild keeps focus and caret on the same row',
+      check: () => withTestDataRestore(() => {
+        els.testData.value = '{}'; parseTestData();
+        setTestDataView('fields');
+        refreshTestDataFields('<p>{{Zz.A}}{{Zz.B}}</p>');
+        const before = tdInput('Zz.B');
+        before.value = 'abcd';
+        before.dispatchEvent(new Event('input', { bubbles: true }));
+        before.focus();
+        before.setSelectionRange(1, 3);
+        refreshTestDataFields('<p>{{Zz.B}}{{Zz.C}}</p>');
+        const after = tdInput('Zz.B');
+        return tdRowKeys().join('|') === 'Zz.B|Zz.C'
+          && after !== before && document.activeElement === after
+          && after.selectionStart === 1 && after.selectionEnd === 3;
+      }),
+      description: 'Focusing Zz.B then refreshing to a different path list rebuilds the row; the new input is focused with the same selection.',
+    },
+    {
+      label: 'Partner mode: render() refreshes the field rows from the partner HTML',
+      check: () => {
+        const saved = { mode: state.partnerMode, lh: state.lastHtml, lpr: state.lastPartnerResult, bpn: hooks.buildPartnerNewsletter,
+          wplh: hooks.withPreviewLinkHandler, srcdoc: els.preview.srcdoc, status: els.partnerStatus.textContent };
+        try {
+          state.partnerMode = true;
+          hooks.buildPartnerNewsletter = () => ({ html: '<p>{{Zz.PartnerOnly}}</p>', notices: [], lint: [], links: [], unwrapped: false, sourceHtml: '', error: '', empty: false });
+          hooks.withPreviewLinkHandler = h => h;
+          render();
+          return tdRowKeys().join('|') === 'Zz.PartnerOnly' && getTestDataFieldPaths().join('|') === 'Zz.PartnerOnly';
+        } finally {
+          hooks.buildPartnerNewsletter = saved.bpn; hooks.withPreviewLinkHandler = saved.wplh;
+          state.partnerMode = saved.mode; state.lastHtml = saved.lh; state.lastPartnerResult = saved.lpr;
+          els.partnerStatus.textContent = saved.status;
+          render();
+          els.preview.srcdoc = saved.srcdoc;
+        }
+      },
+      description: 'With hooks.buildPartnerNewsletter stubbed to return {{Zz.PartnerOnly}}, render() in partner mode yields exactly that one row.',
+    },
+    {
+      label: 'autoSizeTestData is a no-op while the Raw JSON field is hidden',
+      check: () => {
+        const saved = els.testData.style.height;
+        try {
+          setTestDataView('fields');
+          els.testData.style.height = '123px';
+          autoSizeTestData();
+          return els.testData.style.height === '123px';
+        } finally { els.testData.style.height = saved; }
+      },
+      description: 'With the Fields view active, autoSizeTestData leaves #testData style.height untouched.',
+    },
+    {
+      label: 'Other saved values lists unused keys, is collapsed, and hides when empty',
+      check: () => withTestDataRestore(() => {
+        const other = () => Array.from(els.testDataOtherRows.querySelectorAll('.td-row')).map(n => n.dataset.tdKey);
+        els.testDataOther.open = false;
+        renderTestDataRows(['Client.FirstName'], { Client: { FirstName: 'A', Phone: '1' }, Zed: 'z' });
+        const listed = other().join('|') === 'Client.Phone|Zed'
+          && els.testDataOther.open === false
+          && getComputedStyle(els.testDataOther).display !== 'none'
+          && els.testDataOtherRows.querySelectorAll('.td-remove').length === 2;
+        renderTestDataRows(['Client.FirstName'], { Client: { FirstName: 'A' } });
+        return listed && getComputedStyle(els.testDataOther).display === 'none';
+      }),
+      description: "Fixture { Client: { FirstName, Phone }, Zed } with paths [Client.FirstName]: #testDataOtherRows keys are Client.Phone|Zed, #testDataOther.open false; with only scanned keys the group computes display none.",
+    },
+    {
+      label: 'Remove deletes the key from state, textarea and storage, pruning empty parents',
+      check: () => withTestDataRestore(() => {
+        els.testData.value = JSON.stringify({ Zz: { Only: 'x' }, Keep: 'k' }); parseTestData();
+        renderTestDataRows([]);
+        const btn = els.testDataOtherRows.querySelector('[data-td-remove="Zz.Only"]');
+        if (!btn) return false;
+        btn.click();
+        const gone = !els.testDataOtherRows.querySelector('[data-td-key="Zz.Only"]');
+        return gone && !('Zz' in state.testData) && state.testData.Keep === 'k'
+          && !('Zz' in JSON.parse(els.testData.value))
+          && !('Zz' in JSON.parse(localStorage.getItem(TD_STORE_KEY)));
+      }),
+      description: 'Clicking the Remove button for Zz.Only deletes it and the empty Zz parent from state.testData, #testData and storage and removes the row.',
+    },
+    {
+      label: 'Add field writes a new string key, clears the inputs and opens the Other group',
+      check: () => withTestDataRestore(() => {
+        try {
+          els.testData.value = '{}'; parseTestData();
+          els.testDataOther.open = false;
+          els.testDataAddKey.value = ' Zz.Add.Key ';
+          els.testDataAddValue.value = '7';
+          const r = addTestDataField(els.testDataAddKey.value, els.testDataAddValue.value);
+          return r.ok === true && state.testData.Zz.Add.Key === '7'
+            && JSON.parse(els.testData.value).Zz.Add.Key === '7'
+            && localStorage.getItem(TD_STORE_KEY) === els.testData.value
+            && els.testDataAddKey.value === '' && els.testDataAddValue.value === ''
+            && els.testDataAddHint.hidden === true
+            && els.testDataOther.open === true
+            && !!els.testDataOtherRows.querySelector('[data-td-key="Zz.Add.Key"]');
+        } finally {
+          els.testDataAddKey.value = ''; els.testDataAddValue.value = ''; els.testDataOther.open = false;
+        }
+      }),
+      description: 'addTestDataField(" Zz.Add.Key ", "7") stores the string "7", clears both inputs, hides the hint and opens #testDataOther.',
+    },
+    {
+      label: 'Add field refuses invalid key, empty value, existing value, conflict and group without changing data',
+      check: () => withTestDataRestore(() => {
+        try {
+          els.testData.value = JSON.stringify({ Have: 'v', Grp: { a: '1' } }); parseTestData();
+          const before = els.testData.value;
+          const cases = [['A. B', 'x'], ['A..B', 'x'], ['Zz.New', ''], ['Have', 'x'], ['Have.Sub', 'x'], ['Grp', 'x']];
+          return cases.every(([k, v]) => {
+            els.testDataAddHint.hidden = true;
+            const r = addTestDataField(k, v);
+            return r.ok === false && r.message && els.testDataAddHint.hidden === false
+              && els.testDataAddHint.textContent === r.message
+              && els.testData.value === before
+              && JSON.stringify(state.testData) === JSON.stringify({ Have: 'v', Grp: { a: '1' } });
+          });
+        } finally { els.testDataAddHint.hidden = true; els.testDataAddHint.textContent = ''; }
+      }),
+      description: 'Each refused case returns ok false with a message in #testDataAddHint; state.testData and #testData are unchanged.',
+    },
+    {
+      label: 'Add field refuses __proto__ and does not pollute Object.prototype',
+      check: () => withTestDataRestore(() => {
+        try {
+          els.testData.value = '{}'; parseTestData();
+          const r = addTestDataField('__proto__.x', 'y');
+          return r.ok === false && ({}).x === undefined && els.testData.value === '{}';
+        } finally { els.testDataAddHint.hidden = true; els.testDataAddHint.textContent = ''; }
+      }),
+      description: "addTestDataField('__proto__.x', 'y') returns ok false, leaves ({}).x undefined and the textarea unchanged.",
+    },
+    {
+      label: 'Enter in either add input triggers Add field',
+      check: () => withTestDataRestore(() => {
+        try {
+          els.testData.value = '{}'; parseTestData();
+          els.testDataAddKey.value = 'Zz.Enter.Key';
+          els.testDataAddValue.value = 'v';
+          const ev = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+          els.testDataAddValue.dispatchEvent(ev);
+          const first = state.testData.Zz && state.testData.Zz.Enter && state.testData.Zz.Enter.Key === 'v' && ev.defaultPrevented;
+          els.testDataAddKey.value = 'Zz.Enter.Two';
+          els.testDataAddValue.value = 'w';
+          els.testDataAddKey.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+          return !!first && state.testData.Zz.Enter.Two === 'w';
+        } finally {
+          els.testDataAddKey.value = ''; els.testDataAddValue.value = ''; els.testDataOther.open = false;
+        }
+      }),
+      description: 'A keydown Enter on #testDataAddValue and on #testDataAddKey each add the field and preventDefault.',
+    },
+    {
+      label: 'Add inputs and button are disabled while the JSON is invalid',
+      check: () => withTestDataRestore(() => {
+        els.testData.value = '{ nope';
+        els.testData.dispatchEvent(new Event('input', { bubbles: true }));
+        return els.testDataAddKey.disabled && els.testDataAddValue.disabled && els.testDataAddBtn.disabled;
+      }),
+      description: 'With invalid Raw JSON, #testDataAddKey, #testDataAddValue and #testDataAddBtn are disabled.',
+    },
+    {
+      label: 'Remove is disabled and Add refuses while the JSON is invalid, leaving the typed text intact',
+      check: () => withTestDataRestore(() => {
+        els.testData.value = '{"Zz":{"Keep":"1"}}'; parseTestData();
+        renderTestDataRows(['Client.FirstName'], { Zz: { Keep: '1' } });
+        const bad = '{ nope';
+        els.testData.value = bad;
+        els.testData.dispatchEvent(new Event('input', { bubbles: true }));
+        renderTestDataRows(['Client.FirstName'], { Zz: { Keep: '1' } });
+        const rm = els.testDataOtherRows.querySelector('[data-td-remove="Zz.Keep"]');
+        if (!rm || !rm.disabled) return false;
+        rm.disabled = false; rm.click(); rm.disabled = true;
+        try {
+          const r = addTestDataField('Zz.New', 'v');
+          return r.ok === false
+            && els.testData.value === bad
+            && localStorage.getItem(TD_STORE_KEY) === bad;
+        } finally { els.testDataAddHint.hidden = true; els.testDataAddHint.textContent = ''; }
+      }),
+      description: 'With an Other key present and invalid Raw JSON typed: the .td-remove button is disabled, a forced click and addTestDataField("Zz.New","v") change nothing, and #testData and storage still hold the typed text.',
+    },
+    {
+      label: 'A template switch moves a saved key between the Fields list and the Other group without changing the data',
+      check: () => withTestDataRestore(() => {
+        const savedTpl = els.template.value;
+        const savedOpen = els.testDataOther.open;
+        try {
+          render();
+          const key = getTestDataFieldPaths()[0];
+          if (!key) return false;
+          const parts = key.split('.');
+          const data = {};
+          parts.reduce((o, p, i) => (o[p] = i === parts.length - 1 ? 'v' : {}), data);
+          els.testData.value = JSON.stringify(data); parseTestData();
+          render();
+          const text = els.testData.value;
+          const inFields = !!tdInput(key) && !els.testDataOtherRows.querySelector('[data-td-key="' + key + '"]');
+          let other = null;
+          for (const o of templateSelect.options) {
+            els.template.value = o.value;
+            render();
+            if (!getTestDataFieldPaths().includes(key)) { other = o.value; break; }
+          }
+          if (!inFields || !other) return false;
+          const moved = !tdInput(key) && !!els.testDataOtherRows.querySelector('[data-td-key="' + key + '"]')
+            && els.testData.value === text;
+          els.template.value = savedTpl;
+          render();
+          return moved && !!tdInput(key) && !els.testDataOtherRows.querySelector('[data-td-key="' + key + '"]')
+            && els.testData.value === text;
+        } finally {
+          els.template.value = savedTpl;
+          els.testDataOther.open = savedOpen;
+        }
+      }),
+      description: 'Seeds a key from the current template, switches the select (no change event) to a template that lacks it: the key leaves the Fields rows for Other, #testData is unchanged; switching back restores it. Template, open state and render restored in finally.',
+    },
+    {
+      label: 'Switching to Raw JSON lists unset fields as null and drops stale nulls',
+      check: () => withTestDataRestore(() => {
+        try {
+          els.testData.value = JSON.stringify({ Zz: { Keep: 'k', Stale: null }, Old: null }); parseTestData();
+          refreshTestDataFields('<p>{{Zz.Keep}}{{Zz.Unset}}{{New.Field}}</p>');
+          setTestDataView('raw');
+          const want = JSON.stringify({ Zz: { Keep: 'k', Unset: null }, New: { Field: null } }, null, 2);
+          return els.testData.value === want
+            && JSON.stringify(state.testData, null, 2) === want
+            && localStorage.getItem(TD_STORE_KEY) === want
+            && state.testDataValid === true;
+        } finally { setTestDataView('fields'); }
+      }),
+      description: 'With {{Zz.Keep}}{{Zz.Unset}}{{New.Field}} scanned and { Zz: { Keep, Stale: null }, Old: null } saved, opening Raw JSON leaves { Zz: { Keep, Unset: null }, New: { Field: null } } in #testData, state.testData and storage.',
+    },
+    {
+      label: 'Other saved values skips null leaves (a null is "not set")',
+      check: () => {
+        try {
+          renderTestDataRows(['A'], { A: '1', B: null, C: { d: null }, E: 'e' });
+          return Array.from(els.testDataOtherRows.querySelectorAll('.td-row')).map(n => n.dataset.tdKey).join('|') === 'E';
+        } finally { renderTestDataRows(); }
+      },
+      description: 'With data { A, B: null, C: { d: null }, E } and paths [A], the Other group lists only E.',
+    },
+    {
+      label: 'A field row pairs its label with its input via for/id; Remove sits outside the label',
+      check: () => {
+        try {
+          renderTestDataRows(['Zz.Pair'], { Zz: { Pair: 'v' }, Other: 'o' });
+          const row = els.testDataRows.querySelector('.td-row');
+          const lbl = row.querySelector('label.td-key');
+          const inp = row.querySelector('.td-input');
+          const orow = els.testDataOtherRows.querySelector('.td-row');
+          const rm = orow && orow.querySelector('.td-remove');
+          const ids = Array.from(els.testDataFields.querySelectorAll('.td-input')).map(i => i.id);
+          return row.tagName === 'DIV' && !!lbl && !!inp.id && lbl.htmlFor === inp.id
+            && document.getElementById(inp.id) === inp
+            && !!rm && !rm.closest('label')
+            && new Set(ids).size === ids.length && ids.every(Boolean);
+        } finally { renderTestDataRows(); }
+      },
+      description: 'Rows are <div class="td-row"> with a <label class="td-key" for> naming the input id; ids are unique across both lists; the Other row’s × is not inside a label.',
+    },
+    {
+      label: 'Edit in Raw JSON switches the view and focuses the textarea',
+      check: () => withTestDataRestore(() => {
+        try {
+          renderTestDataRows(['Grp'], { Grp: { a: '1' } });
+          els.testDataRows.querySelector('.td-raw-link').click();
+          return getComputedStyle(els.testDataRawField).display !== 'none' && document.activeElement === els.testData;
+        } finally { setTestDataView('fields'); }
+      }),
+      description: 'Clicking an Edit in Raw JSON button shows #testDataRawField and moves focus to #testData.',
+    },
+  ]);
+
+  // --- Tenant and Template pickers (IDEA-017) ---
+  harnessSection(body, 'Tenant and Template pickers (IDEA-017)');
+  const savedTenantKey = () => localStorage.getItem(TENANT_STORAGE_KEY);
+  const restoreTenantKey = (v) => { if (v === null) localStorage.removeItem(TENANT_STORAGE_KEY); else localStorage.setItem(TENANT_STORAGE_KEY, v); };
+  // Snapshots template, tenant, stored key, partner mode and Quill history; closes popovers and restores all of them.
+  function withPickerRestore(fn) {
+    const savedTemplate = els.template.value;
+    const savedTenant = getSelectedTenant();
+    const savedKey = savedTenantKey();
+    const savedPartner = state.partnerMode;
+    const savedSignoff = els.signoff.value;
+    const restoreHistory = snapshotEditorHistory([bodyAboveQuill, bodyBelowQuill, turndownScopeQuill]);
+    try { return fn(); }
+    finally {
+      tenantPicker.close({ returnFocus: false });
+      templatePicker.close({ returnFocus: false });
+      if (state.partnerMode !== savedPartner) setPartnerMode(savedPartner);
+      if (els.template.value !== savedTemplate) {
+        els.template.value = savedTemplate;
+        els.template.dispatchEvent(new Event('change'));
+      }
+      els.signoff.value = savedSignoff;
+      setSelectedTenant(savedTenant);
+      restoreTenantKey(savedKey);
+      restoreHistory();
+    }
+  }
+  const pickerKey = (key, target) => target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+  const normalizeColor = (c) => { const s = document.createElement('span'); s.style.backgroundColor = c; return s.style.backgroundColor; };
+  const tenantSearch = () => document.getElementById('tenantSearch');
+  const templateSearch = () => document.getElementById('templateSearch');
+  const optionCount = (id) => document.querySelectorAll('#' + id + ' [role="option"]').length;
+  renderPredicateFixtures(body, [
+    {
+      label: 'Tenant grouping covers every live template once; 10 tenants; ndcWkReferral sits under WK',
+      check: () => {
+        const list = listTenants(templates, tenants);
+        const keys = list.flatMap(t => tenantTemplateGroups(templates, tenants, t.id).flatMap(g => g.rows.map(r => r.key)));
+        const all = Object.keys(templates);
+        return list.length === 10 && keys.length === all.length && new Set(keys).size === keys.length
+          && all.every(k => keys.includes(k)) && templates.ndcWkReferral.tenant === 'WK'
+          && tenantTemplateGroups(templates, tenants, 'WK').some(g => g.rows.some(r => r.key === 'ndcWkReferral'));
+      },
+      description: 'listTenants gives 10 tenants, the grouped keys equal Object.keys(templates) with no repeats, and ndcWkReferral is under WK. A FAIL means a template is missing tenant metadata or listed twice.',
+    },
+    {
+      label: 'Hidden #template select keeps every template as an option and is not displayed',
+      check: () => getComputedStyle(templateSelect).display === 'none'
+        && templateSelect.options.length === Object.keys(templates).length
+        && Array.from(templateSelect.options).every(o => o.textContent === templates[o.value].name)
+        && templateSelect.closest('#templateField') !== null,
+      description: 'The select has display none, one option per template with the template name as text, and sits inside #templateField. A FAIL means the select contract the rest of the app reads has drifted.',
+    },
+    {
+      label: 'Picking a template sets the hidden select value and fires change',
+      check: () => withPickerRestore(() => {
+        els.template.value = 'lernerRowe';
+        syncPickersFromTemplate();
+        document.getElementById('ctaPreviewBtn').style.backgroundColor = '';
+        pickTemplate('lernerRoweV2');
+        const trig = templatePicker.trigger.textContent;
+        return els.template.value === 'lernerRoweV2'
+          && document.getElementById('ctaPreviewBtn').style.backgroundColor === normalizeColor(templates.lernerRoweV2.ctaBackgroundColor)
+          && trig.includes('Promotional v2') && trig.includes('ENG');
+      }),
+      description: 'pickTemplate(lernerRoweV2) sets #template, the CTA preview picks up the template colour (change listeners ran) and the trigger shows the label and ENG. A FAIL means the picker no longer drives the select.',
+    },
+    {
+      label: 'Switching tenant selects its first template and remembers the tenant',
+      check: () => withPickerRestore(() => {
+        setSelectedTenant('LR');
+        selectTenant('WK');
+        const t1 = tenantPicker.trigger.textContent;
+        const ok1 = els.template.value === 'wettermarkKeith' && savedTenantKey() === 'WK'
+          && t1.includes('Wettermark Keith') && t1.includes('7 templates');
+        selectTenant('LR');
+        return ok1 && tenantPicker.trigger.textContent.includes('Spanish line (520) 357-9776');
+      }),
+      description: 'selectTenant(WK) sets wettermarkKeith, writes emailBuilder.lastTenant and shows name and count; LR shows its Spanish line. A FAIL means tenant switching or the stored key broke.',
+    },
+    {
+      label: 'External template change syncs the pickers without writing the stored tenant',
+      check: () => withPickerRestore(() => {
+        setSelectedTenant('LR');
+        const before = savedTenantKey();
+        els.template.value = 'ndcWkReferral';
+        syncPickersFromTemplate();
+        return getSelectedTenant() === 'WK' && templatePicker.trigger.textContent.includes('ND WK - Referral')
+          && savedTenantKey() === before;
+      }),
+      description: 'Setting #template to ndcWkReferral and calling syncPickersFromTemplate selects WK and relabels the trigger, leaving emailBuilder.lastTenant unchanged. A FAIL means external value changes do not reach the pickers.',
+    },
+    {
+      label: 'Stored tenant fallback: unknown id leaves no tenant selected',
+      check: () => withPickerRestore(() => {
+        const tplBefore = els.template.value;
+        setSelectedTenant(null);
+        localStorage.setItem(TENANT_STORAGE_KEY, 'XX');
+        const r = restoreStoredTenant();
+        return r === null && getSelectedTenant() === null && els.template.value === tplBefore
+          && tenantPicker.trigger.textContent.includes('Choose a tenant')
+          && templatePicker.trigger.disabled === true
+          && templatePicker.trigger.textContent.includes('Choose a tenant first')
+          && resolveStoredTenant('__proto__', listTenants(templates, tenants)) === null;
+      }),
+      description: 'From a no-tenant state, an unknown stored id yields null, leaves no tenant, a disabled template trigger with the prompt, and __proto__ never resolves. A FAIL means a bad stored value is trusted.',
+    },
+    {
+      label: 'Stored tenant fallback: blocked storage does not throw',
+      check: () => withPickerRestore(() => {
+        const orig = Storage.prototype.getItem;
+        try {
+          Storage.prototype.getItem = function () { throw new Error('blocked'); };
+          return restoreStoredTenant() === null;
+        } finally { Storage.prototype.getItem = orig; }
+      }),
+      description: 'With Storage.prototype.getItem throwing, restoreStoredTenant returns null without throwing. A FAIL means blocked storage breaks startup.',
+    },
+    {
+      label: 'Keyboard: ArrowDown moves the active option, Enter selects, Escape closes and returns focus',
+      check: () => withPickerRestore(() => {
+        setSelectedTenant('LR');
+        tenantPicker.trigger.click();
+        const s = tenantSearch();
+        const opened = document.activeElement === s && tenantPicker.trigger.getAttribute('aria-expanded') === 'true';
+        pickerKey('ArrowDown', s);
+        const act = document.getElementById(s.getAttribute('aria-activedescendant') || '');
+        const moved = !!act && act.getAttribute('role') === 'option' && act.classList.contains('is-active');
+        let guard = document.querySelectorAll('#tenantListbox [role="option"]').length;
+        while (guard-- > 0 && (document.getElementById(s.getAttribute('aria-activedescendant') || '') || { dataset: {} }).dataset.value === 'LR') pickerKey('ArrowDown', s);
+        const targetEl = document.getElementById(s.getAttribute('aria-activedescendant') || '');
+        const target = targetEl ? targetEl.dataset.value : null;
+        pickerKey('Enter', s);
+        const selected = target !== 'LR' && getSelectedTenant() === target;
+        tenantPicker.trigger.focus();
+        tenantPicker.trigger.click();
+        pickerKey('Escape', tenantSearch());
+        const popover = document.getElementById('tenantPopover');
+        return opened && moved && selected
+          && tenantPicker.trigger.getAttribute('aria-expanded') === 'false'
+          && document.activeElement === tenantPicker.trigger
+          && getComputedStyle(popover).display === 'none';
+      }),
+      description: 'Opening focuses #tenantSearch, ArrowDown sets aria-activedescendant to an is-active option, Enter selects that tenant, Escape closes with focus back on the trigger. A FAIL means keyboard or ARIA wiring broke.',
+    },
+    {
+      label: 'Reopening the template picker resets search and language filter',
+      check: () => withPickerRestore(() => {
+        setSelectedTenant('LR');
+        templatePicker.trigger.click();
+        const s = templateSearch();
+        s.value = 'turn';
+        s.dispatchEvent(new Event('input', { bubbles: true }));
+        document.querySelector('#templatePopover button[data-lb-filter="ESP"]').click();
+        templatePicker.close({ returnFocus: false });
+        templatePicker.trigger.click();
+        const all = document.querySelector('#templatePopover button[data-lb-filter="all"]');
+        const count = tenantTemplateGroups(templates, tenants, 'LR').reduce((n, g) => n + g.rows.length, 0);
+        return templateSearch().value === '' && all.getAttribute('aria-pressed') === 'true' && optionCount('templateListbox') === count;
+      }),
+      description: 'After typing a query and picking ESP, closing and reopening restores an empty search, All pressed and the tenant full template list. A FAIL means stale filter state survives reopen.',
+    },
+    {
+      label: 'No matches shows the empty row and no options',
+      check: () => withPickerRestore(() => {
+        setSelectedTenant('LR');
+        templatePicker.trigger.click();
+        const s = templateSearch();
+        s.value = 'zzzz';
+        s.dispatchEvent(new Event('input', { bubbles: true }));
+        const empty = document.querySelector('#templatePopover .lb-empty');
+        return optionCount('templateListbox') === 0 && !empty.hidden
+          && getComputedStyle(empty).display !== 'none' && empty.textContent === 'No templates match';
+      }),
+      description: 'A query matching nothing leaves zero role=option rows and shows the visible "No templates match" row. A FAIL means the empty state is missing or the list is stale.',
+    },
+    {
+      label: 'A pointerdown outside the picker closes it',
+      check: () => withPickerRestore(() => {
+        tenantPicker.trigger.click();
+        const wasOpen = tenantPicker.isOpen();
+        document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+        return wasOpen && tenantPicker.isOpen() === false;
+      }),
+      description: 'Opening the tenant picker then dispatching pointerdown on document.body closes it. A FAIL means outside clicks leave popovers open.',
+    },
+    {
+      label: 'Partner mode hides the tenant and template fields',
+      check: () => withPickerRestore(() => {
+        setPartnerMode(true);
+        return getComputedStyle(document.getElementById('tenantField').closest('.seg-meta')).display === 'none';
+      }),
+      description: 'In partner mode the .seg-meta block holding #tenantField is display none. A FAIL means the tenant picker stays visible in partner mode.',
+    },
+  ]);
+
+  // --- Settings shell (IDEA-020) ---
+  harnessSection(body, 'Settings shell (IDEA-020)');
+  const stOverlay = () => document.getElementById('settingsModal');
+  const stBodyText = () => document.getElementById('settingsBody').textContent.trim();
+  renderPredicateFixtures(body, [
+    {
+      label: 'Settings: footer link opens the drawer',
+      check: () => {
+        try {
+          document.getElementById('settingsOpen').click();
+          const ov = stOverlay();
+          if (!ov.classList.contains('visible') || getComputedStyle(ov).display !== 'flex') return false;
+          if (document.activeElement !== document.getElementById('settingsClose')) return false;
+          const ids = settingsPanel.sectionIds();
+          if (ids.length === 0) return stBodyText() === SETTINGS_EMPTY_TEXT;
+          return document.querySelectorAll('#settingsBody > section').length === ids.length;
+        } finally { settingsPanel.close(); }
+      },
+      description: 'Clicking #settingsOpen shows #settingsModal (display flex), focuses #settingsClose, and shows the empty text or one section per registered section. A FAIL means the footer link, drawer markup or focus handling is broken.',
+    },
+    {
+      label: 'Settings: Escape closes and returns focus',
+      check: () => {
+        try {
+          const opener = document.getElementById('settingsOpen');
+          opener.focus();
+          opener.click();
+          document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+          return !stOverlay().classList.contains('visible') && document.activeElement === opener;
+        } finally { settingsPanel.close(); }
+      },
+      description: 'Escape on the document removes .visible from #settingsModal and returns focus to #settingsOpen. A FAIL means the Escape chain skips the settings drawer or focus is not restored.',
+    },
+    {
+      label: 'Settings: backdrop click closes',
+      check: () => {
+        try {
+          const opener = document.getElementById('settingsOpen');
+          opener.focus();
+          opener.click();
+          stOverlay().dispatchEvent(new MouseEvent('click', { bubbles: true }));
+          return !stOverlay().classList.contains('visible') && document.activeElement === opener;
+        } finally { settingsPanel.close(); }
+      },
+      description: 'A click on #settingsModal itself closes the drawer and returns focus to #settingsOpen. A FAIL means the backdrop handler is missing.',
+    },
+    {
+      label: 'Settings: scratch panel renders sections and contains a throwing render',
+      check: () => {
+        const ov = document.createElement('div');
+        ov.className = 'modal-overlay';
+        const sbody = document.createElement('div');
+        const sclose = document.createElement('button');
+        ov.append(sbody, sclose);
+        document.body.appendChild(ov);
+        const warn = console.warn;
+        console.warn = () => {};
+        try {
+          const p = createSettingsPanel({ overlay: ov, body: sbody, closeButton: sclose, doc: document });
+          p.registerSection({ id: 'a', title: 'A', render: (c) => { c.textContent = 'aa'; } });
+          p.registerSection({ id: 'boom', title: 'Boom', render: () => { throw new Error('secret internal detail'); } });
+          p.registerSection({ id: 'b', title: 'B', render: (c) => { c.textContent = 'bb'; } });
+          p.open('b');
+          const secs = sbody.querySelectorAll('section');
+          if (secs.length !== 3) return false;
+          if (Array.from(secs).map(x => x.id).join() !== 'settingsSection-a,settingsSection-boom,settingsSection-b') return false;
+          const boomText = secs[1].textContent;
+          if (!boomText.includes('could not be shown') || boomText.includes('secret internal detail')) return false;
+          return document.activeElement === sbody.querySelector('#settingsSection-b-title');
+        } finally {
+          console.warn = warn;
+          ov.remove();
+        }
+      },
+      description: 'A scratch panel with sections a, a throwing one and b renders three <section> elements in order, the throwing one shows a plain-English line without the exception text, and open("b") focuses that heading. A FAIL means registration order, error isolation or open(id) focus is broken.',
+    },
+  ]);
+
+  // --- Settings: URL variables (IDEA-020) ---
+  harnessSection(body, 'Settings — URL variables (IDEA-020)');
+  const uvKey = 'emailBuilder.module.urlVariableLibrary';
+  const uvGet = (id) => document.getElementById(id);
+  const uvNames = () => urlVariableStore.entries().map(e => e.name);
+  const uvClick = (id) => uvGet(id).click();
+  // Runs fn with the library storage, store and drawer restored afterwards; extra restores via fn's returned cleanup.
+  const withUv = (fn) => {
+    const raw = localStorage.getItem(uvKey);
+    const realConfirm = window.confirm;
+    const realCreate = URL.createObjectURL;
+    const realClick = HTMLInputElement.prototype.click;
+    try {
+      return fn();
+    } finally {
+      window.confirm = realConfirm;
+      URL.createObjectURL = realCreate;
+      HTMLInputElement.prototype.click = realClick;
+      if (raw === null) localStorage.removeItem(uvKey); else localStorage.setItem(uvKey, raw);
+      urlVariableStore.reload();
+      settingsPanel.close();
+    }
+  };
+  const uvOpenFresh = () => {
+    localStorage.removeItem(uvKey);
+    urlVariableStore.reload();
+    settingsPanel.open(URL_VARIABLES_SECTION_ID);
+  };
+  const uvAdd = (name, label, brandIds = []) => {
+    uvGet('urlVarAddName').value = name;
+    uvGet('urlVarAddLabel').value = label;
+    for (const id of brandIds) uvGet('urlVarAddBrand-' + id).checked = true;
+    uvClick('urlVarAddBtn');
+  };
+  renderPredicateFixtures(body, [
+    {
+      label: 'URL variables: section is registered and lists the shipped entry',
+      check: () => withUv(() => {
+        uvOpenFresh();
+        const row = document.querySelector('#urlVarList li[data-name="eligibilityLink"]');
+        return settingsPanel.sectionIds().filter(id => id === URL_VARIABLES_SECTION_ID).length === 1
+          && !!row && row.textContent.includes('Shipped') && row.querySelector('[data-action=remove]').textContent === 'Hide'
+          && document.querySelector('#settingsSection-urlVariables-title').textContent === 'URL variables';
+      }),
+      description: 'Opening settings renders #urlVarList with an eligibilityLink row tagged Shipped and a Hide button. A FAIL means the section is not registered or does not render the library.',
+    },
+    {
+      label: 'URL variables: add saves a custom entry with brand tags',
+      check: () => withUv(() => {
+        uvOpenFresh();
+        uvAdd('customLink', 'Custom link', ['KP']);
+        const e = urlVariableStore.entries().find(x => x.name === 'customLink');
+        const saved = JSON.parse(localStorage.getItem(uvKey));
+        return !!e && e.label === 'Custom link' && e.origin === 'custom' && e.brands.join() === 'KP'
+          && saved.entries.some(x => x.name === 'customLink')
+          && !!document.querySelector('#urlVarList li[data-name="customLink"]')
+          && document.getElementById('urlVarStatus').textContent.includes('Added')
+          && document.activeElement === uvGet('urlVarAddName');
+      }),
+      description: 'Adding customLink / Custom link with KP ticked stores origin custom with brands [KP], writes the localStorage key, redraws the list and refocuses the name input. A FAIL means Add does not save or persist.',
+    },
+    {
+      label: 'URL variables: duplicate and invalid names are refused with a hint',
+      check: () => withUv(() => {
+        uvOpenFresh();
+        const before = JSON.stringify(urlVariableStore.overrides());
+        uvAdd('eligibilityLink', '');
+        const hint = uvGet('urlVarAddHint');
+        const dupOk = hint.classList.contains('error') && hint.textContent.includes('already in the library');
+        uvAdd('www.example.com', '');
+        const badOk = hint.classList.contains('error') && hint.textContent.length > 0;
+        uvGet('urlVarAddName').dispatchEvent(new Event('input', { bubbles: true }));
+        const cleared = !hint.classList.contains('error');
+        return dupOk && badOk && cleared && JSON.stringify(urlVariableStore.overrides()) === before;
+      }),
+      description: 'Adding eligibilityLink shows "already in the library"; adding www.example.com shows an error hint; typing clears the error; the store is unchanged. A FAIL means validation is bypassed.',
+    },
+    {
+      label: 'URL variables: edit and revert',
+      check: () => withUv(() => {
+        uvOpenFresh();
+        const rowBtn = () => document.querySelector('#urlVarList li[data-name="eligibilityLink"] [data-action=edit]');
+        rowBtn().click();
+        uvGet('urlVarEditLabel').value = 'Eligibility (edited)';
+        document.querySelector('#urlVarList [data-action=save]').click();
+        const edited = urlVariableStore.entries().find(e => e.name === 'eligibilityLink');
+        const editedOk = edited.origin === 'edited' && edited.label === 'Eligibility (edited)'
+          && document.activeElement === rowBtn();
+        rowBtn().click();
+        uvGet('urlVarEditLabel').value = 'Eligibility link';
+        document.querySelector('#urlVarList [data-action=save]').click();
+        return editedOk && urlVariableStore.overrides().entries.length === 0;
+      }),
+      description: 'Editing the eligibilityLink label gives origin edited; editing it back to the shipped values with no brands leaves no override. A FAIL means edit or revert is broken.',
+    },
+    {
+      label: 'URL variables: edit Escape cancels without closing the drawer',
+      check: () => withUv(() => {
+        uvOpenFresh();
+        document.querySelector('#urlVarList li[data-name="eligibilityLink"] [data-action=edit]').click();
+        uvGet('urlVarEditLabel').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        return settingsPanel.isOpen() && !uvGet('urlVarEditLabel')
+          && !!document.querySelector('#urlVarList li[data-name="eligibilityLink"] [data-action=edit]');
+      }),
+      description: 'Escape inside the edit row cancels the edit and leaves the drawer open. A FAIL means Escape leaks to the document handler or edit mode stays.',
+    },
+    {
+      label: 'URL variables: hide, remove and reset behind confirms',
+      check: () => withUv(() => {
+        uvOpenFresh();
+        window.confirm = () => true;
+        uvAdd('customLink', 'Custom link');
+        document.querySelector('#urlVarList li[data-name="eligibilityLink"] [data-action=remove]').click();
+        const hidden = !uvNames().includes('eligibilityLink')
+          && !uvGet('urlVarHidden').hidden && uvGet('urlVarHidden').textContent.includes('1 shipped variable');
+        document.querySelector('#urlVarList li[data-name="customLink"] [data-action=remove]').click();
+        const removed = !uvNames().includes('customLink');
+        uvAdd('another', 'Another');
+        window.confirm = () => false;
+        const beforeReset = JSON.stringify(urlVariableStore.overrides());
+        uvClick('urlVarReset');
+        const cancelKept = JSON.stringify(urlVariableStore.overrides()) === beforeReset;
+        window.confirm = () => true;
+        uvClick('urlVarReset');
+        const o = urlVariableStore.overrides();
+        return hidden && removed && cancelKept && JSON.stringify(o) === JSON.stringify(emptyOverrides())
+          && uvNames().includes('eligibilityLink') && !uvNames().includes('another')
+          && uvGet('urlVarReset').disabled && uvGet('urlVarHidden').hidden;
+      }),
+      description: 'With window.confirm stubbed: Hide eligibilityLink removes it and shows the hidden line; Remove customLink removes it; Reset with false changes nothing; Reset with true restores the shipped list and disables the button. A FAIL means a destructive action skips its confirm or fails.',
+    },
+    {
+      label: 'URL variables: corrupt saved data is explained',
+      check: () => withUv(() => {
+        localStorage.setItem(uvKey, '{oops');
+        urlVariableStore.reload();
+        settingsPanel.open(URL_VARIABLES_SECTION_ID);
+        const st = uvGet('urlVarStatus');
+        return st.classList.contains('error') && st.textContent.includes('could not be read')
+          && uvNames().join() === 'eligibilityLink';
+      }),
+      description: 'Invalid JSON under the library key shows "could not be read" in #urlVarStatus and the shipped list. A FAIL means corrupt data is silently ignored.',
+    },
+    {
+      label: 'URL variables: blocked storage is explained after an add',
+      check: () => withUv(() => {
+        const scratch = createUrlVariableStore({ read: () => null, write: () => false });
+        const host = document.createElement('div');
+        document.body.appendChild(host);
+        try {
+          renderUrlVariablesSection(host, { store: scratch, brands: [] });
+          host.querySelector('#urlVarAddName').value = 'tmpVar';
+          host.querySelector('#urlVarAddBtn').click();
+          const st = host.querySelector('#urlVarStatus');
+          return st.textContent.includes('not saving settings') && st.classList.contains('error')
+            && scratch.entries().some(e => e.name === 'tmpVar');
+        } finally { host.remove(); }
+      }),
+      description: 'A scratch store whose write fails shows "not saving settings" after an add while keeping the entry in memory. A FAIL means blocked storage is hidden.',
+    },
+    {
+      label: 'URL variables: export and import buttons',
+      check: () => withUv(() => {
+        uvOpenFresh();
+        let blob = null;
+        URL.createObjectURL = (b) => { blob = b; return 'blob:harness'; };
+        const realA = HTMLAnchorElement.prototype.click;
+        HTMLAnchorElement.prototype.click = function () {};
+        let text = null;
+        try { uvClick('urlVarExport'); } finally { HTMLAnchorElement.prototype.click = realA; }
+        if (!blob) return false;
+        // Blob text is async; verify type and size here, content through the seam test.
+        text = blob;
+        let clicked = 0;
+        HTMLInputElement.prototype.click = function () { if (this.id === 'urlVarImportFile') clicked++; };
+        uvClick('urlVarImport');
+        return text.type === 'application/json' && text.size > 0 && clicked === 1
+          && uvGet('urlVarStatus').textContent.includes('Exported')
+          && parseLibraryFile(JSON.stringify({ format: 'emailBuilder.urlVariables', version: 1, entries: urlVariableStore.entries() })).ok;
+      }),
+      description: 'Clicking Export builds a JSON Blob and reports it; clicking Import opens the hidden file input. A FAIL means the buttons are not wired.',
+    },
+    {
+      label: 'Settings: a press that starts in the drawer and ends on the backdrop keeps it open',
+      check: () => withUv(() => {
+        settingsPanel.open();
+        const ov = stOverlay();
+        const input = document.querySelector('#settingsBody input, #settingsBody button');
+        input.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+        ov.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+        const stayed = settingsPanel.isOpen();
+        ov.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+        ov.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+        return stayed && !settingsPanel.isOpen();
+      }),
+      description: 'A mousedown inside the drawer followed by a click on the backdrop leaves the drawer open; a mousedown and click both on the backdrop close it. A FAIL means drag-selecting in an input can lose edits.',
+    },
+  ]);
+
+  // --- CTA destination: Phone, URL variable, Web address (IDEA-020) ---
+  harnessSection(body, 'CTA destination — Phone, URL variable, Web address (IDEA-020)');
+  const ctaVarOptions = () => Array.from(els.ctaVariable.options);
+  const WEB_VAR_MSG = 'That is a variable name. Choose URL variable and pick it from the list.';
+  renderPredicateFixtures(body, [
+    {
+      label: 'CTA types: three buttons in order',
+      check: () => JSON.stringify(Array.from(ctaTypeButtons).map(b => b.dataset.ctaType)) === JSON.stringify(['phone', 'variable', 'web'])
+        && document.querySelectorAll('#ctaDestination').length === 1 && els.ctaDestination.type === 'text',
+      description: 'The CTA seg-control lists Phone, URL variable, Web address in that order and #ctaDestination stays one text input. A FAIL means a type button is missing or reordered.',
+    },
+    {
+      label: 'CTA types: visible control per type',
+      check: () => withCtaFixture({ type: 'phone' }, ({ clickType }) => {
+        const disp = (el) => getComputedStyle(el).display;
+        const expect = {
+          phone: { dest: true, variable: false, label: 'Phone number', htmlFor: 'ctaDestination' },
+          variable: { dest: false, variable: true, label: 'URL variable', htmlFor: 'ctaVariable' },
+          web: { dest: true, variable: false, label: 'Web address', htmlFor: 'ctaDestination' },
+        };
+        return Object.keys(expect).every((t) => {
+          clickType(t);
+          const e = expect[t];
+          return (disp(els.ctaDestination) !== 'none') === e.dest
+            && (disp(els.ctaVariable) !== 'none') === e.variable
+            && (disp(els.ctaVariableHelp) !== 'none') === e.variable
+            && els.ctaDestinationLabel.htmlFor === e.htmlFor
+            && ctaFieldCopy(t).label === e.label;
+        });
+      }),
+      description: 'Each type shows its control: Phone and Web address show #ctaDestination, URL variable shows #ctaVariable and its help line, the label for= follows, and ctaFieldCopy returns the three labels. A FAIL means the visibility toggles or the copy table are wrong.',
+    },
+    {
+      label: 'CTA URL variable: options are brand-filtered with a placeholder first',
+      check: () => withCtaFixture({ type: 'variable' }, ({ setTemplate }) => {
+        const names = () => ctaVarOptions().map(o => o.value);
+        const kp = JSON.stringify(names()) === JSON.stringify(['', 'eligibilityLink'])
+          && ctaVarOptions()[1].textContent === 'Eligibility link — {{eligibilityLink}}';
+        urlVariableStore.set(upsertEntry(urlVariableStore.overrides(), URL_VARIABLE_DEFAULTS, { name: 'lrOnly', label: 'LR only', brands: ['LR'] }));
+        const hiddenOnKp = !names().includes('lrOnly');
+        setTemplate('lernerRowe');
+        const shownOnLr = names().includes('lrOnly') && names().includes('eligibilityLink');
+        return kp && hiddenOnKp && shownOnLr;
+      }),
+      description: 'On kellerPostman the select holds a blank placeholder and eligibilityLink with its label and {{name}}; an LR-tagged custom entry is absent there and present on lernerRowe. A FAIL means the brand filter or option text is wrong.',
+    },
+    {
+      label: 'CTA URL variable: orphan kept and flagged',
+      check: () => withCtaFixture({ type: 'variable', variable: 'eligibilityLink' }, ({ copy }) => {
+        urlVariableStore.set(removeEntry(urlVariableStore.overrides(), URL_VARIABLE_DEFAULTS, 'eligibilityLink'));
+        const sel = els.ctaVariable;
+        const chosen = sel.options[sel.selectedIndex];
+        const flagged = sel.value === 'eligibilityLink' && !!chosen && chosen.dataset.orphan === 'true'
+          && chosen.textContent.includes('not in the library for this brand')
+          && els.ctaDestinationHint.classList.contains('error')
+          && readCtaContent().href === '{{eligibilityLink}}';
+        const r = copy();
+        const notBlocked = r.calls.length === 1 && r.syncErr === '' && !r.varInvalid;
+        setCtaVariableValue('');
+        return flagged && notBlocked && !ctaVarOptions().some(o => o.dataset.orphan === 'true')
+          && !els.ctaDestinationHint.classList.contains('error');
+      }),
+      description: 'After the chosen variable is hidden from the library, the select keeps it as a flagged option, the hint turns to an error, the href is still {{eligibilityLink}} and Copy reaches the clipboard. Choosing another value removes the orphan. A FAIL means a stale choice is dropped, unflagged or blocks Copy.',
+    },
+    {
+      label: 'CTA URL variable keeps the {{name}} href',
+      check: () => withCtaFixture({ type: 'variable', variable: 'eligibilityLink' }, () => {
+        const c = readCtaContent();
+        return c.href === '{{eligibilityLink}}' && c.isPhone === false;
+      }),
+      description: 'Selecting eligibilityLink gives the href {{eligibilityLink}} and a non-phone CTA, the same bytes as before the dropdown. A FAIL means compiled output would change.',
+    },
+    {
+      label: 'CTA Web address: https URL passes through unchanged',
+      check: () => withCtaFixture({ type: 'web', dest: 'https://example.com/book?utm_source=golden' }, ({ copy }) => {
+        const r = copy();
+        return r.href === 'https://example.com/book?utm_source=golden' && r.syncErr === '' && r.calls.length === 1;
+      }),
+      description: 'A literal https URL is the href exactly as typed and Copy proceeds. A FAIL means the web path alters or blocks a valid URL.',
+    },
+    {
+      label: 'CTA Web address: mailto passes through unchanged',
+      check: () => withCtaFixture({ type: 'web', dest: 'mailto:a@b.com' }, ({ copy }) => {
+        const r = copy();
+        return r.href === 'mailto:a@b.com' && r.syncErr === '' && r.calls.length === 1;
+      }),
+      description: 'A mailto: address is kept as typed. A FAIL means allowed schemes are rejected in Web address.',
+    },
+    {
+      label: 'CTA Web address: www.example.com blocks Copy',
+      check: () => withCtaFixture({ type: 'web', dest: 'www.example.com' }, ({ copy }) => {
+        const r = copy();
+        return r.href === '#' && r.syncErr === normalizeLinkTarget('www.example.com').message
+          && r.destInvalid && r.calls.length === 0;
+      }),
+      description: 'A bare web address renders an inert # href and Copy is blocked with the normalizer message and the field marked invalid. A FAIL means a broken link could ship.',
+    },
+    {
+      label: 'CTA Web address: a variable name redirects to URL variable',
+      check: () => withCtaFixture({ type: 'web', dest: 'eligibilityLink' }, ({ copy }) => {
+        const r = copy();
+        return r.href === '#' && r.syncErr === WEB_VAR_MSG && r.destInvalid && r.calls.length === 0;
+      }),
+      description: 'A bare variable name in Web address gives href # and a message telling the marketer to choose URL variable. A FAIL means the strict library is bypassed.',
+    },
+    {
+      label: 'CTA Web address: {{www.example.com}} blocks Copy',
+      check: () => withCtaFixture({ type: 'web', dest: '{{www.example.com}}' }, ({ copy }) => {
+        const r = copy();
+        return r.href === '#' && r.syncErr === normalizeLinkTarget('{{www.example.com}}').message
+          && r.destInvalid && r.calls.length === 0;
+      }),
+      description: 'A braced host-like value in Web address renders # and Copy is blocked with the normalizer message. A FAIL means a braced value that is not a variable name can ship as a link.',
+    },
+    {
+      label: 'CTA Web address: braced variable redirects to URL variable',
+      check: () => ['{{eligibilityLink}}', '{{{eligibilityLink}}}'].every(dest => withCtaFixture({ type: 'web', dest }, ({ copy }) => {
+        const r = copy();
+        return r.href === '#' && r.syncErr === WEB_VAR_MSG && r.destInvalid && r.calls.length === 0;
+      })),
+      description: 'A double- or triple-braced variable typed into Web address renders # and Copy is blocked with the choose-URL-variable message. A FAIL means the strict library is bypassed through braces.',
+    },
+    {
+      label: 'CTA URL variable: choosing the placeholder via change clears the orphan',
+      check: () => withCtaFixture({ type: 'variable', variable: 'eligibilityLink' }, () => {
+        urlVariableStore.set(removeEntry(urlVariableStore.overrides(), URL_VARIABLE_DEFAULTS, 'eligibilityLink'));
+        const hadOrphan = ctaVarOptions().some(o => o.dataset.orphan === 'true');
+        els.ctaVariable.value = '';
+        els.ctaVariable.dispatchEvent(new Event('change', { bubbles: true }));
+        return hadOrphan && getCtaVariableValue() === ''
+          && !ctaVarOptions().some(o => o.dataset.orphan === 'true')
+          && !els.ctaVariable.classList.contains('invalid');
+      }),
+      description: 'Picking the blank placeholder through a real change event drops the orphaned option and leaves the select valid. A FAIL means the user-driven path keeps a stale variable.',
+    },
+    {
+      label: 'CTA Copy gate: phone empty keeps "Add phone number"',
+      check: () => withCtaFixture({ type: 'phone' }, ({ copy }) => {
+        const r = copy();
+        return r.syncErr === 'Add phone number' && r.destInvalid && r.calls.length === 0;
+      }),
+      description: 'An empty phone number still blocks Copy with the original message. A FAIL means the phone gate changed.',
+    },
+    {
+      label: 'CTA Copy gate: URL variable with no choice',
+      check: () => withCtaFixture({ type: 'variable' }, ({ copy }) => {
+        const r = copy();
+        return r.syncErr === 'Add CTA variable' && r.varInvalid && r.calls.length === 0 && r.href === '#';
+      }),
+      description: 'No variable chosen blocks Copy with "Add CTA variable", marks #ctaVariable invalid and renders #. A FAIL means an empty CTA link can ship.',
+    },
+    {
+      label: 'CTA Copy gate: Web address empty',
+      check: () => withCtaFixture({ type: 'web' }, ({ copy }) => {
+        const r = copy();
+        return r.syncErr === 'Add CTA web address' && r.destInvalid && r.calls.length === 0 && r.href === '#';
+      }),
+      description: 'An empty Web address blocks Copy with "Add CTA web address" and marks #ctaDestination invalid. A FAIL means an empty CTA link can ship.',
+    },
+    {
+      label: 'CTA Copy gate: invalid URL variable value is refused',
+      check: () => withCtaFixture({ type: 'variable' }, ({ copy }) => {
+        setCtaVariableValue('www.example.com');
+        const r = copy();
+        return r.href === '#' && r.syncErr === normalizeLinkTarget('www.example.com').message
+          && r.varInvalid && r.calls.length === 0;
+      }),
+      description: 'A crafted value that the normalizer refuses blocks Copy with its message and renders #. A FAIL means the variable path trusts any stored value.',
+    },
+    {
+      label: 'CTA: Manage URL variables opens Settings',
+      check: () => withCtaFixture({ type: 'variable' }, () => {
+        els.ctaManageVariables.click();
+        return settingsPanel.isOpen() && document.activeElement && document.activeElement.id === 'settingsSection-urlVariables-title';
+      }),
+      description: 'The link under the URL variable field opens the drawer focused on the URL variables section. A FAIL means the link is not wired or targets the wrong section.',
+    },
+    {
+      label: 'CTA fixture: web type shows #ctaDestination',
+      check: () => withCtaFixture({ type: 'web', dest: 'https://example.com' }, () => {
+        return getCtaType() === 'web' && els.ctaDestination.hidden === false && els.ctaVariable.hidden === true;
+      }),
+      description: 'The web fixture runs with the Web address control showing and the variable select hidden. A FAIL means the fixture is exercising the wrong control.',
+    },
+  ]);
+
+  // --- Link dialog: URL variable suggestions (IDEA-020) ---
+  harnessSection(body, 'Link dialog — URL variable suggestions (IDEA-020)');
+  // withCtaFixture saves/restores the template, library storage and editor; withLinkDialogFixture the dialog.
+  const linkSuggestions = () => Array.from(linkVariableOptions.options).map(o => o.value);
+  renderPredicateFixtures(body, [
+    {
+      label: 'Link dialog: suggestions only in URL / variable mode',
+      check: () => withLinkDialogFixture('url', (setType) => {
+        const url = linkDestination.getAttribute('list') === 'linkVariableOptions'
+          && linkDestinationHint.textContent.includes('Saved variables appear as you type.')
+          && linkDestinationHint.textContent.includes('or a variable name');
+        setType('phone');
+        return url && linkDestination.getAttribute('list') === null;
+      }),
+      description: 'The datalist is attached to #linkDestination in URL / variable mode and removed in Phone mode. A FAIL means phone numbers get variable suggestions or URL mode gets none.',
+    },
+    {
+      label: 'Link dialog: suggestions follow the brand filter',
+      check: () => withCtaFixture({ type: 'phone' }, ({ setTemplate }) => {
+        urlVariableStore.set(upsertEntry(urlVariableStore.overrides(), URL_VARIABLE_DEFAULTS, { name: 'lrOnlyLink', label: 'LR only link', brands: ['LR'] }));
+        const reopen = () => withLinkDialogFixture('url', () => linkSuggestions());
+        const kp = reopen();
+        setTemplate('lernerRowe');
+        const lr = reopen();
+        return kp.includes('eligibilityLink') && !kp.includes('lrOnlyLink')
+          && lr.includes('eligibilityLink') && lr.includes('lrOnlyLink')
+          && Array.from(linkVariableOptions.options).find(o => o.value === 'lrOnlyLink').label === 'LR only link';
+      }),
+      description: 'Options are the brand-filtered library rebuilt on each open: an LR-tagged entry is absent on kellerPostman and present on lernerRowe. A FAIL means suggestions ignore the brand or go stale.',
+    },
+    {
+      label: 'Link dialog: a typed address and a picked library name both apply',
+      check: () => withCtaFixture({ type: 'phone' }, () => {
+        urlVariableStore.set(upsertEntry(urlVariableStore.overrides(), URL_VARIABLE_DEFAULTS, { name: 'customLink', label: 'Custom link' }));
+        const typed = withLinkDialogFixture('url', () => {
+          linkDestination.value = 'https://example.com/x';
+          applyLink();
+          return bodyAboveQuill.root.innerHTML.includes('href="https://example.com/x"');
+        });
+        const picked = withLinkDialogFixture('url', () => {
+          const listed = linkSuggestions().includes('customLink');
+          linkDestination.value = 'customLink';
+          applyLink();
+          return listed && bodyAboveQuill.root.innerHTML.includes('href="{{customLink}}"');
+        });
+        return typed && picked;
+      }),
+      description: 'A literal https address applies unchanged and a picked library name applies as {{name}} through the normalizer. A FAIL means the datalist broke pick-or-type.',
     },
   ]);
 
@@ -4164,7 +6200,7 @@ export function renderTestHarness() {
     {
       label: 'Partner: humanizePartnerError covers every code and falls back for unknown codes',
       check() {
-        return ['not-a-document', 'file-read-failed', 'file-not-html', 'header-anchor-missing', 'already-processed', 'header-compile-failed', 'internal', 'no-such-code']
+        return ['not-a-document', 'file-read-failed', 'file-not-html', 'header-anchor-missing', 'already-processed', 'header-compile-failed', 'footer-missing', 'footer-unsafe', 'disclaimer-missing', 'internal', 'no-such-code']
           .every(c => { const m = humanizePartnerError(c); return m.startsWith('Partner newsletter: ') && !/[<>]/.test(m); });
       },
       description: 'Every message is prefixed, plain English and free of angle brackets.',
@@ -4306,6 +6342,41 @@ export function renderTestHarness() {
         return out.error.startsWith('Partner newsletter:') && !/[<>]/.test(out.error);
       },
       description: 'No anchor means no guess: the error is humanized and Copy stays blocked.',
+    },
+    {
+      label: 'Partner header: a <center> inside an Outlook comment is not an anchor (header-anchor-missing)',
+      check() {
+        const input = '<!DOCTYPE html><html><head><title>T</title></head><body><div style="display:none">Pre</div><div>' + PN_C + '[if mso]><v:roundrect><center>Btn</center></v:roundrect><![endif]' + PN_E + '<p>Body</p></div></body></html>';
+        const out = injectPartnerHeader(input, PH_STUB);
+        return out.error === humanizePartnerError('header-anchor-missing') && out.html === input;
+      },
+      description: 'A center that exists only in an Outlook conditional comment is not the layout wrapper; the file is refused unchanged.',
+    },
+    {
+      label: 'Partner header: a commented-out <center> before the layout is skipped',
+      check() {
+        const cm = PN_C + ' <center>old</center> ' + PN_E;
+        const input = '<!DOCTYPE html><html><head></head><body><div style="display:none">Pre</div>' + cm + '<center><p>real</p></center></body></html>';
+        const out = injectPartnerHeader(input, PH_STUB);
+        return out.error === '' && out.html.includes(PH_STUB + '<center><p>real') && out.html.includes(cm);
+      },
+      description: 'The header goes before the first real center and the comment is left byte-identical.',
+    },
+    {
+      label: 'Partner scan: pnFindLayoutAnchors ignores <body>, <center> and </center> inside comments',
+      check() {
+        const s = PN_C + ' <body> ' + PN_E + '<html><body class="b">' + PN_C + ' <center>x</center> ' + PN_E + '<center>real</center>' + PN_C + ' </center> ' + PN_E + '<p>t</p></body></html>';
+        const a = pnFindLayoutAnchors(s, findHtmlCommentRanges(s));
+        const bo = '<body class="b">';
+        const okFull = a.bodyOpenEnd === s.indexOf(bo) + bo.length
+          && a.firstCenter === s.indexOf('<center>real')
+          && a.lastCenterCloseEnd === s.indexOf('real</center>') + 'real</center>'.length
+          && a.bodyClose === s.indexOf('</body>');
+        const n = '<html><body><p>x</p></body></html>';
+        const b = pnFindLayoutAnchors(n, findHtmlCommentRanges(n));
+        return okFull && b.firstCenter === -1 && b.lastCenterCloseEnd === -1;
+      },
+      description: 'The shared anchor helper applies one comment rule to the body and center tags, and reports -1 when a tag is absent.',
     },
     {
       label: 'Partner header: already-processed input is refused',
@@ -4511,6 +6582,44 @@ export function renderTestHarness() {
         return r.error === '' && r.html.split(p).length - 1 === 1 && tail.includes(p);
       },
       description: 'A hit nested inside another hit element is not duplicated in the KP footer.',
+    },
+    {
+      label: 'Partner footer: an &nbsp; disclaimer is carried alongside a short heading',
+      check() {
+        const h = '<p>ATTORNEY ADVERTISING</p>';
+        const p = '<p>Attorney&nbsp;Advertising. Prior results do not guarantee a similar outcome.</p>';
+        const r = buildPartnerNewsletter(PC_DOC('<p>Body</p>' + PC_FOOT('<p>Address</p>' + h + p)), PC_PARTS);
+        const tail = r.html.slice(r.html.lastIndexOf('</center>'));
+        return r.error === '' && tail.includes(h + p) && !r.html.includes('Address');
+      },
+      description: 'A disclaimer joined by a non-breaking space is matched, so a short heading cannot hide it.',
+    },
+    {
+      label: 'Partner footer: a disclaimer split by <br> is found',
+      check() {
+        const p = '<p>Attorney<br>advertising. Prior results do not guarantee a similar outcome.</p>';
+        const r = buildPartnerNewsletter(PC_DOC('<p>Body</p>' + PC_FOOT('<p>Address</p>' + p)), PC_PARTS);
+        return r.error === '' && r.html.split(p).length - 1 === 1;
+      },
+      description: 'A line break between the two words no longer makes the disclaimer invisible to the matcher.',
+    },
+    {
+      label: 'Partner footer: a disclaimer with a styled lead-in carries its whole sentence',
+      check() {
+        const cell = '<strong>Attorney Advertising.</strong> Prior results do not guarantee a similar outcome. SweetJames.com';
+        const r = buildPartnerNewsletter(PC_DOC(PC_FOOT(cell)), PC_PARTS);
+        const tail = r.html.slice(r.html.lastIndexOf('</center>'));
+        return r.error === '' && tail.split(cell).length - 1 === 1;
+      },
+      description: 'A <strong> lead-in inside the cell must not cut the rest of the legally required sentence.',
+    },
+    {
+      label: 'Partner: parts with only footer keys still get the real KP header',
+      check() {
+        const r = buildPartnerNewsletter(PC_DOC('<p>Body</p>' + PC_FOOT('<p>' + PC_DISC + '</p>')), { footerHtml: PC_FOOTER_STUB, footerError: '' });
+        return r.error === '' && r.html.includes('class="kp-partner-header"') && !r.html.includes('undefined');
+      },
+      description: 'Missing header keys fall back to the memoized header instead of undefined.',
     },
     {
       label: "Partner footer: a '$&' inside the disclaimer survives the slot replacement",

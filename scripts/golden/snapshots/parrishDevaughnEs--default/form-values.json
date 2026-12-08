@@ -1,11 +1,27 @@
 [
   {
+    "key": "tenantSearch",
+    "tag": "input",
+    "type": "text",
+    "value": "",
+    "checked": false,
+    "inHidden": true
+  },
+  {
     "key": "template",
     "tag": "select",
     "type": "select-one",
     "value": "parrishDevaughnEs",
     "checked": false,
-    "inHidden": false
+    "inHidden": true
+  },
+  {
+    "key": "templateSearch",
+    "tag": "input",
+    "type": "text",
+    "value": "",
+    "checked": false,
+    "inHidden": true
   },
   {
     "key": "preheader",
@@ -184,6 +200,14 @@
     "inHidden": false
   },
   {
+    "key": "ctaVariable",
+    "tag": "select",
+    "type": "select-one",
+    "value": "",
+    "checked": false,
+    "inHidden": true
+  },
+  {
     "key": "div[13]>div[1]>div[4]>div[1]>div[1]>div[1]>input[1]",
     "tag": "input",
     "type": "text",
@@ -208,11 +232,115 @@
     "inHidden": true
   },
   {
+    "key": "td-input-CaseType.FriendlyName",
+    "tag": "input",
+    "type": "text",
+    "value": "personal injury",
+    "checked": false,
+    "inHidden": false
+  },
+  {
+    "key": "td-input-Client.Email",
+    "tag": "input",
+    "type": "text",
+    "value": "jharper78@example.com",
+    "checked": false,
+    "inHidden": false
+  },
+  {
+    "key": "td-input-Client.FirstName",
+    "tag": "input",
+    "type": "text",
+    "value": "James",
+    "checked": false,
+    "inHidden": false
+  },
+  {
+    "key": "td-input-Client.LastName",
+    "tag": "input",
+    "type": "text",
+    "value": "Harper",
+    "checked": false,
+    "inHidden": false
+  },
+  {
+    "key": "td-input-Client.Phone",
+    "tag": "input",
+    "type": "text",
+    "value": "555-123-4567",
+    "checked": false,
+    "inHidden": false
+  },
+  {
+    "key": "td-input-Client.ClientID",
+    "tag": "input",
+    "type": "text",
+    "value": "CLJ-20230801-4521",
+    "checked": false,
+    "inHidden": false
+  },
+  {
+    "key": "td-input-Request.UniqueUrl",
+    "tag": "input",
+    "type": "text",
+    "value": "https://kellerpostman.com/claim-review/jharper78",
+    "checked": false,
+    "inHidden": false
+  },
+  {
+    "key": "td-input-CaseType.CaseName",
+    "tag": "input",
+    "type": "text",
+    "value": "Social Security Disability",
+    "checked": false,
+    "inHidden": false
+  },
+  {
+    "key": "td-input-Case.CaseType",
+    "tag": "input",
+    "type": "text",
+    "value": "personal injury",
+    "checked": false,
+    "inHidden": false
+  },
+  {
+    "key": "td-input-InjuredParty.First",
+    "tag": "input",
+    "type": "text",
+    "value": "Sofia",
+    "checked": false,
+    "inHidden": false
+  },
+  {
+    "key": "td-input-Matter.IPRelationship",
+    "tag": "input",
+    "type": "text",
+    "value": "Child",
+    "checked": false,
+    "inHidden": false
+  },
+  {
+    "key": "testDataAddKey",
+    "tag": "input",
+    "type": "text",
+    "value": "",
+    "checked": false,
+    "inHidden": false
+  },
+  {
+    "key": "testDataAddValue",
+    "tag": "input",
+    "type": "text",
+    "value": "",
+    "checked": false,
+    "inHidden": false
+  },
+  {
     "key": "testData",
     "tag": "textarea",
     "type": "textarea",
     "value": "{\n  \"Client\": {\n    \"FirstName\": \"James\",\n    \"LastName\": \"Harper\",\n    \"Email\": \"jharper78@example.com\",\n    \"Phone\": \"555-123-4567\",\n    \"ClientID\": \"CLJ-20230801-4521\"\n  },\n  \"Request\": {\n    \"UniqueUrl\": \"https://kellerpostman.com/claim-review/jharper78\"\n  },\n  \"CaseType\": {\n    \"FriendlyName\": \"personal injury\",\n    \"CaseName\": \"Social Security Disability\"\n  },\n  \"Case\": {\n    \"CaseType\": \"personal injury\"\n  },\n  \"InjuredParty\": {\n    \"First\": \"Sofia\"\n  },\n  \"Matter\": {\n    \"IPRelationship\": \"Child\"\n  }\n}",
     "checked": false,
-    "inHidden": false
+    "inHidden": true
   }
 ]

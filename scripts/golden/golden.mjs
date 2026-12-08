@@ -32,6 +32,7 @@ function parseArgs(argv) {
       if (v === undefined || !Number.isFinite(n) || n <= 0) die(`Invalid value for ${k}: ${v} (expected a positive number)`, 2);
       return n;
     };
+    if ((k === '--root' || k === '--edge') && (v === undefined || v.startsWith('--'))) die(`Missing value for ${k}`, 2);
     if (k === '--root') { o.root = path.resolve(v); i++; }
     else if (k === '--batch') { o.batch = Math.max(1, Math.floor(num())); i++; }
     else if (k === '--budget') { o.budget = num(); i++; }
@@ -103,8 +104,9 @@ async function runEdge(edge, url, opts) {
   const timer = setTimeout(() => { timedOut = true; killTree(child.pid); }, opts.timeout * 1000);
   await new Promise(resolve => { child.on('close', resolve); child.on('error', resolve); });
   clearTimeout(timer);
-  // Helper processes can outlive the main one; sweep the tree we spawned.
-  killTree(child.pid);
+  // On Windows a closed PID's tree cannot be walked and the PID may be reused, so the tree is only killed on the
+  // timeout path (above) while Edge is still running. On POSIX the process-group kill still sweeps helpers.
+  if (process.platform !== 'win32') killTree(child.pid);
   await rmProfile(profile);
   if (timedOut) throw new Error(`Edge timed out after ${opts.timeout}s (${url}). Try a smaller --batch or a larger --timeout.`);
   return Buffer.concat(chunks).toString('utf8');
@@ -133,25 +135,32 @@ function git(args) {
 
 async function capture(ctx) {
   const { cases } = await run(ctx, 'mode=list');
-  if (!cases.length) die('No cases were listed.');
+  if (!cases.length) throw new Error('No cases were listed.');
   console.log(`Listed ${cases.length} cases.`);
-  await emptyDir(SNAP);
   const year = new Date().getFullYear();
-  let done = 0;
-  for (let i = 0; i < cases.length; i += ctx.opts.batch) {
-    const batch = cases.slice(i, i + ctx.opts.batch);
-    const out = await run(ctx, `mode=capture&cases=${encodeURIComponent(batch.join(','))}`);
-    if (out.errors && out.errors.length) die('Case errors:\n' + out.errors.map(e => `  ${e.id}: ${e.message}`).join('\n'));
-    if (out.results.length !== batch.length) die(`Batch returned ${out.results.length} of ${batch.length} cases.`);
-    for (const r of out.results) {
-      const dir = path.join(SNAP, r.id);
-      await fs.mkdir(dir, { recursive: true });
-      for (const [name, text] of Object.entries(r.files)) {
-        await fs.writeFile(path.join(dir, name), Buffer.from(normalize(name, text, { year }), 'utf8'));
+  // Snapshots are replaced only after every batch succeeds, so a failed run never leaves a half-written tree (FIND-SPRINT-019-3).
+  const stage = await fs.mkdtemp(path.join(os.tmpdir(), 'golden-stage-'));
+  try {
+    let done = 0;
+    for (let i = 0; i < cases.length; i += ctx.opts.batch) {
+      const batch = cases.slice(i, i + ctx.opts.batch);
+      const out = await run(ctx, `mode=capture&cases=${encodeURIComponent(batch.join(','))}`);
+      if (out.errors && out.errors.length) throw new Error('Case errors:\n' + out.errors.map(e => `  ${e.id}: ${e.message}`).join('\n'));
+      if (out.results.length !== batch.length) throw new Error(`Batch returned ${out.results.length} of ${batch.length} cases.`);
+      for (const r of out.results) {
+        const dir = path.join(stage, r.id);
+        await fs.mkdir(dir, { recursive: true });
+        for (const [name, text] of Object.entries(r.files)) {
+          await fs.writeFile(path.join(dir, name), Buffer.from(normalize(name, text, { year }), 'utf8'));
+        }
+        done++;
       }
-      done++;
+      console.log(`Captured ${done}/${cases.length}`);
     }
-    console.log(`Captured ${done}/${cases.length}`);
+    await emptyDir(SNAP);
+    await fs.cp(stage, SNAP, { recursive: true });
+  } finally {
+    await fs.rm(stage, { recursive: true, force: true });
   }
 }
 
@@ -176,7 +185,8 @@ async function harness(ctx) {
   console.log(`total ${r.total}  pass ${r.pass}  fail ${r.fail}  skip ${r.skip}`);
   for (const l of r.failing || []) console.log('FAIL: ' + l);
   for (const l of r.skipped || []) console.log('SKIPPED: ' + l);
-  return r.fail > 0 || r.total === 0 ? 1 : 0;
+  console.log(`harnessPreloaded ${r.harnessPreloaded}`);
+  return r.fail > 0 || r.total === 0 || r.harnessPreloaded === true ? 1 : 0;
 }
 
 async function main() {
@@ -194,6 +204,10 @@ async function main() {
     }
   } catch (e) {
     console.error(e.message);
+    if (o.cmd !== 'harness') {
+      const st = git(['status', '--porcelain', '--', 'scripts/golden/snapshots']);
+      if (st.stdout && st.stdout.trim()) console.error('restore with: git checkout -- scripts/golden/snapshots && git clean -fd scripts/golden/snapshots');
+    }
     code = 2;
   } finally {
     server.close();

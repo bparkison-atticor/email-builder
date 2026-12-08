@@ -16,8 +16,10 @@ URL="http://127.0.0.1:$PORT/"
 # Open the browser after a ~2s delay so the server has time to bind.
 (sleep 2 && open "$URL") &
 
-# --- Prefer Python: preinstalled on most Macs, fast to boot ---
-if command -v python3 >/dev/null 2>&1; then
+# --- Prefer Python: fast to boot ---
+# Test that python3 actually runs: without the Xcode Command Line Tools,
+# /usr/bin/python3 is a stub that exists but only offers to install them.
+if python3 -c 'import http.server' >/dev/null 2>&1; then
     echo
     echo "  Email Builder running at $URL"
     echo "  Leave this window open while using the tool."

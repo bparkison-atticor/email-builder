@@ -1,33 +1,6 @@
 {
   "version": 2,
   "tasks": {
-    "TASK-076": {
-      "status": "ready",
-      "depends_on": [],
-      "idea": "SPRINT-010-proposal"
-    },
-    "TASK-077": {
-      "status": "ready",
-      "depends_on": [
-        "TASK-076"
-      ],
-      "idea": "SPRINT-010-proposal"
-    },
-    "TASK-078": {
-      "status": "ready",
-      "depends_on": [],
-      "idea": "SPRINT-011-019-proposal"
-    },
-    "TASK-079": {
-      "status": "ready",
-      "depends_on": [],
-      "idea": "SPRINT-011-019-proposal"
-    },
-    "TASK-080": {
-      "status": "ready",
-      "depends_on": [],
-      "idea": "SPRINT-011-019-proposal"
-    },
     "TASK-081": {
       "status": "ready",
       "depends_on": [],
@@ -47,6 +20,18 @@
       "status": "ready",
       "depends_on": [],
       "idea": "SPRINT-011-019-proposal"
+    },
+    "TASK-077": {
+      "status": "ready",
+      "depends_on": [
+        "TASK-102"
+      ],
+      "idea": "SPRINT-010-proposal"
+    },
+    "TASK-102": {
+      "status": "ready",
+      "depends_on": [],
+      "idea": "SPRINT-022 close (TASK-076 follow-up)"
     }
   }
 }

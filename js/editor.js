@@ -1,16 +1,23 @@
 import { state, hooks } from './state.js';
 import mjml2html from 'https://esm.sh/mjml-browser@4.15.3';
-import { templates } from './templates.js';
+import { templates, tenants } from './templates.js';
 import { buildStandardMjml, isPlaceholderAsset, serializePromoCard, humanizePromoError } from './compile.js';
-import { sanitizeLinkUrl, wireSegControl, escapeHtml, phoneDigits, buildLinkHref, hasRichHtml, plainTextLength, humanizeTemplateError, readStoredValue, writeStoredValue, createModuleToggle, isValidPhone, isHttpsUrl, validatePromoFields } from './helpers.js';
+import { sanitizeLinkUrl, wireSegControl, escapeHtml, phoneDigits, buildLinkHref, normalizeLinkTarget, hasRichHtml, plainTextLength, humanizeTemplateError, humanizeMjmlError, classifyTemplateError, textHasTemplateFault, readStoredValue, writeStoredValue, createModuleToggle, isValidPhone, isHttpsUrl, validatePromoFields } from './helpers.js';
 import { isLetterheadLayout, isLetterheadSMLayout, buildLetterheadMjml, buildLetterheadSMMjml } from './layouts/letterhead.js';
 import { isNewsletterLayout, templateDestination, DESTINATION_UI, moosendPreviewLinks, NEWSLETTER_BLOCK_TYPES, buildNewsletterMjml, newsletterWarnings, nlCreateBlock, nlMoveBlock, nlRemoveBlock, nlDuplicateBlock, NEWSLETTER_DRAFT_MAX_BYTES, serializeNewsletterDraft, parseNewsletterDraft, humanizeDraftError } from './layouts/newsletter.js';
 import { isReferralLayout, referralModuleAvailability, referralSectionsShown, referralAssetUrls, buildReferralMjml } from './layouts/referral.js';
 import { isTurndownLayout, turndownVariantDefaults, buildTurndownMjml } from './layouts/turndown.js';
 import { humanizePartnerError, buildLinkReportHtml, partnerIssueDate } from './partner.js';
+import { scanTemplateDataPaths, getTestDataPath, setTestDataPath, removeTestDataPath, otherSavedKeys, isValidTestDataKey, withUnsetPaths, pruneUnsetLeaves } from './testdata.js';
 import { TEST_DATA_STORAGE_KEY, SAMPLE_TEST_DATA, buildTestDataContext, safeAttrHtml, DARK_MODE_TRANSFORMS, DARK_MODE_CLIENT_NOTES } from './preview.js';
+import { TENANT_STORAGE_KEY, tenantOfTemplate, listTenants, tenantTemplateGroups, firstTemplateKey, filterTemplateGroups, filterTenants, templateLabel, resolveStoredTenant, isTransactionalTemplate } from './template-groups.js';
+import { createUrlVariableStore, filterLibraryForBrand } from './url-variables.js';
+import { createListboxPicker } from './listbox-picker.js';
+import { createSettingsPanel } from './settings-panel.js';
+import { URL_VARIABLES_SECTION_ID, renderUrlVariablesSection } from './url-variables-section.js';
+import { PROOF_CANVAS_LIMITS, ProofImageError, proofClipboardSupport, proofLibraryUrl, collectProofImageUrls, proofImageHost, proofCaptureBox, proofCaptureScale, proofBackgroundColor, humanizeProofImageError } from './proof-image.js';
 
-// Populate template dropdown, alphabetically by label. Sorting here rather than
+// Populate the hidden template select (driven by the Tenant / Template pickers), alphabetically by label. Sorting here rather than
 // reordering the `templates` literal keeps the map grouped by how it is edited
 // (siblings like parrishDevaughn/parrishDevaughnEs stay adjacent in source) and
 // means a brand added anywhere in the literal still lands in the right slot.
@@ -41,12 +48,26 @@ export const els = {
   promoBody: document.getElementById('promoBody'),
   ctaDestinationLabel: document.getElementById('ctaDestinationLabel'),
   ctaDestinationHint: document.getElementById('ctaDestinationHint'),
+  ctaVariable: document.getElementById('ctaVariable'),
+  ctaVariableHelp: document.getElementById('ctaVariableHelp'),
+  ctaManageVariables: document.getElementById('ctaManageVariables'),
   ctaMicrocopyCount: document.getElementById('ctaMicrocopyCount'),
   preview: document.getElementById('preview'),
   copyBtn: document.getElementById('copyBtn'),
+  proofImageBtn: document.getElementById('proofImageBtn'),
   warn: document.getElementById('warn'),
   testData: document.getElementById('testData'),
   testDataHint: document.getElementById('testDataHint'),
+  testDataFields: document.getElementById('testDataFields'),
+  testDataRawField: document.getElementById('testDataRawField'),
+  testDataRows: document.getElementById('testDataRows'),
+  testDataOther: document.getElementById('testDataOther'),
+  testDataOtherRows: document.getElementById('testDataOtherRows'),
+  testDataAddKey: document.getElementById('testDataAddKey'),
+  testDataAddValue: document.getElementById('testDataAddValue'),
+  testDataAddBtn: document.getElementById('testDataAddBtn'),
+  testDataAddHint: document.getElementById('testDataAddHint'),
+  testDataFieldsHint: document.getElementById('testDataFieldsHint'),
   ctaSeg: document.querySelector('.seg-cta'),
   bodyAboveTag: document.getElementById('bodyAboveTag'),
   bodyBelowTag: document.getElementById('bodyBelowTag'),
@@ -66,6 +87,7 @@ export const els = {
   nlAddType: document.getElementById('nlAddType'),
   nlAddBtn: document.getElementById('nlAddBtn'),
   nlDraftSave: document.getElementById('nlDraftSave'),
+  nlDraftLoad: document.getElementById('nlDraftLoad'),
   nlDraftFile: document.getElementById('nlDraftFile'),
   nlDraftStatus: document.getElementById('nlDraftStatus'),
   headlineSeg: document.getElementById('headlineSeg'),
@@ -149,6 +171,7 @@ export const linkModal = document.getElementById('linkModal');
 export const linkDestination = document.getElementById('linkDestination');
 export const linkDestinationLabel = document.getElementById('linkDestinationLabel');
 export const linkDestinationHint = document.getElementById('linkDestinationHint');
+export const linkVariableOptions = document.getElementById('linkVariableOptions');
 export const linkTypeButtons = linkModal.querySelectorAll('.seg-control button[data-link-type]');
 export const linkApply = document.getElementById('linkApply');
 
@@ -159,18 +182,37 @@ export function getLinkType() {
 
 export function updateLinkFields() {
   const type = getLinkType();
+  linkDestinationHint.classList.remove('error');
+  linkDestination.classList.remove('invalid');
   if (type === 'phone') {
     linkDestinationLabel.textContent = 'Phone number';
     linkDestination.placeholder = '555-123-4567';
     linkDestinationHint.textContent = 'Any format — non-digits stripped for tel: link.';
+    linkDestination.removeAttribute('list');
   } else {
-    linkDestinationLabel.textContent = 'URL or {{variable}}';
-    linkDestination.placeholder = 'https://example.com or {{eligibilityLink}}';
-    linkDestinationHint.textContent = 'Enter https://… or {{variable}}.';
+    linkDestination.setAttribute('list', 'linkVariableOptions');
+    linkDestinationLabel.textContent = 'URL or variable name';
+    linkDestination.placeholder = 'https://example.com or eligibilityLink';
+    linkDestinationHint.textContent = 'A full https://… address, or a variable name (eligibilityLink or {{eligibilityLink}}). Saved variables appear as you type.';
   }
 }
 
 wireSegControl(linkTypeButtons, () => updateLinkFields());
+// Typing after a refusal restores the normal hint.
+linkDestination.addEventListener('input', () => {
+  if (linkDestinationHint.classList.contains('error')) updateLinkFields();
+});
+
+// Rebuilt on every open from the brand-filtered library (no store subscription needed).
+export function renderLinkVariableOptions() {
+  linkVariableOptions.textContent = '';
+  for (const e of ctaVariableEntries()) {
+    const o = document.createElement('option');
+    o.value = e.name;
+    if (e.label !== e.name) o.label = e.label;
+    linkVariableOptions.appendChild(o);
+  }
+}
 
 export function openLinkModal(quill) {
   ownerEditor = quill;
@@ -210,8 +252,12 @@ export function openLinkModal(quill) {
       segmentType = 'phone';
       prefilledValue = phoneDigits(href.slice(4));
     } else {
-      const varMatch = href.match(/^\{\{(.+)\}\}$/);
-      if (varMatch) {
+      const tripleMatch = href.match(/^\{\{\{(.+)\}\}\}$/);
+      const varMatch = tripleMatch ? null : href.match(/^\{\{(.+)\}\}$/);
+      if (tripleMatch) {
+        segmentType = 'url';
+        prefilledValue = href;
+      } else if (varMatch) {
         segmentType = 'url';
         prefilledValue = varMatch[1];
       } else if (href) {
@@ -228,6 +274,7 @@ export function openLinkModal(quill) {
     b.setAttribute('aria-pressed', String(isActive));
   });
   linkDestination.value = prefilledValue;
+  renderLinkVariableOptions();
   updateLinkFields();
   linkModal.classList.add('visible');
   linkFocusTimer = setTimeout(() => { linkDestination.focus(); }, 50);
@@ -300,12 +347,27 @@ export function applyLink() {
   const editor = ownerEditor;
   const range = ownerRange;
   const type = getLinkType();
-  const href = buildLinkHref(type, value);
-  if (type === 'phone' && href === 'tel:') { closeLinkModal(); return; }
+  let href;
+  let linkText = value;
+  if (type === 'phone') {
+    href = buildLinkHref(type, value);
+    if (href === 'tel:') { closeLinkModal(); return; }
+  } else {
+    const r = normalizeLinkTarget(value);
+    if (!r.ok) {
+      linkDestinationHint.textContent = r.message;
+      linkDestinationHint.classList.add('error');
+      linkDestination.classList.add('invalid');
+      linkDestination.focus();
+      return;
+    }
+    href = r.href;
+    if (r.kind === 'variable') linkText = r.name;
+  }
   // If selection length is 0 (cursor only, no existing link found in step 3),
-  // insert the value itself as visible text and link it.
+  // insert the link text (the bare variable name for variables) and link it.
   if (range.length === 0) {
-    editor.insertText(range.index, value, 'link', href, 'user');
+    editor.insertText(range.index, linkText, 'link', href, 'user');
   } else {
     editor.formatText(range.index, range.length, 'link', href, 'user');
   }
@@ -325,43 +387,135 @@ export function applyLink() {
 }
 linkApply.addEventListener('click', applyLink);
 
+// --- URL variable library (IDEA-020) ---
+export const urlVariableStore = createUrlVariableStore({ read: readStoredValue, write: writeStoredValue });
+
 export const ctaTypeButtons = document.querySelectorAll('.seg-control button[data-cta-type]');
 export function getCtaType() {
   const active = document.querySelector('.seg-control button[data-cta-type].active');
   return active ? active.dataset.ctaType : 'phone';
 }
 
+export function ctaFieldCopy(type) {
+  if (type === 'variable') {
+    return { label: 'URL variable', placeholder: '', hint: 'Output as {{name}} for SendGrid. The list shows this brand\'s URL variables.' };
+  }
+  if (type === 'web') {
+    return { label: 'Web address', placeholder: 'https://example.com/page', hint: 'A full https://… address. For a SendGrid variable, choose URL variable.' };
+  }
+  return { label: 'Phone number', placeholder: '555-123-4567', hint: 'Any format — non-digits stripped for tel: link.' };
+}
+
+let ctaVariableValue = '';
+export function getCtaVariableValue() { return ctaVariableValue; }
+export function setCtaVariableValue(v) {
+  ctaVariableValue = String(v || '');
+  renderCtaVariableOptions();
+  scheduleRender();
+}
+
+export function ctaVariableEntries() {
+  return filterLibraryForBrand(urlVariableStore.entries(), tenantOfTemplate(templates, els.template.value));
+}
+
+function ctaVariableIsOrphan() {
+  return !!ctaVariableValue && !ctaVariableEntries().some(e => e.name === ctaVariableValue);
+}
+
+export function syncCtaVariableHint() {
+  if (getCtaType() !== 'variable') return;
+  if (ctaVariableIsOrphan()) {
+    els.ctaDestinationHint.textContent = `{{${ctaVariableValue}}} isn't in the URL variable library for this brand. Pick another, or add it in Settings.`;
+    els.ctaDestinationHint.classList.add('error');
+  } else {
+    els.ctaDestinationHint.textContent = ctaFieldCopy('variable').hint;
+    els.ctaDestinationHint.classList.remove('error');
+  }
+}
+
+export function renderCtaVariableOptions() {
+  const select = els.ctaVariable;
+  const entries = ctaVariableEntries();
+  select.textContent = '';
+  const add = (value, text, orphan) => {
+    const o = document.createElement('option');
+    o.value = value;
+    o.textContent = text;
+    if (orphan) o.dataset.orphan = 'true';
+    select.appendChild(o);
+  };
+  add('', 'Choose a variable…', false);
+  if (ctaVariableValue && !entries.some(e => e.name === ctaVariableValue)) {
+    add(ctaVariableValue, `{{${ctaVariableValue}}} — not in the library for this brand`, true);
+  }
+  for (const e of entries) {
+    add(e.name, e.label === e.name ? `{{${e.name}}}` : `${e.label} — {{${e.name}}}`, false);
+  }
+  select.value = ctaVariableValue;
+  syncCtaVariableHint();
+}
+
 let ctaFieldFadeTimer;
 export function updateCtaFields() {
   const type = getCtaType();
-  const nextLabel = type === 'phone' ? 'Phone number' : 'Variable name';
-  const nextPlaceholder = type === 'phone' ? '555-123-4567' : 'eligibilityLink';
-  const nextHint = type === 'phone'
-    ? 'Any format — non-digits stripped for tel: link.'
-    : 'Wrapped as {{variable}} in output (Handlebars).';
+  const copy = ctaFieldCopy(type);
+  els.ctaDestination.hidden = type === 'variable';
+  els.ctaVariable.hidden = type !== 'variable';
+  els.ctaVariableHelp.hidden = type !== 'variable';
+  els.ctaDestinationLabel.htmlFor = type === 'variable' ? 'ctaVariable' : 'ctaDestination';
   // Skip the fade when nothing changes (e.g. initial render or rapid double-
   // toggle of the active button) — fading identical content reads as a flicker.
-  if (els.ctaDestinationLabel.textContent !== nextLabel) {
+  if (els.ctaDestinationLabel.textContent !== copy.label) {
     clearTimeout(ctaFieldFadeTimer);
     els.ctaDestinationLabel.classList.add('fading');
     els.ctaDestinationHint.classList.add('fading');
     ctaFieldFadeTimer = setTimeout(() => {
-      els.ctaDestinationLabel.textContent = nextLabel;
-      els.ctaDestinationHint.textContent = nextHint;
-      els.ctaDestination.placeholder = nextPlaceholder;
+      els.ctaDestinationLabel.textContent = copy.label;
+      if (type === 'variable') {
+        syncCtaVariableHint();
+      } else {
+        els.ctaDestinationHint.textContent = copy.hint;
+        els.ctaDestinationHint.classList.remove('error');
+        els.ctaDestination.placeholder = copy.placeholder;
+      }
       els.ctaDestinationLabel.classList.remove('fading');
       els.ctaDestinationHint.classList.remove('fading');
     }, 120);
+  } else if (type === 'variable') {
+    syncCtaVariableHint();
+  } else {
+    els.ctaDestinationHint.classList.remove('error');
   }
   scheduleRender();
 }
 wireSegControl(ctaTypeButtons, () => updateCtaFields());
 
+els.ctaVariable.addEventListener('change', () => {
+  ctaVariableValue = els.ctaVariable.value;
+  renderCtaVariableOptions();
+  els.ctaVariable.classList.remove('invalid');
+  invalidEls.delete(els.ctaVariable);
+  scheduleRender();
+});
+els.template.addEventListener('change', renderCtaVariableOptions);
+urlVariableStore.subscribe(renderCtaVariableOptions);
+
 export function buildCtaHref() {
   const type = getCtaType();
-  const value = (els.ctaDestination.value || '').trim();
-  if (!value) return '#';
-  return buildLinkHref(type, value);
+  if (type === 'phone') {
+    const value = (els.ctaDestination.value || '').trim();
+    if (!value) return '#';
+    return buildLinkHref('phone', value) ?? '#';
+  }
+  if (type === 'variable') {
+    const v = ctaVariableValue.trim();
+    if (!v) return '#';
+    return buildLinkHref('variable', v) ?? '#';
+  }
+  const v = (els.ctaDestination.value || '').trim();
+  if (!v) return '#';
+  const r = normalizeLinkTarget(v);
+  return r.ok && r.kind !== 'variable' ? r.href : '#';
 }
 
 // Snapshot of the CTA module's form state — the shape buildCtaBlock renders.
@@ -490,6 +644,8 @@ export const PARTNER_SANDBOX_FLAGS = 'allow-scripts allow-popups allow-popups-to
 export function buildPromoJsonLd() {
   state.promoJsonError = '';
   if (!promoToggle.isOn()) return '';
+  // The toggle state is global, so a hidden segment (Transactional entries) must not emit.
+  if (templateFormLayout(templates[els.template.value], state.calloutEnabled, state.stepsEnabled).promoSegHidden) return '';
   const headline = (els.promoHeadline.value || '').trim();
   const imageUrl = (els.promoImageUrl.value || '').trim();
   const url = (els.promoUrl.value || '').trim();
@@ -526,7 +682,7 @@ export function quillSearchText(quill) { return [quill.root.innerHTML, quill.get
 export const TEMPLATE_ERROR_SOURCES = [
   { label: 'Preheader', text: () => els.preheader.value },
   { label: 'CTA microcopy', text: () => quillSearchText(ctaMicrocopyQuill) },
-  { label: 'CTA destination', text: () => els.ctaDestination.value },
+  { label: 'CTA destination', text: () => getCtaType() === 'variable' ? ctaVariableValue : els.ctaDestination.value },
   { label: 'Body copy (above CTA)', text: () => quillSearchText(bodyAboveQuill) },
   { label: 'Body copy (below CTA)', text: () => quillSearchText(bodyBelowQuill) },
 ];
@@ -534,6 +690,14 @@ export const TEMPLATE_ERROR_SOURCES = [
 // Best-effort attribution of a raw Handlebars error message to the field the
 // offending {{token}} actually lives in, so humanizeTemplateError can point
 // the marketer at the right place instead of always guessing "Body copy".
+//
+// Two paths. (1) Content scan: an EOF-shaped unclosed block or a Lexical
+// stray-brace error carries no usable field text (Handlebars cuts its source
+// excerpt to about 20 characters, which at EOF is the closing HTML of the
+// document), so each field's own text is scanned with textHasTemplateFault
+// (stack-balanced opener/closer scan, or a four-brace run) and the label is
+// returned when exactly one field holds the fault. (2) Needle match: every
+// other error is matched by the {{token}} quoted in the message excerpt.
 //
 // Design contract: this is deliberately biased toward giving up. A wrong
 // field name sends the marketer hunting in a field with no error in it,
@@ -558,6 +722,19 @@ export const TEMPLATE_ERROR_SOURCES = [
 // innerHTML+getText() concatenation.
 export function attributeTemplateError(message) {
   if (!message) return 'Template';
+  const kind = classifyTemplateError(message);
+  if (kind === 'unclosed-block' || kind === 'stray-braces') {
+    const faulty = TEMPLATE_ERROR_SOURCES.filter(source => {
+      try {
+        return textHasTemplateFault(source.text(), kind);
+      } catch {
+        return false;
+      }
+    });
+    if (faulty.length === 1) return faulty[0].label;
+    if (faulty.length > 1) return 'Template';
+    // Zero hits: fall through to the needle logic below.
+  }
   // [ \t] deliberately excludes \n: a real Handlebars message's source
   // excerpt is followed by its own line (the "-----^" caret pointer, all
   // hyphens — themselves in this class) and then the "Expecting …" line —
@@ -584,6 +761,13 @@ export function attributeTemplateError(message) {
     }
   });
   return hits.length === 1 ? hits[0].label : 'Template';
+}
+
+// Parses exactly the HTML Copy is about to write; '' when it parses, else the
+// humanized, attributed message.
+export function copySyntaxError(html) {
+  try { Handlebars.parse(String(html || '')); return ''; }
+  catch (e) { const m = (e && e.message) || ''; return humanizeTemplateError(m, attributeTemplateError(m)); }
 }
 
 export function applyTestData(html) {
@@ -662,6 +846,237 @@ export function loadTestData() {
   parseTestData();
 }
 
+let testDataFieldPaths = [];
+let testDataScanError = '';
+export function getTestDataFieldPaths() { return testDataFieldPaths.slice(); }
+
+function syncTestDataFieldsHint() {
+  let text = '';
+  if (!state.testDataValid) text = 'Fix the JSON in Raw JSON to edit these fields.';
+  else if (testDataScanError) text = 'Field list not updated \u2014 ' + testDataScanError;
+  else if (!testDataFieldPaths.length) text = 'This email has no {{tokens}} to fill.';
+  els.testDataFieldsHint.textContent = text;
+  els.testDataFieldsHint.hidden = !text;
+}
+
+// Rows are built with createElement/textContent only: keys come from marketer
+// copy. A value row is <div.td-row><label.td-key for=id><input.td-input id>
+// [<button.td-remove>]</div>, so the label names exactly its input and the
+// Remove button never sits inside a label. Ids derive from the key so the
+// golden form snapshots stay deterministic.
+const testDataInputId = key => 'td-input-' + key.replace(/[^\w.-]/g, '_');
+function buildTestDataRow(key, data, { removable = false } = {}) {
+  const makeKey = forId => {
+    const k = document.createElement(forId ? 'label' : 'span');
+    k.className = 'td-key';
+    // Long keys break after a dot, not mid-word; <wbr> adds nothing to textContent.
+    const segs = key.split('.');
+    segs.forEach((seg, i) => {
+      k.appendChild(document.createTextNode(i < segs.length - 1 ? seg + '.' : seg));
+      if (i < segs.length - 1) k.appendChild(document.createElement('wbr'));
+    });
+    if (forId) k.htmlFor = forId;
+    return k;
+  };
+  const makeNoteRow = note => {
+    const row = document.createElement('div');
+    row.className = 'td-row td-row-note';
+    row.dataset.tdKey = key;
+    row.appendChild(makeKey());
+    const cell = document.createElement('span');
+    cell.className = 'td-note';
+    cell.appendChild(document.createTextNode(note + ' '));
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'td-raw-link';
+    b.textContent = 'Edit in Raw JSON';
+    cell.appendChild(b);
+    row.appendChild(cell);
+    return row;
+  };
+  const st = getTestDataPath(data, key);
+  if (st.status === 'object') return makeNoteRow('Holds a group or list.');
+  if (st.status === 'conflict') return makeNoteRow(st.at + " already holds a value, so this field can't be filled here.");
+  const id = testDataInputId(key);
+  const row = document.createElement('div');
+  row.className = 'td-row' + (st.status === 'missing' ? ' td-missing' : '') + (removable ? ' td-removable' : '');
+  row.dataset.tdKey = key;
+  row.appendChild(makeKey(id));
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.id = id;
+  input.className = 'td-input';
+  input.name = 'td:' + key;
+  input.dataset.tdKey = key;
+  input.spellcheck = false;
+  input.placeholder = 'not set';
+  input.value = st.status === 'value' ? st.value : '';
+  input.disabled = !state.testDataValid;
+  row.appendChild(input);
+  if (removable) {
+    const rm = document.createElement('button');
+    rm.type = 'button';
+    rm.className = 'td-remove';
+    rm.dataset.tdRemove = key;
+    rm.disabled = !state.testDataValid;
+    rm.setAttribute('aria-label', 'Remove ' + key);
+    rm.textContent = '×';
+    row.appendChild(rm);
+  }
+  return row;
+}
+
+export function renderTestDataRows(paths = testDataFieldPaths, data = state.testData) {
+  const active = document.activeElement;
+  let focusKey = null, focusList = null, selStart = 0, selEnd = 0;
+  if (active && active.classList && active.classList.contains('td-input')) {
+    for (const list of [els.testDataRows, els.testDataOtherRows]) {
+      if (list.contains(active)) { focusKey = active.dataset.tdKey; focusList = list; break; }
+    }
+    if (focusKey !== null) { selStart = active.selectionStart; selEnd = active.selectionEnd; }
+  }
+  els.testDataRows.textContent = '';
+  paths.forEach(key => els.testDataRows.appendChild(buildTestDataRow(key, data, { removable: false })));
+  // A null leaf is "not set" (the preview chips it), so it is not a saved value.
+  const others = otherSavedKeys(data, paths).filter(k => getTestDataPath(data, k).status !== 'missing');
+  els.testDataOtherRows.textContent = '';
+  others.forEach(key => els.testDataOtherRows.appendChild(buildTestDataRow(key, data, { removable: true })));
+  els.testDataOther.hidden = others.length === 0;
+  const addOff = !state.testDataValid;
+  els.testDataAddKey.disabled = addOff;
+  els.testDataAddValue.disabled = addOff;
+  els.testDataAddBtn.disabled = addOff;
+  if (focusKey !== null) {
+    const again = Array.from(focusList.querySelectorAll('.td-input')).find(i => i.dataset.tdKey === focusKey);
+    if (again && !again.disabled) {
+      again.focus();
+      try { again.setSelectionRange(selStart, selEnd); } catch (e) { /* ignore */ }
+    }
+  }
+  syncTestDataFieldsHint();
+}
+
+export function refreshTestDataFields(html) {
+  const scan = scanTemplateDataPaths(html, src => Handlebars.parse(src));
+  if (scan.ok) {
+    testDataScanError = '';
+    if (scan.paths.join('\n') !== testDataFieldPaths.join('\n')) {
+      testDataFieldPaths = scan.paths;
+      renderTestDataRows();
+    } else {
+      syncTestDataFieldsHint();
+    }
+  } else {
+    testDataScanError = humanizeTemplateError(scan.message, attributeTemplateError(scan.message));
+    syncTestDataFieldsHint();
+  }
+}
+
+export function commitTestData(data) {
+  state.testData = data;
+  state.testDataValid = true;
+  els.testData.value = JSON.stringify(data, null, 2);
+  els.testData.classList.remove('invalid');
+  setTestDataHint('JSON parsed \u00b7 preview substitution active.', 'success');
+  writeStoredValue(TEST_DATA_STORAGE_KEY, els.testData.value);
+  autoSizeTestData();
+  scheduleRender();
+}
+
+export function onTestDataRowInput(key, value) {
+  if (value === '') {
+    commitTestData(removeTestDataPath(state.testData, key));
+    return true;
+  }
+  const r = setTestDataPath(state.testData, key, value);
+  if (!r.ok) { renderTestDataRows(); return false; }
+  commitTestData(r.data);
+  return true;
+}
+
+els.testDataFields.addEventListener('input', ev => {
+  const input = ev.target;
+  if (!input.classList || !input.classList.contains('td-input')) return;
+  onTestDataRowInput(input.dataset.tdKey, input.value);
+  const row = input.closest('.td-row');
+  if (row) row.classList.toggle('td-missing', input.value === '');
+});
+els.testDataFields.addEventListener('click', ev => {
+  if (!ev.target.closest) return;
+  if (ev.target.closest('.td-raw-link')) { setTestDataView('raw'); els.testData.focus(); return; }
+  const rm = ev.target.closest('[data-td-remove]');
+  if (rm) {
+    if (!state.testDataValid) return;
+    commitTestData(removeTestDataPath(state.testData, rm.dataset.tdRemove));
+    renderTestDataRows();
+  }
+});
+
+function testDataAddRefusal(key, reason, at) {
+  if (reason === 'invalid-key') return 'Use a field name like Client.FirstName \u2014 letters, numbers and dots, no empty parts.';
+  if (reason === 'value') return key + ' already has a value \u2014 change it in its field.';
+  if (reason === 'object') return key + ' holds a group or list \u2014 use Raw JSON.';
+  return at + " already holds a value, so " + key + " can't be added here \u2014 use Raw JSON.";
+}
+
+export function addTestDataField(rawKey, rawValue) {
+  const key = String(rawKey).trim();
+  const refuse = message => {
+    els.testDataAddHint.textContent = message;
+    els.testDataAddHint.hidden = false;
+    return { ok: false, message };
+  };
+  if (!state.testDataValid) return refuse('Fix the JSON in Raw JSON to add fields.');
+  if (!isValidTestDataKey(key)) return refuse(testDataAddRefusal(key, 'invalid-key'));
+  if (rawValue === '') return refuse('Type a value for the field.');
+  const st = getTestDataPath(state.testData, key);
+  if (st.status === 'value' || st.status === 'object') return refuse(testDataAddRefusal(key, st.status));
+  if (st.status === 'conflict') return refuse(testDataAddRefusal(key, 'conflict', st.at));
+  const r = setTestDataPath(state.testData, key, rawValue);
+  if (!r.ok) return refuse(testDataAddRefusal(key, r.reason, key.split('.')[0]));
+  commitTestData(r.data);
+  renderTestDataRows();
+  els.testDataAddKey.value = '';
+  els.testDataAddValue.value = '';
+  els.testDataAddHint.textContent = '';
+  els.testDataAddHint.hidden = true;
+  if (!testDataFieldPaths.includes(key)) els.testDataOther.open = true;
+  return { ok: true };
+}
+
+const runTestDataAdd = () => addTestDataField(els.testDataAddKey.value, els.testDataAddValue.value);
+els.testDataAddBtn.addEventListener('click', runTestDataAdd);
+[els.testDataAddKey, els.testDataAddValue].forEach(inp => {
+  inp.addEventListener('keydown', ev => {
+    if (ev.key === 'Enter') { ev.preventDefault(); runTestDataAdd(); }
+  });
+  inp.addEventListener('input', () => { els.testDataAddHint.hidden = true; });
+});
+
+export const testDataViewButtons = document.querySelectorAll('.seg-control button[data-td-view]');
+export function setTestDataView(view) {
+  els.testDataFields.hidden = view === 'raw';
+  els.testDataRawField.hidden = view !== 'raw';
+  testDataViewButtons.forEach(b => {
+    const on = b.dataset.tdView === view;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+  if (view === 'raw') {
+    // Raw JSON shows every field the email reads: unset ones as null (the same
+    // "not set" the preview chips) with stale nulls dropped, so the textarea,
+    // state and storage stay one object.
+    if (state.testDataValid) {
+      const next = withUnsetPaths(pruneUnsetLeaves(state.testData, testDataFieldPaths), testDataFieldPaths);
+      if (JSON.stringify(next) !== JSON.stringify(state.testData)) commitTestData(next);
+    }
+    autoSizeTestData();
+  } else {
+    renderTestDataRows();
+  }
+}
+wireSegControl(testDataViewButtons, btn => setTestDataView(btn.dataset.tdView));
+
 export function parseTestData() {
   const raw = els.testData.value.trim();
   if (!raw) {
@@ -669,6 +1084,7 @@ export function parseTestData() {
     state.testDataValid = true;
     els.testData.classList.remove('invalid');
     setTestDataHint('Empty — preview will show raw {{tokens}}.', null);
+    renderTestDataRows();
     return;
   }
   try {
@@ -685,9 +1101,11 @@ export function parseTestData() {
     els.testData.classList.add('invalid');
     setTestDataHint(`Invalid JSON: ${e.message}`, 'error');
   }
+  renderTestDataRows();
 }
 
 export function autoSizeTestData() {
+  if (els.testDataRawField.hidden) return;
   els.testData.style.height = 'auto';
   els.testData.style.height = els.testData.scrollHeight + 'px';
 }
@@ -704,6 +1122,10 @@ export function showWarn(msg) {
   els.warn.textContent = msg;
   els.warn.classList.add('visible');
 }
+
+// Last raw MJML compiler output sent to the console, so an unchanged set of
+// warnings is not logged again on every keystroke-driven render().
+let lastMjmlConsoleKey = '';
 
 export function render() {
   if (state.partnerMode) { renderPartnerNewsletter(); return; }
@@ -722,6 +1144,7 @@ export function render() {
     // inert anchor; lastHtml keeps the raw tags either way.
     const moosend = templateDestination(tpl) === 'moosend';
     if (moosend) state.templateError = '';
+    if (!moosend) refreshTestDataFields(result.html);
     const previewBase = moosend ? moosendPreviewLinks(result.html) : applyTestData(result.html);
     els.preview.srcdoc = hooks.withPreviewLinkHandler(applyDarkMode(previewBase));
 
@@ -749,9 +1172,9 @@ export function render() {
     if (isNewsletterLayout(tpl)) warnings.push(...newsletterWarnings(tpl, readNewsletterContent()));
     if (result.errors && result.errors.length) {
       // MJML errors in 'soft' mode are warnings — compilation still succeeded.
-      const msgs = result.errors.slice(0, 3).map(e => e.formattedMessage || e.message);
-      const suffix = result.errors.length > 3 ? ` (+${result.errors.length - 3} more)` : '';
-      warnings.push(`MJML warning: ${msgs.join('; ')}${suffix}`);
+      warnings.push(mjmlWarningLine(result.errors));
+    } else {
+      lastMjmlConsoleKey = '';
     }
     if (state.templateError) warnings.unshift(state.templateError);
     if (state.darkModeError) warnings.push(state.darkModeError);
@@ -765,9 +1188,22 @@ export function render() {
     showWarn(warnings.join(' · '));
   } catch (e) {
     state.lastHtml = '';
-    els.preview.srcdoc = `<pre style="color:#dc2626;padding:20px;font-family:monospace;">MJML error:\n${escapeHtml(e.message)}</pre>`;
-    showWarn('MJML compilation failed. See preview.');
+    console.warn('Email build failed:', e);
+    els.preview.srcdoc = `<pre style="color:#dc2626;padding:20px;font-family:monospace;white-space:pre-wrap;">${escapeHtml(humanizeMjmlError(e && e.message, { fatal: true }))}</pre>`;
+    showWarn('The email could not be built — see the preview for what to do.');
   }
+}
+
+// Humanized, de-duplicated line for a soft-mode MJML errors array. The raw
+// text goes to console.warn, only when the raw set changes.
+export function mjmlWarningLine(errors) {
+  const raw = errors.map(e => e.formattedMessage || e.message);
+  const key = raw.join('\n');
+  if (key !== lastMjmlConsoleKey) {
+    console.warn('MJML compiler output:', raw);
+    lastMjmlConsoleKey = key;
+  }
+  return [...new Set(errors.map(e => humanizeMjmlError(e.message)))].join(' ');
 }
 
 export function renderPartnerNewsletter() {
@@ -784,6 +1220,7 @@ export function renderPartnerNewsletter() {
       showWarn(result.error);
     } else {
       state.lastHtml = result.html;
+      refreshTestDataFields(result.html);
       els.preview.srcdoc = hooks.withPreviewLinkHandler(applyDarkMode(applyTestData(result.html)));
       const warnings = [];
       if (state.templateError) warnings.unshift(state.templateError);
@@ -810,6 +1247,7 @@ export function setPartnerMode(on) {
   els.partnerSeg.hidden = !state.partnerMode;
   if (state.partnerMode) els.preview.setAttribute('sandbox', PARTNER_SANDBOX_FLAGS);
   else els.preview.removeAttribute('sandbox');
+  els.proofImageBtn.hidden = state.partnerMode;
   if (state.partnerMode) els.copyBtn.setAttribute('title', 'Review links, then copy');
   syncDestinationUi();
   clearAllInvalid();
@@ -982,8 +1420,15 @@ els.ctaText.addEventListener('input', updateCtaPreview);
 els.template.addEventListener('change', updateCtaPreview);
 
 // Pure: which form segments show and how the body editors are labelled,
-// for a template and the two referral toggle states.
+// for a template and the two referral toggle states. A Transactional entry
+// (isTransactionalTemplate) never shows the Gmail Promo segment, whatever its layout.
 export function templateFormLayout(tpl, calloutOn, stepsOn) {
+  const layout = layoutFormSegments(tpl, calloutOn, stepsOn);
+  if (isTransactionalTemplate(tpl)) layout.promoSegHidden = true;
+  return layout;
+}
+
+function layoutFormSegments(tpl, calloutOn, stepsOn) {
   // Turn-down: only opening / scope / closing / Sign-off / preheader are edited; the CTA,
   // Headline, Callout, Steps, Newsletter and Gmail Promo segments are hidden.
   if (isTurndownLayout(tpl)) {
@@ -1115,8 +1560,151 @@ export function seedTurndownDefaults(tpl, onBehalf = false) {
 }
 els.template.addEventListener('change', applyTemplateLayout);
 
+// Tenant and Template pickers. #template stays in the DOM as a hidden select;
+// the pickers set its .value and dispatch 'change', and any 'change' (draft
+// import, golden runner, harness) re-syncs both triggers without writing storage.
+const tenantList = listTenants(templates, tenants);
+let selectedTenant = null;
+export function getSelectedTenant() { return selectedTenant; }
+
+const tenantMono = (t) => {
+  const m = document.createElement('span');
+  m.className = 'tenant-mono';
+  m.textContent = t.abbr;
+  m.style.backgroundColor = t.color;
+  m.style.color = t.textColor;
+  return m;
+};
+const langPill = (lang) => {
+  const p = document.createElement('span');
+  p.className = 'tpl-pill tpl-pill-' + (lang === 'ESP' ? 'esp' : 'eng');
+  p.textContent = lang;
+  return p;
+};
+const textSpan = (cls, text) => {
+  const s = document.createElement('span');
+  s.className = cls;
+  s.textContent = text;
+  return s;
+};
+
+function paintTenantTrigger(btn) {
+  btn.textContent = '';
+  const t = tenantList.find(x => x.id === selectedTenant);
+  if (!t) {
+    btn.appendChild(textSpan('tenant-mono is-empty', '?'));
+    btn.appendChild(textSpan('lb-trigger-main', 'Choose a tenant'));
+    return;
+  }
+  btn.appendChild(tenantMono(t));
+  const wrap = document.createElement('span');
+  wrap.className = 'lb-trigger-text';
+  wrap.appendChild(textSpan('lb-trigger-main', t.name));
+  wrap.appendChild(textSpan('lb-trigger-sub',
+    `${t.count} template${t.count === 1 ? '' : 's'}` + (t.spanishLine ? ` · Spanish line ${t.spanishLine}` : '')));
+  btn.appendChild(wrap);
+}
+function paintTenantRow(opt, row) {
+  row.appendChild(tenantMono(opt.data));
+  row.appendChild(textSpan('lb-option-main', opt.data.name));
+  row.appendChild(textSpan('lb-meta', String(opt.data.count)));
+  if (opt.selected) {
+    const c = textSpan('lb-check', '✓');
+    c.setAttribute('aria-hidden', 'true');
+    row.appendChild(c);
+  }
+}
+function paintTemplateTrigger(btn) {
+  btn.textContent = '';
+  if (!selectedTenant) {
+    btn.appendChild(textSpan('lb-trigger-main', 'Choose a tenant first'));
+    return;
+  }
+  const tpl = templates[els.template.value];
+  if (!tpl) return;
+  if (tpl.tenant === selectedTenant) {
+    btn.appendChild(textSpan('lb-trigger-main', templateLabel(tpl, tenants[tpl.tenant])));
+    btn.appendChild(langPill(tpl.lang));
+  } else {
+    btn.appendChild(textSpan('lb-trigger-main', tpl.name));
+  }
+}
+function paintTemplateRow(opt, row) {
+  row.appendChild(textSpan('lb-option-main', opt.data.label));
+  row.appendChild(langPill(opt.data.lang));
+}
+
+export const tenantPicker = createListboxPicker({
+  idPrefix: 'tenant',
+  labelId: 'tenantLabel',
+  listLabel: 'Tenants',
+  searchPlaceholder: 'Search tenants',
+  emptyText: 'No tenants match',
+  getSections: (q) => [{ heading: null, options: filterTenants(tenantList, q).map(t => ({ value: t.id, selected: t.id === selectedTenant, data: t })) }],
+  renderOption: paintTenantRow,
+  renderTrigger: paintTenantTrigger,
+  onSelect: id => selectTenant(id)
+});
+export const templatePicker = createListboxPicker({
+  idPrefix: 'template',
+  labelId: 'templateLabel',
+  listLabel: 'Templates',
+  searchPlaceholder: 'Search templates',
+  emptyText: 'No templates match',
+  filters: [{ value: 'all', label: 'All' }, { value: 'ENG', label: 'ENG' }, { value: 'ESP', label: 'ESP' }],
+  getSections: (q, lang) => selectedTenant
+    ? filterTemplateGroups(tenantTemplateGroups(templates, tenants, selectedTenant), q, lang)
+        .map(g => ({ heading: g.type, options: g.rows.map(r => ({ value: r.key, selected: r.key === els.template.value, data: r })) }))
+    : [],
+  renderOption: paintTemplateRow,
+  renderTrigger: paintTemplateTrigger,
+  onSelect: key => pickTemplate(key)
+});
+document.getElementById('tenantField').appendChild(tenantPicker.element);
+document.getElementById('templateField').appendChild(templatePicker.element);
+
+export function pickTemplate(key) {
+  if (!Object.hasOwn(templates, key)) return;
+  els.template.value = key;
+  els.template.dispatchEvent(new Event('change'));
+}
+export function refreshPickers() {
+  tenantPicker.refresh();
+  templatePicker.setDisabled(!selectedTenant);
+  templatePicker.refresh();
+}
+export function setSelectedTenant(id) {
+  selectedTenant = tenantList.some(t => t.id === id) ? id : null;
+  refreshPickers();
+}
+export function selectTenant(id) {
+  if (!tenantList.some(t => t.id === id)) return false;
+  const changed = id !== selectedTenant;
+  writeStoredValue(TENANT_STORAGE_KEY, id);
+  setSelectedTenant(id);
+  if (changed) pickTemplate(firstTemplateKey(templates, tenants, id));
+  return true;
+}
+export function syncPickersFromTemplate() {
+  const tpl = templates[els.template.value];
+  setSelectedTenant(tpl && tpl.tenant ? tpl.tenant : selectedTenant);
+}
+els.template.addEventListener('change', syncPickersFromTemplate);
+export function restoreStoredTenant() {
+  const id = resolveStoredTenant(readStoredValue(TENANT_STORAGE_KEY), tenantList);
+  if (id) {
+    els.template.value = firstTemplateKey(templates, tenants, id);
+    setSelectedTenant(id);
+  } else {
+    refreshPickers();
+  }
+  return id;
+}
+
 // Newsletter block editor. The form is a pure function of newsletterBlocks:
-// structural changes rebuild every card; text edits write props in place.
+// structural changes (add, move, duplicate, remove, draft load) rebuild every
+// card; a select change only toggles that card's dependent (showWhen) fields;
+// text edits write props in place.
 export const nlEditors = new Map();
 export function nlNextId() { return 'b' + (++state.nlIdSeq); }
 
@@ -1169,10 +1757,11 @@ export function buildNewsletterBlockCard(block, index, total) {
 
   const editors = [];
   def.fields.forEach(f => {
-    if (f.showWhen && !f.showWhen(block.props)) return;
     const id = `nl-${block.id}-${f.key}`;
     const field = document.createElement('div');
     field.className = 'field';
+    field.hidden = !!(f.showWhen && !f.showWhen(block.props));
+    field.dataset.nlField = f.key;
     const label = document.createElement('label');
     label.id = id + '-label';
     label.textContent = f.label;
@@ -1198,10 +1787,12 @@ export function buildNewsletterBlockCard(block, index, total) {
       sel.value = block.props[f.key];
       sel.addEventListener('change', () => {
         block.props[f.key] = sel.value;
-        renderNewsletterBlockForms();
+        def.fields.forEach(g => {
+          if (!g.showWhen) return;
+          const el = card.querySelector(`[data-nl-field="${g.key}"]`);
+          if (el) el.hidden = !g.showWhen(block.props);
+        });
         scheduleRender();
-        const again = document.getElementById(id);
-        if (again) again.focus();
       });
       field.appendChild(sel);
     } else {
@@ -1245,9 +1836,12 @@ export function moveNewsletterBlock(id, delta) {
 export function duplicateNewsletterBlock(id) {
   const i = nlFindIndex(id);
   if (i < 0) return;
-  state.newsletterBlocks = nlDuplicateBlock(state.newsletterBlocks, i, nlNextId());
+  const newId = nlNextId();
+  state.newsletterBlocks = nlDuplicateBlock(state.newsletterBlocks, i, newId);
   renderNewsletterBlockForms();
   scheduleRender();
+  const copy = els.nlBlocks.querySelector(`[data-block-id="${newId}"]`);
+  if (copy) nlFocusFirstField(copy);
 }
 
 export function removeNewsletterBlock(id) {
@@ -1256,6 +1850,15 @@ export function removeNewsletterBlock(id) {
   state.newsletterBlocks = nlRemoveBlock(state.newsletterBlocks, i);
   renderNewsletterBlockForms();
   scheduleRender();
+  const cards = els.nlBlocks.querySelectorAll('.nl-block-card');
+  const card = cards[Math.min(i, cards.length - 1)];
+  const target = card ? card.querySelector('[data-nl-action="remove"]') : els.nlAddType;
+  if (target) target.focus();
+}
+
+export function nlFocusFirstField(card) {
+  const first = card.querySelector('.field:not([hidden]) > input, .field:not([hidden]) > select, .field:not([hidden]) .ql-editor');
+  if (first) first.focus();
 }
 
 export function addNewsletterBlock(type) {
@@ -1266,8 +1869,7 @@ export function addNewsletterBlock(type) {
   const card = els.nlBlocks.querySelector(`[data-block-id="${block.id}"]`);
   if (card) {
     card.scrollIntoView({ block: 'nearest' });
-    const first = card.querySelector('.field > input, .field > select, .ql-editor');
-    if (first) first.focus();
+    nlFocusFirstField(card);
   }
   scheduleRender();
 }
@@ -1318,6 +1920,7 @@ export function nlLocalDateStamp() {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
+els.nlDraftLoad.addEventListener('click', () => els.nlDraftFile.click());
 els.nlDraftSave.addEventListener('click', () => {
   const text = serializeNewsletterDraft({
     templateKey: els.template.value,
@@ -1482,19 +2085,22 @@ export const copyErrorEl = document.getElementById('copyError');
 let copyErrorTimer;
 // Harness cleanup hook: cancels the pending copy-error auto-hide without exporting the `let`.
 export function clearCopyErrorTimer() { clearTimeout(copyErrorTimer); }
-export function showCopyError(msg) {
+let copyErrorBtn = null;
+export function showCopyError(msg, holdMs = 4000, btn = els.copyBtn) {
   clearTimeout(copyErrorTimer);
   copyErrorEl.textContent = msg;
   copyErrorEl.classList.add('visible');
-  els.copyBtn.classList.remove('error');
+  if (copyErrorBtn && copyErrorBtn !== btn) copyErrorBtn.classList.remove('error');
+  copyErrorBtn = btn;
+  btn.classList.remove('error');
   // Force reflow so the shake re-triggers on repeated clicks.
-  void els.copyBtn.offsetWidth;
-  els.copyBtn.classList.add('error');
+  void btn.offsetWidth;
+  btn.classList.add('error');
   copyErrorTimer = setTimeout(() => {
     copyErrorEl.classList.remove('visible');
-    els.copyBtn.classList.remove('error');
+    btn.classList.remove('error');
     clearAllInvalid();
-  }, 4000);
+  }, holdMs);
 }
 
 els.copyBtn.addEventListener('click', async () => {
@@ -1548,6 +2154,7 @@ export async function runCopyAction() {
 
   const ctaOn = !layout.ctaSegHidden && ctaToggle.isOn();
   let phoneFormatError = false;
+  let ctaLinkFormatMessage = '';
   if (ctaOn) {
     if (!els.ctaText.value.trim()) {
       missing.push('CTA text');
@@ -1562,6 +2169,33 @@ export async function runCopyAction() {
       } else if (!isValidPhone(ctaDest)) {
         phoneFormatError = true;
         markInvalid(els.ctaDestination);
+      }
+    } else if (getCtaType() === 'variable') {
+      const v = ctaVariableValue.trim();
+      if (!v) {
+        missing.push('CTA variable');
+        markInvalid(els.ctaVariable);
+      } else {
+        const r = normalizeLinkTarget(v);
+        if (!r.ok) {
+          ctaLinkFormatMessage = r.message;
+          markInvalid(els.ctaVariable);
+        }
+      }
+    } else {
+      const v = els.ctaDestination.value.trim();
+      if (!v) {
+        missing.push('CTA web address');
+        markInvalid(els.ctaDestination);
+      } else {
+        const r = normalizeLinkTarget(v);
+        if (!r.ok) {
+          ctaLinkFormatMessage = r.message;
+          markInvalid(els.ctaDestination);
+        } else if (r.kind === 'variable') {
+          ctaLinkFormatMessage = 'That is a variable name. Choose URL variable and pick it from the list.';
+          markInvalid(els.ctaDestination);
+        }
       }
     }
   }
@@ -1603,12 +2237,23 @@ export async function runCopyAction() {
     showCopyError('Check phone number format');
     return 'validation-failed';
   }
+  if (ctaLinkFormatMessage) {
+    showCopyError(ctaLinkFormatMessage);
+    return 'validation-failed';
+  }
   if (promoFormatError) {
     showCopyError(promoFormatMessage);
     return 'validation-failed';
   }
 
   if (!state.lastHtml) { render(); if (!state.lastHtml) return 'no-html'; }
+
+  // SendGrid runs Handlebars over what we copy, so refuse HTML it cannot
+  // parse, whatever the Test data toggle says. Moosend templates skip it.
+  if (templateDestination(templates[els.template.value]) !== 'moosend') {
+    const syntaxError = copySyntaxError(state.lastHtml);
+    if (syntaxError) { showCopyError(syntaxError, 8000); return 'validation-failed'; }
+  }
 
   return hooks.copyTextToClipboard(state.lastHtml);
 }
@@ -1671,6 +2316,121 @@ export function flashCopyButton(btn, label, cls) {
     if (cls) btn.classList.remove(cls);
   }, 1500);
 }
+
+// --- Copy proof image ---
+// Pure helpers live in js/proof-image.js; this block owns the DOM, the clipboard
+// call and the lazy import() of the capture library.
+let proofBusy = false;
+let proofLibAttempt = 0;
+let proofLibPromise = null;
+const PROOF_IMAGE_LABEL = els.proofImageBtn.querySelector('.label').textContent;
+
+function loadProofLibrary() {
+  if (proofLibPromise) return proofLibPromise;
+  proofLibPromise = import(proofLibraryUrl(proofLibAttempt)).catch(() => {
+    proofLibPromise = null;
+    proofLibAttempt += 1;
+    throw new ProofImageError('library-load');
+  });
+  return proofLibPromise;
+}
+
+// The capture library silently swaps a failed image for a blank placeholder, so
+// every remote image is fetched first with the library's own fetch options.
+async function precheckProofImages(urls) {
+  await Promise.all(urls.map(async (url) => {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 15000);
+    try {
+      let res;
+      try {
+        res = await fetch(url, { mode: 'cors', cache: 'force-cache', signal: ctrl.signal });
+      } catch (e) {
+        if (e && e.name === 'AbortError') throw new ProofImageError('image-timeout', proofImageHost(url));
+        throw new ProofImageError('image-blocked', proofImageHost(url));
+      }
+      if (!res.ok) throw new ProofImageError('image-missing', proofImageHost(url));
+      await res.blob();
+    } finally {
+      clearTimeout(timer);
+    }
+  }));
+}
+
+async function captureProofBlob() {
+  const readDoc = () => { try { return els.preview.contentDocument; } catch (e) { return null; } };
+  let doc = readDoc();
+  if (doc && doc.readyState !== 'complete') {
+    await new Promise((resolve) => {
+      const t = setTimeout(resolve, 5000);
+      els.preview.addEventListener('load', () => { clearTimeout(t); resolve(); }, { once: true });
+    });
+    doc = readDoc();
+  }
+  if (!doc || doc.readyState !== 'complete' || !doc.body) throw new ProofImageError('not-ready');
+  const lib = await loadProofLibrary();
+  await precheckProofImages(collectProofImageUrls([...doc.images].map(i => i.currentSrc || i.src)));
+  doc = readDoc();
+  if (!doc || !doc.body) throw new ProofImageError('not-ready');
+  const box = proofCaptureBox({
+    clientWidth: doc.documentElement.clientWidth,
+    scrollHeight: doc.documentElement.scrollHeight,
+    bodyScrollHeight: doc.body.scrollHeight,
+  });
+  const scale = proofCaptureScale(window.devicePixelRatio, box.width, box.height, PROOF_CANVAS_LIMITS);
+  const view = doc.defaultView;
+  const backgroundColor = proofBackgroundColor(
+    view.getComputedStyle(doc.body).backgroundColor,
+    view.getComputedStyle(doc.documentElement).backgroundColor
+  );
+  const blob = await lib.domToBlob(doc.body, { width: box.width, height: box.height, scale, backgroundColor, type: 'image/png' });
+  if (!blob || !blob.size) throw new ProofImageError('empty-image');
+  return blob;
+}
+
+// Deliberately not async: navigator.clipboard.write must run in the click turn
+// (before any await) so Safari keeps user activation; the whole capture lives
+// inside the ClipboardItem's Promise.
+export function copyProofImage() {
+  const fail = (err) => {
+    console.warn('Copy proof image failed:', err);
+    showCopyError(humanizeProofImageError(err), 8000, els.proofImageBtn);
+    flashCopyButton(els.proofImageBtn, 'Copy failed', null);
+    return 'failed';
+  };
+  if (proofBusy) return Promise.resolve('busy');
+  if (state.partnerMode) return Promise.resolve(fail(new ProofImageError('partner-mode')));
+  if (!proofClipboardSupport({ ClipboardItem: typeof ClipboardItem === 'function' ? ClipboardItem : undefined, clipboard: navigator.clipboard })) {
+    return Promise.resolve(fail(new ProofImageError('unsupported')));
+  }
+  if (!state.lastHtml) return Promise.resolve(fail(new ProofImageError('no-preview')));
+  let hasBody = false;
+  try { hasBody = !!(els.preview.contentDocument && els.preview.contentDocument.body); } catch (e) { hasBody = false; }
+  if (!hasBody) return Promise.resolve(fail(new ProofImageError('no-preview')));
+
+  proofBusy = true;
+  els.proofImageBtn.disabled = true;
+  const label = els.proofImageBtn.querySelector('.label');
+  label.textContent = 'Copying…';
+  let captureError = null;
+  const blobPromise = captureProofBlob().catch((e) => { captureError = e; throw e; });
+  blobPromise.catch(() => {});
+  let writePromise;
+  try {
+    writePromise = navigator.clipboard.write([new ClipboardItem({ 'image/png': blobPromise })]);
+  } catch (e) {
+    writePromise = Promise.reject(e);
+  }
+  return writePromise.then(() => null, (e) => captureError || e).then((err) => {
+    proofBusy = false;
+    els.proofImageBtn.disabled = false;
+    label.textContent = PROOF_IMAGE_LABEL;
+    if (err) return fail(err);
+    flashCopyButton(els.proofImageBtn, 'Copied', 'copied');
+    return 'copied';
+  });
+}
+els.proofImageBtn.addEventListener('click', () => { copyProofImage(); });
 
 // --- Raw HTML inspection modal ---
 export const htmlModal = document.getElementById('htmlModal');
@@ -1744,9 +2504,37 @@ copyFromModal.addEventListener('click', async () => {
   else if (result === 'validation-failed') closeHtmlModal();
 });
 
+// Settings drawer. Sections are registered with settingsPanel.registerSection({ id, title, render }).
+export const settingsPanel = createSettingsPanel({
+  overlay: document.getElementById('settingsModal'),
+  body: document.getElementById('settingsBody'),
+  closeButton: document.getElementById('settingsClose'),
+  doc: document,
+});
+settingsPanel.registerSection({
+  id: URL_VARIABLES_SECTION_ID,
+  title: 'URL variables',
+  render: (container) => renderUrlVariablesSection(container, { store: urlVariableStore, brands: listTenants(templates, tenants) }),
+});
+document.getElementById('settingsOpen').addEventListener('click', () => settingsPanel.open());
+els.ctaManageVariables.addEventListener('click', () => settingsPanel.open(URL_VARIABLES_SECTION_ID));
+document.getElementById('settingsClose').addEventListener('click', () => settingsPanel.close());
+// Close on a backdrop click only when the press also started on the backdrop, so a
+// drag-select that begins in a drawer input and ends over the backdrop keeps the drawer.
+let settingsPressOnBackdrop = false;
+document.getElementById('settingsModal').addEventListener('mousedown', (e) => {
+  settingsPressOnBackdrop = e.target === e.currentTarget;
+});
+document.getElementById('settingsModal').addEventListener('click', (e) => {
+  const startedOnBackdrop = settingsPressOnBackdrop || e.detail === 0;
+  settingsPressOnBackdrop = false;
+  if (e.target === e.currentTarget && startedOnBackdrop) settingsPanel.close();
+});
+
 // Dev harness (Ctrl+Shift+T) is loaded lazily: import() fetches js/dev/harness.js on the
 // first press so marketers never download it. Never import it statically (the Section 16
 // guard treats the static-import closure of index.html as production source).
+// If the import fails, the catch renders a plain-English FAIL row instead of an empty panel.
 let harnessLoading = false;
 document.addEventListener('keydown', (e) => {
   if (e.ctrlKey && e.shiftKey && (e.key === 'T' || e.key === 't')) {
@@ -1766,6 +2554,26 @@ document.addEventListener('keydown', (e) => {
         // MICROCOPY_DOM_GUARDS link-handler guard) and a stray keystroke types
         // into the compiled email behind the overlay.
         document.getElementById('testHarnessClose').focus();
+      }).catch((err) => {
+        const body = document.getElementById('testHarnessBody');
+        body.textContent = '';
+        const row = document.createElement('div');
+        row.className = 'harness-row fail';
+        const label = document.createElement('div');
+        label.className = 'harness-row-label';
+        const text = document.createElement('span');
+        text.textContent = 'Load the test harness -> js/dev/harness.js did not load';
+        const badge = document.createElement('span');
+        badge.className = 'harness-badge';
+        badge.textContent = 'FAIL';
+        label.append(text, badge);
+        const field = document.createElement('div');
+        field.className = 'harness-field';
+        field.textContent = 'The test harness could not start. Reload the page and press Ctrl+Shift+T again. If it keeps failing, the app\'s own code did not finish loading; open the browser console for details. (' + String((err && err.message) || err) + ')';
+        row.append(label, field);
+        body.appendChild(row);
+        panel.classList.add('visible');
+        document.getElementById('testHarnessClose').focus();
       }).finally(() => { harnessLoading = false; });
     }
     return;
@@ -1774,9 +2582,10 @@ document.addEventListener('keydown', (e) => {
     if (linkModal.classList.contains('visible')) { closeLinkModal(); }
     else if (linkReportModal.classList.contains('visible')) { closeLinkReport(); }
     else if (htmlModal.classList.contains('visible')) { closeHtmlModal(); }
+    else if (settingsPanel.isOpen()) { settingsPanel.close(); }
     // #testHarness is a dev-only overlay (Ctrl+Shift+T) that never stacks with
-    // linkModal, linkReportModal or htmlModal, so handling it last in this else
-    // chain is intentional.
+    // linkModal, linkReportModal, htmlModal or the settings drawer, so handling it
+    // last in this else chain is intentional.
     else {
       const harness = document.getElementById('testHarness');
       if (harness.classList.contains('visible')) { harness.classList.remove('visible'); }
@@ -1784,11 +2593,13 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
+restoreStoredTenant();
 loadTestData();
 autoSizeTestData();
 updateCtaPreview();
 populateNewsletterAddPicker();
 applyTemplateLayout();
+renderCtaVariableOptions();
 updateMicrocopyCount();
 clearPromoFields();
 render();

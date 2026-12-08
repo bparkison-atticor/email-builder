@@ -1,5 +1,329 @@
 # Changelog
 
+## 2026-12-08 — Added: Keller Postman ESP Turn Down
+
+### Added
+- `kellerPostmanTurnDownEs` ("Keller Postman (KP) - ESP - Turn Down"), a Spanish clone of `kellerPostmanTurnDown` placed right after it: same `turndown` layout, KP logo, navy / green palette and canvas, built with `turndownConfigEs` and the `{{CaseType.FriendlyName}}` token. Header "Llame ahora" with the main line (833) 633-0118 (KP has no Spanish line); sign-off seed "Atentamente,"; signature "El equipo de Keller Postman / Keller Postman LLC / (833) 633-0118". The disclosure translates the English turn-down's in `nationalDisabilityCenterTurnDownEs`'s wording, with the sent-to / sent-by lines and Chicago address.
+- Tests: `template-groups.test.mjs` counts 55 templates and 5 for KP; `letterhead.test.mjs` checks the entry keeps the English chrome and carries only Spanish labels, copy and disclosure; the harness all-tenants turn-down row expects 16 entries (14 non-LR) and lists KP among the ESP entries. Golden snapshots captured for the new entry; the same capture wrote the snapshots still pending for `sweetJamesTurnDown`, `sweetJamesTurnDownEs` and `wettermarkKeithV2Es`, and refreshed every `--default/form.html` for the longer template list. No existing compiled or preview snapshot changed.
+
+## 2026-12-07 — Changed: Lerner & Rowe sign-off is Brendan
+
+### Changed
+- Every LR entry with a signature block (`lernerRoweV2`, `lernerRoweTransactional`, `lernerRoweTurnDown`, `lernerRoweTurnDownEs`, `lrNationalAdvocatesReferral`) now signs as "Brendan" in place of "Haley". Title, firm and phone lines are unchanged.
+- Harness: the LR v2 and LR turn-down signature rows now expect Brendan. Golden snapshots for the five LR entries updated by the name swap only.
+
+## 2026-12-02 — Fixed: fluid images oversized in classic Outlook
+
+### Fixed
+- Classic Outlook for Windows (Word engine) ignores `max-width` and lets CSS `width:100%` override the `width` attribute, so fluid images (header logos, referral logos, newsletter images) rendered at the full width of their cell, about 40% too large for the Sweeney Merrigan letterhead logo (200px drawn at ~279px). Fluid `referralImage` output now carries its px width in CSS with `max-width:100%` (`width:200px;max-width:100%;height:auto`), so Outlook uses the designed width and other clients still shrink the image with the column on phones.
+- The newsletter intro-letter hero and promo band image slots are now 598px wide (598x337 and 598x199, was 600x338 and 600x200) to fit their 598px column.
+- Tests: new `outlook-fluid-image-width.test.mjs`; golden snapshots updated only by the image style swap and the two newsletter slot sizes.
+
+## 2026-12-02 — Fixed: header logo cropped in classic Outlook
+
+### Fixed
+- Classic Outlook for Windows (Word engine) showed only the bottom ~22px of the header logo on letterhead, turndown and referral emails (e.g. Sweeney Merrigan). The header `<mj-table>` carries MJML's default fixed `line-height:22px`, the logo cell inherited it, and Word clipped the inline image to that line. `buildLetterheadHeaderTable`'s 55% logo cell and `buildReferralHeaderTable`'s 56% logo and 44% partner cells now set `line-height:100%;mso-line-height-rule:at-least;`. The referral partner label keeps an explicit `line-height:22px` so browser rendering is unchanged. Real classic-Outlook confirmation is still to be done by sending a test.
+- Tests: new `outlook-logo-line-height.test.mjs`; golden snapshots updated only by the new style tokens.
+
+## 2026-11-30 — Added: Sweet James ENG and ESP Turn Down
+
+### Added
+- `sweetJamesTurnDown` ("Sweet James (SJ) - ENG - Turn Down") and `sweetJamesTurnDownEs` ("Sweet James (SJ) - ESP - Turn Down"), placed after `sweetJamesTransactionalEs`. Same `turndown` layout, panel and `turndownConfig` / `turndownConfigEs` copy as the LR and PDV turn-downs, with the `sweetJames` header: white logo on the navy `#0A1254` band with a 4px yellow bar (the first turn-down with `letterhead.headerBand`; `buildTurndownMjml` already routes it through `buildLetterheadTopSections`), `colors.text` `#222222` for running text and panel values, "Call Now" / "Llame ahora" and (800) 900-0000 (SJ has no Spanish line), "Take care," / "Atentamente," over the fixed Marvin / Client Care Manager signature. The ESP logo links to abogado.sweetjames.com.
+- Disclosures: the `sweetJames` / `sweetJamesEs` lead sentence plus sent-to, sent-by and the Newport Beach address, in the standard four turn-down lines, with no "Attorney Advertising" disclaimer and no unsubscribe link. The ESP line has no case-type token, as in `sweetJamesEs`.
+- Tests: `template-groups.test.mjs` counts 54 templates and 6 for SJ; `letterhead.test.mjs` checks both entries' band, logo, signature and disclosure, and adds them to the near-black text check; the harness all-tenants turn-down row expects 15 entries (13 non-LR) and lists SJ among the ESP entries. Golden snapshots for the two new entries still need `node scripts/golden/golden.mjs capture`.
+
+## 2026-11-30 — Added: Wettermark Keith ESP Promotional v2
+
+### Added
+- `wettermarkKeithV2Es` ("Wettermark Keith (WK) - ESP - Promotional v2"), a Spanish clone of `wettermarkKeithV2` placed right after it: same `letterheadSM` layout, black header band, reversed logo, gold bar and gold CTA. Header "Llame ahora" with the main line (833) 588-9009 (WK has no Spanish line); sign-off seed "Atentamente,"; signature "Steven / Gerente de Atención al Cliente / Wettermark Keith Personal Injury Lawyers / (833) 588-9009".
+- Footer: translated proof line, a "Ver resultados de casos" link to wkfirm.com/results/, then the legal block: `wettermarkKeithTurnDownEs`'s disclosure sentence (keeps `{{Case.CaseType}}`), a "Publicidad de abogados" line translating the English Alabama Rule 7.2(e) statement and past-results disclaimer (confirm with legal), the sent-to / sent-by lines and a "Cancelar suscripción" link last.
+- Tests: `template-groups.test.mjs` counts 52 templates and 7 for WK and checks the WK Promotional order; the harness tenant-switch row expects "7 templates" and Section 20c2d gains a row for the ESP entry (shared chrome, Spanish copy, no English footer copy). Golden snapshots not yet captured: `golden.mjs capture` could not get a result from Edge in this session (it fails the same way on the unchanged tree). Until `node scripts/golden/golden.mjs capture` is run, the new entry has no snapshots and `golden.mjs check` will report every `--default/form.html` (the picker's template list gained a row).
+
+## 2026-11-24 — Added: Copy proof image button
+
+### Added
+- A **Copy proof image** toolbar button (`#proofImageBtn`, between View HTML and Copy HTML) puts a PNG of the preview on the clipboard exactly as displayed: device width, light / dark simulation and test-data substitution. It captures the `#preview` iframe body at its full scroll height with an explicit width, height and background colour.
+- The capture library (modern-screenshot 4.7.0, pinned jsDelivr ESM URL in `PROOF_IMAGE_LIBRARY_URL`) is fetched with a dynamic `import()` on the first click only, never at page load. A failed download is retried on a distinct `?retry=` URL without a reload.
+- Scale follows `devicePixelRatio` (floor 1) and is clamped to 16384 px per side and 16.7M px area; an email too long for that is refused with a message.
+- Every remote image is fetched first (CORS, same options as the library) so a picture that cannot be copied stops the copy with a message naming its host, instead of silently becoming a blank.
+- All failures show a humanized message through `humanizeProofImageError` in the `#copyError` surface and shake the new button. No required-field validation: drafts copy as-is. The button is hidden in Partner newsletter mode (its sandboxed iframe is unreadable).
+- `navigator.clipboard.write` runs synchronously in the click with a Promise-valued `ClipboardItem`, so the whole capture happens inside the user gesture.
+
+### Changed
+- `showCopyError(msg, holdMs, btn)` gains an optional third `btn` argument (default `#copyBtn`); existing callers are unchanged.
+- New `.btn-toolbar` styles: `[hidden]`, `:disabled`, `.copied` and `.error` (the existing `.btn-toolbar.primary.*` rules are untouched).
+- Tests: new `scripts/golden/proof-image.test.mjs`; harness section "Copy proof image (IDEA-021)"; `PRODUCTION_SOURCE_FLOOR` raised to 17. No golden snapshot changes.
+
+## 2026-11-24 — Changed: referral templates have no unsubscribe link
+
+### Changed
+- `ndcWkReferral`, `kpSweetJamesReferral` and `lrNationalAdvocatesReferral` no longer set `unsubscribeHtml`: referrals go to signed clients, so, like the Transactional and turn-down entries, they carry no unsubscribe link. `buildReferralMjml` now emits the 12px unsubscribe block only when the entry supplies `unsubscribeHtml`, and the disclosure block drops its 12px bottom padding when it is the last footer block. The partner newsletter footer is unaffected (it uses `DEFAULT_UNSUBSCRIBE` directly).
+- The LR x National Advocates referral is renamed "LR NA - ENG - Referral" (picker label "LR NA - Referral"), matching "ND WK - ENG - Referral".
+- Tests: `referral.test.mjs` asserts no referral entry has `unsubscribeHtml`; `template-groups.test.mjs` pins the "LR NA - Referral" label. Harness: a new referral-layout row checks every referral compiles without an unsubscribe link (and that a supplied `unsubscribeHtml` still renders); the KP and LR footer rows now expect no unsubscribe link. Golden snapshots for the three referral entries recaptured.
+
+## 2026-11-24 — Changed: Lerner & Rowe sign-off is Haley, Client Care Manager
+
+### Changed
+- Every LR entry with a signature block now signs like the Sweet James entries: "Haley / Client Care Manager / Lerner and Rowe Injury Attorneys / phone" in place of "The Lerner and Rowe Team". Applies to `lernerRoweV2`, `lernerRoweTransactional`, `lernerRoweTurnDown` and `lrNationalAdvocatesReferral` (844-977-1900), and `lernerRoweTurnDownEs` ("Haley / Gerente de Atención al Cliente / Lerner and Rowe Injury Attorneys / 520-357-9776", replacing "El equipo de Lerner and Rowe"). Sign-off defaults ("Sincerely," / "Take care," / "Atentamente,") are unchanged.
+- Harness: the LR v2 and LR turn-down signature rows now expect Haley and the Client Care Manager line. Golden snapshots for the affected entries recaptured.
+
+## 2026-11-24 — Added: Lerner & Rowe (LR) x National Advocates referral
+
+### Added
+- `lrNationalAdvocatesReferral` ("LR NA - ENG - Referral", tenant LR) in the `referral` layout, modelled on `ndcWkReferral` without the "Expect a call from…" callout: no `calloutEyebrow`, so the callout section and its form segment are unavailable; the "What happens next" steps stay, seeded with "National Advocates contacts you / They verify your information / They discuss your case and explain next steps / You schedule your appointment".
+- LR palette (ink `#000000`, accent `#FFF200`, muted `#6b6b6b`), the standard LR logo at 260×94, a "Sincerely," / "Haley / Client Care Manager / Lerner and Rowe Injury Attorneys / 844-977-1900" sign-off, and a footer of Lerner and Rowe / 11811 N. Tatum Blvd., Suite 1030, Phoenix, AZ 85028 / "Our partner firm: National Advocates" / sent-to line with no `{{CaseType.*}}` and no unsubscribe link.
+- The National Advocates logo is nationaladvocates.com's `logo-dark.svg` wordmark rendered to a 1200×90 PNG on the SendGrid CDN (`3b8389cd…/1200x90.png`), shown at 198×15 (`partnerLogoHeight: 15`). The four step icons reuse `ndcWkReferral`'s hosted icons (navy/gold, which reads near-black at 48px), so the template has no placeholder images.
+- Tests: new `scripts/golden/referral.test.mjs` (section availability, footer, pending assets); `template-groups.test.mjs` maps the entry (51 templates) and pins the LR Referral group. Harness: new "Referral template — Lerner & Rowe (LR) x National Advocates" section. New golden snapshots `lrNationalAdvocatesReferral--default` / `--full` / `--steps-off`; form snapshots refreshed for the picker.
+
+## 2026-11-23 — Added: National Disability (ND) Promotional v2
+
+### Added
+- `nationalDisabilityCenterV2` ("National Disability (ND) - ENG - Promotional v2") in the `letterheadSM` format, placed beside the untouched `nationalDisabilityCenter` banner entry: white header with the DBC lockup (`bdc8acc3…/1907x612.png`, 240×77, linked to nationdisability.com), "Call Now" / (833) 922-2799, the 2px navy `#1B2A47` + 1px gold `#E3B437` double rule (no `headerBand`), `#EEF1F5` canvas, a navy CTA with white text, and a "Sincerely," sign-off over the fixed "Steven / Client Care Manager / National Disability / (833) 922-2799" signature block.
+- The in-card footer has no badge row; it carries the proof line "Over $1.5 billion recovered for clients. More than 100,000 cases won. 50+ years of combined experience." and a "Read client reviews" link to nationdisability.com/contact/results/, then the lead-stage `{{Case.CaseType}}` disclosure, an "Attorney Advertising. Case results vary. Prior results do not guarantee a similar outcome." line (confirm with legal), the sent-to / sent-by lines (100 Grandview Pl, Suite 530, Birmingham, AL 35243) and a navy Unsubscribe link last.
+- Harness: new "Letterhead template — National Disability (ND) ENG v2 (letterheadSM)" section. `template-groups.test.mjs` adds the entry to the mapping table (50 templates, ND now 5), the ND Promotional ordering and the "Promotional v2" label. New golden snapshots `nationalDisabilityCenterV2--default` / `--full`; form snapshots refreshed for the picker.
+
+## 2026-11-20 — Added: URL variable suggestions in the link dialog
+
+### Added
+- The link dialog's URL / variable mode now suggests the active brand's saved URL variables through a native datalist (`#linkVariableOptions`) on the destination field, rebuilt each time the dialog opens and removed in Phone mode. Typing a full address still works, and a picked name applies as `{{name}}` through the existing normalizer. The hint adds "Saved variables appear as you type."
+- Harness: new "Link dialog — URL variable suggestions" section (list attribute per type, brand filter, typed and picked apply paths). No golden snapshot changes.
+
+## 2026-11-20 — Changed: CTA destination types
+
+### Changed
+- The CTA destination now has three types: **Phone**, **URL variable** and **Web address**. URL variable is a strict dropdown (`#ctaVariable`) filled from the URL variable library, limited to variables that are untagged or tagged for the template's brand; it refreshes on template change and when the library changes. A choice that is no longer in the brand's list stays selected as a flagged "not in the library for this brand" option and does not block Copy. A "Manage URL variables" link opens Settings at the URL variables section. Web address is free text (`#ctaDestination`, shared with Phone) for `https://…`, `mailto:` and `sms:` values and refuses a bare variable name with a pointer to URL variable.
+- Copy gates per type: "Add CTA variable" (URL variable, nothing chosen), "Add CTA web address" (Web address, empty) and the normalizer message for an invalid value; "Add phone number" is unchanged. The old "Add CTA link" is gone.
+- The compiled output is unchanged: a chosen variable still renders `{{name}}` and a web address is kept as typed. The golden recipe now clicks Web address with the same value; the `--default` `form.html` and `form-values.json` snapshots were recaptured (third button, select, help line, one `ctaVariable` entry), and `compiled.html`, previews and warnings did not change.
+- Harness: "Link targets" CTA rows were split by type; a new "CTA destination" section covers the types, brand filter, orphan option, gates and Manage link.
+
+### Fixed
+- `urlVariableStore` now isolates subscribers: a subscriber that throws is logged with `console.warn` and does not stop the others or escape `set()`, `reset()` or `reload()`. `set()` with a malformed argument returns `false` without writing or notifying instead of saving empty overrides.
+
+## 2026-11-20 — Added: URL variables settings section
+
+### Added
+- The Settings drawer now has one section, **URL variables** (new module `js/url-variables-section.js`, imports only `./url-variables.js`). It lists the effective library (label, `{{name}}`, brands, Shipped / Shipped, edited / Custom) and lets the marketer add (name validated in plain English, duplicates refused, brand tags from the configured tenants; none ticked means every brand), edit a label and brands (an edit back to the shipped values leaves no override), Hide a shipped variable or Remove a custom one (each behind a confirm), Reset to the shipped list (confirm; also removes custom variables), Export to `url-variables-YYYY-MM-DD.json` and Import (replaces the list after a confirm when local changes exist; invalid or oversized files get `URL variables file:` messages and change nothing). Corrupt saved data and blocked storage are explained in the section's status line.
+- `localStorage`: `emailBuilder.module.urlVariableLibrary` now has a writer. The section's actions call `urlVariableStore.set()` / `reset()`, which write it through `writeStoredValue`.
+- Tests: `scripts/golden/url-variables-section.test.mjs` (import and export seams); ten harness rows in "Settings — URL variables (IDEA-020)". No golden snapshot changes.
+
+### Fixed
+- The Settings drawer no longer closes when a text selection that started inside a drawer input is released over the backdrop; a backdrop click closes it only when the press also started on the backdrop.
+
+## 2026-11-20 — Added: settings shell
+
+### Added
+- New `Settings` link in a minimal footer (`#appFooter`) at the bottom of the form panel. It opens a settings drawer (`#settingsModal`) driven by a section registry in the new no-imports module `js/settings-panel.js` (`createSectionRegistry`, `createSettingsPanel`). Sections are registered from `js/editor.js`; none is registered yet, so the drawer shows "No settings yet." The close button, a backdrop click and Escape close it (Escape is handled after the three modals and before the dev harness) and focus returns to the Settings link. A section that throws shows a plain-English line instead of breaking the drawer. Nothing is stored in `localStorage`.
+- Golden: every `--default` `form.html` snapshot was recaptured for the added footer lines only; `form-values.json` is unchanged.
+- Tests: `scripts/golden/settings-panel.test.mjs`; four harness rows in "Settings shell (IDEA-020)".
+
+## 2026-11-20 — Added: URL variable library data layer
+
+### Added
+- New pure module `js/url-variables.js` (imports only `./helpers.js`): the shipped list (only `eligibilityLink`, untagged), local overrides (additions, edits, hidden shipped entries; reset restores hidden), brand filter, `validateVariableName`, the export/import file format with humanized `URL variables file:` errors, and `createUrlVariableStore` over injected read/write functions (in-memory fallback when a write fails). `js/editor.js` creates the one store; nothing in the UI reads it yet.
+- New `localStorage` key `emailBuilder.module.urlVariableLibrary` holding JSON overrides. Missing, corrupt, legacy `'true'` / `'false'` or newer-version values fall back to the shipped list.
+- `RESERVED_MODULE_IDS` in `js/helpers.js`: `createModuleToggle` now throws for the reserved `urlVariableLibrary` id so a toggle can never overwrite the library.
+- Tests: `scripts/golden/url-variables.test.mjs`.
+
+## 2026-11-20 — Fixed: link and CTA destinations accept braced variables and refuse bare web addresses
+
+### Fixed
+- New pure `normalizeLinkTarget(value)` (`js/helpers.js`) decides what a typed link destination means. `https://` / `http://` and `mailto:` / `tel:` / `sms:` pass unchanged; exactly `{{name}}` or `{{{name}}}` (inner spaces allowed) is kept as that same token; a bare valid variable path becomes `{{path}}`. Refused: empty, anything starting with `www.`, values ending in `.com .org .net .gov .edu .us` (lowercase, so `Client.Com` still passes; the same refusal applies inside `{{…}}` / `{{{…}}}`, so `{{www.example.com}}` no longer renders a silently empty href), any `/`, `:` or other invalid path character, and any other brace shape. `https://` is never added for the marketer.
+- `buildLinkHref(type, value)` returns `null` for a refused URL-type value (phone unchanged). Before, `{{eligibilityLink}}` in the link dialog or CTA came out as `{{{{eligibilityLink}}}}` and `www.example.com` as `{{www.example.com}}`.
+- Link dialog: a refused value is not applied; the modal stays open, `#linkDestination` gets `.invalid` and `#linkDestinationHint` shows the message (typing or switching type restores the normal hint). A cursor-only insert of a variable shows the bare name as link text, and a `{{{name}}}` link reopens with its triple braces. Field copy now reads "URL or variable name".
+- CTA `URL variable` type: an empty destination blocks Copy HTML with "Add CTA link" and a refused one blocks with the normalizer's message, both marking the field invalid; the preview href is `#` for both. `{{eligibilityLink}}` is used as the href unchanged.
+- Differential check (legacy vs new `buildLinkHref` over one 47-input corpus): 34 url-type outputs changed, all in the categories above (braced tokens, `www.`/web-suffix addresses, other schemes and paths, malformed braces, empty); the 13 https/http inputs and valid bare names are identical, and phone output is identical for all 47.
+- Tests: `scripts/golden/link-href.test.mjs` (expected table, differential run); six harness rows in "Link targets: dialog and CTA URL variable".
+## 2026-11-20 — Fixed: Copy HTML refuses a template Handlebars cannot parse
+
+### Fixed
+- **Copy HTML** (and the View HTML modal's Copy) now parses exactly the HTML it is about to copy with Handlebars, in Template mode for SendGrid-destination templates. On a syntax error it shows the humanized, attributed message (for example `Body copy (above CTA): ...`) for 8 seconds and never writes the clipboard, whether Test data is on or off. Before, with Test data off the error only appeared as a Test data card hint and the broken HTML copied fine. Moosend templates and Partner newsletter mode are unchanged; `state.templateError` handling is unchanged.
+- `showCopyError(msg, holdMs = 4000)` takes an optional hold time; the new check passes 8000.
+- Tests: four harness rows in "Copy HTML Handlebars syntax gate" (blocked with Test data off and on, valid copies, Moosend skipped).
+
+## 2026-11-20 — Fixed: MJML compiler messages are plain English
+
+### Fixed
+- Raw MJML text no longer reaches the marketer. Soft-mode warnings used to show as `MJML warning: Line 1 of . (mj-text) — Attribute foo is illegal` and a failed build printed `MJML error:` plus the library message in the preview. `render()` now shows fixed plain-English sentences from the new exported `humanizeMjmlError` (`js/helpers.js`; illegal attribute, invalid value, wrong nesting, unknown element, a generic warning line and a generic build-failure line), de-duplicated into one sentence per kind, and logs the raw text with `console.warn` only when it changes. The build-failure preview and `#warn` text now tell the marketer to undo their last change.
+- Tests: `scripts/golden/mjml-errors.test.mjs` over `scripts/golden/inputs/mjml-errors.json` (verbatim mjml-browser 4.15.3 messages, including the plural "Attributes foo, bar are illegal" shape); new harness section "MJML messages — humanizeMjmlError" with live captures and a de-duplication / console row.
+
+## 2026-11-20 — Fixed: plain-English Handlebars errors and unclosed-block attribution
+
+### Fixed
+- `humanizeTemplateError` (`js/helpers.js`) now classifies the message shapes Handlebars 4.7.8 really throws through a new exported `classifyTemplateError`: a real unclosed block (EOF, `Expecting 'OPEN_ENDBLOCK'`) gets an unclosed-block instruction instead of the generic syntax message, a `Lexical error ... Unrecognized text.` (four or more braces, unterminated `{{!--` comment) gets a stray-braces message instead of reaching the marketer raw, and unknown messages get a generic line containing none of the raw text. Resolves FIND-SPRINT-010-24 and FIND-SPRINT-010-26.
+- The mismatched-tags message named the blocks the wrong way round ("if doesn't match equals" read as `{{#equals}}` closed with `{{/if}}`); it now reads `{{#if}}` is closed with `{{/equals}}`.
+- Removed the dead `Expecting 'CLOSE_BLOCK'` branch: Handlebars 4.7.8 has no such terminal.
+- `attributeTemplateError` (`js/editor.js`) now names the field for an unclosed block or a four-brace token by scanning each field's own text with the new exported `textHasTemplateFault`, instead of relying on the truncated source excerpt. It still declines to `Template` when two fields match.
+
+### Changed
+- Resolves the TASK-040 review decision as option (b): attribution of real unclosed-block errors is delivered here, and the item is removed from the human review queue.
+- Tests: `scripts/golden/template-errors.test.mjs` over `scripts/golden/inputs/handlebars-errors.json` (verbatim 4.7.8 messages); the Ctrl+Shift+T `HUMANIZE_FIXTURES` now capture the message live from Handlebars, plus three attribution rows against the real editors.
+
+## 2026-11-18 — Added: Wettermark Keith Promotional v2
+
+### Added
+- `wettermarkKeithV2` ("Wettermark Keith (WK) - ENG - Promotional v2") in the Sweet James format: `layout: 'letterheadSM'` with a black `#040707` `headerBand` (white "Call Now", gold `#DDC35E` phone), one 4px gold bar, Georgia body copy, a gold CTA with black text, and a "Sincerely," sign-off over the fixed "Steven / Client Care Manager / Wettermark Keith Personal Injury Lawyers / (833) 588-9009" signature block. The in-card footer has no badge row; it carries the proof line "Over $1.5 billion recovered in verdicts and settlements, including a $34.5 million verdict for an injured railroad worker." and a "See case results" link (both from wkfirm.com/results/), the lead-stage `{{Case.CaseType}}` disclosure, an Attorney Advertising / Alabama Rule 7.2(e) / past-results line (confirm with legal), the Birmingham address and a black Unsubscribe link. The `wettermarkKeith` banner entry is unchanged.
+- The header logo is the reversed (white-lettering) WK logo on the SendGrid CDN (`d98f6c72…/1200x290.png`), rendered at 220×53.
+- Tests: `template-groups.test.mjs` counts 49 templates and 6 for WK and checks the WK Promotional order; the harness tenant-switch row expects "6 templates" and a new Section 20c2d checks the WK v2 config, band, divider, footer and that no Sweet James copy leaked in. Golden snapshots captured for the two new cases; every `--default/form.html` changed only through the picker's template list.
+
+## 2026-11-17 — Changed: Lerner & Rowe Promotional v2 and Transactional footers
+
+### Changed
+- `lernerRoweV2` ("Lerner & Rowe (LR) - ENG - Promotional v2") moves from `layout: 'letterhead'` to `layout: 'letterheadSM'`, so it gets the same in-card footer as Sweeney Merrigan and Sweet James. Its `unsubscribeHtml` / `disclosureHtml` keys are replaced by `letterhead.footer`:
+  - a "Recognized by" row with Best Lawyers 2027 (87x30), Best Law Firms 2027 (31x36) and the American Academy of Attorneys 1 Billion Dollar Club seal (49x36), served from the SendGrid CDN (lernerandrowe.com sits behind Cloudflare bot protection, so its files are not hotlinked);
+  - the proof line "Billions of dollars recovered for more than 150,000 clients (multi-state recoveries)." (from the firm's homepage) and a "See case results" link to lernerandrowe.com/billion-dollar-results/;
+  - the legal block: the same lead-stage disclosure and Phoenix address, the results page's "Results may reflect work performed by Lerner and Rowe Injury Attorneys, or other associated firms." line, and a black Unsubscribe link inside the card.
+- `lernerRoweTransactional` ("Lerner & Rowe (LR) - ENG - Transactional") moves to `layout: 'letterheadSM'` too, with no promotional pieces (empty badge list, no proof line, results link or Unsubscribe link), like `sweeneyMerriganTransactional`. Its hired-stage disclosure and Phoenix address move into `letterhead.footer.legalHtml`.
+- Both cards now close with a 5px black bottom border, and nothing renders on the canvas below them. Header, body, CTA and signature are unchanged.
+- No templates entry uses `layout: 'letterhead'` any more; `buildLetterheadMjml` and the layout value stay in place.
+- Harness: the LR v2 section checks the letterheadSM footer (badges, proof line, results link, legal order, no Sweeney Merrigan leak) and gains an LR Transactional row (shared header and signature, no promotional pieces, no unsubscribe). The config and `buildMjml()` routing rows no longer use an LR entry as the `'letterhead'` example, the `buildLetterheadMjml` turn-down-hooks row builds an inline layout-letterhead fixture from the LR v2 assets, and the turn-down disclosure parity row compares against `lernerRowe`. `transactional.test.mjs` takes its unsubscribe sample from `lernerRowe`. Golden snapshots for `lernerRoweV2` (default, full) and `lernerRoweTransactional` were recaptured.
+
+## 2026-11-17 — Added: Transactional templates for every tenant
+
+### Added
+- Twelve Transactional entries, each a copy of the tenant's newest promotional template in that language: `postmanLawTransactional`, `nationalDisabilityCenterTransactional`, `wettermarkKeithTransactional`, `nationalJusticeCenterTransactional`, `parrishDevaughnTransactional` / `…Es`, `kechesTransactional` (from `kechesLead`) / `kechesTransactionalEs` (from `kechesLeadEsV2`), `lernerRoweTransactional` (from `lernerRoweV2`) / `lernerRoweTransactionalEs` (from `lernerRoweEs`), and `sweeneyMerriganTransactional` / `…Es`. None has an unsubscribe link, advertising copy, firm blurb, tagline, proof line, award badges or results link. The legal block says the recipient hired the firm and asks them to contact the firm to stop the messages. The letterhead entries' header label reads "Questions about your case?" / "¿Preguntas sobre su caso?".
+- `isTransactionalTemplate()` (`js/template-groups.js`) and `buildUnsubscribeSection()` (`js/compile.js`).
+- `scripts/golden/transactional.test.mjs`: the no-unsubscribe / no-advertising contract for every Transactional entry.
+
+### Changed
+- `templateFormLayout()` hides the Gmail Promo segment for every Transactional entry, and `buildPromoJsonLd()` returns '' while that segment is hidden. Before this change, a promo toggle left on (it is global) added a PromotionCard JSON-LD block to `sweetJamesTransactional` / `…Es` output.
+- The standard and `'letterhead'` layouts leave out the unsubscribe row when an entry has no `unsubscribeHtml`, and the disclosure section then takes 28px top padding. Output for entries that have one is byte-identical.
+- `kellerPostman` (KP - ENG - Transactional) no longer has the unsubscribe link or the "award-winning … maximum recovery" blurb, the `* * *` rule or the website line.
+- Golden snapshots: captured the 24 new cases. `kellerPostman` and the `sweetJamesTransactional*--full` cases changed as described above, and every `--default/form.html` changed only through the picker's template list.
+
+## 2026-11-13 — Changed: Sweet James and Sweeney Merrigan signatures
+
+### Changed
+- All four Sweet James entries now sign as "Marvin" in place of the interim "Justin"; the title, firm name and phone lines are unchanged.
+- All four Sweeney Merrigan entries (`sweeneyMerrigan`, `sweeneyMerriganEs`, `sweeneyMerriganTurnDown`, `sweeneyMerriganTurnDownEs`) now sign as "Marvin" over a "Client Care Manager" title line (in place of "The Sweeney Merrigan Team" / "El equipo de Sweeney Merrigan"). The ESP Turn Down uses "Gerente de Atención al Cliente"; the ESP Promotional keeps the English title, matching its English firm-branding block. Sign-off defaults are unchanged.
+
+## 2026-11-11 — Changed: Sweet James logo
+
+### Changed
+- All four Sweet James entries (`sweetJames`, `sweetJamesEs`, `sweetJamesTransactional`, `sweetJamesTransactionalEs`) now use the higher-resolution white logo (`eec3e1a5-…/1200x370.png`) in place of the 238×74 file (`ee4d7253-…`). Same aspect ratio, so the render size stays 200×62. Golden snapshots for the twelve SJ cases were recaptured; only the logo URL changed.
+- All four Sweet James entries now sign as "Justin" (interim name) in place of the "[Name]" / "[Nombre]" placeholder; the title, firm name and phone lines are unchanged.
+
+## 2026-11-11 — Tooling: safer golden capture and clearer harness results
+
+### Changed
+- TASK-080: `golden.mjs capture`/`check` stage every case in a temp folder and replace `scripts/golden/snapshots/` only after all batches succeed; a failed run leaves the snapshots untouched and prints the restore hint if the tree is dirty.
+- `--root` / `--edge` without a value exit 2 with a `Missing value` message instead of a stack trace.
+- The harness CLI prints `harnessPreloaded` and exits 1 when it is `true`; the Section 16 crawl now follows `rel="modulepreload"` links, and comments are stripped per file.
+- Runner FAIL/SKIPPED labels no longer carry the badge text.
+- A crawl failure names its URL and settles immediately; an out-of-folder specifier fails the crawl.
+- By-design skips render a SKIPPED badge (neutral style) instead of a red FAIL.
+- A failed lazy import of the harness shows a plain-English FAIL row instead of an empty panel.
+- Edge's PID tree is swept after close only off Windows.
+- Probes: staged capture left snapshots untouched (exit 2, `partner--sj-fixture`); modulepreload, missing-css, skips-only and missing-harness copies behaved as specified. Golden check clean; harness total unchanged (636, fail 0, skip 0).
+
+## 2026-11-11 — Changed: newsletter form keyboard access, focus and draft messages
+
+### Changed
+- TASK-079: Load draft is now a real button (`#nlDraftLoad`) that Tab reaches and that opens the hidden file picker, instead of a label.
+- After Remove, focus moves to the Remove button now at that position (the previous card at the end, or the Add section picker when empty); after Duplicate, to the copy's first field.
+- Changing a block select no longer rebuilds the cards: every field is mounted and a select change only shows or hides that card's dependent fields, so Quill editors keep their undo history.
+- Draft load errors name the field by its display label (no camelCase keys or "undefined") and end with an action; a non-object block entry is reported as a damaged section.
+- Harness: three new rows and the humanize row extended (total 636). The golden `form.html` snapshots were recaptured for the Load draft markup only.
+
+## 2026-11-11 — Fixed: partner header anchor and disclaimer carry
+
+### Fixed
+- TASK-078: the partner header anchor ignored comments, so a `<center>` inside an Outlook conditional comment (for example a VML button) could receive the Keller Postman header with no error (FIND-SPRINT-014-25). The header and the footer splice now read their anchors from one comment-aware helper, `pnFindLayoutAnchors`; a file whose only `<center>` is inside a comment is refused with `header-anchor-missing` and left unchanged.
+- `SWEET_JAMES_PARTNER.disclaimerMatcher` now tolerates `&nbsp;`, `&#160;`, `&#xa0;`, `<br>` and runs of whitespace between "attorney" and "advertising", so a short heading can no longer hide a disclaimer written that way (FIND-SPRINT-014-11a). Differential over the fixture and every existing harness string: unchanged; only the new `&nbsp;`, `&#160;`, `&#xA0;`, `<br>`, `<br/>`, `<br />`, newline and double-space probes changed.
+- FIND-SPRINT-014-10 (carrying an inline disclaimer `span` without the rest of its footer cell) was dropped before merge: the rule cut `<td><strong>Attorney Advertising.</strong> Prior results do not guarantee a similar outcome.</td>` down to the `<strong>` lead-in with no error. The disclaimer is still carried with its whole enclosing `p`/`div`/`td`, and a harness row now checks that a styled lead-in carries the full sentence.
+- A footer removal that would cut an Outlook comment now reports `footer-unsafe` instead of `footer-missing` (FIND-SPRINT-014-14).
+- `buildPartnerNewsletter` fills any missing `parts` key from the memoized header or footer, so footer-only parts get the real header (FIND-SPRINT-014-26).
+- Harness: seven new rows (three in the KP header section, four in the cleanup and footer section, one of them the styled lead-in check above) and a widened `humanizePartnerError` coverage row. The Sweet James fixture output is unchanged (verified old against new on the same pipeline in Node; the Edge-based golden check was not run in this session).
+
+## 2026-11-11 — Fixed: link sanitizer checks the text around Handlebars tokens
+
+### Fixed
+- TASK-076: `sanitizeLinkUrl` (`js/helpers.js`) returned any value starting with `{{` unchanged, so `{{x}}javascript:alert(1)` skipped the scheme allowlist (FIND-SPRINT-010-12). `java{{!}}script:alert(1)` also passed before this change, because the scheme match stopped at the brace.
+- Handlebars tokens, comments and raw-block delimiters are now stripped from the probe before the scheme is resolved (one alternation regex, `HANDLEBARS_TOKEN_RE`, applied in a single left-to-right pass before whitespace is removed; alternatives are raw-block delimiter, long comment, short comment, triple-stash, double-stash, and the leftmost match wins). Double- and triple-stash bodies treat quoted strings (`'...'`, `"..."`) and `[...]` segments as units, and each is matched atomically (lookahead capture plus backreference), so unterminated input with backslash runs cannot cause catastrophic backtracking; a `}}` inside one does not end the token (`{{log '}}'}}`, `{{[}}]}}`); `{{~{x}~}}` is matched as a triple-stash. Raw-block content, long comments containing `}}`, and short comments containing braces (`{{! } }}`, `{{!{}}`) are handled. All whitespace is stripped from the probe, including Unicode spaces and U+FEFF that a `~` strips (`\s` plus U+0000-U+0020). Fail-closed rule: if any `{` or `}` is still present after the strip, the value could not be parsed the way Handlebars will parse it, so it returns `#` (`{{x` and `{{x}}}` now return `#`; Handlebars rejects both with a parse error anyway).
+- Result change: a value whose scheme, once tokens are removed, is not on the allowlist now returns `#` (`{{x}}javascript:…`, `{{x}}data:…`, `java{{!}}script:…`, `{{!-- }} --}}javascript:…`, `{{{{raw}}}}javascript:…{{{{/raw}}}}`, `{{#if a}}javascript:x{{/if}}`, `{{log '}}'}}javascript:…`, `{{[}}]}}javascript:…`, and a comment opener inside a string or segment of a real token such as `{{log '{{!' }}javascript:…`, which sequential passes had let through). A value with a stray brace and no scheme (`{x}`, `a}b`) also returns `#` now.
+- Unchanged: values made only of tokens (`{{url}}`, `{{{unsubscribe}}}`, `{{a}}/{{b}}`), allowlisted schemes around tokens, `#` anchors, scheme-less values, and every href shape the app builds. `PassthroughLink.sanitize` and `nlHref` delegate and pick up the fix with no edits.
+- Tests: six new `LINK_SANITIZE_FIXTURES` rows in the Ctrl+Shift+T harness (four deny, two allow), so the expected harness total is the previous total + 6, and two new `node:test` cases in `scripts/golden/helpers.test.mjs` (the brace-body and unparseable-token deny cases live there only). The Edge golden check and harness are pending a local run; in the meantime, of the 147 distinct href strings in the repo's snapshots, templates and fixtures, the 131 real hrefs sanitize identically under the old and new code; the other 16 are `${...}` template-literal source fragments in `js/` (not values the sanitizer ever receives), which return `#` only because they contain braces.
+
+## 2026-11-10 — Added: Sweet James transactional templates (ENG + ESP)
+
+### Added
+- `sweetJamesTransactional` ("Sweet James (SJ) - ENG - Transactional") and `sweetJamesTransactionalEs` ("Sweet James (SJ) - ESP - Transactional"): `letterheadSM` entries for signed clients, listed under a new Transactional group in the Sweet James template picker (now four templates).
+- Same palette, logo, navy header band, (800) 900-0000 line, signature and yellow CTA as the Promotional entries. Differences: the header label is "Questions about your case?" / "¿Preguntas sobre su caso?"; the footer has no proof line and no case-results link; the legal block has no "Attorney Advertising" disclaimer and no unsubscribe link, and says the recipient hired Sweet James.
+
+### Changed
+- All four Sweet James entries (`sweetJames`, `sweetJamesEs` and the two new ones) now sign with the placeholder "[Name]" over "Client Care Manager" ("[Nombre]" over "Gerente de Atención al Cliente" in Spanish), then the firm name and phone, in place of "The Sweet James Team" / "El equipo de Sweet James". The placeholder is literal text in the template config; replace it there before production sends.
+- All four Sweet James entries set `colors.text` to `#222222`: body copy, the sign-off line, the signature and the proof line are now near-black instead of navy `#0A1254`. The navy stays on the card borders, header band, headline and footer link.
+- `letterheadSM` footer: `footer.proofLine` and the footer link (`footer.linkLabel` + `footer.linkUrl`) are now optional. An entry without them gets the rule, the accent dash and the legal block; with no badge row either, the dash sits directly under the rule.
+- The footer markup moved into a new pure helper `buildLetterheadSMFooter(tpl, text)` in `js/layouts/letterhead.js`, with node tests in `scripts/golden/letterhead.test.mjs`. The footers of the five existing `letterheadSM` entries are byte-identical (compared old against new for each).
+- Golden snapshots were not recaptured: `golden.mjs capture` could not start Edge in this session (it fails the same way on the unchanged tree). Until `node scripts/golden/golden.mjs capture` is run, the two new entries have no snapshots and `golden.mjs check` will report the signature and body-colour changes on the `sweetJames` and `sweetJamesEs` compiled and preview snapshots.
+
+## 2026-11-09 — Changed: Tenant and Template pickers replace the Template dropdown
+
+### Changed
+- The Template dropdown is replaced by two pickers: a Tenant picker (monogram, name, template count, Spanish line) and a Template picker that lists only that tenant's templates grouped by type, with an ENG / ESP pill on each row.
+- Both pickers have search; the Template picker also has an All / ENG / ESP filter. Search and the filter reset every time a picker opens, and an empty search shows "No tenants match" or "No templates match".
+- Keyboard: Up / Down move, Enter picks, Esc closes and returns focus to the picker button.
+- Switching tenant selects its first template (ENG Promotional). Picking a template keeps the copy you have typed.
+- New `localStorage` key `emailBuilder.lastTenant` remembers the tenant only. With no key, an unknown key or blocked storage, no tenant is chosen: the Tenant picker prompts "Choose a tenant", the Template picker is disabled, and the template underneath is unchanged.
+- Partner newsletter mode hides both pickers, as it hid the dropdown.
+- `#template` is now a hidden select that the pickers drive; loading a newsletter draft re-syncs both pickers to the draft's template without changing the remembered tenant.
+- Copied HTML and the preview are unchanged. The golden `form.html` and `form-values.json` snapshots were recaptured for the `--default` variant; no compiled or preview snapshot moved.
+
+## 2026-11-09 — Added: tenant, language and type on every template
+
+### Added
+- Every entry in `templates` now carries `tenant`, `lang` (`ENG` / `ESP`) and `type` (Promotional, Turn Down, Referral, Newsletter, Transactional) keys. No `name` changed.
+- A `tenants` table in `js/templates.js` with the ten tenants (name, abbreviation, monogram colours) and each tenant's Spanish line: Lerner & Rowe (520) 357-9776, Keches Law Group (508) 715-8819, Parrish DeVaughn (405) 877-5533; the others use the main line.
+- A new pure module `js/template-groups.js` (tenant list, per-tenant type groups, filters, stored-tenant fallback) with node tests in `scripts/golden/template-groups.test.mjs`.
+- The ND WK referral (`ndcWkReferral`) is filed under WK, because ND is a WK subsidiary.
+- Copied HTML, the preview and the form are unchanged; nothing in the UI reads the new keys yet.
+
+## 2026-11-09 — Changed: Test data fields are paired rows; Raw JSON lists unset fields
+
+### Changed
+- Each Test data field is now one bordered row: the field name sits in a grey label cell on the left, its value box on the right, and the whole row takes the focus ring when the value box is active. Clicking the name focuses its value box (the name is a `<label for>` tied to the input). In Other saved values the × button sits at the row's right edge, outside the label.
+- Opening **Raw JSON** now shows every field the current email reads: a field with no value appears as `null`, so an empty field is visible in the JSON (replace `null` with a quoted value to fill it). Stale `null` entries the email no longer reads are dropped at the same time, and `null` entries never appear under Other saved values: a `null` is "not set", exactly like a missing key, and the preview still shows the yellow chip for it. Set values, groups and lists are never touched. New pure helpers `withUnsetPaths()` and `pruneUnsetLeaves()` in `js/testdata.js` do the work and have node tests.
+- **Edit in Raw JSON** now moves focus into the JSON textarea.
+- Copied HTML and the preview are unchanged. Golden `form.html` and `form-values.json` snapshots were recaptured for the new row markup; no compiled or preview snapshot moved.
+
+## 2026-11-09 — Added: Other saved values and Add field in Test data
+
+### Added
+- A collapsed **Other saved values** group under the Test data fields lists every saved value the current email does not read, each as an editable field with a **Remove** button (×). Switching templates moves a key between the Fields list and this group; no data is lost. The group is hidden when there is nothing to show and always starts closed. Remove deletes the key (empty parent groups too) from the JSON, the Raw JSON view and storage.
+- An **Add field** control (field name, value, button; Enter in either box also adds) saves a new dotted key such as `Client.FirstName` as text, for values only SendGrid-side templates or later copy will read. A value is required (an empty string is a Raw JSON-only case). A key that already has a value, sits under a plain value, or holds a group or list is refused with a plain-English line and nothing changes.
+- No new `localStorage` key: the data is still `emailBuilder.testData`, and whether the group is open is session-only.
+- Copied HTML and the preview are unchanged. Golden `form.html` and `form-values.json` snapshots were recaptured; no compiled or preview snapshot moved.
+
+## 2026-11-09 — Changed: Test data is a list of fields
+
+### Changed
+- The Test data card now opens in a **Fields** view: one labelled input per `{{token}}` the email reads, in the order the email uses them (helper arguments such as `{{#if Client.Phone}}` count; `unsubscribe`, helper names and `#each` / `#with` locals do not). A **Raw JSON** button switches to the old textarea; the two views stay in sync both ways. The view is not remembered between loads and no new `localStorage` key is added.
+- Field values are saved as text. Numbers, true/false and lists still go in Raw JSON. Clearing a field removes its key (empty parent groups are removed too), so the preview shows the yellow "not set" chip again.
+- A field whose value is a group or list, or whose parent already holds a plain value, has no input and an **Edit in Raw JSON** button.
+- Editing a field rewrites the stored `emailBuilder.testData` JSON with 2-space indentation, so whitespace in hand-written JSON is normalized and a re-typed key can move position.
+- Invalid JSON disables every field and the card says to fix it in Raw JSON. If the email cannot be parsed the last field list stays, with a plain-English "Field list not updated" line.
+- Copied HTML and the preview are unchanged. Golden `form.html` and `form-values.json` snapshots were recaptured; no compiled or preview snapshot moved.
+
+## 2026-11-09 — Added: Sweet James (SJ) promotional templates (ENG + ESP)
+
+### Added
+- `sweetJames` ("Sweet James (SJ) - ENG - Promotional") and `sweetJamesEs` ("Sweet James (SJ) - ESP - Promotional"): `letterheadSM` entries with navy `#0A1254` / yellow `#F9E800` colors, a yellow CTA with black text, no badge row and the (800) 900-0000 line in both languages.
+- Optional `letterhead.headerBand` (`{ background, labelColor, phoneColor }`): the header row sits on a colored band with the given label and phone colors and one 4px accent bar replaces the double rule. Absent = unchanged output for every existing template.
+- Harness rows and golden snapshots for both entries; existing snapshots' `form.html` changed only by the two new picker options.
+
+### Notes
+- The proof line and the disclaimer come from sweetjames.com/results (2026-11-09) and need legal confirmation.
+
+## 2026-11-03 — Added: Mac packaging script
+
+### Added
+- `scripts/package-mac.py` (stdlib Python, runs on Windows or macOS): mirrors `index.html`, `css/`, `js/` and the three favicons into `EmailBuilder-Mac/` (deleting `css/`/`js/` files no longer in the source), fails if `Email Builder.command` has CRLF endings, and writes `dist/EmailBuilder-Mac.zip` with Unix mode bits: 0755 for the launcher, 0644 for everything else. macOS Archive Utility keeps the executable bit, so the `chmod +x` first-run step is no longer needed. `dist/` is git-ignored.
+- First run of the script refreshed seven stale bundle files: `js/editor.js`, `js/helpers.js`, `js/partner.js`, `js/preview.js`, `js/templates.js`, `js/dev/harness.js` and `favicon.svg` (line endings only).
+
+### Changed
+- `EmailBuilder-Mac/Email Builder.command` picks Python with `python3 -c 'import http.server'` instead of `command -v python3`. Without the Xcode Command Line Tools, `/usr/bin/python3` is a stub that exists but only offers to install them, so the old check passed and the server never started. Now the stub's install prompt appears and the launcher falls back to `npx serve` if Node is installed. Its git mode is now 100755.
+- `EmailBuilder-Mac/README.txt`: first-run steps cover the macOS 15 Gatekeeper flow (System Settings > Privacy & Security > Open Anyway; right-click > Open still works on macOS 14 and older) and the Command Line Tools prompt. `chmod +x` is now a fallback, and "Keeping it current" points at the script.
+- Docs: README (Mac setup and Files list), ARCHITECTURE.md (bundle bullet), CLAUDE.md (Layout).
+
 ## 2026-11-02 — Changed: multi-file app layout and Mac bundle folder copy
 
 ### Changed

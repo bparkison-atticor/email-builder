@@ -21,3 +21,6 @@ desktop.ini
 
 # Node (in case future tooling adds it)
 node_modules/
+
+# Packaged Mac zip (built by scripts/package-mac.py)
+dist/

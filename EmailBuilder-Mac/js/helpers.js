@@ -1,8 +1,31 @@
 export const LINK_SCHEME_ALLOWLIST = ['http:', 'https:', 'mailto:', 'tel:', 'sms:'];
 
+// Token body: any run of non-brace text, quoted strings and [..] segments.
+// Each string/segment is matched atomically (lookahead capture + backreference)
+// so an unterminated one fails in linear time instead of backtracking
+// exponentially over backslash runs. `n` is the first capture group number of
+// this copy; every copy needs its own three numbers.
+const hbBody = n => {
+  const ref = k => '\\' + k; // backreference \k
+  return String.raw`(?:[^{}'"\[]|'(?=((?:\\'|[^'])*'))` + ref(n) +
+    String.raw`|"(?=((?:\\"|[^"])*"))` + ref(n + 1) +
+    String.raw`|\[(?=((?:\\\]|[^\]])*\]))` + ref(n + 2) + ')*';
+};
+
+// ONE alternation, applied in a single left-to-right pass. Leftmost match
+// wins, so a "{{!" inside a string of a real token is consumed as part of
+// that token and can never be mistaken for a comment opener.
+const HANDLEBARS_TOKEN_RE = new RegExp([
+  String.raw`\{\{\{\{\/?[^{}]*\}\}\}\}`,                // raw-block delimiters; their CONTENT is emitted verbatim, so it stays in the probe
+  String.raw`\{\{~?!--[\s\S]*?--~?\}\}`,               // long comments, which may contain "}}"
+  String.raw`\{\{~?![\s\S]*?\}\}`,                     // short comments (lexer rule), which may contain "}" or "{"
+  String.raw`\{\{~?\{${hbBody(1)}\}~?\}\}`,            // triple-stash
+  String.raw`\{\{${hbBody(4)}\}\}`,                    // double-stash: variables, block open/close, else
+].join('|'), 'g');
+
 // Resolves a scheme from `url` and allows it through only if it is in
-// LINK_SCHEME_ALLOWLIST, or the value is a Handlebars token ({{...}} /
-// {{{...}}}) or an in-page "#" anchor, or the value has no scheme at all
+// LINK_SCHEME_ALLOWLIST, or the value is an in-page "#" anchor, or the
+// value has no scheme at all
 // (a bare host like "www.example.com" or a relative path — not a
 // javascript: URL by construction, so there is nothing to gain by
 // rejecting it). Everything else returns '#' rather than delegating to
@@ -12,6 +35,34 @@ export const LINK_SCHEME_ALLOWLIST = ['http:', 'https:', 'mailto:', 'tel:', 'sms
 // in-page anchor, and it does not depend on a specific CDN build's
 // internals (the quill@2 CDN tag floats).
 //
+// Handlebars tokens are stripped from the probe before the scheme is
+// resolved, so a value made only of tokens passes and text around a token
+// is checked like any other href ('{{x}}javascript:...' is rejected). The
+// strip is one regex with five alternatives (raw-block delimiter, long
+// comment, short comment, triple-stash, double-stash) applied in a single
+// left-to-right pass. Leftmost match wins, so a "{{!" inside a quoted string
+// of a real token ('{{log '{{!' }}...') belongs to that token and is never read
+// as a comment opener; sequential passes let one pass eat part of a token and
+// a later pass re-pair the remains. Short comments (`{{!` ... `}}`, lexer
+// rule `{{~?![\s\S]*?}}`) may hold braces that the stash bodies cannot match.
+//
+// Stash bodies treat quoted strings and [..] segments as units, because the
+// Handlebars lexer does not end a token at a "}}" inside one ('{{log '}}'}}'
+// is one token). Each string/segment is matched atomically (lookahead capture
+// plus backreference), so unterminated input with backslash runs cannot cause
+// catastrophic backtracking.
+//
+// Fail closed: if the probe still contains ANY "{" or "}" after the strip, the
+// strip did not parse the value the way Handlebars will (an unterminated
+// token, a stray brace, or a grammar shape the patterns do not model), so the
+// value cannot be judged and returns '#' instead of the raw value.
+//
+// Tokens are stripped before whitespace is removed, because the Handlebars
+// lexer sees the original text ('{{! } }}' ends at its first "}}" only while
+// the space between the braces is still there). Whitespace removal then covers
+// all JS whitespace (\s) plus U+0000-U+0020, since a "~" in a token strips
+// Unicode spaces and U+FEFF that a narrower probe would leave in the scheme.
+//
 // The scheme is resolved from a control-character-stripped, lowercased
 // *probe* of the input — never from the raw value, which is what gets
 // returned. Browsers strip ASCII whitespace/control characters from
@@ -20,8 +71,8 @@ export const LINK_SCHEME_ALLOWLIST = ['http:', 'https:', 'mailto:', 'tel:', 'sms
 // startsWith('javascript:') check would miss.
 export function sanitizeLinkUrl(url) {
   const raw = String(url ?? '');
-  const probe = raw.replace(/[\u0000-\u0020]/g, '').toLowerCase();
-  if (probe.startsWith('{{')) return raw;
+  const probe = raw.toLowerCase().replace(HANDLEBARS_TOKEN_RE, '').replace(/[\s\u0000-\u0020]/g, '');
+  if (/[{}]/.test(probe)) return '#';
   if (probe.startsWith('#')) return raw;
   const scheme = (probe.match(/^[a-z][a-z0-9+.\-]*:/) || [''])[0];
   if (!scheme) return raw;
@@ -172,7 +223,8 @@ export function stripQuillEmptyParagraphs(html) {
 }
 
 // Pure: does this Quill innerHTML carry any real content? Quill's "empty"
-// states are '', '<p><br></p>', and '<p></p>'.
+// states are enumerated in stripQuillEmptyParagraphs; this function
+// additionally treats a cleaned result of exactly '<p></p>' as empty.
 export function hasRichHtml(html) {
   if (!html) return false;
   const cleaned = stripQuillEmptyParagraphs(html);
@@ -234,7 +286,7 @@ export function richTextToMjText(html, tpl, opts = {}) {
   });
 
   // Typed bullet paragraphs: convert <p> elements whose visible text begins with
-  // •, -, –, or * (followed by whitespace) into real <ul><li> elements so they
+  // a bullet glyph in BULLET_PREFIX (followed by whitespace) into real <ul><li> elements so they
   // route through the existing ul/ol and li styling passes below.
   // Placed AFTER the Quill list conversion (toolbar lists are already <ul>/<ol>,
   // not <p>) and BEFORE autoLinkPhones so phone numbers inside bullets are linked.
@@ -251,11 +303,10 @@ export function richTextToMjText(html, tpl, opts = {}) {
     // (em dash) is deliberately NOT in the class — "em dash + space" is
     // ordinary prose (an aside, a dialogue dash, an attribution), and
     // including it would silently turn such sentences into one-item lists.
-    // \s+ itself excludes nothing; its job is only to require a separator
+    // \s+ excludes no glyph from the class; it only requires a separator
     // after the glyph, so "*bold*" or "-5 degrees" is not mistaken for a
-    // bullet — it is required for a match, so on its own it cannot be the
-    // reason U+2014 fails to match ("— when, where..." would match this
-    // regex just fine if U+2014 were added to the class).
+    // bullet. It is not why U+2014 fails to match ("— when, where..." would
+    // match this regex just fine if U+2014 were added to the class).
     const BULLET_PREFIX = /^[*\-\u2022\u25E6\u25AA\u25AB\u2023\u2043\u2219\u00B7\u25CF\u25CB\u25A0\u25A1\u2013\uF0B7\uF0A7\uF076]\s+/;
     const children = Array.from(div.children);
     const runs = [];
@@ -313,7 +364,9 @@ export function richTextToMjText(html, tpl, opts = {}) {
   });
   div.querySelectorAll('a[data-link-type="phone"]').forEach(a => {
     a.setAttribute('style', `color:${phoneLinkColor};text-decoration:underline;`);
-    // Strip the marker before emit; SendGrid doesn't care, but it keeps output clean.
+    // Strip the marker before emit. Manual links only: auto-linked phones keep
+    // data-autolinked="phone" in the output (inert in email clients, and pinned
+    // by the "Byte-parity: plaintext phone auto-link" fixture).
     a.removeAttribute('data-link-type');
     // Quill's Link blot stamps target="_blank" rel="noopener noreferrer" on
     // every anchor it creates, including tel: links from the link dialog.

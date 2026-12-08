@@ -666,8 +666,8 @@ export function remapDeclarations(decl) {
 // values; every other attribute (including href) is untouched because
 // neither regex can match outside those two attribute shapes.
 //
-// Color literals inside MSO conditional comments (<!--[if mso]> ...
-// <![endif]-->) are also rewritten by these regexes; this is inert
+// Color literals inside MSO conditional comments ([if mso] ...
+// [endif]) are also rewritten by these regexes; this is inert
 // because the browser treats the whole block as an HTML comment and
 // never renders it.
 //

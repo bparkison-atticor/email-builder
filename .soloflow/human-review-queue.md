@@ -1,9 +1,9 @@
 ---
-pending_count: 9
+pending_count: 19
 buckets:
-  decisions: 1
-  actions: 0
-  testing: 8
+  decisions: 0
+  actions: 1
+  testing: 18
   deferred_visual: 0
 items: []
 ---
@@ -11,23 +11,19 @@ items: []
 
 ## Decisions
 
-- task: TASK-040
-  type: integration_finding
-  bucket: decisions
-  level: goal_backward
-  severity: medium
-  sprint: SPRINT-010
-  source: sprint-verifier (SPRINT-010 integration seam probe b)
-  action: "Scope call: decide whether TASK-040 counts as delivered. attributeTemplateError never attributes unclosed-block errors for realistic token lengths, so the shipped banner still reads the neutral 'Template: ...' for the most common real error shape. Choose one: (a) accept as-is (the fallback is correct, just unhelpful), (b) queue a follow-up task to make attribution fire on real messages, or (c) reopen TASK-040."
-  evidence: "Handlebars truncates its parse-error source excerpt to roughly 20-23 chars ending at the error position. Any source longer than that loses its leading '{{'. '{{#if Client.FirstName}}' is 24 chars, as is essentially every token in the shipped brand templates. attributeTemplateError's needle regex at index.html:2183 requires a literal '{{', so it returns null and falls through to the neutral 'Template' at index.html:2184. Short synthetic tokens ({{#if x}}) fit inside the excerpt and attribute correctly, which is why TASK-040's harness fixture and its live probes stayed green all sprint."
-  not_a_regression: "Confirmed non-regression. Pre-sprint, humanizeTemplateError took no field argument and every banner read 'Template: ...'. Post-TASK-040 an unclosed-block error on a realistic token reads 'Template: ...' too, byte-identical to base behavior. The change is a strict superset: some error shapes now attribute correctly, none got worse. The failure mode is a neutral decline, never a wrong-field pointer, which matches the function's documented deliberately-biased-toward-giving-up contract. The shipped docs, corrected during TASK-040's verify round, do not overpromise."
-  suggested_action: "Parse the truncated excerpt tail: match a partial token suffix and search the fields by suffix rather than requiring the leading '{{'. Alternatively, extract the block name from the 'Expecting' line, which names the unclosed block. Whichever is chosen, build the fixtures from messages a real Handlebars compile actually emits rather than hand-written strings."
-  related_findings: "FIND-SPRINT-010-24 (real unclosed blocks are EOF-shaped; the CLOSE_BLOCK branch is dead, high), FIND-SPRINT-010-26 (synthetic fixture strings mask real message shapes). All three share the root cause and should be weighed together."
-  verification_ref: .soloflow/active/sprint-verification.md
+_No items._
 
 ## Actions
 
-_No items._
+- task: TASK-105
+  type: action_required
+  bucket: actions
+  plan_ref: .soloflow/active/plans/TASK-105-plan.md
+  action: "After the uncommitted js/templates.js work (new SJ turn-down / WK ESP v2 templates) is committed and its snapshots captured, run `node scripts/golden/golden.mjs check` (needs Edge + internet) and confirm it reports no drift. It could not be run cleanly for TASK-105 because the dirty templates.js changes the picker form.html and adds untracked snapshot dirs; the committed TASK-105 snapshot diff was independently verified to be token-only."
+  blocked_checks:
+    - "Golden snapshots change only by the new style tokens: golden.mjs check passes after re-capture"
+  level: requirements
+  severity: low
 
 ## Testing
 
@@ -124,6 +120,113 @@ _No items._
     - Real-client rendering of the note panel (bgcolor + border-left on td) in Outlook and iPhone
   level: goal_backward
   severity: medium
+
+- task: TASK-091
+  type: action_required
+  bucket: testing
+  plan_ref: .soloflow/active/plans/template-pickers/TASK-091-plan.md
+  action: "Serve the app (Email Builder.bat, or python -m http.server 8080 --bind 127.0.0.1), open it in Edge and look at the new Tenant and Template pickers: the monogram square (size, colours), the two-line tenant trigger (name over \"N templates · Spanish line ...\"), the ENG/ESP pills (ESP accent-tinted), the tint on the selected row in both lists and the checkmark on the current tenant row. Confirm they look acceptable or note what the design pass should change. Behaviour (grouping, filters, empty rows, reset-on-open, storage) was verified headlessly; only the look is unchecked. TASK-092 adds harness rows for the behaviour."
+  blocked_checks:
+    - "AC8 visual: monogram/pill styling and selected-row tint strength in the served app"
+  level: requirements
+  severity: low
+
+- task: TASK-095
+  type: action_required
+  bucket: testing
+  plan_ref: .soloflow/active/plans/safe-template-output/TASK-095-plan.md
+  action: "In the running app (SendGrid template, e.g. Keller Postman, Test data OFF), type `Hello {{#if Client.FirstName}}there` in Body copy, click Copy HTML and then the View HTML modal Copy: confirm the message next to Copy HTML reads as plain English naming Body copy, stays about 8 s, does not wrap past ~5 lines in the 220px slot, the modal closes so the message is visible, and the clipboard is unchanged. Then add {{/if}} and confirm Copy succeeds."
+  blocked_checks:
+    - Copy-block message legibility at 220px and real button/modal click path (harness stubs the clipboard hook)
+  level: goal_backward
+  severity: low
+
+- task: TASK-096
+  type: action_required
+  bucket: testing
+  plan_ref: .soloflow/active/plans/safe-template-output/TASK-096-plan.md
+  action: "In the running app (Template mode, a SendGrid template): (1) select body text, open the link dialog, choose URL / variable, type www.example.com and click Apply: the modal must stay open, the field gets a red outline and the hint turns red with \"Enter a full https://… address or a variable name such as eligibilityLink.\" fully visible; typing clears it. (2) Apply {{eligibilityLink}} with a cursor-only selection: the inserted text reads eligibilityLink. (3) Turn the CTA on, pick URL variable, leave the destination empty and click Copy HTML: \"Add CTA link\" shows and the field is outlined; enter www.example.com and Copy: the normalizer message shows and fits next to the button."
+  blocked_checks:
+    - Visual presentation of the link-dialog refusal state and the CTA URL-variable Copy errors (class/text behaviour is harness-verified; legibility and layout of the longer messages are not)
+  level: goal_backward
+  severity: medium
+
+- task: TASK-098
+  type: action_required
+  bucket: testing
+  plan_ref: .soloflow/active/plans/url-variable-library/TASK-098-plan.md
+  action: "Serve the app (Email Builder.bat or python -m http.server 8080 --bind 127.0.0.1), scroll to the bottom of the form panel and confirm the Settings footer link sits below the Test data section with a border-top and is visible in partner mode too. Click it: the drawer should slide in as a full-height 520px panel on the right showing \"No settings yet.\" Press Escape, reopen and click the dimmed backdrop, reopen and click the x: each closes it and keyboard focus (visible outline) lands back on the Settings link. Tab once after opening to confirm focus stays sensible."
+  blocked_checks:
+    - Visual layout of the footer and settings drawer
+    - Real keyboard focus feel on open/close (headless harness asserts document.activeElement only)
+  level: goal_backward
+  severity: low
+
+- task: TASK-099
+  type: action_required
+  bucket: testing
+  plan_ref: .soloflow/active/plans/url-variable-library/TASK-099-plan.md
+  action: "Open Settings > URL variables in the browser. (a) Click Import..., pick a file saved with Export: the list is replaced (confirm appears only if you have local changes). (b) Import a non-JSON or renamed .txt file: a plain-English \"URL variables file: ...\" message shows in red and the list is unchanged. (c) Check the drawer at its 520px width: rows, brand checkbox grid, add form and the Export/Import/Reset buttons are readable and nothing overflows. (d) Click into the Add name field, drag-select text and release the mouse over the dimmed backdrop: the drawer stays open; a plain click on the backdrop closes it."
+  blocked_checks:
+    - Import via real file picker + FileReader (plan Lowest Confidence Area)
+    - Visual layout at 520px
+    - Real-mouse drag-select from drawer input to backdrop
+  level: goal_backward
+  severity: medium
+
+- task: TASK-100
+  type: action_required
+  bucket: testing
+  plan_ref: .soloflow/active/plans/url-variable-library/TASK-100-plan.md
+  action: "Open the app at desktop width, enable the CTA module and confirm the three CTA type buttons (Phone, URL variable, Web address) fit on one row in the 420px form column without the labels wrapping or the icons clipping; then choose URL variable and confirm the #ctaVariable select matches the text-input styling, the Manage URL variables link sits under it, and after Copy with nothing chosen the select shows the red invalid border."
+  blocked_checks:
+    - "Plan step 2: seg-control fits three buttons in the 420px column (visual check; no CSS padding change was made)"
+    - select.invalid styling renders like input.invalid
+  level: requirements
+  severity: low
+
+- task: TASK-101
+  type: action_required
+  bucket: testing
+  plan_ref: .soloflow/active/plans/url-variable-library/TASK-101-plan.md
+  action: "Serve the app (python -m http.server 8080 --bind 127.0.0.1), open it in Edge, put the cursor in Body copy, click the link toolbar button and choose URL / variable. (1) With the field empty press ArrowDown (or click the field twice): the suggestion list shows eligibilityLink with its label Eligibility link. #linkDestination carries autocomplete=\"off\"; if NO list appears, that attribute is suppressing it and the plan fallback applies (remove autocomplete in URL mode, restore it in Phone mode). (2) Type elig and pick the suggestion with Enter or a click: the field fills with eligibilityLink and the dialog stays open (Enter on the popup must not apply or close it); Apply then produces a {{eligibilityLink}} link. (3) Type https:// - free text is still accepted and Apply keeps it as typed. (4) With the popup open press Escape: note whether only the popup closes or the whole link dialog closes (the plan accepts either; a guard is optional). (5) Switch to Phone: no suggestions appear. (6) In Settings > URL variables add an entry tagged for another brand, close Settings, reopen the link dialog: it is absent; switch to that brand template and reopen: it is present. Optional: repeat (1) in Safari from the Mac bundle."
+  blocked_checks:
+    - "AC: Human check - the suggestion list appears in Edge"
+    - "Goal-backward: picking a suggestion with Enter does not trigger an early apply; Escape behaviour with the popup open"
+  level: requirements
+  severity: high
+
+- task: TASK-104
+  type: action_required
+  bucket: testing
+  plan_ref: .soloflow/active/plans/TASK-104-plan.md
+  action: "Serve the app (python -m http.server 8080 --bind 127.0.0.1) and open it in Edge. On a cold page load click Copy proof image and paste into Teams or Outlook; the picture must match the preview for (a) a standard template on Desktop, (b) the same on Mobile, (c) Dark mode with the Gmail and the Outlook simulation, (d) Test data on, (e) a long lernerRoweNewsletter with several blocks (check nothing is cropped at the bottom and the background is right), and (f) a referral template (Google Fonts render, not fallback fonts). Then (g) set a newsletter article Image URL to an image on a host that sends no CORS headers: the copy must stop with the red An image from <host> message and the button shakes; (h) reload, go offline before the first click, click: the image tool could not be downloaded message shows; reconnect and click again without reloading: the copy succeeds. If (e) crops or loses the html background, the plan fallback is capturing doc.documentElement instead of doc.body in captureProofBlob (js/editor.js)."
+  blocked_checks:
+    - "MANUAL AC: clipboard PNG fidelity across Desktop / Mobile / Dark Gmail+Outlook / Test data / long newsletter / referral Google Fonts"
+    - "MANUAL AC: non-CORS image host produces the humanized image-from-host message"
+    - "MANUAL AC: offline first click shows library-load message; retry after reconnect succeeds without reload"
+  level: requirements
+  severity: high
+
+- task: TASK-105
+  type: action_required
+  bucket: testing
+  plan_ref: .soloflow/active/plans/TASK-105-plan.md
+  action: "Send a test of a Sweeney Merrigan letterhead template (e.g. sweeneyMerriganTransactional), one turndown, and one referral template (e.g. kpSweetJamesReferral) through SendGrid and open each in classic Outlook for Windows (not new Outlook, not a forwarded copy). Confirm the full header logo renders (no top crop), the referral partner logo and label render fully, and the header row height looks the same as before in Gmail/Apple Mail."
+  blocked_checks:
+    - Reproduction steps no longer trigger the bug (final classic-Outlook confirmation)
+  level: requirements
+  severity: high
+
+- task: TASK-106
+  type: action_required
+  bucket: testing
+  plan_ref: .soloflow/active/plans/TASK-106-plan.md
+  action: "Send a test of the Sweeney Merrigan letterhead (e.g. sweeneyMerriganTransactional), one referral template (e.g. kpSweetJamesReferral) and lernerRoweNewsletter with a real hero, promo band and article images through SendGrid. Open each in classic Outlook for Windows (not new Outlook, not a forwarded copy). Confirm the header logos render at their designed width (SM logo about 200px, not ~279px), referral logos are not stretched, and the newsletter hero/promo/article images fill their column without overflow. Also check Gmail on a phone that the logos and newsletter images still shrink to fit the column."
+  blocked_checks:
+    - Fluid referralImage output sizes to its designed width in classic Outlook without changing browser rendering (real-client confirmation)
+  level: requirements
+  severity: high
 
 ## Deferred Visual
 

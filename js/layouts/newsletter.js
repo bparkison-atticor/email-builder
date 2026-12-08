@@ -181,14 +181,14 @@ ${inner}    </mj-wrapper>
 `;
 }
 
-// Pure. Intro letter: 600x338 hero, eyebrow, 30px headline, two paragraphs.
+// Pure. Intro letter: 598x337 hero, eyebrow, 30px headline, two paragraphs.
 export function buildNlIntroLetter(tpl, props) {
   const c = tpl.newsletter.colors;
   const alt = props.heroAlt || props.headline;
   const text = nlTextStack(tpl, props, { eyebrowKey: 'eyebrow', headlineKey: 'headline', headlineSize: '30px', bodyKeys: ['para1Html', 'para2Html'], bodySize: '17px' });
   return `    <mj-wrapper padding="0" border="1px solid ${c.cardBorder}" background-color="${c.card}">
     <mj-section padding="0">
-      <mj-column>${nlSlot(nlImage(props.heroUrl, alt, 600, 338, 'Hero photo 600&times;338'))}</mj-column>
+      <mj-column>${nlSlot(nlImage(props.heroUrl, alt, 598, 337, 'Hero photo 598&times;337'))}</mj-column>
     </mj-section>
     <mj-section padding="28px 30px 26px 30px" css-class="nl-pad">
       <mj-column>
@@ -226,12 +226,12 @@ ${cols}      </mj-group>
 `;
 }
 
-// Pure. White card with a 4px yellow top border: optional 600x200 image
+// Pure. White card with a 4px yellow top border: optional 598x199 image
 // (placeholder when the URL is empty), headline, one line and a button.
 export function buildNlPromoBand(tpl, props) {
   const c = tpl.newsletter.colors;
   const img = props.imageMode === 'image' ? `    <mj-section padding="0">
-      <mj-column>${nlSlot(nlImage(props.imageUrl, props.imageAlt || props.headline, 600, 200, 'Promo image 600&times;200'))}</mj-column>
+      <mj-column>${nlSlot(nlImage(props.imageUrl, props.imageAlt || props.headline, 598, 199, 'Promo image 598&times;199'))}</mj-column>
     </mj-section>
 ` : '';
   const headline = nlStr(props.headline);
@@ -385,7 +385,7 @@ export const NEWSLETTER_BLOCK_TYPES = {
     textFields: ['headline', 'line', 'buttonLabel'],
     imageUrls: p => p.imageMode === 'image' ? [p.imageUrl] : [],
     fields: [
-      { key: 'imageMode', label: 'Image', kind: 'select', options: [['image', 'With image (600×200)'], ['none', 'No image']] },
+      { key: 'imageMode', label: 'Image', kind: 'select', options: [['image', 'With image (598×199)'], ['none', 'No image']] },
       { key: 'imageUrl', label: 'Image URL', kind: 'url', showWhen: p => p.imageMode === 'image', placeholder: 'https://…', hint: 'Paste a hosted https:// image. Empty shows a placeholder.' },
       { key: 'imageAlt', label: 'Image alt text', kind: 'text', showWhen: p => p.imageMode === 'image' },
       { key: 'headline', label: 'Headline', kind: 'text' },
@@ -615,19 +615,20 @@ export function parseNewsletterDraft(text) {
   const blocks = [];
   for (let i = 0; i < raw.blocks.length; i++) {
     const b = raw.blocks[i];
-    const type = nlIsPlainObject(b) ? b.type : undefined;
+    if (!nlIsPlainObject(b)) return { ok: false, code: 'block-props-invalid', detail: { index: i, key: '', label: '' } };
+    const type = b.type;
     if (typeof type !== 'string' || !Object.prototype.hasOwnProperty.call(NEWSLETTER_BLOCK_TYPES, type)) {
-      return { ok: false, code: 'block-type-unknown', detail: { index: i, type: String(type).slice(0, 40) } };
+      return { ok: false, code: 'block-type-unknown', detail: { index: i, type: typeof type === 'string' ? type.slice(0, 40) : '' } };
     }
-    if (!nlIsPlainObject(b.props)) return { ok: false, code: 'block-props-invalid', detail: { index: i, key: '' } };
+    if (!nlIsPlainObject(b.props)) return { ok: false, code: 'block-props-invalid', detail: { index: i, key: '', label: '' } };
     const def = NEWSLETTER_BLOCK_TYPES[type];
     const props = def.defaults();
     for (const k of Object.keys(props)) {
       if (!Object.prototype.hasOwnProperty.call(b.props, k)) continue;
       const val = b.props[k];
-      if (typeof val !== 'string') return { ok: false, code: 'block-props-invalid', detail: { index: i, key: k } };
       const field = def.fields.find(f => f.key === k);
-      if (field && field.kind === 'select' && !field.options.some(o => o[0] === val)) return { ok: false, code: 'block-props-invalid', detail: { index: i, key: k } };
+      if (typeof val !== 'string') return { ok: false, code: 'block-props-invalid', detail: { index: i, key: k, label: field ? field.label : '' } };
+      if (field && field.kind === 'select' && !field.options.some(o => o[0] === val)) return { ok: false, code: 'block-props-invalid', detail: { index: i, key: k, label: field.label } };
       props[k] = val;
     }
     blocks.push({ type, props });
@@ -637,6 +638,7 @@ export function parseNewsletterDraft(text) {
 
 // Fixed sentences only. Detail values appear as text, never as markup, and no
 // parser or reader message is ever included.
+const NL_DRAFT_FIELD_LABELS = { preheader: 'Preheader', wrapper: 'Issue label and Ver en Español link', issueLabel: 'Issue label', spanishUrl: 'Ver en Español link' };
 export function humanizeDraftError(code, detail) {
   const d = detail || {};
   const n = (Number(d.index) || 0) + 1;
@@ -647,10 +649,23 @@ export function humanizeDraftError(code, detail) {
     case 'version-newer': return 'Newsletter draft: this draft was saved by a newer version of Email Builder. Update this copy, then load it again.';
     case 'template-unknown': return "Newsletter draft: the template named in this file isn't in this copy of Email Builder. Update this copy or pick a different file.";
     case 'not-newsletter-template': return "Newsletter draft: the template named in this file isn't a newsletter template. Pick a draft saved from a newsletter.";
-    case 'field-invalid': return `Newsletter draft: the ${String(d.field || 'file').slice(0, 40)} setting in this file is damaged. Nothing was loaded.`;
-    case 'blocks-invalid': return 'Newsletter draft: the section list in this file is damaged. Nothing was loaded.';
-    case 'block-type-unknown': return `Newsletter draft: section ${n} is a "${String(d.type || '').slice(0, 40)}" section, which this version doesn't have. Nothing was loaded.`;
-    case 'block-props-invalid': return `Newsletter draft: section ${n} has a damaged field${d.key ? ' (' + String(d.key).slice(0, 40) + ')' : ''}. Nothing was loaded.`;
+    case 'field-invalid': {
+      const label = NL_DRAFT_FIELD_LABELS[d.field] || '';
+      return `Newsletter draft: a setting in this file${label ? ' (' + label + ')' : ''} is damaged, so nothing was loaded. Re-save the draft or pick a different file.`;
+    }
+    case 'blocks-invalid': return 'Newsletter draft: the section list in this file is damaged, so nothing was loaded. Re-save the draft or pick a different file.';
+    case 'block-type-unknown': {
+      const type = String(d.type || '').slice(0, 40);
+      return type
+        ? `Newsletter draft: section ${n} is a "${type}" section, which this version doesn't have, so nothing was loaded. Update this copy of Email Builder or pick a different file.`
+        : `Newsletter draft: section ${n} has no section type, so nothing was loaded. Re-save the draft or pick a different file.`;
+    }
+    case 'block-props-invalid': {
+      const label = String(d.label || '').slice(0, 40);
+      return label
+        ? `Newsletter draft: the ${label} field in section ${n} is damaged, so nothing was loaded. Re-save the draft or pick a different file.`
+        : `Newsletter draft: section ${n} is damaged, so nothing was loaded. Re-save the draft or pick a different file.`;
+    }
     case 'too-large': return 'Newsletter draft: this file is larger than 2 MB, so it is not a saved draft. Pick a different file.';
     case 'file-read-failed': return "Newsletter draft: the file couldn't be read. Try picking it again.";
     default: return "Newsletter draft: this file couldn't be loaded. Pick a .json file made with Save draft.";

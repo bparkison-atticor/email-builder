@@ -53,9 +53,14 @@
     <div class="seg seg-mode"><div class="field"><label>Mode</label><div class="seg-control" role="group" aria-label="Builder mode"><button type="button" class="active" data-mode="template" aria-pressed="true">Template</button><button type="button" data-mode="partner" aria-pressed="false">Partner newsletter</button></div></div></div>
 
     <div class="seg seg-meta">
-      <div class="field">
-        <label for="template">Template</label>
-        <select id="template"></select>
+      <div class="field" id="tenantField">
+        <label id="tenantLabel">Tenant</label>
+        <!-- tenant picker appended here by JS -->
+      </div>
+      <div class="field" id="templateField">
+        <label id="templateLabel">Template</label>
+        <select id="template" hidden></select>
+        <!-- template picker appended here by JS -->
       </div>
       <div class="field">
         <label for="preheader">Preheader</label>
@@ -125,7 +130,7 @@
       <div class="hint" id="nlBlocksEmpty">No sections yet. Pick a type and press Add section.</div>
       <div id="nlBlocks"></div>
       <div class="nl-add"><select id="nlAddType" aria-label="Section type"></select><button type="button" class="btn-secondary" id="nlAddBtn">Add section</button></div>
-      <div class="nl-draft"><button type="button" class="btn-secondary" id="nlDraftSave">Save draft</button><label class="btn-secondary nl-draft-load" for="nlDraftFile">Load draft</label><input type="file" id="nlDraftFile" accept=".json,application/json" hidden /></div>
+      <div class="nl-draft"><button type="button" class="btn-secondary" id="nlDraftSave">Save draft</button><button type="button" class="btn-secondary" id="nlDraftLoad">Load draft</button><input type="file" id="nlDraftFile" accept=".json,application/json" hidden /></div>
       <div class="hint" id="nlDraftStatus">Drafts are files on your computer — nothing is saved in the browser.</div>
     </div>
 
@@ -293,8 +298,27 @@
         <span class="seg-title">Test data</span>
         <span class="seg-tag">preview only</span>
       </div>
-      <div class="field">
+      <div class="seg-control td-view" role="group" aria-label="Test data view"><button type="button" class="active" data-td-view="fields" aria-pressed="true">Fields</button><button type="button" data-td-view="raw" aria-pressed="false">Raw JSON</button></div>
+      <div class="field" id="testDataFields">
+        <div class="td-rows" id="testDataRows"></div>
+        <details class="td-other" id="testDataOther" hidden>
+          <summary>Other saved values</summary>
+          <div class="hint">Saved values this email doesn't use. They're kept for other templates.</div>
+          <div class="td-rows" id="testDataOtherRows"></div>
+        </details>
+        <div class="td-add" id="testDataAdd">
+          <input type="text" id="testDataAddKey" placeholder="Field, e.g. Client.FirstName" aria-label="New field name" spellcheck="false">
+          <input type="text" id="testDataAddValue" placeholder="Value" aria-label="New field value">
+          <button type="button" class="btn-secondary" id="testDataAddBtn">Add field</button>
+        </div>
+        <div class="hint" id="testDataAddHint" hidden></div>
+        <div class="hint" id="testDataFieldsHint" hidden></div>
+        <div class="hint">Values are saved as text. For numbers, true/false or lists, use Raw JSON.</div>
+      </div>
+      <div class="field" id="testDataRawField" hidden>
         <textarea id="testData" class="mono-textarea" spellcheck="false" placeholder='{ "Client": { "FirstName": "James" } }'></textarea>
+      </div>
+      <div class="field">
         <div class="hint" id="testDataHint">Substitutes <span style="font-family:ui-monospace,Consolas,monospace">{{Client.FirstName}}</span> tokens in the live preview. Copied HTML is unaffected.</div>
       </div>
     </div>

@@ -24,7 +24,9 @@ export const SWEET_JAMES_PARTNER = {
   // Marks the SJ attorney-advertising disclaimer in their file. Confirmed against
   // the Sep26 export (fixtures/SJ-Newsletter-100126.html): the text begins
   // "Attorney Advertising. SweetJames.com ...".
-  disclaimerMatcher: /attorney advertising/i,
+  // Mailchimp's editor may join the two words with &nbsp; or a line break, so
+  // any run of whitespace, those entities or <br> counts.
+  disclaimerMatcher: /attorney(?:\s|&nbsp;|&#160;|&#xa0;|<br\s*\/?>)+advertising/i,
   // The three footer lines, styled like kpSweetJamesReferral.disclosureHtml
   // (without its per-recipient "sent to" line, which the partner flow lacks).
   footerLinesHtml: `<p style="font-size:14px;color:#0A1D40;margin:0 0 2px 0;"><strong>Keller Postman LLC</strong></p><p style="margin:0 0 12px 0;">150 North Riverside Plaza, Suite 4100, Chicago, IL 60606</p><p style="margin:0;">Our partner firm: Sweet James Accident Attorneys</p>`,
@@ -47,6 +49,7 @@ export const PARTNER_ERROR_MESSAGES = {
   'already-processed': 'Partner newsletter: this file already has the Keller Postman header. It looks like output copied from this tool. Paste the original Sweet James file instead.',
   'header-compile-failed': 'Partner newsletter: the Keller Postman header couldn\'t be built. This is a problem in the app, not in your file. Tell the Email Builder maintainer.',
   'footer-missing': 'Partner newsletter: couldn\'t find Mailchimp\'s footer section, so Sweet James\'s unsubscribe links can\'t be removed safely. Re-export the newsletter from Mailchimp, or ask Sweet James for the original file.',
+  'footer-unsafe': 'Partner newsletter: Mailchimp\'s footer couldn\'t be removed without breaking the Outlook layout of this file. Don\'t send it; tell the Email Builder maintainer.',
   'disclaimer-missing': 'Partner newsletter: couldn\'t find Sweet James\'s attorney-advertising disclaimer. It must be included when Keller Postman sends this. Ask Sweet James to confirm it is in this month\'s file.',
   'mailchimp-link-left': 'Partner newsletter: a Mailchimp link is still in the email after cleanup. Don\'t send it; tell the Email Builder maintainer.',
   'footer-compile-failed': 'Partner newsletter: the Keller Postman footer couldn\'t be built. This is a problem in the app, not in your file. Tell the Email Builder maintainer.',
@@ -84,12 +87,6 @@ export function unwrapPartnerHtml(source) {
   return { html: s.slice(innerStart, innerEnd), unwrapped: true };
 }
 
-// Pure. Standalone MJML document for the Keller Postman header that sits above
-// a partner newsletter: the shared co-branded referral header row, then the
-// sharing sentence in a tinted note panel with the partner name bolded. Both
-// sections are white at the content width on the gutterColor gutter. Compiled
-// on its own (see getPartnerHeaderHtml) at the partner's content width so it
-// lines up with their layout table.
 // Inline label sizing for the partner header (matches the referral phone-width
 // .ref-partner-label rule, which the body-only fragment cannot carry).
 export const PARTNER_HEADER_LABEL_STYLE = { labelFontSize: '11px', labelLetterSpacing: '1px' };
@@ -119,6 +116,12 @@ ${sectionsMjml}
 </mjml>`;
 }
 
+// Pure. Standalone MJML document for the Keller Postman header that sits above
+// a partner newsletter: the shared co-branded referral header row, then the
+// sharing sentence in a tinted note panel with the partner name bolded. Both
+// sections are white at the content width on the gutterColor gutter. Compiled
+// on its own (see getPartnerHeaderHtml) at the partner's content width so it
+// lines up with their layout table.
 export function buildPartnerHeaderMjml(tpl, sentence, width) {
   const c = tpl.referral.colors;
   return wrapPartnerMjml(width, `    <mj-section css-class="kp-partner-header" padding="24px 40px 8px 40px" background-color="#ffffff">
@@ -177,23 +180,52 @@ export function getPartnerHeaderHtml() {
     html => !!html, 'header-compile-failed');
 }
 
-// injectPartnerHeader(html, headerHtml) -> { html, error }
-// Splices headerHtml immediately before the first <center that follows <body>.
-// In Mailchimp exports that is the outer layout wrapper, and the hidden
-// preheader divs precede it, so the header lands after the preheader. Slice
-// concatenation only (no .replace): headerHtml may contain $ sequences.
+// Intentionally non-global so .test() stays stateless.
 export const PARTNER_MARKER_RE = /\bkp-partner-(header|footer)\b/;
 
+// pnFindLayoutAnchors(s, comments) -> { bodyOpenEnd, firstCenter, lastCenterCloseEnd, bodyClose }
+// (-1 when absent). The header and the footer splice must use the same comment
+// rule, so both read their anchors here (FIND-SPRINT-014-25). Every tag
+// considered lies outside comments. firstCenter is the first opening center tag
+// after bodyOpenEnd and before bodyClose; lastCenterCloseEnd is the end of the
+// last closing center tag before bodyClose, with no lower bound.
+export function pnFindLayoutAnchors(s, comments) {
+  const out = { bodyOpenEnd: -1, firstCenter: -1, lastCenterCloseEnd: -1, bodyClose: -1 };
+  let m;
+  const openRe = /<body\b[^>]*>/gi;
+  while ((m = openRe.exec(s)) !== null) {
+    if (pnCommentAt(comments, m.index) === -1) { out.bodyOpenEnd = m.index + m[0].length; break; }
+  }
+  const closeRe = /<\/body\s*>/gi;
+  while ((m = closeRe.exec(s)) !== null) if (pnCommentAt(comments, m.index) === -1) out.bodyClose = m.index;
+  const limit = out.bodyClose === -1 ? s.length : out.bodyClose;
+  if (out.bodyOpenEnd !== -1) {
+    const cRe = /<center\b/gi;
+    cRe.lastIndex = out.bodyOpenEnd;
+    while ((m = cRe.exec(s)) !== null && m.index < limit) {
+      if (pnCommentAt(comments, m.index) === -1) { out.firstCenter = m.index; break; }
+    }
+  }
+  const endRe = /<\/center\s*>/gi;
+  while ((m = endRe.exec(s)) !== null) {
+    if (m.index < limit && pnCommentAt(comments, m.index) === -1) out.lastCenterCloseEnd = m.index + m[0].length;
+  }
+  return out;
+}
+
+// injectPartnerHeader(html, headerHtml) -> { html, error }
+// Splices headerHtml immediately before the first <center outside comments after
+// the first <body> outside comments. In Mailchimp exports that is the outer
+// layout wrapper, and the hidden preheader divs precede it, so the header lands
+// after the preheader. Slice concatenation only (no .replace): headerHtml may
+// contain $ sequences.
 export function injectPartnerHeader(html, headerHtml) {
   const s = String(html ?? '');
   if (PARTNER_MARKER_RE.test(s)) return { html: s, error: humanizePartnerError('already-processed') };
-  const bodyOpen = /<body\b[^>]*>/i.exec(s);
-  if (!bodyOpen) return { html: s, error: humanizePartnerError('not-a-document') };
-  const centerRe = /<center\b/gi;
-  centerRe.lastIndex = bodyOpen.index + bodyOpen[0].length;
-  const m = centerRe.exec(s);
-  if (!m) return { html: s, error: humanizePartnerError('header-anchor-missing') };
-  return { html: s.slice(0, m.index) + headerHtml + s.slice(m.index), error: '' };
+  const a = pnFindLayoutAnchors(s, findHtmlCommentRanges(s));
+  if (a.bodyOpenEnd === -1) return { html: s, error: humanizePartnerError('not-a-document') };
+  if (a.firstCenter === -1) return { html: s, error: humanizePartnerError('header-anchor-missing') };
+  return { html: s.slice(0, a.firstCenter) + headerHtml + s.slice(a.firstCenter), error: '' };
 }
 
 // ---- Mailchimp cleanup and KP footer (TASK-049) ----
@@ -519,7 +551,9 @@ export function pnFindFooterRanges(s, comments) {
 }
 
 // Every disclaimerMatcher hit outside comments and tags, with the innermost
-// p/div/td around it: [{ index, el }] in document order.
+// p/div/td around it, or the inline element directly inside a td that holds
+// other visible content: [{ index, el }] in document order. Bare text directly
+// in a td still carries the whole cell.
 export function pnCollectDisclaimerHits(s, comments) {
   const base = SWEET_JAMES_PARTNER.disclaimerMatcher;
   const re = new RegExp(base.source, base.flags.includes('g') ? base.flags : base.flags + 'g');
@@ -533,7 +567,17 @@ export function pnCollectDisclaimerHits(s, comments) {
     for (let n = 0; n < 40; n++) {
       const enc = findEnclosingElement(s, r.start, r.end, comments);
       if (!enc) break;
-      if (enc.tag === 'p' || enc.tag === 'div' || enc.tag === 'td') { hits.push({ index: m.index, el: enc }); break; }
+      if (enc.tag === 'p' || enc.tag === 'div' || enc.tag === 'td') {
+        if (enc.tag === 'td' && !(r.start === m.index && r.end === m.index + m[0].length)) {
+          const inner = pnElementInnerRange(s, enc);
+          if (!pnIsVisuallyEmpty(s.slice(inner.start, r.start) + s.slice(r.end, inner.end))) {
+            hits.push({ index: m.index, el: { start: r.start, end: r.end, tag: r.tag } });
+            break;
+          }
+        }
+        hits.push({ index: m.index, el: enc });
+        break;
+      }
       r = enc;
     }
   }
@@ -609,7 +653,7 @@ export function swapPartnerFooter(html, footerHtml) {
   const footHits = pnFooterDisclaimerHits(s0, comments, merged);
   const outside = footHits.length ? null : pnFindDisclaimer(s0, comments);
   if (!footHits.length && !outside) return fail('disclaimer-missing');
-  if (merged.some(r => pnPartialCommentOverlap(r.start, r.end, comments))) return fail('footer-missing');
+  if (merged.some(r => pnPartialCommentOverlap(r.start, r.end, comments))) return fail('footer-unsafe');
   let disclaimerHtml;
   let slotContent = '';
   if (footHits.length) {
@@ -639,16 +683,9 @@ export function swapPartnerFooter(html, footerHtml) {
   // Function replacer: a "$&" or "$1" inside the partner's text must stay literal.
   const kpFooter = String(footerHtml).replace(PARTNER_DISCLAIMER_SLOT, () => slotContent);
   const cs = findHtmlCommentRanges(s);
-  let bodyClose = -1;
-  const bodyRe = /<\/body\s*>/gi;
-  let m;
-  while ((m = bodyRe.exec(s)) !== null) if (pnCommentAt(cs, m.index) === -1) bodyClose = m.index;
-  if (bodyClose === -1) bodyClose = s.length;
-  let at = bodyClose;
-  const centerRe = /<\/center\s*>/gi;
-  while ((m = centerRe.exec(s)) !== null) {
-    if (m.index < bodyClose && pnCommentAt(cs, m.index) === -1) at = m.index + m[0].length;
-  }
+  const a = pnFindLayoutAnchors(s, cs);
+  const bodyClose = a.bodyClose === -1 ? s.length : a.bodyClose;
+  const at = a.lastCenterCloseEnd === -1 ? bodyClose : a.lastCenterCloseEnd;
   return { html: s.slice(0, at) + kpFooter + s.slice(at), removed, disclaimerHtml, error: '' };
 }
 
@@ -765,11 +802,6 @@ export function pnNearestHeadingIn(headings, offset) {
   let found = null;
   for (const h of headings) { if (h.start < offset) found = h; else break; }
   return found ? pnHeadingText(found) : '';
-}
-
-// findNearestHeading(html, offset) -> text of the last heading starting before offset, or ''.
-export function findNearestHeading(html, offset) {
-  return pnNearestHeadingIn(pnCollectHeadings(String(html ?? '')), offset);
 }
 
 export function slugifyPartnerLabel(text) {
@@ -948,7 +980,7 @@ export function defaultPartnerParts() {
   return { headerHtml: h.html, headerError: h.error, footerHtml: f.html, footerError: f.error };
 }
 
-// buildPartnerNewsletter(source, parts) -> {
+// buildPartnerNewsletter(source, parts, opts) -> {
 //   empty,      // true when the input is blank (not an error)
 //   html,       // the string that Copy HTML / View HTML export
 //   sourceHtml, // the unwrapped partner string, before the header splice and any later transforms
@@ -961,12 +993,15 @@ export function defaultPartnerParts() {
 // }
 // Pure and string-only. `parts` = { headerHtml, headerError, footerHtml, footerError }
 // carries the precompiled KP header and footer (default: the memoized ones);
-// tests pass stubs. A parts object without footer keys gets the real footer.
+// tests pass stubs. A parts object missing any key gets the memoized header or footer for it.
 // Order: unwrap, body check, header splice, Mailchimp cleanup, footer swap,
 // UTM rewrite, leftover guards, source lint. opts.issue = { year, month, basis }
 // sets the issue month for the campaign check (default: the current month).
 // Later tasks extend this shape and add parameters.
+const PARTNER_PART_KEYS = ['headerHtml', 'headerError', 'footerHtml', 'footerError'];
+
 export function buildPartnerNewsletter(source, parts = defaultPartnerParts(), opts = {}) {
+  const p = PARTNER_PART_KEYS.every(k => k in parts) ? parts : { ...defaultPartnerParts(), ...parts };
   const raw = String(source ?? '');
   const result = { empty: false, html: '', sourceHtml: '', unwrapped: false, links: [], notices: [], lint: [], error: '' };
   if (!raw.trim()) { result.empty = true; return result; }
@@ -975,14 +1010,12 @@ export function buildPartnerNewsletter(source, parts = defaultPartnerParts(), op
   result.sourceHtml = un.html;
   result.html = un.html;
   if (!/<body\b/i.test(un.html)) { result.error = humanizePartnerError('not-a-document'); return result; }
-  if (parts.headerError) { result.error = parts.headerError; return result; }
-  const inj = injectPartnerHeader(un.html, parts.headerHtml);
+  if (p.headerError) { result.error = p.headerError; return result; }
+  const inj = injectPartnerHeader(un.html, p.headerHtml);
   if (inj.error) { result.error = inj.error; return result; }
-  const footerError = 'footerError' in parts ? parts.footerError : getPartnerFooterHtml().error;
-  const footerHtml = 'footerHtml' in parts ? parts.footerHtml : getPartnerFooterHtml().html;
-  if (footerError) { result.error = footerError; return result; }
+  if (p.footerError) { result.error = p.footerError; return result; }
   const cleaned = removeMailchimpArtifacts(inj.html);
-  const swapped = swapPartnerFooter(cleaned.html, footerHtml);
+  const swapped = swapPartnerFooter(cleaned.html, p.footerHtml);
   if (swapped.error) { result.error = swapped.error; return result; }
   const tagged = rewritePartnerLinks(swapped.html);
   if (findMailchimpLeftovers(tagged.html).length) { result.error = humanizePartnerError('mailchimp-link-left'); return result; }
